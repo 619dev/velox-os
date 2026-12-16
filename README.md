@@ -13,6 +13,9 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 | 文档 | 阅读重点 |
 | --- | --- |
 | [系统架构](docs/architecture.md) | 进程边界、启动恢复、应用包、权限、生命周期与更新 |
+| [系统 UI 设计规范](docs/ui.md) | 视觉变量、布局、手势、可信界面和无障碍 |
+| [SDK 应用接口协议](docs/sdk.md) | API 级别 1、事件、私有存储、附件与授权 |
+| [VAPP 应用包协议](docs/vapp.md) | 格式 1、清单、签名、安装事务和互操作样本 |
 | [技术选型](docs/technology.md) | 平台、图形、Web 引擎、设备适配与取舍依据 |
 | [开发规范](docs/development.md) | 模块依赖、Rust 与 TypeScript 规范、接口演进和交付检查 |
 | [验证计划](docs/validation.md) | 阶段验收、故障测试、性能目标和测量方法 |
