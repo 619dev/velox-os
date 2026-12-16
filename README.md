@@ -85,3 +85,7 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 - [System76 COSMIC 桌面](https://support.system76.com/support/pop-basics/)
 - [WPE WebKit 开发资料](https://wpewebkit.org/developers/)
 - [Android 进程与应用生命周期](https://developer.android.com/guide/components/activities/process-lifecycle?hl=zh-cn)
+
+## 开源许可
+
+Velox OS 采用 [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE) 开源。第三方组件保留各自的许可证。
