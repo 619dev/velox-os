@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+config="$PWD/tools/m0"
+cache="$PWD/out/m0"
+base=$(cat "$config/base.lock")
+tag=velox-m0:arm64
+mkdir -p "$cache/debs"
+case "${1:-}" in
+  fetch)
+    python3 "$config/fetch.py"
+    docker pull --platform linux/arm64 "$base"
+    ;;
+  build)
+    cp "$config/debs.lock" "$cache/debs/debs.lock"
+    docker build --platform linux/arm64 --network none --no-cache --build-arg "BASE=$base" \
+      -t "$tag" -f "$config/Dockerfile" "$cache/debs"
+    ;;
+  verify)
+    docker run --rm --network none --platform linux/arm64 \
+      -v "$PWD:/src:ro" "$tag" sh /src/tools/m0/verify.sh
+    ;;
+  *) echo "usage: $0 fetch|build|verify" >&2; exit 2 ;;
+esac

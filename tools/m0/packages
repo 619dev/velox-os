@@ -1,0 +1,5 @@
+rustc cargo rustfmt rust-clippy build-essential pkg-config
+libdrm-dev libinput-dev libxkbcommon-dev libwayland-dev libpixman-1-dev libseat-dev
+wayland-protocols xkb-data fonts-dejavu-core
+mmdebstrap debian-archive-keyring initramfs-tools e2fsprogs attr file
+qemu-system-arm qemu-utils python3 linux-image-arm64

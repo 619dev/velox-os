@@ -1,0 +1,34 @@
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+binary: rustc
+commit-hash: 4eb161250e340c8f48f66e2b929ef4a5bed7c181
+commit-date: 2025-03-15
+host: aarch64-unknown-linux-gnu
+release: 1.85.1
+LLVM version: 19.1.7
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+    Checking velox-m0-probe v0.0.0 (/work/tests/m0)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+   Compiling velox-m0-probe v0.0.0 (/work/tests/m0)
+    Finished `release` profile [optimized] target(s) in 0.16s
+target/release/velox-m0-probe: ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=4ae00908cccb0212e0fc6f9eb89af74305036003, for GNU/Linux 3.7.0, not stripped
+libdrm 2.4.124
+libinput 1.28.1
+xkbcommon 1.7.0
+wayland-server 1.23.1
+pixman-1 0.44.0
+libseat 0.9.1
+mmdebstrap 1.5.7
+W: No zstd in /usr/bin:/sbin:/bin, using gzip
+PASS: graphics linkage, kernel config and initramfs
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+probe.ext4: 12/16384 files (0.0% non-contiguous), 9545/65536 blocks
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+Formatting 'probe.raw', fmt=raw size=8589934592
+[    0.000000] Linux version 6.12.122+deb13-arm64 (debian-kernel@lists.debian.org) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Debian 6.12.122-1 (2026-12-15)
+PASS: TCG virt-9.2, QMP, VNC, ARM64 kernel, PL011
