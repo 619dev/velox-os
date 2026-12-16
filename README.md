@@ -17,6 +17,7 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 | [SDK 应用接口协议](docs/sdk.md) | API 级别 1、事件、私有存储、附件与授权 |
 | [VAPP 应用包协议](docs/vapp.md) | 格式 1、清单、签名、安装事务和互操作样本 |
 | [技术选型](docs/technology.md) | 平台、图形、Web 引擎、设备适配与取舍依据 |
+| [第一代参考手机](docs/hardware.md) | PinePhone Beta 选型、三机对比、采购与真机验收 |
 | [开发规范](docs/development.md) | 模块依赖、Rust 与 TypeScript 规范、接口演进和交付检查 |
 | [验证计划](docs/validation.md) | 阶段验收、故障测试、性能目标和测量方法 |
 
@@ -89,7 +90,7 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 
 ## 硬件与生态边界
 
-支持 ARM64 指令集并不意味着能在任意 ARM64 手机上启动。首款设备将优先考虑可解锁引导程序、主线 Linux 支持程度、驱动和固件可用性。选型时会尽早实测休眠唤醒、相机和 VoLTE，避免到发布前才发现硬件限制。
+支持 ARM64 指令集并不意味着能在任意 ARM64 手机上启动。第一代开发目标选定为 [PinePhone Beta Edition with Convergence Package](docs/hardware.md)（PPHONE-BE2，v1.2b，3 GB + 32 GB）。优先从 microSD 启动，保留 eMMC 作为原系统对照。GPU 加速、休眠、相机和 VoLTE 均待实测。
 
 放弃 Android 应用兼容意味着需要独立建立应用生态。第一批应用将来自自研工具、可安装的 Web 应用和通过 SDK 迁移的前端项目。支付、银行、即时通信等服务能否提供完整功能，取决于服务商支持，不能仅凭网页可访问就视为兼容。
 
