@@ -7,7 +7,7 @@ diff -u /src/tools/m0/installed.lock installed
 rustc -vV
 cargo -V
 rustc -vV | grep -qx 'host: aarch64-unknown-linux-gnu'
-cp -r /src/Cargo.toml /src/Cargo.lock /src/tests .
+cp -r /src/Cargo.toml /src/Cargo.lock /src/tests /src/services .
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --frozen -- -D warnings
 cargo build --release --frozen

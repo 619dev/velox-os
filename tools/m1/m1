@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../.."
-work="$PWD/out/m1"
-archive=velox-0.1-m1-arm64.tar.gz
+stage=${VELOX_STAGE:-m1}
+case "$stage" in m1|m2) ;; *) exit 2 ;; esac
+work="$PWD/out/$stage"
+archive=velox-0.1-$stage-arm64.tar.gz
 mkdir -p "$work"
 case "${1:-}" in
   fetch)
@@ -11,16 +13,16 @@ case "${1:-}" in
     diff -u images/debian/packages.lock "$work/candidate.txt"
     ;;
   build)
-    docker run --rm --network none -e SOURCE="$(git rev-parse HEAD)" \
+    docker run --rm --network none -e STAGE="$stage" -v "$PWD:/src:ro" -e SOURCE="$(git rev-parse HEAD)" \
       -v "$PWD/tools/m1:/tools:ro" -v "$PWD/images/debian:/guest:ro" \
-      -v "$PWD/platform/qemu-arm64:/platform:ro" -v "$work:/input:ro" \
+      -v "$PWD/platform/qemu-arm64:/platform:ro" -v "$PWD/out/m1:/input:ro" \
       -v "$work:/output" velox-m0:arm64 bash /tools/assemble.sh
     ;;
   verify)
     test -f "$work/$archive"
-    if docker run --rm -i --network none -v "$work/$archive:/archive.tar.gz:ro" \
+    if docker run --rm -i --network none -e STAGE="$stage" -v "$work/$archive:/archive.tar.gz:ro" \
       velox-m0:arm64 bash -s <tools/m1/verify.sh >"$work/serial.log" 2>&1; then
-        grep -aE '^VELOX-M1|reboot: Power down' "$work/serial.log"
+        grep -aE '^VELOX-M[12]|reboot: Power down' "$work/serial.log"
     else
         tail -60 "$work/serial.log" >&2
         exit 1

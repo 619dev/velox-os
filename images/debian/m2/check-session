@@ -1,0 +1,113 @@
+#!/bin/sh
+# Invoked only by the root verification unit, never by the session protocol.
+set -eu
+export SYSTEMD_COLORS=0
+trap 'echo "VELOX-M2 FAIL"; journalctl -b -u velox-session.service -n 25 --no-pager' EXIT
+
+ctl() {
+    setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl "$@"
+}
+untrusted() {
+    setpriv --reuid=vprobe --regid=vprobe --clear-groups "$@"
+}
+expect() {
+    expected=$1
+    shift
+    result=$(ctl "$@" || test "$?" -eq 2)
+    test "$result" = "$expected" || { echo "Unexpected reply: $result"; exit 1; }
+}
+session_pid() {
+    systemctl show -p MainPID --value velox-session.service
+}
+worker_pid() {
+    ctl status | sed -n 's/.* pid=\([0-9]*\) .*/\1/p'
+}
+wait_worker() {
+    old=$1
+    for i in $(seq 1 40); do
+        current=$(worker_pid)
+        if [ "$current" -gt 1 ] && [ "$current" != "$old" ]; then
+            echo "$current"
+            return
+        fi
+        sleep 0.25
+    done
+    return 1
+}
+check_id() {
+    test "$1" -gt 1
+    test "$(awk '/^Uid:/{print $2}' /proc/"$1"/status)" = "$2"
+    test "$(awk '/^NoNewPrivs:/{print $2}' /proc/"$1"/status)" = 1
+    grep -q '^CapEff:[[:space:]]*0000000000000000$' /proc/"$1"/status
+}
+
+udevadm settle --timeout=20
+test -c /dev/dri/card0
+test -c /dev/input/event0
+test -c /dev/input/event1
+test "$(stat -c '%a:%U:%G' /run/velox/control)" = 770:vsession:vcontrol
+test "$(stat -c '%a:%U' /run/velox-probe.sock)" = 600:vsession
+test "$(stat -c '%a:%U:%G' /run/velox)" = 750:vsession:vcontrol
+test -S /run/velox/control
+test -S /run/velox-probe.sock
+manager=$(session_pid)
+check_id "$manager" 61001
+expect 'OK state=locked generation=0 pid=0 retry=false' status
+echo "VELOX-M2 devices=drm,input runtime=0750 manager=$manager uid=61001 locked"
+if untrusted veloxctl unlock 2>/run/denied; then exit 1; fi
+grep -q 'PermissionDenied' /run/denied
+for dev in /dev/dri/card* /dev/input/event* /run/velox-probe.sock; do
+    if untrusted test -w "$dev"; then exit 1; fi
+done
+if untrusted test -r /dev/input/event0; then exit 1; fi
+expect 'ERR LOCKED' start probe
+expect 'ERR INVALID' start /bin/sh
+echo 'VELOX-M2 untrusted=denied device-access=denied arbitrary-exec=denied'
+expect 'OK READY' unlock
+expect 'OK STARTED' start probe
+expect 'ERR BUSY' start probe
+first=$(wait_worker 0)
+check_id "$first" 61003
+test "$(readlink /proc/"$first"/exe)" = /usr/lib/velox/velox-probe
+kill -KILL "$first"
+second=$(wait_worker "$first")
+check_id "$second" 61003
+test "$manager" = "$(session_pid)"
+echo "VELOX-M2 worker=$first recovered=$second uid=61003 manager=unchanged"
+expect 'OK LOCKED' lock
+expect 'OK state=locked generation=1 pid=0 retry=false' status
+for i in $(seq 1 20); do
+    test -d "/proc/$second" || break
+    sleep 0.25
+done
+test ! -d "/proc/$second"
+expect 'OK READY' unlock
+expect 'OK STARTED' start probe
+third=$(wait_worker 0)
+expect 'OK STOPPED' stop
+for i in $(seq 1 20); do
+    test -d "/proc/$third" || break
+    sleep 0.25
+done
+test ! -d "/proc/$third"
+expect 'ERR RATE_LIMIT' start probe
+echo "VELOX-M2 lock=closed stop=$third rate-limit=active"
+kill -KILL "$manager"
+for i in $(seq 1 60); do
+    if systemctl is-active --quiet velox-session.service && [ "$(session_pid)" != "$manager" ]; then break; fi
+    sleep 0.25
+done
+new=$(session_pid)
+test "$new" != "$manager"
+check_id "$new" 61001
+expect 'OK state=locked generation=0 pid=0 retry=false' status
+test "$(systemctl show -p NRestarts --value velox-session.service)" -ge 1
+journalctl --sync
+journalctl -b -u velox-session.service -o cat --no-pager > /run/m2-events
+grep -Fx "event=probe_lost pid=$first" /run/m2-events
+grep -Fx 'event=probe_limited window_s=60' /run/m2-events
+test "$(grep -c '^event=session_ready' /run/m2-events)" -ge 2
+systemctl is-active --quiet velox-probe.socket
+echo "VELOX-M2 manager=$manager recovered=$new state=locked journal=ok"
+echo 'VELOX-M2 PASS B3'
+trap - EXIT

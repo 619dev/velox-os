@@ -1,0 +1,10 @@
+[Unit]
+Description=Velox fixed worker activation
+
+[Socket]
+ListenStream=/run/velox-probe.sock
+SocketUser=vsession
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes

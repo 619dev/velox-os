@@ -1,0 +1,45 @@
+Velox OS 0.1 M2 | 2026-12-17 | ARM64 build and verification excerpts
+ea6bdf7f8d573e92b66e59a167ab3318bbca383e756d901bad2c46069df7ce2a  velox-0.1-m2-arm64.tar.gz
+test tests::rolling_start_limit ... ok
+test tests::bounded_frames ... ok
+test tests::versioned_allowlist ... ok
+test tests::fail_closed_and_cancel_restart ... ok
+test tests::detects_channel_loss ... ok
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_ROOT: 13649/524288 files (0.1% non-contiguous), 161407/2097152 blocks
+QMP version: {'qemu': {'micro': 13, 'minor': 0, 'major': 10}, 'package': 'Debian 1:10.0.13+ds-0+deb13u1'}
+VELOX-M1 QMP running cpus=2
+[    0.000000] Machine model: linux,dummy-virt
+[    6.455871] virtio_blk virtio0: [vda] 16777216 512-byte logical blocks (8.59 GB/8.00 GiB)
+[    7.683391] EXT4-fs (vda): mounted filesystem 4a2a5397-9856-434f-8fcd-e015e149d1b1 ro with ordered data mode. Quota mode: none.
+[   13.498631] EXT4-fs (vda): re-mounted 4a2a5397-9856-434f-8fcd-e015e149d1b1 r/w.
+[   13.624071] [drm] Initialized virtio_gpu 0.1.0 for 0000:00:02.0 on minor 0
+[   13.811578] input: QEMU Virtio Keyboard as /devices/platform/4010000000.pcie/pci0000:00/0000:00:03.0/virtio2/input/input1
+[   13.861806] input: QEMU Virtio Tablet as /devices/platform/4010000000.pcie/pci0000:00/0000:00:04.0/virtio3/input/input2
+VELOX-M1 root=/dev/vda ext4 rw,relatime write=ok
+VELOX-M1 pid1=/usr/lib/systemd/systemd kernel=6.12.122+deb13-arm64 arch=aarch64
+VELOX-M2 devices=drm,input runtime=0750 manager=323 uid=61001 locked
+VELOX-M2 untrusted=denied device-access=denied arbitrary-exec=denied
+VELOX-M2 worker=418 recovered=457 uid=61003 manager=unchanged
+VELOX-M2 lock=closed stop=480 rate-limit=active
+event=probe_lost pid=418
+event=probe_limited window_s=60
+VELOX-M2 manager=323 recovered=506 state=locked journal=ok
+VELOX-M2 PASS B3
+VELOX-M1 PASS systemd=running multi-user=active
+[   32.916867] EXT4-fs (vda): re-mounted 4a2a5397-9856-434f-8fcd-e015e149d1b1 ro.
+[   32.927262] systemd-shutdown[1]: All filesystems unmounted.
+[   33.028617] reboot: Power down
+Image: OK
+apt-indices.txt: OK
+boot: OK
+boot-profile.md: OK
+build-info.json: OK
+initrd.img: OK
+inputs.sha256: OK
+packages.txt: OK
+velox-0.1-arm64.raw: OK

@@ -1,0 +1,32 @@
+[Unit]
+Description=Velox session manager
+Requires=velox-probe.socket
+After=velox-probe.socket systemd-udev-trigger.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/velox/velox-sessiond
+User=vsession
+Group=vcontrol
+UMask=0007
+RuntimeDirectory=velox
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=1
+TimeoutStartSec=15
+WatchdogSec=20s
+TimeoutStopSec=5s
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+TasksMax=8
+MemoryMax=32M
+
+[Install]
+WantedBy=multi-user.target

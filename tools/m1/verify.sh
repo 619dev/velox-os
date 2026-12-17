@@ -48,3 +48,8 @@ grep -q 'EXT4-fs (vda): re-mounted .* r/w' /work/serial.log
 if grep -Eq 'Kernel panic|VELOX-M1 FAIL|Failed to start|Emergency Mode' /work/serial.log; then
     exit 1
 fi
+if [ "$STAGE" = m2 ]; then
+    for marker in devices= untrusted= worker= lock= manager= 'PASS B3'; do
+        grep -q "^VELOX-M2 $marker" /work/serial.log
+    done
+fi

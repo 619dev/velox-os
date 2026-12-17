@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+case "${1:-}" in
+  test)
+    docker run --rm --network none -v "$PWD:/src:ro" velox-m0:arm64 sh /src/tools/m2/compile.sh ;;
+  build|verify)
+    VELOX_STAGE=m2 exec tools/m1/m1 "$1" ;;
+  *) echo "usage: $0 test|build|verify" >&2; exit 2 ;;
+esac
