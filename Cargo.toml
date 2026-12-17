@@ -1,5 +1,5 @@
 [workspace]
-members = ["tests/m0", "services/session"]
+members = ["tests/m0", "services/session", "shell"]
 resolver = "3"
 
 [workspace.package]

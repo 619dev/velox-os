@@ -1,0 +1,26 @@
+[Unit]
+Description=Velox trusted desktop
+Wants=velox-display.service
+After=velox-display.service velox-session.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+User=vcontrol
+Group=vcontrol
+RuntimeDirectory=velox-ui
+RuntimeDirectoryMode=0700
+ExecStart=/usr/lib/velox/desktop
+StandardError=journal+console
+Restart=always
+RestartSec=1
+PrivateDevices=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=graphical.target

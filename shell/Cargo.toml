@@ -1,0 +1,16 @@
+[package]
+name = "velox-shell"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+smithay = { version = "=0.7.1", default-features = false, features = ["backend_drm", "renderer_pixman", "wayland_frontend"] }
+evdev = "0.13"
+fontdue = "=0.9.3"
+tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+velox-session = { path = "../services/session" }
+wayland-client = "0.31"
+tempfile = "3"

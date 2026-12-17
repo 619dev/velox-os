@@ -8,14 +8,28 @@ case "${1:-}" in
     "") ;;
     *) echo "usage: ./boot [--verify]" >&2; exit 2 ;;
 esac
-set --
+gpu=virtio-gpu-pci
+verify=${1:-}
+set -- -display none
+if grep -q '"version":"0.1-M3"' build-info.json; then
+    gpu=virtio-gpu-pci,xres=720,yres=1440
+    umask 077
+    if [ "$verify" = --verify ]; then
+        args="$args systemd.unit=multi-user.target"
+        set -- -vnc unix:display.sock
+    elif [ -n "${VELOX_VNC:-}" ]; then
+        set -- -vnc "unix:$VELOX_VNC"
+    else
+        set --
+    fi
+fi
 if [ -n "${VELOX_QMP:-}" ]; then
-    set -- -qmp "unix:$VELOX_QMP,server=on,wait=off"
+    set -- "$@" -qmp "unix:$VELOX_QMP,server=on,wait=off"
 fi
 exec qemu-system-aarch64 "$@" -nodefaults -no-reboot \
     -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 \
-    -nic none -display none -monitor none -serial stdio \
+    -nic none -monitor none -serial stdio \
     -drive if=none,id=root,file=velox-0.1-arm64.raw,format=raw,snapshot=on \
-    -device virtio-blk-pci,drive=root -device virtio-gpu-pci \
+    -device virtio-blk-pci,drive=root -device "$gpu" \
     -device virtio-keyboard-pci -device virtio-tablet-pci \
     -kernel Image -initrd initrd.img -append "$args"

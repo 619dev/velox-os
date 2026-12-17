@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+case "${1:-}" in
+  fetch)
+    mkdir -p out/m3
+    cargo +stable vendor --locked --versioned-dirs out/m3/vendor >/dev/null
+    (cd out/m0/debs && shasum -a 256 -c ../../../images/debian/m3/debs.lock)
+    ;;
+  test) exec tools/m3/dev ;;
+  build|verify) VELOX_STAGE=m3 exec tools/m1/m1 "$1" ;;
+  *) echo "usage: $0 fetch|test|build|verify" >&2; exit 2 ;;
+esac

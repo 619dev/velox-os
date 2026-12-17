@@ -1,0 +1,396 @@
+#![forbid(unsafe_code)]
+mod paint;
+use std::{
+    io::Write,
+    os::{fd::AsFd, unix::net::UnixStream},
+    time::{Duration, Instant},
+};
+use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
+use wayland_client::{
+    Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
+    protocol::{
+        wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm,
+        wl_shm_pool, wl_surface,
+    },
+};
+
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
+enum Page {
+    #[default]
+    Locked,
+    Home,
+    System,
+}
+#[derive(Default)]
+struct Desktop {
+    surface: Option<wl_surface::WlSurface>,
+    shm: Option<wl_shm::WlShm>,
+    page: Page,
+    focus: Option<usize>,
+    pressed: Option<usize>,
+    pos: (i32, i32),
+    night: bool,
+    probe: bool,
+    notice: &'static str,
+    dirty: bool,
+}
+
+impl Desktop {
+    fn action(&mut self, n: usize) -> Result<()> {
+        match self.page {
+            Page::Locked => {
+                if velox_session::call("unlock")? != "OK READY" {
+                    return Err("unlock denied".into());
+                }
+                self.page = Page::Home;
+            }
+            Page::System => self.page = Page::Home,
+            Page::Home => match n {
+                0 => {
+                    let reply =
+                        velox_session::call(if self.probe { "stop" } else { "start probe" })?;
+                    self.notice = match reply.as_str() {
+                        "OK STARTED" => {
+                            self.probe = true;
+                            "Probe running"
+                        }
+                        "OK STOPPED" => {
+                            self.probe = false;
+                            "Probe stopped"
+                        }
+                        "ERR RATE_LIMIT" => "Try again in one minute",
+                        _ => "Probe unavailable",
+                    };
+                }
+                1 => {
+                    self.night = !self.night;
+                    self.notice = "";
+                }
+                2 => self.page = Page::System,
+                3 => self.lock()?,
+                _ => return Ok(()),
+            },
+        }
+        self.focus = None;
+        self.dirty = true;
+        Ok(())
+    }
+    fn lock(&mut self) -> Result<()> {
+        self.page = Page::Locked;
+        self.notice = "";
+        self.probe = false;
+        self.dirty = true;
+        self.focus = None;
+        if velox_session::call("lock")? != "OK LOCKED" {
+            return Err("session lock failed".into());
+        }
+        Ok(())
+    }
+    fn click(&mut self, n: usize) {
+        if let Err(err) = self.action(n) {
+            eprintln!("desktop action failed: {err}");
+            self.page = Page::Locked;
+            self.dirty = true;
+        }
+    }
+    fn hit(&self) -> Option<usize> {
+        let (x, y) = self.pos;
+        match self.page {
+            Page::Home if (1152..1352).contains(&y) && (32..688).contains(&x) => {
+                Some(((x - 32) / 164) as usize)
+            }
+            Page::System | Page::Locked if (104..616).contains(&x) && (1216..1320).contains(&y) => {
+                Some(0)
+            }
+            _ => None,
+        }
+    }
+    fn submit(&self, handle: &QueueHandle<Self>, pixels: &[u8]) -> Result<()> {
+        let mut file = tempfile::tempfile()?;
+        file.write_all(pixels)?;
+        let shm = self.shm.as_ref().ok_or("no wl_shm")?;
+        let surface = self.surface.as_ref().ok_or("no wl_surface")?;
+        let pool = shm.create_pool(file.as_fd(), pixels.len() as i32, handle, ());
+        let buf = pool.create_buffer(
+            0,
+            WIDTH,
+            HEIGHT,
+            WIDTH * 4,
+            wl_shm::Format::Xrgb8888,
+            handle,
+            (),
+        );
+        pool.destroy();
+        surface.attach(Some(&buf), 0, 0);
+        surface.damage(0, 0, WIDTH, HEIGHT);
+        surface.commit();
+        Ok(())
+    }
+}
+impl Dispatch<wl_buffer::WlBuffer, ()> for Desktop {
+    fn event(
+        _: &mut Self,
+        buf: &wl_buffer::WlBuffer,
+        _: wl_buffer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        buf.destroy();
+    }
+}
+impl Dispatch<wl_registry::WlRegistry, ()> for Desktop {
+    fn event(
+        s: &mut Self,
+        r: &wl_registry::WlRegistry,
+        e: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        q: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = e
+        {
+            match interface.as_str() {
+                "wl_compositor" => {
+                    s.surface = Some(
+                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 1, q, ())
+                            .create_surface(q, ()),
+                    )
+                }
+                "wl_shm" => s.shm = Some(r.bind(name, 1, q, ())),
+                "wl_seat" => {
+                    r.bind::<wl_seat::WlSeat, _, _>(name, 7, q, ());
+                }
+                _ => {}
+            }
+        }
+    }
+}
+delegate_noop!(Desktop: ignore wl_surface::WlSurface);
+delegate_noop!(Desktop: ignore wl_compositor::WlCompositor);
+delegate_noop!(Desktop: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Desktop: ignore wl_shm::WlShm);
+impl Dispatch<wl_seat::WlSeat, ()> for Desktop {
+    fn event(
+        _: &mut Self,
+        seat: &wl_seat::WlSeat,
+        e: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        q: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(c),
+        } = e
+        {
+            if c.contains(wl_seat::Capability::Keyboard) {
+                seat.get_keyboard(q, ());
+            }
+            if c.contains(wl_seat::Capability::Pointer) {
+                seat.get_pointer(q, ());
+            }
+        }
+    }
+}
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
+    fn event(
+        s: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        e: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if matches!(e, wl_keyboard::Event::Enter { .. }) {
+            eprintln!("desktop keyboard focus acquired");
+        }
+        if let wl_keyboard::Event::Key {
+            key,
+            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        } = e
+        {
+            let count = if s.page == Page::Home { 4 } else { 1 };
+            match key {
+                88 if s.page == Page::Home
+                    && std::fs::read_to_string("/proc/cmdline")
+                        .unwrap_or_default()
+                        .split_whitespace()
+                        .any(|arg| arg == "velox.verify=1") =>
+                {
+                    let _ = std::fs::write("/run/velox-ui/finish", "done");
+                }
+                28 | 57 => s.click(s.focus.unwrap_or(0)),
+                1 if s.page == Page::System => s.click(0),
+                1 => {
+                    let _ = s.lock();
+                }
+                15 | 106 | 105 => {
+                    let step = if key == 105 { count - 1 } else { 1 };
+                    s.focus = Some(s.focus.map_or(0, |i| (i + step) % count));
+                    s.dirty = true;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+impl Dispatch<wl_pointer::WlPointer, ()> for Desktop {
+    fn event(
+        s: &mut Self,
+        _: &wl_pointer::WlPointer,
+        e: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wl_pointer::{ButtonState, Event::*};
+        match e {
+            Enter {
+                surface_x,
+                surface_y,
+                ..
+            }
+            | Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => s.pos = (surface_x as i32, surface_y as i32),
+            Button {
+                button: 272,
+                state: WEnum::Value(ButtonState::Pressed),
+                ..
+            } => s.pressed = s.hit(),
+            Button {
+                button: 272,
+                state: WEnum::Value(ButtonState::Released),
+                ..
+            } => {
+                if let Some(n) = s.pressed.take() {
+                    if Some(n) == s.hit() {
+                        s.click(n);
+                    }
+                }
+            }
+            Leave { .. } => s.pressed = None,
+            _ => {}
+        }
+    }
+}
+fn main() -> Result<()> {
+    let start = Instant::now();
+    let socket = loop {
+        match UnixStream::connect(SOCKET) {
+            Ok(s) => break s,
+            Err(_) if start.elapsed() < Duration::from_secs(45) => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
+            Err(err) => return Err(err.into()),
+        }
+    };
+    let connection = Connection::from_socket(socket)?;
+    let mut queue = connection.new_event_queue();
+    let mut desktop = Desktop::default();
+    let q = queue.handle();
+    connection.display().get_registry(&q, ());
+    queue.roundtrip(&mut desktop)?;
+    queue.roundtrip(&mut desktop)?;
+    desktop.lock()?;
+    let mut canvas = paint::Canvas::new()?;
+    let mut minute = 0;
+    let mut check = Instant::now();
+    loop {
+        if let Some(guard) = queue.prepare_read() {
+            if let Err(err) = guard.read() {
+                if !matches!(&err,wayland_client::backend::WaylandError::Io(e) if e.kind()==std::io::ErrorKind::WouldBlock)
+                {
+                    return Err(err.into());
+                }
+            }
+        }
+        queue.dispatch_pending(&mut desktop)?;
+        if check.elapsed() >= Duration::from_secs(1) {
+            check = Instant::now();
+            if desktop.page != Page::Locked {
+                match velox_session::call("status") {
+                    Ok(v) if v.starts_with("OK state=ready ") => {
+                        if desktop.probe && v.contains(" pid=0 ") {
+                            desktop.probe = false;
+                            desktop.notice = "Probe offline";
+                            desktop.dirty = true;
+                        }
+                    }
+                    _ => {
+                        desktop.page = Page::Locked;
+                        desktop.dirty = true;
+                    }
+                }
+            }
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)?
+            .as_secs()
+            / 60;
+        if desktop.dirty || now != minute {
+            minute = now;
+            let pixels = canvas.draw(&desktop, now);
+            desktop.submit(&q, &pixels)?;
+            desktop.dirty = false;
+            eprintln!(
+                "desktop page={:?} night={} probe={}",
+                desktop.page, desktop.night, desktop.probe
+            );
+        }
+        queue.flush()?;
+        std::thread::sleep(Duration::from_millis(16));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locked_surface_never_selects_dock_items() {
+        let mut d = Desktop::default();
+        for (x, y, action) in [
+            (103, 1216, None),
+            (104, 1216, Some(0)),
+            (615, 1319, Some(0)),
+            (616, 1320, None),
+        ] {
+            d.pos = (x, y);
+            assert_eq!(d.hit(), action);
+        }
+    }
+
+    #[test]
+    fn four_disjoint_dock_targets() {
+        let mut d = Desktop {
+            page: Page::Home,
+            ..Default::default()
+        };
+        for index in 0..4 {
+            d.pos = (114 + 164 * index, 1226);
+            assert_eq!(d.hit(), Some(index as usize));
+        }
+        d.pos = (40, 1352);
+        assert_eq!(d.hit(), None);
+    }
+
+    #[test]
+    fn system_returns_to_same_theme() {
+        let mut d = Desktop {
+            page: Page::Home,
+            ..Default::default()
+        };
+        d.action(1).unwrap();
+        d.action(2).unwrap();
+        assert_eq!(d.page, Page::System);
+        d.action(0).unwrap();
+        assert_eq!(d.page, Page::Home);
+        assert!(d.night);
+    }
+}

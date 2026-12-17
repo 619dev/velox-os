@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+trap 'echo "VELOX-M3 FAIL"; journalctl -b -u velox-desktop -u velox-display --no-pager -n 35' EXIT
+systemctl start velox-desktop
+for i in $(seq 1 180); do
+    test ! -f /run/velox-ui/finish || break
+    sleep 1
+done
+test -f /run/velox-ui/finish
+systemctl is-active --quiet velox-desktop
+systemctl is-active --quiet velox-display
+test -S /run/velox-display/wayland
+test "$(stat -c %U:%G /run/velox-display/wayland)" = vdisplay:vcontrol
+setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl status | grep '^OK state=ready'
+echo 'VELOX-M3 PASS B4'
+trap - EXIT

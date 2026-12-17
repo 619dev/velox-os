@@ -20,6 +20,7 @@ if test -x /usr/lib/velox/check-session; then
     /usr/lib/velox/check-session
     systemctl is-system-running --wait
 fi
+if test -x /usr/lib/velox/check-display; then /usr/lib/velox/check-display; fi
 echo "VELOX-M1 PASS systemd=running multi-user=active"
 trap - EXIT
 systemctl poweroff --no-block

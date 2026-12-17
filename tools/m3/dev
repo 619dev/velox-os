@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+docker run --rm --network none -v "$PWD:/src:ro" -v velox-m3-target:/work/target velox-m0:arm64 sh /src/tools/m3/compile.sh

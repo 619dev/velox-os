@@ -1,9 +1,11 @@
 # Velox OS 0.1 · QEMU ARM64
 
-在装有 QEMU 10.0.13、GNU tar、gzip、sha256sum 的 Linux 环境解压，进入 bundle 目录后运行 `./boot --verify`。预期在串口上看到 VELOX-M1 PASS 和关机。运行 `./boot` 可停留在串口登录提示，未配置登录口令，按 Ctrl+C 结束模拟器。启动器校验摘要，使用临时写入层，退出丢弃所有更改。损坏时重新解包。
+在有 QEMU 10.0.13、GNU tar、gzip 和 sha256sum 的 Linux 机器上解包。请预留 8 GiB 空间。仅用于模拟器，禁止刷入手机。包内 packages.txt 记录系统包版本，许可文件在客体 /usr/share/doc 中。
 
-启动参数以 boot 文件为准。virt-9.2、GICv3、TCG、两核 Cortex-A57、3072 MiB、无网卡，PL011 使用标准输入输出。直接加载 Image 和 initrd.img，整盘 /dev/vda 为 ext4，先只读后读写。保留 VirtIO GPU、键盘和绝对指针，M1 和 M2 不提供桌面。请预留 8 GiB 磁盘空间，使用支持稀疏文件的解包工具。禁止用于手机刷机。
+进入 bundle 后运行 `./boot`。启动器先校验摘要，使用临时写入层，退出丢弃所有更改。出现校验错误请重新解包。没有默认登录密码。M1 和 M2 只有串口。M3 默认使用宿主 QEMU 的图形前端，需要安装相应的 GUI 后端。无图形环境可将 VELOX_VNC 设置为用户私有目录中的 Unix 套接字绝对路径，并用支持本地套接字的 VNC 查看器连接。不要直接开放公网端口。
 
-系统包与版本见 packages.txt，组件许可见客体 /usr/share/doc 下各包的 copyright。开发验证包不提供安装服务或安全更新保证。
+M3 首次显示锁屏后按回车或点击 Unlock。Tab 和方向键移动焦点，回车或空格确认，Esc 返回或锁定。桌面工具栏可启停无界面探针、切换主题、查看系统信息及锁屏。退出普通模式可终止本次模拟器进程。当前不保存设置。
 
-可选环境变量 VELOX_QMP 指定仅当前用户可访问的本地 Unix 套接字路径。验收时通过该通道查询运行状态与 CPU 数，不开放 TCP 端口。
+自动验收使用 `./boot --verify`。M1 与 M2 自检后自动关机。M3 会先复验基础服务，再打开本地 display.sock 等待输入。手动验收可用 VNC 查看器连接该套接字，在桌面按 F12 完成验证并关机。完整的键盘和指针注入、截屏核验由仓库内 tools/m3/m3 verify 执行。VELOX_QMP 可指定私有 QMP Unix 套接字路径。
+
+启动参数以 boot 为准。virt-9.2、GICv3、TCG、两核 Cortex-A57、3072 MiB、无网卡，PL011 使用标准输入输出。直接加载 Image 和 initrd.img，整盘 /dev/vda 为 ext4，先只读后读写。M3 请求 VirtIO GPU 720 × 1440 竖屏与 VirtIO 键盘、绝对指针。开发验证包不提供生产安全保证。

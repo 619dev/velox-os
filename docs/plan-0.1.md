@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [系统架构](architecture.md) · [技术选型](technology.md) · [开发规范](development.md) · [验证计划](validation.md)
 
-**状态：[M0 环境预检](m0.md)、[M1 最小启动包](m1.md)和 [M2 会话服务](m2.md)已通过，M3～M6 尚未执行。** 下文保留原始预算和验收要求，实测配置以各里程碑记录为准。
+**状态：[M0 环境预检](m0.md)、[M1 最小启动包](m1.md)、[M2 会话服务](m2.md)和 [M3 图形桌面](m3.md)已通过，M4～M6 尚未执行。** 下文保留原始预算和验收要求，实测配置以各里程碑记录为准。
 
 ## 1. 交付目标
 
@@ -167,4 +167,4 @@
 - [QEMU Arm virt](https://www.qemu.org/docs/master/system/arm/virt.html) 与 [VirtIO GPU](https://www.qemu.org/docs/master/system/devices/virtio/virtio-gpu.html) 用于核对 64 位 CPU、设备树、串口及显式显示设备。实际参数以冻结的模拟器版本为准。
 - [Linux AArch64 启动要求](https://docs.kernel.org/arch/arm64/booting.html) 用于核对内核格式与早期启动条件。
 - [Debian trixie 的 mmdebstrap 手册](https://manpages.debian.org/trixie/mmdebstrap/mmdebstrap.1.en.html) 用于核对最小根目录及镜像输出方式。
-- [Smithay DRM 后端文档](https://docs.rs/smithay/latest/smithay/backend/drm/index.html) 用于评估帧缓冲和渲染器接口。选定组合仍需 M3 验证。
+- [Smithay DRM 后端文档](https://docs.rs/smithay/latest/smithay/backend/drm/index.html) 用于评估帧缓冲和渲染器接口。M3 组合见[实测记录](m3.md)。

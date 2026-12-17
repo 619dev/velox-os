@@ -8,6 +8,9 @@ rustc -vV
 cargo -V
 rustc -vV | grep -qx 'host: aarch64-unknown-linux-gnu'
 cp -r /src/Cargo.toml /src/Cargo.lock /src/tests /src/services .
+# Earlier milestones only contain local crates. Exclude the later graphics workspace.
+sed -i 's/, "shell"//' Cargo.toml
+cargo generate-lockfile --offline
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --frozen -- -D warnings
 cargo build --release --frozen

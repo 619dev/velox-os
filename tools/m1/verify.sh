@@ -33,6 +33,9 @@ with socket.socket(socket.AF_UNIX) as sock:
             raise RuntimeError(value)
     print("VELOX-M1 QMP running cpus=2")
 PY
+if [ "$STAGE" = m3 ]; then
+    timeout 250 python3 /display.py
+fi
 wait "$vm"
 trap - ERR
 cat /work/serial.log
@@ -48,8 +51,13 @@ grep -q 'EXT4-fs (vda): re-mounted .* r/w' /work/serial.log
 if grep -Eq 'Kernel panic|VELOX-M1 FAIL|Failed to start|Emergency Mode' /work/serial.log; then
     exit 1
 fi
-if [ "$STAGE" = m2 ]; then
+if [ "$STAGE" != m1 ]; then
     for marker in devices= untrusted= worker= lock= manager= 'PASS B3'; do
         grep -q "^VELOX-M2 $marker" /work/serial.log
     done
+fi
+
+if [ "$STAGE" = m3 ]; then
+    grep -q '^VELOX-M3 PASS B4' /work/serial.log
+    grep -q 'M3 protected output 720x1440' /work/serial.log
 fi

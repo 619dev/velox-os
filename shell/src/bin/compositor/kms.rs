@@ -1,0 +1,84 @@
+use smithay::{
+    backend::drm::DrmDeviceFd,
+    reexports::drm::{
+        buffer::{Buffer, DrmFourcc},
+        control::{Device, Mode, connector, crtc, dumbbuffer::DumbBuffer, framebuffer},
+    },
+};
+use std::{fs::OpenOptions, os::fd::OwnedFd};
+use velox_shell::{HEIGHT, Result, WIDTH};
+
+pub struct Output {
+    card: DrmDeviceFd,
+    connector: connector::Handle,
+    crtc: crtc::Handle,
+    mode: Mode,
+    buffers: [(DumbBuffer, framebuffer::Handle); 2],
+    next: usize,
+}
+
+impl Output {
+    pub fn open() -> Result<Self> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/dri/card0")?;
+        let card = DrmDeviceFd::new(OwnedFd::from(file).into());
+        let res = card.resource_handles()?;
+        let output = res
+            .connectors()
+            .iter()
+            .filter_map(|c| card.get_connector(*c, true).ok())
+            .find(|c| c.state() == connector::State::Connected)
+            .ok_or("no connected output")?;
+        let mode = *output
+            .modes()
+            .iter()
+            .find(|m| m.size() == (WIDTH as u16, HEIGHT as u16))
+            .ok_or("missing portrait mode")?;
+        let crtc = *res.crtcs().first().ok_or("no crtc")?;
+        let allocate = || -> Result<_> {
+            let buf =
+                card.create_dumb_buffer((WIDTH as u32, HEIGHT as u32), DrmFourcc::Xrgb8888, 32)?;
+            let fb = card.add_framebuffer(&buf, 24, 32)?;
+            Ok((buf, fb))
+        };
+        let buffers = [allocate()?, allocate()?];
+        Ok(Self {
+            card,
+            connector: output.handle(),
+            crtc,
+            mode,
+            buffers,
+            next: 0,
+        })
+    }
+
+    pub fn present(&mut self, pixels: &[u8]) -> Result<()> {
+        let (buf, fb) = &mut self.buffers[self.next];
+        let pitch = buf.pitch() as usize;
+        let stride = WIDTH as usize * 4;
+        if pixels.len() != stride * HEIGHT as usize || pitch < stride {
+            return Err("bad stride".into());
+        }
+        {
+            let mut map = self.card.map_dumb_buffer(buf)?;
+            for (row, src) in map
+                .as_mut()
+                .chunks_exact_mut(pitch)
+                .zip(pixels.chunks_exact(stride))
+            {
+                row[..stride].copy_from_slice(src);
+            }
+        }
+        self.card.set_crtc(
+            self.crtc,
+            Some(*fb),
+            (0, 0),
+            &[self.connector],
+            Some(self.mode),
+        )?;
+        self.next ^= 1;
+        Ok(())
+    }
+}
