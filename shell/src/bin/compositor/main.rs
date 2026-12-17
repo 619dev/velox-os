@@ -24,7 +24,7 @@ use smithay::{
         drm::buffer::DrmFourcc,
         wayland_server::{
             Client, Display, Resource,
-            backend::ClientData,
+            backend::{ClientData, ClientId, DisconnectReason},
             protocol::{wl_buffer::WlBuffer, wl_surface::WlSurface},
         },
     },
@@ -47,17 +47,29 @@ use smithay::{
 };
 use std::os::unix::fs::PermissionsExt;
 use std::{
-    io,
-    os::unix::net::UnixListener,
-    sync::Arc,
+    io::{self, Read, Write},
+    net::Shutdown,
+    os::unix::net::{UnixListener, UnixStream},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 use velox_shell::APP_SOCKET;
 use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
 
 #[derive(Default)]
-struct Peer(CompositorClientState, bool);
-impl ClientData for Peer {}
+struct Peer {
+    compositor: CompositorClientState,
+    application: bool,
+    disconnected: AtomicBool,
+}
+impl ClientData for Peer {
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {
+        self.disconnected.store(true, Ordering::Release);
+    }
+}
 struct State {
     xdg: XdgShellState,
     top: Option<ToplevelSurface>,
@@ -75,7 +87,7 @@ impl State {
 }
 fn is_app(s: &WlSurface) -> bool {
     s.client()
-        .is_some_and(|c| c.get_data::<Peer>().is_some_and(|p| p.1))
+        .is_some_and(|c| c.get_data::<Peer>().is_some_and(|p| p.application))
 }
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
@@ -112,7 +124,7 @@ impl CompositorHandler for State {
         &client
             .get_data::<Peer>()
             .expect("registered Wayland peer")
-            .0
+            .compositor
     }
     fn commit(&mut self, s: &WlSurface) {
         on_commit_buffer_handler::<Self>(s);
@@ -201,11 +213,31 @@ fn render(
     out.present(r.map_texture(&data)?)
 }
 
+fn watch_session() -> Result<UnixStream> {
+    let mut watch = UnixStream::connect(velox_session::CONTROL)?;
+    watch.set_read_timeout(Some(velox_session::WAIT))?;
+    watch.write_all(b"V1 watch-display\n")?;
+    if velox_session::line(&mut watch)? != "OK WATCHING" {
+        return Err("session watch denied".into());
+    }
+    watch.set_nonblocking(true)?;
+    Ok(watch)
+}
+
+fn connected(mut socket: &UnixStream) -> bool {
+    let mut byte = [0u8];
+    matches!(socket.read(&mut byte),Err(e) if e.kind()==io::ErrorKind::WouldBlock)
+}
+
 fn main() -> Result<()> {
     let mut output = kms::Output::open()?;
     let mut renderer = PixmanRenderer::new()?;
     render(&mut renderer, &mut output, None, None)?;
     eprintln!("M3 protected output 720x1440");
+    if std::env::args().nth(1).as_deref() == Some("--protect") {
+        let _ = velox_session::call("lock");
+        return Ok(());
+    }
     let mut display = Display::<State>::new()?;
     let mut dh = display.handle();
     let mut seats = SeatState::new();
@@ -254,11 +286,25 @@ fn main() -> Result<()> {
     let mut visible = false;
     loop {
         let (stream, _) = socket.accept()?;
-        let _client = dh.insert_client(stream, Arc::new(Peer::default()))?;
+        let watch = match watch_session() {
+            Ok(watch) => watch,
+            Err(err) => {
+                eprintln!("M5 session unavailable: {err}");
+                continue;
+            }
+        };
+        let shell = stream.try_clone()?;
+        let mut app = None;
+        let peer = Arc::new(Peer::default());
+        dh.insert_client(stream, peer.clone())?;
         let mut focused = None;
         loop {
             display.dispatch_clients(&mut state)?;
-            if state.surface.as_ref().is_some_and(|s| !s.is_alive()) {
+            if peer.disconnected.load(Ordering::Acquire)
+                || !connected(&watch)
+                || state.surface.as_ref().is_some_and(|s| !s.is_alive())
+            {
+                eprintln!("M5 revoke focus");
                 break;
             }
             if state
@@ -280,7 +326,14 @@ fn main() -> Result<()> {
                         && velox_session::call("foreground")
                             .is_ok_and(|v| v == format!("OK counter={pid}"))
                     {
-                        dh.insert_client(stream, Arc::new(Peer(Default::default(), true)))?;
+                        app = Some(stream.try_clone()?);
+                        dh.insert_client(
+                            stream,
+                            Arc::new(Peer {
+                                application: true,
+                                ..Peer::default()
+                            }),
+                        )?;
                         eprintln!("M4 connected uid=61005 pid={pid}");
                     }
                 }
@@ -317,6 +370,10 @@ fn main() -> Result<()> {
                     Err(e) => return Err(e.into()),
                 };
                 for event in events {
+                    // Discard queued input while the replacement shell has no lock frame.
+                    if state.surface.is_none() {
+                        continue;
+                    }
                     let serial = SERIAL_COUNTER.next_serial();
                     match event.destructure() {
                         EventSummary::AbsoluteAxis(_, axis, v)
@@ -388,9 +445,26 @@ fn main() -> Result<()> {
             display.flush_clients()?;
             std::thread::sleep(Duration::from_millis(12));
         }
+        keyboard.set_focus(&mut state, None, SERIAL_COUNTER.next_serial());
+        pointer.motion(
+            &mut state,
+            None,
+            &MotionEvent {
+                location: (0., 0.).into(),
+                serial: SERIAL_COUNTER.next_serial(),
+                time: start.elapsed().as_millis() as u32,
+            },
+        );
+        if let Some(stream) = app {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        let _ = shell.shutdown(Shutdown::Both);
         state.window = None;
         state.top = None;
         state.surface = None;
         render(&mut renderer, &mut output, None, None)?;
+        eprintln!("M5 shield active");
+        let _ = velox_session::call("lock");
+        visible = false;
     }
 }

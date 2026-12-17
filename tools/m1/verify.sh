@@ -33,7 +33,7 @@ with socket.socket(socket.AF_UNIX) as sock:
             raise RuntimeError(value)
     print("VELOX-M1 QMP running cpus=2")
 PY
-if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
     timeout 250 python3 /display.py
 fi
 wait "$vm"
@@ -57,11 +57,11 @@ if [ "$STAGE" != m1 ]; then
     done
 fi
 
-if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
     grep -q '^VELOX-M3 PASS B4' /work/serial.log
     grep -q 'M3 protected output 720x1440' /work/serial.log
 fi
-if [ "$STAGE" = m4 ]; then
+if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
     python3 - <<'PY'
 import re
 from pathlib import Path

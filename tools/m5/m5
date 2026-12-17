@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+run_fault() {
+    dir="$PWD/out/m5/$1-$2"
+    mkdir -p "$dir"
+    echo "Testing $1 round $2"
+    docker run --rm -i --network none -e VELOX_FAULT="$1" \
+      -v "$PWD/out/m5/velox-0.1-m5-arm64.tar.gz:/archive.tar.gz:ro" \
+      -v "$dir:/proof" -v "$PWD/tools/m3/display.py:/display.py:ro" \
+      -v "$PWD/tools/m5/faults.py:/faults.py:ro" velox-m0:arm64 bash -s \
+      <tools/m5/faults.sh >"$dir/result.log" 2>&1 || { tail -25 "$dir/result.log"; return 1; }
+    grep '^VELOX-M5 PASS' "$dir/result.log"
+}
+case "${1:-}" in
+  fetch|test) exec tools/m3/m3 "$1" ;;
+  build|verify) VELOX_STAGE=m5 exec tools/m1/m1 "$1" ;;
+  faults)
+    for round in 1 2 3; do
+        run_fault shell "$round" &
+        first=$!
+        result=0
+        run_fault display "$round" || result=1
+        wait "$first" || result=1
+        test "$result" = 0
+    done ;;
+  *) echo "usage: $0 fetch|test|build|verify|faults" >&2; exit 2 ;;
+esac

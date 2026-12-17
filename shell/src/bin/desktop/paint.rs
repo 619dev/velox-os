@@ -210,7 +210,13 @@ impl Canvas {
                 panel(&mut p, 32., 740., 656., 612., 40., bg);
                 text(&mut p, &self.bold, "Velox OS", 360, 860, 56., fg);
                 for (i, t) in [
-                    if d.m4 { "0.1   /   M4" } else { "0.1   /   M3" },
+                    if std::path::Path::new("/usr/lib/velox/check-faults").exists() {
+                        "0.1   /   M5"
+                    } else if d.m4 {
+                        "0.1   /   M4"
+                    } else {
+                        "0.1   /   M3"
+                    },
                     "Linux ARM64",
                     "Smithay   ·   Pixman",
                     "720 × 1440",

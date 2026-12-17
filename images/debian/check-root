@@ -16,6 +16,12 @@ echo "VELOX-M1 root=$(findmnt -rn -o SOURCE,FSTYPE,OPTIONS /) write=ok"
 echo "VELOX-M1 pid1=$(readlink /proc/1/exe) kernel=$(uname -r) arch=$(uname -m)"
 systemctl is-system-running --wait
 systemctl is-active --quiet multi-user.target
+if grep -q 'velox.fault=' /proc/cmdline && test -x /usr/lib/velox/check-faults; then
+    /usr/lib/velox/check-faults
+    trap - EXIT
+    systemctl poweroff --no-block
+    exit 0
+fi
 if test -x /usr/lib/velox/check-session; then
     /usr/lib/velox/check-session
     systemctl is-system-running --wait

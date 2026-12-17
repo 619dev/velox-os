@@ -39,7 +39,7 @@ def capture(name, x, y, color, seconds=22, digit=None):
             center = len(data) - 720 * 1440 * 3 + (720 * 564 + 360) * 3
             if last == color and (digit is None or data[center:center+3].hex() == digit):
                 command("screendump", filename=str(output / (name+".png")), format="png")
-                stage = "M4" if os.environ.get("STAGE") == "m4" else "M3"
+                stage = os.environ.get("STAGE", "m3").upper()
                 print(f"VELOX-{stage} frame={name} mode=720x1440 pixel={x},{y} rgb={last}", flush=True)
                 return data[-720*1440*3:]
     (output / "failed.ppm").write_bytes(data)
@@ -68,36 +68,37 @@ while b"desktop page=Locked" not in Path("/work/serial.log").read_bytes():
         raise TimeoutError("desktop did not reach lock screen")
     time.sleep(0.5)
 capture("lock", 175, 1250, "005bb8")
-started = time.monotonic()
-key("ret")
-home = capture("home", 360, 1170, "ffffff")
-key("esc")
-capture("relocked", 175, 1250, "005bb8")
-click(360, 1268)
-capture("pointer", 360, 1170, "ffffff")
-click(442, 1226)
-capture("system", 128, 800, "ffffff")
-key("esc")
-sample = (800 * 720 + 128) * 3
-capture("back", 128, 800, home[sample:sample+3].hex())
-if os.environ.get("STAGE") == "m4":
-    click(114, 1226)
-    capture("zero", 360, 348, "475569", digit="ffffff")
+if __name__ == "__main__":
+    started = time.monotonic()
     key("ret")
-    capture("one", 360, 348, "005bb8", digit="15202b")
-    click(360, 1200)
-    capture("closed", 360, 1170, "ffffff")
-click(278, 1226)
-capture("night", 360, 1170, "1b222a")
-if os.environ.get("STAGE") == "m4":
-    key("ret")
-    capture("reopened", 360, 348, "b6c2cf", digit="1b222a")
-    click(360, 1050)
-    capture("added", 360, 348, "8fc5ff", digit="f2f5f8")
+    home = capture("home", 360, 1170, "ffffff")
     key("esc")
-    capture("returned", 360, 1170, "1b222a")
-    elapsed = time.monotonic() - started
-    if elapsed > 60:
-        raise TimeoutError("B5 took over 60 seconds")
-    print(f"VELOX-M4 interactions={elapsed:.2f}s", flush=True)
-key("f12")
+    capture("relocked", 175, 1250, "005bb8")
+    click(360, 1268)
+    capture("pointer", 360, 1170, "ffffff")
+    click(442, 1226)
+    capture("system", 128, 800, "ffffff")
+    key("esc")
+    sample = (800 * 720 + 128) * 3
+    capture("back", 128, 800, home[sample:sample+3].hex())
+    if os.environ.get("STAGE") in ("m4", "m5"):
+        click(114, 1226)
+        capture("zero", 360, 348, "475569", digit="ffffff")
+        key("ret")
+        capture("one", 360, 348, "005bb8", digit="15202b")
+        click(360, 1200)
+        capture("closed", 360, 1170, "ffffff")
+    click(278, 1226)
+    capture("night", 360, 1170, "1b222a")
+    if os.environ.get("STAGE") in ("m4", "m5"):
+        key("ret")
+        capture("reopened", 360, 348, "b6c2cf", digit="1b222a")
+        click(360, 1050)
+        capture("added", 360, 348, "8fc5ff", digit="f2f5f8")
+        key("esc")
+        capture("returned", 360, 1170, "1b222a")
+        elapsed = time.monotonic() - started
+        if elapsed > 60:
+            raise TimeoutError("B5 took over 60 seconds")
+        print(f"VELOX-M4 interactions={elapsed:.2f}s", flush=True)
+    key("f12")

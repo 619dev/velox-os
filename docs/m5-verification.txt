@@ -1,0 +1,330 @@
+607b249cfc45f4dbf5d4e7507f1ba346875b28d6fbe3e36db3b9357dac83346c  velox-0.1-m5-arm64.tar.gz
+
+test tests::rolling_start_limit ... ok
+test tests::bounded_frames ... ok
+test tests::versioned_allowlist ... ok
+test tests::fail_closed_and_cancel_restart ... ok
+test tests::detects_channel_loss ... ok
+test tests::closing_counter_does_not_schedule_a_restart ... ok
+test tests::actions_are_separated ... ok
+test tests::each_launch_starts_at_zero ... ok
+test tests::ui_deadline ... ok
+test tests::four_disjoint_dock_targets ... ok
+test tests::locked_surface_never_selects_dock_items ... ok
+test tests::system_returns_to_same_theme ... ok
+
+QMP version: {'qemu': {'micro': 13, 'minor': 0, 'major': 10}, 'package': 'Debian 1:10.0.13+ds-0+deb13u1'}
+VELOX-M4 interactions=12.83s
+velox-0.1-arm64.raw: OK
+VELOX-M1 root=/dev/vda ext4 rw,relatime write=ok
+VELOX-M1 pid1=/usr/lib/systemd/systemd kernel=6.12.122+deb13-arm64 arch=aarch64
+VELOX-M2 PASS B3
+VELOX-M3 PASS B4
+VELOX-M1 PASS systemd=running multi-user=active
+[   54.389634] reboot: Power down
+velox-0.1-arm64.raw: OK
+VELOX-M4 PASS B5
+VELOX-M4 PASS B6
+
+[shell-1]
+[   28.590677] compositor[398]: M3 protected output 720x1440
+[   31.067204] compositor[398]: M4 focus=desktop
+[   33.428582] compositor[398]: M4 connected uid=61005 pid=476
+[   34.584076] compositor[398]: M4 focus=counter
+[   35.089799] counter[476]: M5 app input pid=476
+[   35.091048] counter[476]: M5 freeze UI
+[   39.533165] counter[476]: M5 ui stalled pid=476
+[   39.582304] compositor[398]: M4 focus=desktop
+[   40.619791] compositor[398]: M4 connected uid=61005 pid=604
+[   41.665500] compositor[398]: M4 focus=counter
+[   42.074732] counter[604]: M5 app input pid=604
+M5 inject=crash pid=604
+[   43.418376] compositor[398]: M4 focus=desktop
+[   44.463553] compositor[398]: M4 connected uid=61005 pid=653
+[   45.504622] compositor[398]: M4 focus=counter
+[   45.921857] counter[653]: M5 app input pid=653
+M5 stable desktop=400 display=398
+M5 inject=desktop pid=400
+[   47.815629] compositor[398]: M5 revoke focus
+[   48.088496] compositor[398]: M5 shield active
+[   52.445176] compositor[398]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=1
+M5 inject=desktop pid=707
+[   54.606635] compositor[398]: M5 revoke focus
+[   54.780889] compositor[398]: M5 shield active
+[   58.882666] compositor[398]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=2
+M5 inject=desktop pid=727
+[   61.407312] compositor[398]: M5 revoke focus
+[   61.587851] compositor[398]: M5 shield active
+OK state=locked generation=1 pid=0 retry=false
+velox-desktop.service: Start request repeated too quickly.
+M5 limited seconds=20
+OK state=locked generation=1 pid=0 retry=false
+VELOX-M5 guest-pass
+[   73.499123] compositor[781]: M3 protected output 720x1440
+[   74.558809] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=hang mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=responsive mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=crash mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=crash-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 frame=recovered mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=restarted mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=restarted-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=desktop-1 observed_ms=322 last_app_ms=276 samples=8 rgb=0f1419
+VELOX-M5 frame=desktop-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-1 keys=12 app_events=0
+VELOX-M5 shield=desktop-2 observed_ms=232 last_app_ms=0 samples=6 rgb=0f1419
+VELOX-M5 frame=desktop-2-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-2 keys=12 app_events=0
+VELOX-M5 shield=desktop-3 observed_ms=235 last_app_ms=0 samples=6 rgb=0f1419
+VELOX-M5 frame=limited mode=720x1440 pixel=360,564 rgb=0f1419
+VELOX-M5 blocked=desktop-3 keys=12 app_events=0
+VELOX-M5 PASS shell
+
+[display-1]
+[   28.809060] compositor[399]: M3 protected output 720x1440
+[   31.320499] compositor[399]: M4 focus=desktop
+[   33.387445] compositor[399]: M4 connected uid=61005 pid=478
+[   34.483988] compositor[399]: M4 focus=counter
+[   35.066420] counter[478]: M5 app input pid=478
+M5 inject=display pid=399
+[   37.546662] compositor[527]: M3 protected output 720x1440
+[   39.742109] compositor[541]: M3 protected output 720x1440
+[   41.858181] compositor[541]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked display
+[   44.785641] compositor[541]: M4 connected uid=61005 pid=574
+[   45.733296] compositor[541]: M4 focus=counter
+[   46.187171] counter[574]: M5 app input pid=574
+M5 inject=session pid=325
+[   47.756804] compositor[541]: M5 revoke focus
+[   48.028475] compositor[541]: M5 shield active
+[   52.585148] compositor[541]: M4 focus=desktop
+OK state=locked generation=0 pid=0 retry=false
+M5 locked session
+VELOX-M5 guest-pass
+[   59.662008] compositor[541]: M5 revoke focus
+[   59.907106] compositor[541]: M5 shield active
+[   60.611088] compositor[656]: M3 protected output 720x1440
+[   61.829272] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=display mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=display-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=display-1 observed_ms=774 last_app_ms=143 samples=18 rgb=0f1419
+VELOX-M5 frame=display-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=display-1 keys=12 app_events=0
+VELOX-M5 frame=unlocked mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=session mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=session-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=session-1 observed_ms=287 last_app_ms=241 samples=7 rgb=0f1419
+VELOX-M5 frame=session-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=session-1 keys=12 app_events=0
+VELOX-M5 PASS display
+
+[shell-2]
+[   28.542731] compositor[397]: M3 protected output 720x1440
+[   31.017637] compositor[397]: M4 focus=desktop
+[   32.983167] compositor[397]: M4 connected uid=61005 pid=471
+[   34.028452] compositor[397]: M4 focus=counter
+[   34.446663] counter[471]: M5 app input pid=471
+[   34.451146] counter[471]: M5 freeze UI
+[   38.664198] counter[471]: M5 ui stalled pid=471
+[   38.743156] compositor[397]: M4 focus=desktop
+[   39.717171] compositor[397]: M4 connected uid=61005 pid=593
+[   40.755123] compositor[397]: M4 focus=counter
+[   41.167299] counter[593]: M5 app input pid=593
+M5 inject=crash pid=593
+[   42.623038] compositor[397]: M4 focus=desktop
+[   43.617705] compositor[397]: M4 connected uid=61005 pid=649
+[   44.623216] compositor[397]: M4 focus=counter
+[   45.077080] counter[649]: M5 app input pid=649
+M5 stable desktop=399 display=397
+M5 inject=desktop pid=399
+[   46.908689] compositor[397]: M5 revoke focus
+[   47.100983] compositor[397]: M5 shield active
+[   51.257355] compositor[397]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=1
+M5 inject=desktop pid=699
+[   53.644180] compositor[397]: M5 revoke focus
+[   53.788869] compositor[397]: M5 shield active
+[   58.248151] compositor[397]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=2
+M5 inject=desktop pid=719
+[   60.386393] compositor[397]: M5 revoke focus
+[   60.557387] compositor[397]: M5 shield active
+OK state=locked generation=1 pid=0 retry=false
+velox-desktop.service: Start request repeated too quickly.
+M5 limited seconds=20
+OK state=locked generation=1 pid=0 retry=false
+VELOX-M5 guest-pass
+[   72.420799] compositor[771]: M3 protected output 720x1440
+[   73.653431] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=hang mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=responsive mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=crash mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=crash-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 frame=recovered mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=restarted mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=restarted-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=desktop-1 observed_ms=269 last_app_ms=224 samples=7 rgb=0f1419
+VELOX-M5 frame=desktop-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-1 keys=12 app_events=0
+VELOX-M5 shield=desktop-2 observed_ms=186 last_app_ms=0 samples=5 rgb=0f1419
+VELOX-M5 frame=desktop-2-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-2 keys=12 app_events=0
+VELOX-M5 shield=desktop-3 observed_ms=236 last_app_ms=0 samples=6 rgb=0f1419
+VELOX-M5 frame=limited mode=720x1440 pixel=360,564 rgb=0f1419
+VELOX-M5 blocked=desktop-3 keys=12 app_events=0
+VELOX-M5 PASS shell
+
+[display-2]
+[   28.790709] compositor[398]: M3 protected output 720x1440
+[   31.171044] compositor[398]: M4 focus=desktop
+[   33.058655] compositor[398]: M4 connected uid=61005 pid=473
+[   34.144563] compositor[398]: M4 focus=counter
+[   34.885076] counter[473]: M5 app input pid=473
+M5 inject=display pid=398
+[   37.161055] compositor[527]: M3 protected output 720x1440
+[   39.123617] compositor[539]: M3 protected output 720x1440
+[   41.237292] compositor[539]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked display
+[   44.401239] compositor[539]: M4 connected uid=61005 pid=577
+[   45.451563] compositor[539]: M4 focus=counter
+[   45.794245] counter[577]: M5 app input pid=577
+M5 inject=session pid=324
+[   47.368317] compositor[539]: M5 revoke focus
+[   47.556693] compositor[539]: M5 shield active
+[   51.840138] compositor[539]: M4 focus=desktop
+OK state=locked generation=0 pid=0 retry=false
+M5 locked session
+VELOX-M5 guest-pass
+[   59.215806] compositor[539]: M5 revoke focus
+[   59.438207] compositor[539]: M5 shield active
+[   60.186918] compositor[655]: M3 protected output 720x1440
+[   61.456516] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=display mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=display-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=display-1 observed_ms=771 last_app_ms=140 samples=18 rgb=0f1419
+VELOX-M5 frame=display-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=display-1 keys=12 app_events=0
+VELOX-M5 frame=unlocked mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=session mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=session-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=session-1 observed_ms=288 last_app_ms=245 samples=7 rgb=0f1419
+VELOX-M5 frame=session-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=session-1 keys=12 app_events=0
+VELOX-M5 PASS display
+
+[shell-3]
+[   27.297437] compositor[396]: M3 protected output 720x1440
+[   29.669940] compositor[396]: M4 focus=desktop
+[   31.764010] compositor[396]: M4 connected uid=61005 pid=473
+[   32.842758] compositor[396]: M4 focus=counter
+[   33.574136] counter[473]: M5 app input pid=473
+[   33.575678] counter[473]: M5 freeze UI
+[   37.872575] counter[473]: M5 ui stalled pid=473
+[   37.925023] compositor[396]: M4 focus=desktop
+[   38.918194] compositor[396]: M4 connected uid=61005 pid=603
+[   40.102819] compositor[396]: M4 focus=counter
+[   40.832794] counter[603]: M5 app input pid=603
+M5 inject=crash pid=603
+[   42.273055] compositor[396]: M4 focus=desktop
+[   43.903544] compositor[396]: M4 connected uid=61005 pid=663
+[   44.917564] compositor[396]: M4 focus=counter
+[   45.576839] counter[663]: M5 app input pid=663
+M5 stable desktop=397 display=396
+M5 inject=desktop pid=397
+[   47.305617] compositor[396]: M5 revoke focus
+[   47.534030] compositor[396]: M5 shield active
+[   51.624119] compositor[396]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=1
+M5 inject=desktop pid=713
+[   54.379801] compositor[396]: M5 revoke focus
+[   54.858767] compositor[396]: M5 shield active
+[   58.772758] compositor[396]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked desktop=2
+M5 inject=desktop pid=733
+[   61.153904] compositor[396]: M5 revoke focus
+[   61.360536] compositor[396]: M5 shield active
+OK state=locked generation=1 pid=0 retry=false
+velox-desktop.service: Start request repeated too quickly.
+M5 limited seconds=20
+OK state=locked generation=1 pid=0 retry=false
+VELOX-M5 guest-pass
+[   73.350395] compositor[786]: M3 protected output 720x1440
+[   74.443208] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=hang mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=responsive mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=crash mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=crash-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 frame=recovered mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=restarted mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=restarted-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=desktop-1 observed_ms=280 last_app_ms=237 samples=7 rgb=0f1419
+VELOX-M5 frame=desktop-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-1 keys=12 app_events=0
+VELOX-M5 shield=desktop-2 observed_ms=496 last_app_ms=0 samples=9 rgb=0f1419
+VELOX-M5 frame=desktop-2-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=desktop-2 keys=12 app_events=0
+VELOX-M5 shield=desktop-3 observed_ms=278 last_app_ms=0 samples=7 rgb=0f1419
+VELOX-M5 frame=limited mode=720x1440 pixel=360,564 rgb=0f1419
+VELOX-M5 blocked=desktop-3 keys=12 app_events=0
+VELOX-M5 PASS shell
+
+[display-3]
+[   27.701254] compositor[396]: M3 protected output 720x1440
+[   30.120596] compositor[396]: M4 focus=desktop
+[   32.269448] compositor[396]: M4 connected uid=61005 pid=476
+[   33.299026] compositor[396]: M4 focus=counter
+[   34.046402] counter[476]: M5 app input pid=476
+M5 inject=display pid=396
+[   36.238196] compositor[525]: M3 protected output 720x1440
+[   38.266932] compositor[539]: M3 protected output 720x1440
+[   40.530152] compositor[539]: M4 focus=desktop
+OK state=locked generation=1 pid=0 retry=false
+M5 locked display
+[   43.914277] compositor[539]: M4 connected uid=61005 pid=576
+[   44.947573] compositor[539]: M4 focus=counter
+[   45.444799] counter[576]: M5 app input pid=576
+M5 inject=session pid=323
+[   46.932681] compositor[539]: M5 revoke focus
+[   47.183397] compositor[539]: M5 shield active
+[   51.651628] compositor[539]: M4 focus=desktop
+OK state=locked generation=0 pid=0 retry=false
+M5 locked session
+VELOX-M5 guest-pass
+[   59.179576] compositor[539]: M5 revoke focus
+[   59.361851] compositor[539]: M5 shield active
+[   60.148912] compositor[655]: M3 protected output 720x1440
+[   61.292783] reboot: Power down
+VELOX-M5 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=display mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=display-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=display-1 observed_ms=680 last_app_ms=94 samples=16 rgb=0f1419
+VELOX-M5 frame=display-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=display-1 keys=12 app_events=0
+VELOX-M5 frame=unlocked mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M5 frame=session mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M5 frame=session-one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M5 shield=session-1 observed_ms=326 last_app_ms=281 samples=8 rgb=0f1419
+VELOX-M5 frame=session-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 blocked=session-1 keys=12 app_events=0
+VELOX-M5 PASS display

@@ -32,6 +32,7 @@ impl Worker {
 
 #[derive(Default)]
 struct Session {
+    display_watch: Option<UnixStream>,
     unlocked: bool,
     generation: u64,
     worker: Option<Worker>,
@@ -173,6 +174,13 @@ fn serve(session: &mut Session, mut stream: UnixStream) -> io::Result<()> {
     stream.set_read_timeout(Some(WAIT))?;
     stream.set_write_timeout(Some(WAIT))?;
     let request = line(&mut stream)?;
+    // EOF revokes the compositor's entire focus generation, even across a fast restart.
+    if request == "V1 watch-display" {
+        session.handle(Some(Command::Lock));
+        writeln!(stream, "OK WATCHING")?;
+        session.display_watch = Some(stream);
+        return Ok(());
+    }
     writeln!(stream, "{}", session.handle(parse(&request)))
 }
 

@@ -229,6 +229,17 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
             ..
         } = e
         {
+            if std::fs::read_to_string("/proc/cmdline")
+                .unwrap_or_default()
+                .split_whitespace()
+                .any(|v| v.starts_with("velox.fault="))
+            {
+                eprintln!("M5 app input pid={}", std::process::id());
+                if key == 67 {
+                    eprintln!("M5 freeze UI");
+                    std::thread::sleep(Duration::from_secs(60));
+                }
+            }
             match key {
                 28 | 57 => s.activate(s.focus),
                 1 => s.closed = true,
@@ -325,7 +336,15 @@ impl Counter {
     }
 }
 
-fn heartbeat(theme: std::sync::mpsc::Sender<bool>) -> Result<()> {
+const UI_TIMEOUT: Duration = Duration::from_secs(4);
+fn stalled(age: Duration) -> bool {
+    age >= UI_TIMEOUT
+}
+
+fn heartbeat(
+    theme: std::sync::mpsc::Sender<bool>,
+    progress: std::sync::Arc<std::sync::Mutex<std::time::Instant>>,
+) -> Result<()> {
     use std::io::{Write, stdin, stdout};
     let notify = std::os::unix::net::UnixDatagram::unbound()?;
     notify.connect(std::env::var_os("NOTIFY_SOCKET").ok_or("no watchdog")?)?;
@@ -334,6 +353,10 @@ fn heartbeat(theme: std::sync::mpsc::Sender<bool>) -> Result<()> {
     let mut initialized = false;
     while let Ok(msg) = velox_session::line(&mut input) {
         if msg == "ping" {
+            if stalled(progress.lock().unwrap().elapsed()) {
+                eprintln!("M5 ui stalled pid={}", std::process::id());
+                std::process::exit(70);
+            }
             writeln!(output, "pong {}", std::process::id())?;
             output.flush()?;
             notify.send(b"WATCHDOG=1")?;
@@ -348,8 +371,10 @@ fn heartbeat(theme: std::sync::mpsc::Sender<bool>) -> Result<()> {
 }
 fn main() -> Result<()> {
     let (tx, rx) = std::sync::mpsc::channel();
+    let tick = std::sync::Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
+    let progress = tick.clone();
     let lease = std::thread::spawn(move || {
-        if let Err(err) = heartbeat(tx) {
+        if let Err(err) = heartbeat(tx, progress) {
             eprintln!("counter session ended: {err}");
         }
     });
@@ -375,6 +400,7 @@ fn main() -> Result<()> {
         FontSettings::default(),
     )?;
     while !lease.is_finished() {
+        *tick.lock().unwrap() = std::time::Instant::now();
         if let Some(guard) = queue.prepare_read() {
             if let Err(err) = guard.read() {
                 if !matches!(&err,wayland_client::backend::WaylandError::Io(e) if e.kind()==std::io::ErrorKind::WouldBlock)
@@ -405,6 +431,11 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ui_deadline() {
+        assert!(!stalled(UI_TIMEOUT - Duration::from_millis(1)));
+        assert!(stalled(UI_TIMEOUT));
+    }
     #[test]
     fn actions_are_separated() {
         let mut s = Counter::default();

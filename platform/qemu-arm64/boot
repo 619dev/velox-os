@@ -11,11 +11,16 @@ esac
 gpu=virtio-gpu-pci
 verify=${1:-}
 set -- -display none
-if grep -q '"version":"0.1-M[34]"' build-info.json; then
+if grep -q '"version":"0.1-M[345]"' build-info.json; then
     gpu=virtio-gpu-pci,xres=720,yres=1440
     umask 077
     if [ "$verify" = --verify ]; then
         args="$args systemd.unit=multi-user.target"
+        case "${VELOX_FAULT:-}" in
+            shell|display) args="$args velox.fault=$VELOX_FAULT" ;;
+            "") ;;
+            *) exit 2 ;;
+        esac
         set -- -vnc unix:display.sock
     elif [ -n "${VELOX_VNC:-}" ]; then
         set -- -vnc "unix:$VELOX_VNC"

@@ -1,0 +1,91 @@
+#!/bin/sh
+# Guest-only test driver. No arbitrary PID or command is accepted from the host.
+set -eu
+trap 'echo "VELOX-M5 FAIL"; journalctl -b --no-pager -n 24' EXIT
+grep -qw 'velox.verify=1' /proc/cmdline
+ctl() { setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl "$@"; }
+pid() { systemctl show -p MainPID --value "velox-$1.service"; }
+fault() {
+    victim=$(pid "$1")
+    test "$victim" -gt 1
+    echo "M5 inject=$1 pid=$victim"
+    kill -KILL "$victim"
+}
+locked() {
+    ctl status | grep '^OK state=locked .* pid=0 '
+    test "$(ctl start counter || test "$?" -eq 2)" = 'ERR LOCKED'
+}
+# The host sends Enter only after the window is visible and has focus.
+wait_one() {
+    for i in $(seq 1 200); do
+        app=$(ctl foreground | cut -d= -f2)
+        if test "$app" -gt 1 && test "$app" != "$previous" &&
+           journalctl -b "_PID=$app" -o cat --no-pager | grep -q "M4 count=1 pid=$app"; then
+            test "$(readlink /proc/$app/exe)" = /usr/lib/velox/counter
+            previous=$app
+            sleep 1
+            return
+        fi
+        sleep 0.2
+    done
+    exit 1
+}
+previous=0
+systemctl start velox-desktop
+desktop=$(pid desktop)
+display=$(pid display)
+manager=$(pid session)
+if grep -qw 'velox.fault=shell' /proc/cmdline; then
+    wait_one
+    echo "M5 inject=crash pid=$app"
+    kill -KILL "$app"
+    wait_one
+    test "$(pid desktop)" = "$desktop"
+    test "$(pid display)" = "$display"
+    echo "M5 stable desktop=$desktop display=$display"
+    start=$(cut -d. -f1 /proc/uptime)
+    for n in 1 2 3; do
+        fault desktop
+        sleep 6
+        locked
+        test "$(pid display)" = "$display"
+        test ! -d "/proc/$app"
+        if test "$n" -lt 3; then
+            test "$(pid desktop)" -gt 1
+            test "$(pid desktop)" != "$victim"
+            echo "M5 locked desktop=$n"
+        fi
+    done
+    elapsed=$(( $(cut -d. -f1 /proc/uptime) - start ))
+    test "$elapsed" -lt 60
+    test "$(pid desktop)" = 0
+    systemctl is-failed --quiet velox-desktop.service
+    journalctl --sync
+    journalctl -b -u velox-desktop.service -o cat --no-pager | grep -F 'Start request repeated too quickly'
+    echo "M5 limited seconds=$elapsed"
+    sleep 4
+    test "$(pid desktop)" = 0
+    locked
+else
+    grep -qw 'velox.fault=display' /proc/cmdline
+    wait_one
+    fault display
+    sleep 6
+    locked
+    test ! -d "/proc/$app"
+    test "$(pid display)" -gt 1
+    test "$(pid display)" != "$display"
+    test "$(pid desktop)" != "$desktop"
+    echo "M5 locked display"
+    wait_one
+    fault session
+    sleep 7
+    locked
+    test "$(pid session)" -gt 1
+    test "$(pid session)" != "$manager"
+    test ! -d "/proc/$app"
+    echo "M5 locked session"
+    sleep 4
+fi
+echo "VELOX-M5 guest-pass"
+trap - EXIT
