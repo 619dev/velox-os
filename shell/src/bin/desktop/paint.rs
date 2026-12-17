@@ -8,54 +8,7 @@ pub struct Canvas {
     bold: Font,
     wallpaper: Option<(bool, Pixmap)>,
 }
-fn color(c: u32) -> Color {
-    Color::from_rgba8((c >> 16) as u8, (c >> 8) as u8, c as u8, 255)
-}
-fn fill(p: &mut Pixmap, path: &Path, c: u32) {
-    let mut ink = Paint::default();
-    ink.set_color(color(c));
-    p.fill_path(path, &ink, FillRule::Winding, Transform::identity(), None);
-}
-fn circle(p: &mut Pixmap, x: f32, y: f32, r: f32, c: u32) {
-    if let Some(path) = PathBuilder::from_circle(x, y, r) {
-        fill(p, &path, c)
-    }
-}
-fn panel(p: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, r: f32, c: u32) {
-    let mut b = PathBuilder::new();
-    b.move_to(x + r, y);
-    b.line_to(x + w - r, y);
-    b.quad_to(x + w, y, x + w, y + r);
-    b.line_to(x + w, y + h - r);
-    b.quad_to(x + w, y + h, x + w - r, y + h);
-    b.line_to(x + r, y + h);
-    b.quad_to(x, y + h, x, y + h - r);
-    b.line_to(x, y + r);
-    b.quad_to(x, y, x + r, y);
-    b.close();
-    fill(p, &b.finish().unwrap(), c);
-}
-fn stroke(p: &mut Pixmap, pts: &[(f32, f32)], w: f32, c: u32) {
-    let mut b = PathBuilder::new();
-    b.move_to(pts[0].0, pts[0].1);
-    for &(x, y) in &pts[1..] {
-        b.line_to(x, y);
-    }
-    let mut ink = Paint::default();
-    ink.set_color(color(c));
-    p.stroke_path(
-        &b.finish().unwrap(),
-        &ink,
-        &Stroke {
-            width: w,
-            line_cap: LineCap::Round,
-            line_join: LineJoin::Round,
-            ..Default::default()
-        },
-        Transform::identity(),
-        None,
-    );
-}
+use velox_shell::ui::*;
 fn landscape(night: bool) -> Pixmap {
     let mut p = Pixmap::new(720, 1440).unwrap();
     let palette = if night {
@@ -147,30 +100,6 @@ fn landscape(night: bool) -> Pixmap {
     p
 }
 
-fn text(p: &mut Pixmap, font: &Font, label: &str, x: i32, baseline: i32, size: f32, c: u32) {
-    let width: f32 = label
-        .chars()
-        .map(|ch| font.metrics(ch, size).advance_width)
-        .sum();
-    let mut left = x as f32 - width / 2.;
-    for ch in label.chars() {
-        let (m, mask) = font.rasterize(ch, size);
-        for (i, a) in mask.into_iter().enumerate() {
-            let xx = left.round() as i32 + m.xmin + (i % m.width) as i32;
-            let yy = baseline - m.ymin - m.height as i32 + (i / m.width) as i32;
-            if !(0..720).contains(&xx) || !(0..1440).contains(&yy) {
-                continue;
-            }
-            let n = ((yy * 720 + xx) * 4) as usize;
-            for (dst, shift) in p.data_mut()[n..n + 3].iter_mut().zip([16, 8, 0]) {
-                *dst = ((u32::from(*dst) * (255 - u32::from(a))
-                    + ((c >> shift) & 255) * u32::from(a))
-                    / 255) as u8;
-            }
-        }
-        left += m.advance_width;
-    }
-}
 impl Canvas {
     pub fn new() -> Result<Self> {
         let font = |name: &str| -> Result<Font> {
@@ -216,7 +145,16 @@ impl Canvas {
             }
             panel(&mut p, 32., 1152., 656., 200., 40., bg);
             for (i, (label, c)) in [
-                (if d.probe { "Stop" } else { "Probe" }, accent),
+                (
+                    if d.m4 {
+                        "Counter"
+                    } else if d.probe {
+                        "Stop"
+                    } else {
+                        "Probe"
+                    },
+                    accent,
+                ),
                 ("Theme", 0x7554b5),
                 ("System", 0x11776c),
                 ("Lock", 0x384f68),
@@ -232,6 +170,10 @@ impl Canvas {
                 panel(&mut p, x - 51., 1175., 102., 102., 27., c);
                 let ink = if i == 0 { on } else { 0xffffff };
                 match i {
+                    0 if d.m4 => {
+                        stroke(&mut p, &[(x - 24., 1226.), (x + 24., 1226.)], 8., ink);
+                        stroke(&mut p, &[(x, 1202.), (x, 1250.)], 8., ink);
+                    }
                     0 => stroke(
                         &mut p,
                         &[
@@ -268,7 +210,7 @@ impl Canvas {
                 panel(&mut p, 32., 740., 656., 612., 40., bg);
                 text(&mut p, &self.bold, "Velox OS", 360, 860, 56., fg);
                 for (i, t) in [
-                    "0.1   /   M3",
+                    if d.m4 { "0.1   /   M4" } else { "0.1   /   M3" },
                     "Linux ARM64",
                     "Smithay   ·   Pixman",
                     "720 × 1440",

@@ -1,11 +1,10 @@
 #![forbid(unsafe_code)]
 mod paint;
 use std::{
-    io::Write,
-    os::{fd::AsFd, unix::net::UnixStream},
+    os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
-use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
+use velox_shell::{Result, SOCKET};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     protocol::{
@@ -31,6 +30,7 @@ struct Desktop {
     pos: (i32, i32),
     night: bool,
     probe: bool,
+    m4: bool,
     notice: &'static str,
     dirty: bool,
 }
@@ -46,6 +46,19 @@ impl Desktop {
             }
             Page::System => self.page = Page::Home,
             Page::Home => match n {
+                0 if self.m4 => {
+                    let request = if self.night {
+                        "start counter dark"
+                    } else {
+                        "start counter"
+                    };
+                    self.notice = match velox_session::call(request)?.as_str() {
+                        "OK STARTED" => "",
+                        "ERR RATE_LIMIT" => "Try again in one minute",
+                        "ERR BUSY" => "Counter is already running",
+                        _ => "Counter unavailable",
+                    };
+                }
                 0 => {
                     let reply =
                         velox_session::call(if self.probe { "stop" } else { "start probe" })?;
@@ -104,27 +117,6 @@ impl Desktop {
             }
             _ => None,
         }
-    }
-    fn submit(&self, handle: &QueueHandle<Self>, pixels: &[u8]) -> Result<()> {
-        let mut file = tempfile::tempfile()?;
-        file.write_all(pixels)?;
-        let shm = self.shm.as_ref().ok_or("no wl_shm")?;
-        let surface = self.surface.as_ref().ok_or("no wl_surface")?;
-        let pool = shm.create_pool(file.as_fd(), pixels.len() as i32, handle, ());
-        let buf = pool.create_buffer(
-            0,
-            WIDTH,
-            HEIGHT,
-            WIDTH * 4,
-            wl_shm::Format::Xrgb8888,
-            handle,
-            (),
-        );
-        pool.destroy();
-        surface.attach(Some(&buf), 0, 0);
-        surface.damage(0, 0, WIDTH, HEIGHT);
-        surface.commit();
-        Ok(())
     }
 }
 impl Dispatch<wl_buffer::WlBuffer, ()> for Desktop {
@@ -292,7 +284,10 @@ fn main() -> Result<()> {
     };
     let connection = Connection::from_socket(socket)?;
     let mut queue = connection.new_event_queue();
-    let mut desktop = Desktop::default();
+    let mut desktop = Desktop {
+        m4: std::path::Path::new("/usr/lib/velox/counter").exists(),
+        ..Desktop::default()
+    };
     let q = queue.handle();
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut desktop)?;
@@ -336,7 +331,7 @@ fn main() -> Result<()> {
         if desktop.dirty || now != minute {
             minute = now;
             let pixels = canvas.draw(&desktop, now);
-            desktop.submit(&q, &pixels)?;
+            velox_shell::client::submit(&desktop.shm, &desktop.surface, &q, &pixels)?;
             desktop.dirty = false;
             eprintln!(
                 "desktop page={:?} night={} probe={}",

@@ -3,7 +3,7 @@ set -euo pipefail
 cd /work
 mkdir root bundle
 label=${STAGE^^}
-if [ "$STAGE" = m3 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
     sh /src/tools/m3/compile.sh
 elif [ "$STAGE" = m2 ]; then
     sh /src/tools/m2/compile.sh
@@ -32,8 +32,9 @@ ln -sfn /usr/lib/systemd/system/multi-user.target root/etc/systemd/system/defaul
 if [ "$STAGE" != m1 ]; then
     sh /guest/m2/install.sh
 fi
-if [ "$STAGE" = m3 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
     bash /guest/m3/install.sh
+    if [ "$STAGE" = m4 ]; then bash /guest/m4/install.sh; fi
 fi
 python3 - "$abi" <<'PY'
 from pathlib import Path
@@ -59,8 +60,9 @@ install -m755 /platform/boot bundle/boot
 cp /platform/boot-profile.md bundle/
 cp /input/indices.txt bundle/apt-indices.txt
 sha256sum /tools/*.sh /tools/m1 /platform/* /guest/check-root /guest/packages.lock /guest/*.service > bundle/inputs.sha256
-if [ "$STAGE" = m3 ]; then
-    sha256sum /guest/m3/* /src/tools/m3/* /src/shell/Cargo.toml /src/shell/src/lib.rs /src/shell/src/bin/*/*.rs >> bundle/inputs.sha256
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
+    if [ "$STAGE" = m4 ]; then sha256sum /guest/m4/* /src/tools/m4/* >> bundle/inputs.sha256; fi
+    sha256sum /guest/m3/* /src/tools/m3/* /src/shell/Cargo.toml /src/shell/src/*.rs /src/shell/src/bin/*/*.rs >> bundle/inputs.sha256
 fi
 if [ "$STAGE" != m1 ]; then
     sha256sum /guest/m2/* /src/tools/m2/* /src/Cargo.* /src/services/session/Cargo.toml /src/services/session/src/{,bin/}*.rs >> bundle/inputs.sha256

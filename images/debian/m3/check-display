@@ -12,5 +12,17 @@ systemctl is-active --quiet velox-display
 test -S /run/velox-display/wayland
 test "$(stat -c %U:%G /run/velox-display/wayland)" = vdisplay:vcontrol
 setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl status | grep '^OK state=ready'
+if test -x /usr/lib/velox/counter; then
+    for i in $(seq 1 20); do
+        active=$(setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl foreground)
+        if test "$active" = "OK counter=0" && ! grep -qsx counter /proc/[0-9]*/comm; then
+            echo 'VELOX-M4 foreground=none process=gone'
+            break
+        fi
+        sleep 0.25
+    done
+    test "$active" = "OK counter=0"
+    if grep -qsx counter /proc/[0-9]*/comm; then exit 1; fi
+fi
 echo 'VELOX-M3 PASS B4'
 trap - EXIT

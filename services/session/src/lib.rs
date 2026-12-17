@@ -40,6 +40,8 @@ pub enum Command {
     Unlock,
     Lock,
     Start,
+    Counter(bool),
+    Foreground,
     Stop,
 }
 
@@ -48,6 +50,9 @@ pub fn parse(s: &str) -> Option<Command> {
         "V1 status" => Some(Command::Status),
         "V1 unlock" => Some(Command::Unlock),
         "V1 lock" => Some(Command::Lock),
+        "V1 start counter" => Some(Command::Counter(false)),
+        "V1 start counter dark" => Some(Command::Counter(true)),
+        "V1 foreground" => Some(Command::Foreground),
         "V1 start probe" => Some(Command::Start),
         "V1 stop" => Some(Command::Stop),
         _ => None,

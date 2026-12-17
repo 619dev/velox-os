@@ -1,0 +1,431 @@
+#![forbid(unsafe_code)]
+
+use std::{os::unix::net::UnixStream, time::Duration};
+use velox_shell::{APP_SOCKET, HEIGHT, Result, WIDTH};
+use wayland_client::{
+    Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
+    protocol::{
+        wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm,
+        wl_shm_pool, wl_surface,
+    },
+};
+
+use fontdue::{Font, FontSettings};
+use tiny_skia::Pixmap;
+use velox_shell::ui::*;
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+#[derive(Default)]
+struct Counter {
+    surface: Option<wl_surface::WlSurface>,
+    shm: Option<wl_shm::WlShm>,
+    wm: Option<xdg_wm_base::XdgWmBase>,
+    count: u32,
+    focus: usize,
+    pressed: Option<usize>,
+    pos: (i32, i32),
+    dirty: bool,
+    closed: bool,
+    configured: bool,
+}
+impl Counter {
+    fn hit(&self) -> Option<usize> {
+        let (x, y) = self.pos;
+        if !(64..656).contains(&x) {
+            return None;
+        }
+        match y {
+            1000..=1111 => Some(0),
+            1144..=1255 => Some(1),
+            _ => None,
+        }
+    }
+    fn activate(&mut self, n: usize) {
+        if n == 0 {
+            self.count = self.count.saturating_add(1);
+        } else {
+            self.closed = true;
+        }
+        self.focus = n;
+        self.dirty = true;
+    }
+}
+impl Dispatch<wl_buffer::WlBuffer, ()> for Counter {
+    fn event(
+        _: &mut Self,
+        buf: &wl_buffer::WlBuffer,
+        _: wl_buffer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        buf.destroy();
+    }
+}
+impl Dispatch<wl_registry::WlRegistry, ()> for Counter {
+    fn event(
+        s: &mut Self,
+        r: &wl_registry::WlRegistry,
+        e: wl_registry::Event,
+        _: &(),
+        _: &Connection,
+        q: &QueueHandle<Self>,
+    ) {
+        if let wl_registry::Event::Global {
+            name, interface, ..
+        } = e
+        {
+            match interface.as_str() {
+                "wl_compositor" => {
+                    s.surface = Some(
+                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 1, q, ())
+                            .create_surface(q, ()),
+                    )
+                }
+                "xdg_wm_base" => s.wm = Some(r.bind(name, 1, q, ())),
+                "wl_shm" => s.shm = Some(r.bind(name, 1, q, ())),
+                "wl_seat" => {
+                    r.bind::<wl_seat::WlSeat, _, _>(name, 7, q, ());
+                }
+                _ => {}
+            }
+        }
+    }
+}
+delegate_noop!(Counter: ignore wl_surface::WlSurface);
+delegate_noop!(Counter: ignore wl_compositor::WlCompositor);
+delegate_noop!(Counter: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Counter: ignore wl_shm::WlShm);
+impl Dispatch<wl_seat::WlSeat, ()> for Counter {
+    fn event(
+        _: &mut Self,
+        seat: &wl_seat::WlSeat,
+        e: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        q: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(c),
+        } = e
+        {
+            if c.contains(wl_seat::Capability::Keyboard) {
+                seat.get_keyboard(q, ());
+            }
+            if c.contains(wl_seat::Capability::Pointer) {
+                seat.get_pointer(q, ());
+            }
+        }
+    }
+}
+impl Dispatch<wl_pointer::WlPointer, ()> for Counter {
+    fn event(
+        s: &mut Self,
+        _: &wl_pointer::WlPointer,
+        e: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wl_pointer::{ButtonState, Event::*};
+        match e {
+            Enter {
+                surface_x,
+                surface_y,
+                ..
+            }
+            | Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => s.pos = (surface_x as i32, surface_y as i32),
+            Button {
+                button: 272,
+                state: WEnum::Value(ButtonState::Pressed),
+                ..
+            } => {
+                s.pressed = s.hit();
+                s.dirty = true;
+            }
+            Button {
+                button: 272,
+                state: WEnum::Value(ButtonState::Released),
+                ..
+            } => {
+                s.dirty = true;
+                if let Some(n) = s.pressed.take() {
+                    if Some(n) == s.hit() {
+                        s.activate(n);
+                    }
+                }
+            }
+            Leave { .. } => s.pressed = None,
+            _ => {}
+        }
+    }
+}
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Counter {
+    fn event(
+        _: &mut Self,
+        wm: &xdg_wm_base::XdgWmBase,
+        e: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = e {
+            wm.pong(serial);
+        }
+    }
+}
+impl Dispatch<xdg_surface::XdgSurface, ()> for Counter {
+    fn event(
+        s: &mut Self,
+        x: &xdg_surface::XdgSurface,
+        e: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = e {
+            x.ack_configure(serial);
+            s.configured = true;
+            s.dirty = true;
+            eprintln!("M4 ack serial={serial}");
+        }
+    }
+}
+impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Counter {
+    fn event(
+        s: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        e: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match e {
+            xdg_toplevel::Event::Close => s.closed = true,
+            xdg_toplevel::Event::Configure { width, height, .. }
+                if (width, height) != (WIDTH, HEIGHT) =>
+            {
+                s.closed = true
+            }
+            _ => {}
+        }
+    }
+}
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
+    fn event(
+        s: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        e: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_keyboard::Event::Key {
+            key,
+            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        } = e
+        {
+            match key {
+                28 | 57 => s.activate(s.focus),
+                1 => s.closed = true,
+                15 | 103 | 108 => {
+                    s.focus = 1 - s.focus;
+                    s.dirty = true;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Counter {
+    fn draw(&self, font: &Font, dark: bool) -> Vec<u8> {
+        let (bg, fg, muted, accent, on, surface) = if dark {
+            (0x101418, 0xf2f5f8, 0xb6c2cf, 0x8fc5ff, 0x092644, 0x1b222a)
+        } else {
+            (0xf5f7fa, 0x15202b, 0x475569, 0x005bb8, 0xffffff, 0xffffff)
+        };
+        let mut p = Pixmap::new(720, 1440).unwrap();
+        p.fill(color(bg));
+        text(&mut p, font, "Counter", 360, 158, 48., fg);
+        circle(&mut p, 360., 564., 244., surface);
+        for i in 0..10 {
+            let angle = std::f32::consts::TAU * i as f32 / 10.;
+            circle(
+                &mut p,
+                360. + angle.sin() * 216.,
+                564. - angle.cos() * 216.,
+                10.,
+                if i < self.count % 10 { accent } else { muted },
+            );
+        }
+        let size = match self.count {
+            0..=999 => 156.,
+            1000..=99999 => 94.,
+            _ => 46.,
+        };
+        text(
+            &mut p,
+            font,
+            &self.count.to_string(),
+            360,
+            564 + (size * 0.36) as i32,
+            size,
+            fg,
+        );
+        text(&mut p, font, "Current count", 360, 902, 32., muted);
+        for (i, label) in ["+  Add one", "Close"].iter().enumerate() {
+            let y = 1000. + i as f32 * 144.;
+            if i == self.focus {
+                panel(&mut p, 56., y - 8., 608., 128., 32., accent);
+                panel(&mut p, 60., y - 4., 600., 120., 28., bg);
+            }
+            let down = self.pressed == Some(i);
+            panel(
+                &mut p,
+                64.,
+                y,
+                592.,
+                112.,
+                24.,
+                if down {
+                    fg
+                } else if i == 0 {
+                    accent
+                } else {
+                    surface
+                },
+            );
+            text(
+                &mut p,
+                font,
+                label,
+                360,
+                y as i32 + 68,
+                32.,
+                if down {
+                    bg
+                } else if i == 0 {
+                    on
+                } else {
+                    accent
+                },
+            );
+        }
+        panel(&mut p, 284., 1390., 152., 9., 4., fg);
+        let mut bytes = p.take();
+        for px in bytes.chunks_exact_mut(4) {
+            px.swap(0, 2)
+        }
+        bytes
+    }
+}
+
+fn heartbeat(theme: std::sync::mpsc::Sender<bool>) -> Result<()> {
+    use std::io::{Write, stdin, stdout};
+    let notify = std::os::unix::net::UnixDatagram::unbound()?;
+    notify.connect(std::env::var_os("NOTIFY_SOCKET").ok_or("no watchdog")?)?;
+    let mut input = stdin().lock();
+    let mut output = stdout().lock();
+    let mut initialized = false;
+    while let Ok(msg) = velox_session::line(&mut input) {
+        if msg == "ping" {
+            writeln!(output, "pong {}", std::process::id())?;
+            output.flush()?;
+            notify.send(b"WATCHDOG=1")?;
+        } else if !initialized && matches!(msg.as_str(), "light" | "dark") {
+            theme.send(msg == "dark")?;
+            initialized = true;
+        } else {
+            break;
+        }
+    }
+    Ok(())
+}
+fn main() -> Result<()> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let lease = std::thread::spawn(move || {
+        if let Err(err) = heartbeat(tx) {
+            eprintln!("counter session ended: {err}");
+        }
+    });
+    let dark = rx.recv_timeout(velox_session::WAIT)?;
+    let connection = Connection::from_socket(UnixStream::connect(APP_SOCKET)?)?;
+    let mut queue = connection.new_event_queue();
+    let q = queue.handle();
+    let mut app = Counter::default();
+    connection.display().get_registry(&q, ());
+    queue.roundtrip(&mut app)?;
+    let surface = app.surface.as_ref().ok_or("no surface")?.clone();
+    let x = app
+        .wm
+        .as_ref()
+        .ok_or("no wm")?
+        .get_xdg_surface(&surface, &q, ());
+    let top = x.get_toplevel(&q, ());
+    top.set_app_id("org.velox.Counter".into());
+    top.set_title("Counter".into());
+    surface.commit();
+    let font = Font::from_bytes(
+        std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")?,
+        FontSettings::default(),
+    )?;
+    while !lease.is_finished() {
+        if let Some(guard) = queue.prepare_read() {
+            if let Err(err) = guard.read() {
+                if !matches!(&err,wayland_client::backend::WaylandError::Io(e) if e.kind()==std::io::ErrorKind::WouldBlock)
+                {
+                    return Err(err.into());
+                }
+            }
+        }
+        queue.dispatch_pending(&mut app)?;
+        if app.closed {
+            break;
+        }
+        if app.configured && app.dirty {
+            velox_shell::client::submit(&app.shm, &app.surface, &q, &app.draw(&font, dark))?;
+            app.dirty = false;
+            eprintln!("M4 count={} pid={}", app.count, std::process::id());
+        }
+        queue.flush()?;
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    top.destroy();
+    x.destroy();
+    surface.destroy();
+    queue.flush()?;
+    eprintln!("M4 closed pid={}", std::process::id());
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn actions_are_separated() {
+        let mut s = Counter::default();
+        for (y, hit) in [
+            (999, None),
+            (1000, Some(0)),
+            (1112, None),
+            (1144, Some(1)),
+            (1256, None),
+        ] {
+            s.pos = (360, y);
+            assert_eq!(s.hit(), hit);
+        }
+    }
+    #[test]
+    fn each_launch_starts_at_zero() {
+        let mut s = Counter::default();
+        s.activate(0);
+        s.activate(1);
+        assert!(s.closed);
+        assert_eq!(s.count, 1);
+        assert_eq!(Counter::default().count, 0);
+    }
+}

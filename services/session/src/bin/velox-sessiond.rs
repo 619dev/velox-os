@@ -10,8 +10,8 @@ struct Worker {
 }
 
 impl Worker {
-    fn connect() -> io::Result<Self> {
-        let channel = UnixStream::connect("/run/velox-probe.sock")?;
+    fn connect(path: &str) -> io::Result<Self> {
+        let channel = UnixStream::connect(path)?;
         channel.set_read_timeout(Some(WAIT))?;
         channel.set_write_timeout(Some(WAIT))?;
         let mut worker = Self { channel, pid: 0 };
@@ -35,12 +35,14 @@ struct Session {
     unlocked: bool,
     generation: u64,
     worker: Option<Worker>,
+    counter: Option<Worker>,
     retry_at: Option<Instant>,
     budget: Budget,
 }
 
 impl Session {
     fn stop(&mut self) {
+        self.counter = None;
         self.retry_at = None;
         if let Some(worker) = self.worker.take() {
             eprintln!("event=probe_stop pid={}", worker.pid);
@@ -51,14 +53,14 @@ impl Session {
         if !self.unlocked {
             return "ERR LOCKED";
         }
-        if self.worker.is_some() || self.retry_at.is_some() {
+        if self.counter.is_some() || self.worker.is_some() || self.retry_at.is_some() {
             return "ERR BUSY";
         }
         if !self.budget.allow(Instant::now()) {
             eprintln!("event=probe_limited window_s=60");
             return "ERR RATE_LIMIT";
         }
-        match Worker::connect() {
+        match Worker::connect("/run/velox-probe.sock") {
             Ok(worker) => {
                 eprintln!("event=probe_ready pid={}", worker.pid);
                 self.worker = Some(worker);
@@ -72,7 +74,40 @@ impl Session {
         }
     }
 
+    fn launch_counter(&mut self, dark: bool) -> &'static str {
+        if !self.unlocked {
+            return "ERR LOCKED";
+        }
+        // A close and a new click may arrive within one supervision tick.
+        self.check_counter();
+        if self.counter.is_some() || self.worker.is_some() || self.retry_at.is_some() {
+            return "ERR BUSY";
+        }
+        if !self.budget.allow(Instant::now()) {
+            return "ERR RATE_LIMIT";
+        }
+        match Worker::connect("/run/velox-counter.sock") {
+            Ok(mut worker) => {
+                if writeln!(worker.channel, "{}", if dark { "dark" } else { "light" }).is_err() {
+                    return "ERR UNAVAILABLE";
+                }
+                self.counter = Some(worker);
+                "OK STARTED"
+            }
+            Err(_) => "ERR UNAVAILABLE",
+        }
+    }
+
+    fn check_counter(&mut self) {
+        if let Some(app) = &mut self.counter {
+            if app.ping().ok() != Some(app.pid) {
+                eprintln!("event=counter_exit pid={}", app.pid);
+                self.counter = None;
+            }
+        }
+    }
     fn supervise(&mut self) {
+        self.check_counter();
         if self.retry_at.is_some_and(|at| Instant::now() >= at) {
             self.retry_at = None;
             self.start();
@@ -89,7 +124,11 @@ impl Session {
         match cmd {
             Some(Command::Status) => {
                 let state = if self.unlocked { "ready" } else { "locked" };
-                let pid = self.worker.as_ref().map_or(0, |w| w.pid);
+                let pid = self
+                    .counter
+                    .as_ref()
+                    .or(self.worker.as_ref())
+                    .map_or(0, |w| w.pid);
                 return format!(
                     "OK state={state} generation={} pid={pid} retry={}",
                     self.generation,
@@ -108,6 +147,13 @@ impl Session {
                 self.unlocked = false;
                 eprintln!("event=locked generation={}", self.generation);
                 "OK LOCKED"
+            }
+            Some(Command::Counter(dark)) => self.launch_counter(dark),
+            Some(Command::Foreground) => {
+                return format!(
+                    "OK counter={}",
+                    self.counter.as_ref().map_or(0, |app| app.pid)
+                );
             }
             Some(Command::Start) => self.start(),
             Some(Command::Stop) => {
@@ -173,6 +219,7 @@ mod tests {
     fn fail_closed_and_cancel_restart() {
         let mut session = Session::default();
         assert_eq!(session.start(), "ERR LOCKED");
+        assert_eq!(session.launch_counter(false), "ERR LOCKED");
         for _ in 0..2 {
             assert_eq!(session.handle(Some(Command::Unlock)), "OK READY");
         }
@@ -182,6 +229,22 @@ mod tests {
         session.supervise();
         assert!(session.retry_at.is_none());
         assert_eq!(session.start(), "ERR LOCKED");
+        assert_eq!(session.launch_counter(false), "ERR LOCKED");
+    }
+
+    #[test]
+    fn closing_counter_does_not_schedule_a_restart() {
+        let (channel, peer) = UnixStream::pair().unwrap();
+        drop(peer);
+        let mut session = Session {
+            counter: Some(Worker { channel, pid: 42 }),
+            unlocked: true,
+            ..Default::default()
+        };
+        session.supervise();
+        assert!(session.counter.is_none());
+        assert!(session.retry_at.is_none());
+        assert_eq!(session.handle(Some(Command::Foreground)), "OK counter=0");
     }
 
     #[test]

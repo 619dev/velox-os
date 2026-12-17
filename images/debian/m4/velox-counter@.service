@@ -1,0 +1,23 @@
+[Unit]
+Description=Velox isolated counter
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/velox/counter
+User=vcounter
+Group=vcounter
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal+console
+WatchdogSec=20s
+TimeoutStopSec=5s
+LimitCORE=0
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+TasksMax=4
+MemoryMax=96M

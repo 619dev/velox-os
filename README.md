@@ -4,9 +4,11 @@
 
 Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们希望前端开发者能用熟悉的 React 和 TypeScript 开发应用，离线安装到手机上，并通过统一的系统 API 使用相机、文件和通知等能力。
 
-> **项目状态：0.1 开发中，M3 图形桌面已通过 QEMU ARM64 验收。** [开发环境](docs/m0.md) · [最小启动包](docs/m1.md) · [会话服务与复验](docs/m2.md) · [图形桌面与复验](docs/m3.md)。下一步为 M4 独立测试窗口。暂不提供真机刷写镜像。
+> **项目状态：0.1 开发中，M4 独立图形应用已通过 QEMU ARM64 验收。** [开发环境](docs/m0.md) · [最小启动包](docs/m1.md) · [会话服务与复验](docs/m2.md) · [图形桌面与复验](docs/m3.md) · [Counter 独立应用与复验](docs/m4.md)。下一步为 M5 故障恢复。暂不提供真机刷写镜像。
 
 <img src="docs/screenshots/m3-lock.png" alt="锁屏" width="30%"> <img src="docs/screenshots/m3-home.png" alt="浅色桌面" width="30%"> <img src="docs/screenshots/m3-night.png" alt="深色桌面" width="30%">
+
+[查看首个独立应用 Counter 的运行截图与操作说明](docs/m4.md#操作)
 
 ## 架构设计文档
 

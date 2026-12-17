@@ -35,24 +35,75 @@ use smithay::{
         shm::{ShmHandler, ShmState},
     },
 };
+use smithay::{
+    delegate_xdg_shell,
+    reexports::{
+        wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::protocol::wl_seat,
+    },
+    utils::Serial,
+    wayland::shell::xdg::{
+        PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+    },
+};
+use std::os::unix::fs::PermissionsExt;
 use std::{
     io,
     os::unix::net::UnixListener,
     sync::Arc,
     time::{Duration, Instant},
 };
+use velox_shell::APP_SOCKET;
 use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
 
 #[derive(Default)]
-struct Peer(CompositorClientState);
+struct Peer(CompositorClientState, bool);
 impl ClientData for Peer {}
 struct State {
+    xdg: XdgShellState,
+    top: Option<ToplevelSurface>,
+    window: Option<WlSurface>,
     compositor: CompositorState,
     shm: ShmState,
     seats: SeatState<Self>,
     surface: Option<WlSurface>,
     dirty: bool,
 }
+impl State {
+    fn active(&self) -> Option<&WlSurface> {
+        self.window.as_ref().or(self.surface.as_ref())
+    }
+}
+fn is_app(s: &WlSurface) -> bool {
+    s.client()
+        .is_some_and(|c| c.get_data::<Peer>().is_some_and(|p| p.1))
+}
+impl XdgShellHandler for State {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg
+    }
+    fn new_toplevel(&mut self, top: ToplevelSurface) {
+        if !is_app(top.wl_surface()) || self.top.is_some() {
+            top.send_close();
+            return;
+        }
+        self.top = Some(top);
+    }
+    fn toplevel_destroyed(&mut self, top: ToplevelSurface) {
+        if self.top.as_ref() == Some(&top) {
+            self.top = None;
+            self.window = None;
+            self.dirty = true;
+        }
+    }
+    fn new_popup(&mut self, p: PopupSurface, _: PositionerState) {
+        p.send_popup_done();
+    }
+    fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
+    fn reposition_request(&mut self, p: PopupSurface, _: PositionerState, _: u32) {
+        p.send_popup_done();
+    }
+}
+delegate_xdg_shell!(State);
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor
@@ -60,12 +111,35 @@ impl CompositorHandler for State {
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
         &client
             .get_data::<Peer>()
-            .expect("only the private shell can connect")
+            .expect("registered Wayland peer")
             .0
     }
     fn commit(&mut self, s: &WlSurface) {
         on_commit_buffer_handler::<Self>(s);
-        self.surface = Some(s.clone());
+        if is_app(s) {
+            let Some(top) = self.top.as_ref().filter(|t| t.wl_surface() == s) else {
+                return;
+            };
+            if !top.is_initial_configure_sent() {
+                top.with_pending_state(|st| {
+                    st.size = Some((WIDTH, HEIGHT).into());
+                    st.states.set(xdg_toplevel::State::Activated);
+                    st.states.set(xdg_toplevel::State::Fullscreen);
+                });
+                top.send_configure();
+                return;
+            }
+            if !top.ensure_configured() {
+                return;
+            }
+            let size = smithay::backend::renderer::utils::with_renderer_surface_state(s, |st| {
+                st.buffer_size()
+            })
+            .flatten();
+            self.window = (size == Some((WIDTH, HEIGHT).into())).then(|| s.clone());
+        } else {
+            self.surface = Some(s.clone());
+        }
         self.dirty = true;
     }
 }
@@ -139,6 +213,9 @@ fn main() -> Result<()> {
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        xdg: XdgShellState::new::<State>(&dh),
+        top: None,
+        window: None,
         compositor: CompositorState::new::<State>(&dh),
         shm: ShmState::new::<State>(&dh, vec![]),
         seats,
@@ -169,25 +246,70 @@ fn main() -> Result<()> {
         return Err("missing input devices".into());
     }
     let socket = UnixListener::bind(SOCKET)?;
+    let apps = UnixListener::bind(APP_SOCKET)?;
+    apps.set_nonblocking(true)?;
+    std::fs::set_permissions(APP_SOCKET, std::fs::Permissions::from_mode(0o666))?;
     let start = Instant::now();
     let mut xy = [0., 0.];
     let mut visible = false;
     loop {
         let (stream, _) = socket.accept()?;
         let _client = dh.insert_client(stream, Arc::new(Peer::default()))?;
-        let mut focused = false;
+        let mut focused = None;
         loop {
             display.dispatch_clients(&mut state)?;
             if state.surface.as_ref().is_some_and(|s| !s.is_alive()) {
                 break;
             }
-            if let Some(s) = state.surface.clone() {
-                if !focused {
-                    keyboard.set_focus(&mut state, Some(s), SERIAL_COUNTER.next_serial());
-                    focused = true;
+            if state
+                .top
+                .as_ref()
+                .is_some_and(|t| !t.wl_surface().is_alive())
+            {
+                state.top = None;
+                state.window = None;
+                state.dirty = true;
+            }
+            match apps.accept() {
+                Ok((stream, _)) => {
+                    let peer = rustix::net::sockopt::socket_peercred(&stream)?;
+                    let pid = peer.pid.as_raw_nonzero().get();
+                    if peer.uid.as_raw() == 61005
+                        && state.surface.is_some()
+                        && state.top.is_none()
+                        && velox_session::call("foreground")
+                            .is_ok_and(|v| v == format!("OK counter={pid}"))
+                    {
+                        dh.insert_client(stream, Arc::new(Peer(Default::default(), true)))?;
+                        eprintln!("M4 connected uid=61005 pid={pid}");
+                    }
                 }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e.into()),
             }
             let time = start.elapsed().as_millis() as u32;
+            if focused.as_ref() != state.active() {
+                focused = state.active().cloned();
+                keyboard.set_focus(&mut state, focused.clone(), SERIAL_COUNTER.next_serial());
+                pointer.motion(
+                    &mut state,
+                    focused.clone().map(|s| (s, (0., 0.).into())),
+                    &MotionEvent {
+                        location: (xy[0], xy[1]).into(),
+                        serial: SERIAL_COUNTER.next_serial(),
+                        time,
+                    },
+                );
+                pointer.frame(&mut state);
+                eprintln!(
+                    "M4 focus={}",
+                    if state.window.is_some() {
+                        "counter"
+                    } else {
+                        "desktop"
+                    }
+                );
+            }
             for dev in &mut devices {
                 let events = match dev.fetch_events() {
                     Ok(e) => e,
@@ -204,7 +326,7 @@ fn main() -> Result<()> {
                             let (min, max) = ranges[i];
                             xy[i] = ((v - min) as f64 / (max - min).max(1) as f64).clamp(0., 1.)
                                 * ([WIDTH, HEIGHT][i] - 1) as f64;
-                            let focus = state.surface.clone().map(|s| (s, (0., 0.).into()));
+                            let focus = state.active().cloned().map(|s| (s, (0., 0.).into()));
                             pointer.motion(
                                 &mut state,
                                 focus,
@@ -258,7 +380,7 @@ fn main() -> Result<()> {
                 render(
                     &mut renderer,
                     &mut output,
-                    state.surface.as_ref(),
+                    state.active(),
                     visible.then_some((xy[0] as i32, xy[1] as i32)),
                 )?;
                 state.dirty = false;
@@ -266,6 +388,8 @@ fn main() -> Result<()> {
             display.flush_clients()?;
             std::thread::sleep(Duration::from_millis(12));
         }
+        state.window = None;
+        state.top = None;
         state.surface = None;
         render(&mut renderer, &mut output, None, None)?;
     }

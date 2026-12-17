@@ -850,11 +850,13 @@ version = "0.1.0"
 dependencies = [
  "evdev",
  "fontdue",
+ "rustix 1.1.6",
  "smithay",
  "tempfile",
  "tiny-skia",
  "velox-session",
  "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]
@@ -905,6 +907,7 @@ checksum = "563a85523cade2429938e790815fd7319062103b9f4a2dc806e9b53b95982d8f"
 dependencies = [
  "bitflags",
  "wayland-backend",
+ "wayland-client",
  "wayland-scanner",
  "wayland-server",
 ]

@@ -33,7 +33,7 @@ with socket.socket(socket.AF_UNIX) as sock:
             raise RuntimeError(value)
     print("VELOX-M1 QMP running cpus=2")
 PY
-if [ "$STAGE" = m3 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
     timeout 250 python3 /display.py
 fi
 wait "$vm"
@@ -57,7 +57,31 @@ if [ "$STAGE" != m1 ]; then
     done
 fi
 
-if [ "$STAGE" = m3 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ]; then
     grep -q '^VELOX-M3 PASS B4' /work/serial.log
     grep -q 'M3 protected output 720x1440' /work/serial.log
+fi
+if [ "$STAGE" = m4 ]; then
+    python3 - <<'PY'
+import re
+from pathlib import Path
+
+log = Path("/work/serial.log").read_text(errors="replace")
+pids = re.findall(r"M4 connected uid=61005 pid=(\d+)", log)
+if len(set(pids)) != 2 or len(pids) != 2:
+    raise RuntimeError(pids)
+for pid in pids:
+    for marker in ["count=0", "count=1", "closed"]:
+        if f"M4 {marker} pid={pid}" not in log:
+            raise RuntimeError((pid, marker))
+if re.findall(r"M4 focus=(\w+)", log)[:5] != ["desktop","counter","desktop","counter","desktop"]:
+    raise RuntimeError("focus sequence")
+if log.count("M4 ack serial=") != 2:
+    raise RuntimeError("configure handshake")
+print("VELOX-M4 PASS B5")
+PY
+    grep -q '^VELOX-M4 foreground=none process=gone' /work/serial.log
+    grep -q 'All filesystems unmounted' /work/serial.log
+    if grep -Ei 'stop job .*timed out|timed out stopping|Failed unmounting' /work/serial.log; then exit 1; fi
+    echo 'VELOX-M4 PASS B6'
 fi
