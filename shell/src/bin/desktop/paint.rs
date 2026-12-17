@@ -114,7 +114,134 @@ impl Canvas {
             wallpaper: None,
         })
     }
+    fn wide(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
+        let (w, h) = d.layout.size();
+        let (cx, b) = d.layout.controls();
+        let (fg, bg, accent, on) = if d.night {
+            (0xf2f5f8, 0x1b222a, 0x8fc5ff, 0x092644)
+        } else {
+            (0x15202b, 0xffffff, 0x005bb8, 0xffffff)
+        };
+        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
+        p.fill(color(if d.night { 0x101418 } else { 0xe6f1fa }));
+        text(&mut p, &self.bold, "Velox", 110, 57, 28., fg);
+        text(&mut p, &self.regular, "Offline", w - 110, 57, 28., fg);
+        text(
+            &mut p,
+            &self.regular,
+            &format!("{:02}:{:02}", now / 60 % 24, now % 60),
+            360,
+            368,
+            148.,
+            fg,
+        );
+        text(&mut p, &self.bold, "UTC", 360, 450, 30., fg);
+        if d.page == Page::Home {
+            text(&mut p, &self.regular, d.notice, cx, b - 260, 28., fg);
+            panel(
+                &mut p,
+                (cx - 328) as f32,
+                (b - 208) as f32,
+                656.,
+                200.,
+                40.,
+                bg,
+            );
+            for (i, label) in ["Counter", "Theme", "System", "Lock"].iter().enumerate() {
+                let x = cx - 246 + i as i32 * 164;
+                if d.focus == Some(i) {
+                    panel(
+                        &mut p,
+                        (x - 63) as f32,
+                        (b - 197) as f32,
+                        126.,
+                        126.,
+                        38.,
+                        fg,
+                    );
+                }
+                panel(
+                    &mut p,
+                    (x - 51) as f32,
+                    (b - 185) as f32,
+                    102.,
+                    102.,
+                    28.,
+                    accent,
+                );
+                text(
+                    &mut p,
+                    &self.bold,
+                    ["+", "◐", "i", "L"][i],
+                    x,
+                    b - 117,
+                    48.,
+                    on,
+                );
+                text(&mut p, &self.regular, label, x, b - 40, 28., fg);
+            }
+        } else {
+            let lock = d.page == Page::Locked;
+            text(
+                &mut p,
+                &self.bold,
+                if lock { "Velox" } else { "Velox OS" },
+                cx,
+                242,
+                52.,
+                fg,
+            );
+            text(
+                &mut p,
+                &self.regular,
+                if lock {
+                    "Locked"
+                } else {
+                    "ARM64   /   1440 × 720"
+                },
+                cx,
+                320,
+                32.,
+                fg,
+            );
+            panel(
+                &mut p,
+                (cx - 256) as f32,
+                (b - 144) as f32,
+                512.,
+                104.,
+                24.,
+                accent,
+            );
+            text(
+                &mut p,
+                &self.bold,
+                if lock { "Unlock" } else { "Back" },
+                cx,
+                b - 80,
+                32.,
+                on,
+            );
+        }
+        panel(
+            &mut p,
+            (w / 2 - 76) as f32,
+            (h - 50) as f32,
+            152.,
+            9.,
+            4.,
+            fg,
+        );
+        let mut data = p.take();
+        for px in data.chunks_exact_mut(4) {
+            px.swap(0, 2)
+        }
+        data
+    }
     pub fn draw(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
+        if d.layout.wide() {
+            return self.wide(d, now);
+        }
         if self.wallpaper.as_ref().map(|v| v.0) != Some(d.night) {
             self.wallpaper = Some((d.night, landscape(d.night)));
         }

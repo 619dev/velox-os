@@ -1,0 +1,15 @@
+<protocol name="velox">
+  <interface name="velox_layout_v1" version="1">
+    <request name="ack"><arg name="revision" type="uint"/></request>
+    <request name="lock_barrier"/>
+    <event name="configure">
+      <arg name="revision" type="uint"/>
+      <arg name="turn" type="uint"/>
+      <arg name="width" type="int"/><arg name="height" type="int"/>
+      <arg name="scale" type="int"/>
+      <arg name="left" type="int"/><arg name="top" type="int"/>
+      <arg name="right" type="int"/><arg name="bottom" type="int"/>
+      <arg name="viewport_height" type="int"/><arg name="keyboard" type="int"/>
+    </event>
+  </interface>
+</protocol>

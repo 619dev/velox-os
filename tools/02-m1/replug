@@ -1,0 +1,21 @@
+# Test guest only. Rebind the kernel driver of the QEMU panel, never the keyboard.
+(
+    for n in /sys/class/input/event*; do
+        if [ "$(cat "$n/device/name")" = "QEMU Virtio MultiTouch" ]; then
+            device=$(basename "$(dirname "$(dirname "$(readlink -f "$n/device")")")")
+        fi
+    done
+    driver=/sys/bus/virtio/drivers/virtio_input
+    test -d "$driver/$device"
+    echo "M1 driver ready $device"
+    while [ ! -f /run/velox-ui/finish ]; do
+        if [ -f /run/velox-display/test-replug ]; then
+            unlink /run/velox-display/test-replug
+            echo "$device" > "$driver/unbind"
+            sleep 0.4
+            echo "$device" > "$driver/bind"
+            echo "M1 rebound $device"
+        fi
+        sleep 0.1
+    done
+) &

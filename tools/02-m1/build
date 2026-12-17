@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+docker run --rm --network none -v "$PWD:/src:ro" -v velox-m3-target:/work/target "$(cat tools/m6/builder.id)" sh -ec '
+cp -r /src/Cargo.* /src/services /src/tests /src/shell .
+mkdir .cargo
+cp /src/tools/m3/cargo.toml .cargo/config.toml
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --frozen -- -D warnings
+cargo clippy --workspace --all-targets --all-features --frozen -- -D warnings
+cargo test --workspace --frozen
+cargo build --release --frozen -p velox-shell --features touch-test'

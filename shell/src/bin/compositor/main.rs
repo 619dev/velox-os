@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 mod kms;
+mod layout;
+mod touch;
+use velox_shell::mobile::{Layout, server::velox_layout_v1::VeloxLayoutV1};
 #[cfg(feature = "mobile-probe")]
 mod probe;
 use evdev::{AbsoluteAxisCode as Axis, EventSummary, KeyCode};
@@ -65,6 +68,7 @@ use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
 struct Peer {
     compositor: CompositorClientState,
     application: bool,
+    ack: std::sync::atomic::AtomicU32,
     disconnected: AtomicBool,
 }
 impl ClientData for Peer {
@@ -73,6 +77,9 @@ impl ClientData for Peer {
     }
 }
 struct State {
+    layout: Layout,
+    channels: Vec<VeloxLayoutV1>,
+    barrier: bool,
     xdg: XdgShellState,
     top: Option<ToplevelSurface>,
     window: Option<WlSurface>,
@@ -84,7 +91,12 @@ struct State {
 }
 impl State {
     fn active(&self) -> Option<&WlSurface> {
-        self.window.as_ref().or(self.surface.as_ref())
+        self.surface.as_ref()?;
+        if self.top.is_some() {
+            self.window.as_ref()
+        } else {
+            self.surface.as_ref()
+        }
     }
 }
 fn is_app(s: &WlSurface) -> bool {
@@ -136,7 +148,7 @@ impl CompositorHandler for State {
             };
             if !top.is_initial_configure_sent() {
                 top.with_pending_state(|st| {
-                    st.size = Some((WIDTH, HEIGHT).into());
+                    st.size = Some((self.layout.width, self.layout.height).into());
                     st.states.set(xdg_toplevel::State::Activated);
                     st.states.set(xdg_toplevel::State::Fullscreen);
                 });
@@ -146,11 +158,28 @@ impl CompositorHandler for State {
             if !top.ensure_configured() {
                 return;
             }
-            let size = smithay::backend::renderer::utils::with_renderer_surface_state(s, |st| {
-                st.buffer_size()
-            })
-            .flatten();
-            self.window = (size == Some((WIDTH, HEIGHT).into())).then(|| s.clone());
+        }
+        let Some(client) = s.client() else { return };
+        let Some(peer) = client.get_data::<Peer>() else {
+            return;
+        };
+        let size = smithay::backend::renderer::utils::with_renderer_surface_state(s, |st| {
+            st.buffer_size().filter(|_| st.buffer_scale() == 2)
+        })
+        .flatten();
+        if peer.ack.swap(0, Ordering::AcqRel) != self.layout.revision
+            || size != Some((self.layout.width, self.layout.height).into())
+        {
+            if peer.application {
+                self.window = None;
+            } else {
+                self.surface = None;
+            }
+            self.dirty = true;
+            return;
+        }
+        if peer.application {
+            self.window = Some(s.clone());
         } else {
             self.surface = Some(s.clone());
         }
@@ -183,17 +212,18 @@ fn render(
     out: &mut kms::Output,
     surface: Option<&WlSurface>,
     cursor: Option<(i32, i32)>,
+    layout: Layout,
 ) -> Result<()> {
-    let size = (WIDTH, HEIGHT);
+    let size = layout.size();
     let damage = Rectangle::from_size(size.into());
     let mut image = r.create_buffer(DrmFourcc::Xrgb8888, size.into())?;
     let mut target = r.bind(&mut image)?;
     let elements: Vec<WaylandSurfaceRenderElement<PixmanRenderer>> = surface
-        .map(|s| render_elements_from_surface_tree(r, s, (0, 0), 1., 1., Kind::Unspecified))
+        .map(|s| render_elements_from_surface_tree(r, s, (0, 0), 2., 1., Kind::Unspecified))
         .unwrap_or_default();
     let mut frame = r.render(&mut target, size.into(), Transform::Normal)?;
     frame.clear(Color32F::new(0.06, 0.08, 0.1, 1.), &[damage])?;
-    draw_render_elements(&mut frame, 1., &elements, &[damage])?;
+    draw_render_elements(&mut frame, 2., &elements, &[damage])?;
     if let Some((x, y)) = cursor {
         for (offset, color) in [
             (0, Color32F::new(0.05, 0.1, 0.17, 1.)),
@@ -212,7 +242,7 @@ fn render(
         Rectangle::from_size(size.into()),
         DrmFourcc::Xrgb8888,
     )?;
-    out.present(r.map_texture(&data)?)
+    layout::present(out, r.map_texture(&data)?, layout)
 }
 
 fn watch_session() -> Result<UnixStream> {
@@ -234,7 +264,7 @@ fn connected(mut socket: &UnixStream) -> bool {
 fn main() -> Result<()> {
     let mut output = kms::Output::open()?;
     let mut renderer = PixmanRenderer::new()?;
-    render(&mut renderer, &mut output, None, None)?;
+    render(&mut renderer, &mut output, None, None, Layout::default())?;
     eprintln!("M3 protected output 720x1440");
     if std::env::args().nth(1).as_deref() == Some("--protect") {
         let _ = velox_session::call("lock");
@@ -244,8 +274,8 @@ fn main() -> Result<()> {
     let mut dh = display.handle();
     let mut seats = SeatState::new();
     let mut seat = seats.new_wl_seat(&dh, "seat0");
-    #[cfg(feature = "mobile-probe")]
-    let mut mt = probe::Probe::open(&mut seat)?;
+    dh.create_global::<State, VeloxLayoutV1, _>(1, ());
+    let mut mt = touch::Touch::new(&mut seat);
     #[cfg(feature = "mobile-probe")]
     {
         use smithay::wayland::{
@@ -259,6 +289,9 @@ fn main() -> Result<()> {
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        layout: Layout::default(),
+        channels: vec![],
+        barrier: false,
         xdg: XdgShellState::new::<State>(&dh),
         top: None,
         window: None,
@@ -297,7 +330,9 @@ fn main() -> Result<()> {
     std::fs::set_permissions(APP_SOCKET, std::fs::Permissions::from_mode(0o666))?;
     let start = Instant::now();
     let mut xy = [0., 0.];
+    let mut raw_xy = [0., 0.];
     let mut visible = false;
+    let mut pending: Option<Instant> = None;
     loop {
         let (stream, _) = socket.accept()?;
         let watch = match watch_session() {
@@ -355,8 +390,10 @@ fn main() -> Result<()> {
                 Err(e) => return Err(e.into()),
             }
             let time = start.elapsed().as_millis() as u32;
+            if std::mem::take(&mut state.barrier) {
+                mt.cancel(&mut state);
+            }
             if focused.as_ref() != state.active() {
-                #[cfg(feature = "mobile-probe")]
                 mt.cancel(&mut state);
                 focused = state.active().cloned();
                 keyboard.set_focus(&mut state, focused.clone(), SERIAL_COUNTER.next_serial());
@@ -370,17 +407,18 @@ fn main() -> Result<()> {
                     },
                 );
                 pointer.frame(&mut state);
-                eprintln!(
-                    "M4 focus={}",
-                    if state.window.is_some() {
-                        "counter"
-                    } else {
-                        "desktop"
-                    }
-                );
+                if focused.is_some() {
+                    eprintln!(
+                        "M4 focus={}",
+                        if state.window.is_some() {
+                            "counter"
+                        } else {
+                            "desktop"
+                        }
+                    );
+                }
             }
-            #[cfg(feature = "mobile-probe")]
-            mt.drain(&mut state, time)?;
+            mt.drain(&mut state, time);
             for dev in &mut devices {
                 let events = match dev.fetch_events() {
                     Ok(e) => e,
@@ -389,7 +427,7 @@ fn main() -> Result<()> {
                 };
                 for event in events {
                     // Discard queued input while the replacement shell has no lock frame.
-                    if state.surface.is_none() {
+                    if state.active().is_none() {
                         continue;
                     }
                     let serial = SERIAL_COUNTER.next_serial();
@@ -399,8 +437,9 @@ fn main() -> Result<()> {
                         {
                             let i = axis.0 as usize;
                             let (min, max) = ranges[i];
-                            xy[i] = ((v - min) as f64 / (max - min).max(1) as f64).clamp(0., 1.)
-                                * ([WIDTH, HEIGHT][i] - 1) as f64;
+                            raw_xy[i] =
+                                ((v - min) as f64 / (max - min).max(1) as f64).clamp(0., 1.);
+                            xy = state.layout.local(raw_xy).into();
                             let focus = state.active().cloned().map(|s| (s, (0., 0.).into()));
                             pointer.motion(
                                 &mut state,
@@ -431,6 +470,21 @@ fn main() -> Result<()> {
                             );
                             pointer.frame(&mut state);
                         }
+                        EventSummary::Key(_, KeyCode::KEY_F6, 1) => {
+                            mt.cancel(&mut state);
+                            state.rotate();
+                            pending = Some(Instant::now());
+                            xy = state.layout.local(raw_xy).into();
+                            visible = false;
+                        }
+                        #[cfg(feature = "touch-test")]
+                        EventSummary::Key(_, KeyCode::KEY_F7, 1) => {
+                            mt.inject_loss(&mut state, time)
+                        }
+                        #[cfg(feature = "touch-test")]
+                        EventSummary::Key(_, KeyCode::KEY_F8, 1) => {
+                            std::fs::write("/run/velox-display/test-replug", b"1")?
+                        }
                         EventSummary::Key(_, key, v) if v <= 1 && key.0 < 256 => {
                             keyboard.input::<(), _>(
                                 &mut state,
@@ -451,6 +505,35 @@ fn main() -> Result<()> {
                     }
                 }
             }
+            for v in mt.buttons() {
+                if state.active().is_some() {
+                    pointer.button(
+                        &mut state,
+                        &ButtonEvent {
+                            button: 272,
+                            state: if v == 1 {
+                                ButtonState::Pressed
+                            } else {
+                                ButtonState::Released
+                            },
+                            serial: SERIAL_COUNTER.next_serial(),
+                            time,
+                        },
+                    );
+                    pointer.frame(&mut state);
+                }
+            }
+            if state.active().is_some() {
+                pending = None;
+            }
+            if pending.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) {
+                eprintln!(
+                    "M1 layout timed out, shield retained rev={}",
+                    state.layout.revision
+                );
+                pending = None;
+                state.dirty = true;
+            }
             if state.dirty {
                 #[cfg(feature = "mobile-probe")]
                 let before = Instant::now();
@@ -458,15 +541,25 @@ fn main() -> Result<()> {
                     &mut renderer,
                     &mut output,
                     state.active(),
-                    visible.then_some((xy[0] as i32, xy[1] as i32)),
+                    visible.then_some(((xy[0] * 2.) as i32, (xy[1] * 2.) as i32)),
+                    state.layout,
                 )?;
                 #[cfg(feature = "mobile-probe")]
                 eprintln!("M0 pixman_present_us={}", before.elapsed().as_micros());
+                #[cfg(feature = "touch-test")]
+                if let Some(surface) = state.active() {
+                    eprintln!(
+                        "M1 ready rev={} app={}",
+                        state.layout.revision,
+                        is_app(surface)
+                    );
+                }
                 state.dirty = false;
             }
             display.flush_clients()?;
             std::thread::sleep(Duration::from_millis(12));
         }
+        mt.cancel(&mut state);
         keyboard.set_focus(&mut state, None, SERIAL_COUNTER.next_serial());
         pointer.motion(
             &mut state,
@@ -484,7 +577,7 @@ fn main() -> Result<()> {
         state.window = None;
         state.top = None;
         state.surface = None;
-        render(&mut renderer, &mut output, None, None)?;
+        render(&mut renderer, &mut output, None, None, Layout::default())?;
         eprintln!("M5 shield active");
         let _ = velox_session::call("lock");
         visible = false;

@@ -36,5 +36,5 @@ exec qemu-system-aarch64 "$@" -nodefaults -no-reboot \
     -nic none -monitor none -serial stdio \
     -drive if=none,id=root,file=velox-0.1-arm64.raw,format=raw,snapshot=on \
     -device virtio-blk-pci,drive=root -device "$gpu" \
-    -device virtio-keyboard-pci -device virtio-tablet-pci \
+    -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
     -kernel Image -initrd initrd.img -append "$args"

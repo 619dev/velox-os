@@ -1,0 +1,260 @@
+Velox OS 0.2 M1 / 02-01 / QEMU ARM64
+Base 15862dd + M1 workspace
+Transient image, feature touch-test
+580687731f39ff90ae6ef0a59e54373d75433c21eb6d77a0286b019353ff5d5d  /primary/release/desktop
+288105fafc3fb68313edb9759d4924062384c26a71e4600404fcd5a5ce693324  /primary/release/compositor
+f19b5b0238d5cebfc55c24b64b287554486b49d1a799a3b3c63b4829e626ecd1  /primary/release/counter
+99074f8807968bd3babf15a7a6621801d4822fa21a4979b84b5e1a20699d0dc4  counter-0.png
+46e7afa3fa37819b7f31ad8dbcb37b8b72f7f8376db846737ebe17085969c52a  counter-1.png
+92f9597c7a7f0ff1bc01336ecdab080fdc9548dcd005cc48a685056dfd286dab  counter-2.png
+02b0754b62c30f1ce4b35adfeb94410cd64af0ab01bc2f2e6fdc71228b44b183  counter-3.png
+
+[full3]
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+PASS taps=100 actions=100
+PASS turn 0 points 9 max_error 0.003999999999990678
+PASS turn 1 points 9 max_error 0.003999999999990678
+PASS turn 2 points 9 max_error 0.004000000000019099
+PASS turn 3 points 9 max_error 0.004000000000019099
+PASS stalled layout protected
+PASS crossing=10 reused_slots=10
+PASS rotation_cancel=10
+PASS syn_dropped=10
+PASS driver_rebind=10
+Respecting 60 s session launch budget 3
+Respecting 60 s session launch budget 6
+Respecting 60 s session launch budget 9
+PASS window_exit=10
+VELOX-M3 frame=keyboard-lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=keyboard-home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=keyboard-zero0 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=keyboard-one0 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=keyboard-back0 mode=720x1440 pixel=114,1165 rgb=005bb8
+VELOX-M3 frame=keyboard-zero1 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=keyboard-one1 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=keyboard-back1 mode=720x1440 pixel=114,1165 rgb=005bb8
+PASS keyboard seconds 8.082
+VELOX-M3 frame=pointer-lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=pointer-home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=pointer-zero0 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=pointer-one0 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=pointer-back0 mode=720x1440 pixel=114,1165 rgb=005bb8
+VELOX-M3 frame=pointer-zero1 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=pointer-one1 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=pointer-back1 mode=720x1440 pixel=114,1165 rgb=005bb8
+PASS pointer seconds 10.122
+PASS total 354.667
+02-01 PASS clean shutdown
+PASS down=234 up=194 cancel=30 destroyed=10 active=0 cross_window=0
+
+[selected serial evidence]
+[   39.846391] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   43.759546] compositor[401]: M4 connected uid=61005 pid=456
+[   54.449476] counter[456]: M4 count=100 pid=456
+[   55.972219] compositor[401]: M1 rotate rev=2 turn=1
+[   56.834098] counter[456]: M4 count=100 pid=456
+[   58.990940] compositor[401]: M1 rotate rev=3 turn=2
+[   59.713243] counter[456]: M4 count=100 pid=456
+[   62.054253] compositor[401]: M1 rotate rev=4 turn=3
+[   62.775537] counter[456]: M4 count=100 pid=456
+[   65.602280] compositor[401]: M1 rotate rev=5 turn=0
+[   66.013448] counter[456]: M4 count=100 pid=456
+[   68.154131] compositor[401]: M1 rotate rev=6 turn=1
+[   70.157502] compositor[401]: M1 layout timed out, shield retained rev=6
+[   70.966584] counter[456]: M4 count=100 pid=456
+[   71.233956] compositor[401]: M1 rotate rev=7 turn=2
+[   71.457890] counter[456]: M4 count=100 pid=456
+[   71.818517] compositor[401]: M1 rotate rev=8 turn=3
+[   72.284885] counter[456]: M4 count=100 pid=456
+[   73.621667] compositor[401]: M1 rotate rev=9 turn=0
+[   74.042440] counter[456]: M4 count=100 pid=456
+[   77.010749] compositor[401]: M1 cancel
+[   77.016000] compositor[401]: M1 rotate rev=10 turn=1
+[   77.981699] counter[456]: MT Counter cancel
+[   78.092953] counter[456]: M4 count=100 pid=456
+[   78.961492] compositor[401]: M1 cancel
+[   78.962654] compositor[401]: M1 rotate rev=11 turn=2
+[   79.118992] counter[456]: MT Counter cancel
+[   79.161157] counter[456]: M4 count=100 pid=456
+[   79.430768] compositor[401]: M1 cancel
+[   79.431974] compositor[401]: M1 rotate rev=12 turn=3
+[   79.688246] counter[456]: MT Counter cancel
+[   79.725924] counter[456]: M4 count=100 pid=456
+[   80.269854] compositor[401]: M1 cancel
+[   80.272298] compositor[401]: M1 rotate rev=13 turn=0
+[   80.400664] counter[456]: MT Counter cancel
+[   80.455552] counter[456]: M4 count=100 pid=456
+[   80.703259] compositor[401]: M1 cancel
+[   80.704533] compositor[401]: M1 rotate rev=14 turn=1
+[   80.943262] counter[456]: MT Counter cancel
+[   80.976248] counter[456]: M4 count=100 pid=456
+[   81.799185] compositor[401]: M1 cancel
+[   81.800800] compositor[401]: M1 rotate rev=15 turn=2
+[   81.958727] counter[456]: MT Counter cancel
+[   82.004430] counter[456]: M4 count=100 pid=456
+[   82.263143] compositor[401]: M1 cancel
+[   82.264386] compositor[401]: M1 rotate rev=16 turn=3
+[   82.494232] counter[456]: MT Counter cancel
+[   82.537107] counter[456]: M4 count=100 pid=456
+[   83.710016] compositor[401]: M1 cancel
+[   83.715286] compositor[401]: M1 rotate rev=17 turn=0
+[   83.954828] counter[456]: MT Counter cancel
+[   84.029051] counter[456]: M4 count=100 pid=456
+[   84.693767] compositor[401]: M1 cancel
+[   84.703839] compositor[401]: M1 rotate rev=18 turn=1
+[   85.602497] counter[456]: MT Counter cancel
+[   85.647611] counter[456]: M4 count=100 pid=456
+[   86.297287] compositor[401]: M1 cancel
+[   86.298492] compositor[401]: M1 rotate rev=19 turn=2
+[   86.526314] counter[456]: MT Counter cancel
+[   86.596033] counter[456]: M4 count=100 pid=456
+[   87.482962] compositor[401]: M1 rotate rev=20 turn=3
+[   88.132691] counter[456]: M4 count=100 pid=456
+[   89.148934] compositor[401]: M1 rotate rev=21 turn=0
+[   89.524349] counter[456]: M4 count=100 pid=456
+[   90.054372] compositor[401]: M1 cancel
+[   90.055557] compositor[401]: M1 desync
+[   90.067094] counter[456]: MT Counter cancel
+[   90.382618] compositor[401]: M1 cancel
+[   90.383834] compositor[401]: M1 desync
+[   90.391014] counter[456]: MT Counter cancel
+[   90.722059] compositor[401]: M1 cancel
+[   90.723191] compositor[401]: M1 desync
+[   90.731842] counter[456]: MT Counter cancel
+[   91.045338] compositor[401]: M1 cancel
+[   91.046648] compositor[401]: M1 desync
+[   91.049006] counter[456]: MT Counter cancel
+[   91.365722] compositor[401]: M1 cancel
+[   91.366856] compositor[401]: M1 desync
+[   91.384195] counter[456]: MT Counter cancel
+[   91.697503] compositor[401]: M1 cancel
+[   91.698643] compositor[401]: M1 desync
+[   91.714761] counter[456]: MT Counter cancel
+[   92.022914] compositor[401]: M1 cancel
+[   92.023997] compositor[401]: M1 desync
+[   92.031452] counter[456]: MT Counter cancel
+[   92.341109] compositor[401]: M1 cancel
+[   92.342486] compositor[401]: M1 desync
+[   92.355593] counter[456]: MT Counter cancel
+[   92.673829] compositor[401]: M1 cancel
+[   92.674912] compositor[401]: M1 desync
+[   92.689012] counter[456]: MT Counter cancel
+[   92.999395] compositor[401]: M1 cancel
+[   93.000718] compositor[401]: M1 desync
+[   93.006520] counter[456]: MT Counter cancel
+[   93.565530] compositor[401]: M1 cancel
+[   93.601744] compositor[401]: M1 detached
+[   93.617604] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   94.226097] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   94.370542] compositor[401]: M1 cancel
+[   94.404000] compositor[401]: M1 detached
+[   94.423693] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   95.179856] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   95.310866] compositor[401]: M1 cancel
+[   95.352178] compositor[401]: M1 detached
+[   95.504019] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   96.128468] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   96.480935] compositor[401]: M1 cancel
+[   96.525920] compositor[401]: M1 detached
+[   96.549370] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   97.168593] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   97.331799] compositor[401]: M1 cancel
+[   97.380882] compositor[401]: M1 detached
+[   97.537247] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   98.169869] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   98.517920] compositor[401]: M1 cancel
+[   98.549730] compositor[401]: M1 detached
+[   98.572621] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[   99.187497] compositor[401]: M1 attached /dev/input/event3 slots=11
+[   99.312369] compositor[401]: M1 cancel
+[   99.350834] compositor[401]: M1 detached
+[   99.370774] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[  100.140952] compositor[401]: M1 attached /dev/input/event3 slots=11
+[  100.510626] compositor[401]: M1 cancel
+[  100.550430] compositor[401]: M1 detached
+[  100.573753] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[  101.176563] compositor[401]: M1 attached /dev/input/event3 slots=11
+[  101.528565] compositor[401]: M1 cancel
+[  101.558578] compositor[401]: M1 detached
+[  101.577984] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[  102.188119] compositor[401]: M1 attached /dev/input/event3 slots=11
+[  102.391210] compositor[401]: M1 cancel
+[  102.426161] compositor[401]: M1 detached
+[  102.659358] counter[456]: MT Counter cancel
+M1 rebound virtio4
+[  103.265146] compositor[401]: M1 attached /dev/input/event3 slots=11
+[  103.620668] counter[456]: M4 closed pid=456
+[  104.026748] compositor[401]: M1 cancel
+[  105.618698] compositor[401]: M4 connected uid=61005 pid=911
+[  107.130882] counter[911]: M4 closed pid=911
+[  107.366885] compositor[401]: M1 cancel
+[  108.319647] compositor[401]: M4 connected uid=61005 pid=944
+[  109.660800] counter[944]: M4 closed pid=944
+[  109.662511] compositor[401]: M1 cancel
+[  173.971486] compositor[401]: M4 connected uid=61005 pid=1577
+[  175.356227] counter[1577]: M4 closed pid=1577
+[  175.365508] compositor[401]: M1 cancel
+[  176.331463] compositor[401]: M4 connected uid=61005 pid=1605
+[  177.677189] counter[1605]: M4 closed pid=1605
+[  177.681930] compositor[401]: M1 cancel
+[  178.778387] compositor[401]: M4 connected uid=61005 pid=1634
+[  180.249182] counter[1634]: M4 closed pid=1634
+[  180.455868] compositor[401]: M1 cancel
+[  244.410138] compositor[401]: M4 connected uid=61005 pid=2268
+[  245.779173] counter[2268]: M4 closed pid=2268
+[  245.976836] compositor[401]: M1 cancel
+[  246.867443] compositor[401]: M4 connected uid=61005 pid=2298
+[  248.165119] counter[2298]: M4 closed pid=2298
+[  248.166614] compositor[401]: M1 cancel
+[  249.072993] compositor[401]: M4 connected uid=61005 pid=2325
+[  250.369646] counter[2325]: M4 closed pid=2325
+[  250.546133] compositor[401]: M1 cancel
+[  314.368508] compositor[401]: M4 connected uid=61005 pid=2901
+[  315.641017] counter[2901]: M4 closed pid=2901
+[  315.821085] compositor[401]: M1 cancel
+[  318.021619] compositor[401]: M4 connected uid=61005 pid=2941
+[  320.231541] counter[2941]: M4 closed pid=2941
+[  321.353795] compositor[401]: M4 connected uid=61005 pid=2978
+[  323.554629] counter[2978]: M4 closed pid=2978
+[  389.784378] compositor[401]: M4 connected uid=61005 pid=3589
+[  392.599555] counter[3589]: M4 closed pid=3589
+[  393.867804] compositor[401]: M4 connected uid=61005 pid=3634
+[  396.708559] counter[3634]: M4 closed pid=3634
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  402.043534] reboot: Power down
+
+[default build]
+4144255a6c3c3324d7d461893ff8d8f650f7adbac474e1e7b64c7e0b7c755d6d  velox-0.1-arm64.tar.gz
+PASS pointer {'kernel': 6.347, 'root': 14.111, 'protected': 32.754, 'lock': 35.394, 'interactive': 36.345, 'B5': 9.044, 'shutdown': 48.612}
+PASS keyboard {'kernel': 7.135, 'root': 14.604, 'protected': 33.058, 'lock': 35.71, 'interactive': 36.402, 'B5': 7.28, 'shutdown': 47.36}
+
+[tests]
+test tests::rolling_start_limit ... ok
+test tests::bounded_frames ... ok
+test tests::versioned_allowlist ... ok
+test tests::detects_channel_loss ... ok
+test tests::closing_counter_does_not_schedule_a_restart ... ok
+test tests::fail_closed_and_cancel_restart ... ok
+test mobile::tests::calibration_precedes_rotation_and_origin ... ok
+test mobile::tests::cancelled_contacts_cannot_activate ... ok
+test mobile::tests::controls_inside_safe_area ... ok
+test mobile::tests::nine_points_at_four_rotations ... ok
+test tests::ui_deadline ... ok
+test tests::actions_are_separated ... ok
+test tests::each_launch_starts_at_zero ... ok
+test tests::locked_surface_never_selects_dock_items ... ok
+test tests::system_returns_to_same_theme ... ok
+test tests::four_disjoint_dock_targets ... ok

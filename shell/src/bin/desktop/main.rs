@@ -4,6 +4,7 @@ use std::{
     os::unix::net::UnixStream,
     time::{Duration, Instant},
 };
+use velox_shell::mobile::{Layout, Tap, client::velox_layout_v1::VeloxLayoutV1 as LayoutProxy};
 use velox_shell::{Result, SOCKET};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
@@ -22,6 +23,9 @@ enum Page {
 }
 #[derive(Default)]
 struct Desktop {
+    layout: Layout,
+    channel: Option<LayoutProxy>,
+    tap: Tap,
     surface: Option<wl_surface::WlSurface>,
     shm: Option<wl_shm::WlShm>,
     page: Page,
@@ -111,7 +115,11 @@ impl Desktop {
         }
     }
     fn hit(&self) -> Option<usize> {
-        let (x, y) = self.pos;
+        self.hit_at(self.pos)
+    }
+    fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        let (cx, b) = self.layout.controls();
+        let (x, y) = (px - cx + 360, py - b + 1360);
         match self.page {
             Page::Home if (1152..1352).contains(&y) && (32..688).contains(&x) => {
                 Some(((x - 32) / 164) as usize)
@@ -156,9 +164,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Desktop {
                 eprintln!("M0 global={interface}");
             }
             match interface.as_str() {
+                "velox_layout_v1" => s.channel = Some(r.bind(name, 1, q, ())),
                 "wl_compositor" => {
                     s.surface = Some(
-                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 1, q, ())
+                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 3, q, ())
                             .create_surface(q, ()),
                     )
                 }
@@ -191,7 +200,7 @@ impl Dispatch<wl_seat::WlSeat, ()> for Desktop {
             if c.contains(wl_seat::Capability::Keyboard) {
                 seat.get_keyboard(q, ());
             }
-            #[cfg(feature = "mobile-probe")]
+
             if c.contains(wl_seat::Capability::Touch) {
                 seat.get_touch(q, ());
             }
@@ -269,7 +278,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Desktop {
                 surface_x,
                 surface_y,
                 ..
-            } => s.pos = (surface_x as i32, surface_y as i32),
+            } => s.pos = ((surface_x * 2.) as i32, (surface_y * 2.) as i32),
             Button {
                 button: 272,
                 state: WEnum::Value(ButtonState::Pressed),
@@ -351,7 +360,18 @@ fn main() -> Result<()> {
         if desktop.dirty || now != minute {
             minute = now;
             let pixels = canvas.draw(&desktop, now);
-            velox_shell::client::submit(&desktop.shm, &desktop.surface, &q, &pixels)?;
+            let channel = desktop.channel.as_ref().ok_or("no layout")?;
+            if desktop.page == Page::Locked {
+                channel.lock_barrier();
+            }
+            channel.ack(desktop.layout.revision);
+            velox_shell::client::submit(
+                &desktop.shm,
+                &desktop.surface,
+                &q,
+                desktop.layout,
+                &pixels,
+            )?;
             desktop.dirty = false;
             eprintln!(
                 "desktop page={:?} night={} probe={}",
@@ -363,25 +383,7 @@ fn main() -> Result<()> {
     }
 }
 
-#[cfg(feature = "mobile-probe")]
-impl Dispatch<wayland_client::protocol::wl_touch::WlTouch, ()> for Desktop {
-    fn event(
-        _: &mut Self,
-        _: &wayland_client::protocol::wl_touch::WlTouch,
-        event: wayland_client::protocol::wl_touch::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use wayland_client::protocol::wl_touch::Event::*;
-        match event {
-            Down { id, x, y, .. } => eprintln!("M0 wl down {id} {x:.0} {y:.0}"),
-            Motion { id, x, y, .. } => eprintln!("M0 wl move {id} {x:.0} {y:.0}"),
-            Up { id, .. } => eprintln!("M0 wl up {id}"),
-            _ => {}
-        }
-    }
-}
+velox_shell::mobile_client!(Desktop, click);
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,10 @@
-# Velox OS 0.1 · QEMU ARM64
+# Velox OS · QEMU ARM64
+
+## 0.2 M1 开发配置
+
+当前源码构建在键盘、绝对指针旁新增 virtio-multitouch-pci。F6 顺时针转动一档，物理扫描输出保持 720 × 1440，应用视口在 360 × 720 和 720 × 360 逻辑像素之间切换。模拟器前端须能发送多点事件，普通 VNC 鼠标只覆盖指针路径。以下 0.1 操作适用于既有归档。
+
+## 0.1 基线
 
 在有 QEMU 10.0.13、GNU tar、gzip 和 sha256sum 的 Linux 机器上解包。请预留 8 GiB 空间。仅用于模拟器，禁止刷入手机。包内 packages.txt 记录系统包版本，许可文件在客体 /usr/share/doc 中。
 

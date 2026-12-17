@@ -1,0 +1,97 @@
+use super::*;
+use velox_shell::mobile::server::velox_layout_v1::{Request, VeloxLayoutV1};
+use wayland_server::{DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
+
+fn publish(channel: &VeloxLayoutV1, l: Layout) {
+    let [left, top, right, bottom] = l.safe;
+    channel.configure(
+        l.revision,
+        l.turn,
+        l.width,
+        l.height,
+        l.scale,
+        left,
+        top,
+        right,
+        bottom,
+        l.viewport_height,
+        l.keyboard,
+    );
+}
+impl GlobalDispatch<VeloxLayoutV1, ()> for State {
+    fn bind(
+        s: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        new: New<VeloxLayoutV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        let channel = init.init(new, ());
+        publish(&channel, s.layout);
+        s.channels.push(channel);
+    }
+}
+impl Dispatch<VeloxLayoutV1, ()> for State {
+    fn request(
+        s: &mut Self,
+        c: &Client,
+        _: &VeloxLayoutV1,
+        r: Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        let Some(peer) = c.get_data::<Peer>() else {
+            return;
+        };
+        match r {
+            Request::Ack { revision } => peer.ack.store(revision, Ordering::Release),
+            Request::LockBarrier if !peer.application => s.barrier = true,
+            _ => {}
+        }
+    }
+}
+impl State {
+    pub fn rotate(&mut self) {
+        self.layout = Layout::new(
+            self.layout.revision.wrapping_add(1).max(1),
+            (self.layout.turn + 1) % 4,
+            0,
+        );
+        self.channels.retain(|c| c.is_alive());
+        for c in &self.channels {
+            publish(c, self.layout);
+        }
+        if let Some(top) = &self.top {
+            top.with_pending_state(|st| {
+                st.size = Some((self.layout.width, self.layout.height).into())
+            });
+            top.send_configure();
+        }
+        self.surface = None;
+        self.window = None;
+        self.dirty = true;
+        eprintln!(
+            "M1 rotate rev={} turn={}",
+            self.layout.revision, self.layout.turn
+        );
+    }
+}
+pub fn present(out: &mut kms::Output, bytes: &[u8], layout: Layout) -> Result<()> {
+    if layout.turn == 0 {
+        return out.present(bytes);
+    }
+    let mut data = vec![0; bytes.len()];
+    let (w, h) = (WIDTH as usize, HEIGHT as usize);
+    for (i, pixel) in data.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i % w, i / w);
+        let src = match layout.turn {
+            1 => (w - 1 - x) * h + y,
+            2 => w * h - 1 - i,
+            _ => x * h + h - 1 - y,
+        } * 4;
+        pixel.copy_from_slice(&bytes[src..src + 4]);
+    }
+    out.present(&data)
+}

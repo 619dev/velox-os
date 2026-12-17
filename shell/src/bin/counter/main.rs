@@ -1,7 +1,8 @@
 #![forbid(unsafe_code)]
 
 use std::{os::unix::net::UnixStream, time::Duration};
-use velox_shell::{APP_SOCKET, HEIGHT, Result, WIDTH};
+use velox_shell::mobile::{Layout, Tap, client::velox_layout_v1::VeloxLayoutV1 as LayoutProxy};
+use velox_shell::{APP_SOCKET, Result};
 use wayland_client::{
     Connection, Dispatch, QueueHandle, WEnum, delegate_noop,
     protocol::{
@@ -16,6 +17,9 @@ use velox_shell::ui::*;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[derive(Default)]
 struct Counter {
+    layout: Layout,
+    channel: Option<LayoutProxy>,
+    tap: Tap,
     surface: Option<wl_surface::WlSurface>,
     shm: Option<wl_shm::WlShm>,
     wm: Option<xdg_wm_base::XdgWmBase>,
@@ -29,7 +33,11 @@ struct Counter {
 }
 impl Counter {
     fn hit(&self) -> Option<usize> {
-        let (x, y) = self.pos;
+        self.hit_at(self.pos)
+    }
+    fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        let (cx, top) = self.layout.counter();
+        let (x, y) = (px - cx + 360, py - top + 1000);
         if !(64..656).contains(&x) {
             return None;
         }
@@ -75,9 +83,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Counter {
         } = e
         {
             match interface.as_str() {
+                "velox_layout_v1" => s.channel = Some(r.bind(name, 1, q, ())),
                 "wl_compositor" => {
                     s.surface = Some(
-                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 1, q, ())
+                        r.bind::<wl_compositor::WlCompositor, _, _>(name, 3, q, ())
                             .create_surface(q, ()),
                     )
                 }
@@ -111,6 +120,9 @@ impl Dispatch<wl_seat::WlSeat, ()> for Counter {
             if c.contains(wl_seat::Capability::Keyboard) {
                 seat.get_keyboard(q, ());
             }
+            if c.contains(wl_seat::Capability::Touch) {
+                seat.get_touch(q, ());
+            }
             if c.contains(wl_seat::Capability::Pointer) {
                 seat.get_pointer(q, ());
             }
@@ -137,7 +149,7 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Counter {
                 surface_x,
                 surface_y,
                 ..
-            } => s.pos = (surface_x as i32, surface_y as i32),
+            } => s.pos = ((surface_x * 2.) as i32, (surface_y * 2.) as i32),
             Button {
                 button: 272,
                 state: WEnum::Value(ButtonState::Pressed),
@@ -206,7 +218,7 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Counter {
         match e {
             xdg_toplevel::Event::Close => s.closed = true,
             xdg_toplevel::Event::Configure { width, height, .. }
-                if (width, height) != (WIDTH, HEIGHT) =>
+                if (width, height) != (s.layout.width, s.layout.height) =>
             {
                 s.closed = true
             }
@@ -241,6 +253,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
                 }
             }
             match key {
+                #[cfg(feature = "touch-test")]
+                67 => {
+                    eprintln!("M1 delayed client");
+                    std::thread::sleep(Duration::from_millis(3200));
+                }
                 28 | 57 => s.activate(s.focus),
                 1 => s.closed = true,
                 15 | 103 | 108 => {
@@ -260,45 +277,70 @@ impl Counter {
         } else {
             (0xf5f7fa, 0x15202b, 0x475569, 0x005bb8, 0xffffff, 0xffffff)
         };
-        let mut p = Pixmap::new(720, 1440).unwrap();
+        let (w, h) = self.layout.size();
+        let (cx, top) = self.layout.counter();
+        let (cy, r) = if self.layout.wide() {
+            (360, 188.)
+        } else {
+            (564, 244.)
+        };
+        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
         p.fill(color(bg));
-        text(&mut p, font, "Counter", 360, 158, 48., fg);
-        circle(&mut p, 360., 564., 244., surface);
+        text(
+            &mut p,
+            font,
+            "Counter",
+            360,
+            if self.layout.wide() { 134 } else { 158 },
+            48.,
+            fg,
+        );
+        circle(&mut p, 360., cy as f32, r, surface);
         for i in 0..10 {
             let angle = std::f32::consts::TAU * i as f32 / 10.;
             circle(
                 &mut p,
-                360. + angle.sin() * 216.,
-                564. - angle.cos() * 216.,
+                360. + angle.sin() * (r - 28.),
+                cy as f32 - angle.cos() * (r - 28.),
                 10.,
                 if i < self.count % 10 { accent } else { muted },
             );
         }
         let size = match self.count {
+            0..=999 if self.layout.wide() => 124.,
             0..=999 => 156.,
+            1000..=99999 if self.layout.wide() => 78.,
             1000..=99999 => 94.,
-            _ => 46.,
+            _ => 40.,
         };
         text(
             &mut p,
             font,
             &self.count.to_string(),
             360,
-            564 + (size * 0.36) as i32,
+            cy + (size * 0.36) as i32,
             size,
             fg,
         );
-        text(&mut p, font, "Current count", 360, 902, 32., muted);
+        text(
+            &mut p,
+            font,
+            "Current count",
+            360,
+            if self.layout.wide() { 614 } else { 902 },
+            32.,
+            muted,
+        );
         for (i, label) in ["+  Add one", "Close"].iter().enumerate() {
-            let y = 1000. + i as f32 * 144.;
+            let y = top as f32 + i as f32 * 144.;
             if i == self.focus {
-                panel(&mut p, 56., y - 8., 608., 128., 32., accent);
-                panel(&mut p, 60., y - 4., 600., 120., 28., bg);
+                panel(&mut p, (cx - 304) as f32, y - 8., 608., 128., 32., accent);
+                panel(&mut p, (cx - 300) as f32, y - 4., 600., 120., 28., bg);
             }
             let down = self.pressed == Some(i);
             panel(
                 &mut p,
-                64.,
+                (cx - 296) as f32,
                 y,
                 592.,
                 112.,
@@ -315,7 +357,7 @@ impl Counter {
                 &mut p,
                 font,
                 label,
-                360,
+                cx,
                 y as i32 + 68,
                 32.,
                 if down {
@@ -327,7 +369,15 @@ impl Counter {
                 },
             );
         }
-        panel(&mut p, 284., 1390., 152., 9., 4., fg);
+        panel(
+            &mut p,
+            (w / 2 - 76) as f32,
+            (h - 50) as f32,
+            152.,
+            9.,
+            4.,
+            fg,
+        );
         let mut bytes = p.take();
         for px in bytes.chunks_exact_mut(4) {
             px.swap(0, 2)
@@ -414,7 +464,17 @@ fn main() -> Result<()> {
             break;
         }
         if app.configured && app.dirty {
-            velox_shell::client::submit(&app.shm, &app.surface, &q, &app.draw(&font, dark))?;
+            app.channel
+                .as_ref()
+                .ok_or("no layout")?
+                .ack(app.layout.revision);
+            velox_shell::client::submit(
+                &app.shm,
+                &app.surface,
+                &q,
+                app.layout,
+                &app.draw(&font, dark),
+            )?;
             app.dirty = false;
             eprintln!("M4 count={} pid={}", app.count, std::process::id());
         }
@@ -428,6 +488,7 @@ fn main() -> Result<()> {
     eprintln!("M4 closed pid={}", std::process::id());
     Ok(())
 }
+velox_shell::mobile_client!(Counter, activate);
 #[cfg(test)]
 mod tests {
     use super::*;

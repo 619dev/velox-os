@@ -14,8 +14,13 @@ tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
 velox-session = { path = "../services/session" }
 wayland-client = "0.31"
 tempfile = "3"
-rustix = { version = "1", features = ["net"] }
+rustix = { version = "1", features = ["net","fs"] }
 wayland-protocols = { version = "0.32", features = ["client"] }
+
+wayland-scanner = "=0.31.11"
+wayland-backend = "=0.3.17"
+wayland-server = "=0.31.14"
 
 [features]
 mobile-probe = []
+touch-test = []

@@ -20,7 +20,7 @@ chmod 755 /work/check-root
 {
  echo 'mkdir /m0'
  for f in payload/*; do echo "write $f /m0/${f##*/}"; done
- for exe in desktop compositor; do
+ for exe in desktop compositor counter; do
     echo "rm /usr/lib/velox/$exe"
     echo "write /primary/release/$exe /usr/lib/velox/$exe"
  done

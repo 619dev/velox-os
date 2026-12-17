@@ -59,10 +59,10 @@ pub fn text(p: &mut Pixmap, font: &Font, label: &str, x: i32, baseline: i32, siz
         for (i, a) in mask.into_iter().enumerate() {
             let xx = left.round() as i32 + m.xmin + (i % m.width) as i32;
             let yy = baseline - m.ymin - m.height as i32 + (i / m.width) as i32;
-            if !(0..720).contains(&xx) || !(0..1440).contains(&yy) {
+            if !(0..p.width() as i32).contains(&xx) || !(0..p.height() as i32).contains(&yy) {
                 continue;
             }
-            let n = ((yy * 720 + xx) * 4) as usize;
+            let n = ((yy * p.width() as i32 + xx) * 4) as usize;
             for (dst, shift) in p.data_mut()[n..n + 3].iter_mut().zip([16, 8, 0]) {
                 *dst = ((u32::from(*dst) * (255 - u32::from(a))
                     + ((c >> shift) & 255) * u32::from(a))
