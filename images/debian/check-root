@@ -22,11 +22,26 @@ if grep -q 'velox.fault=' /proc/cmdline && test -x /usr/lib/velox/check-faults; 
     systemctl poweroff --no-block
     exit 0
 fi
-if test -x /usr/lib/velox/check-session; then
+if grep -q '0.1 M6' /etc/velox-release; then
+    udevadm settle --timeout=20
+    test -c /dev/dri/card0
+    test -c /dev/input/event0
+    test -c /dev/input/event1
+    test "$(stat -c '%a:%U:%G' /run/velox/control)" = 770:vsession:vcontrol
+    setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl status | grep '^OK state=locked generation=0 pid=0 retry=false'
+    echo 'VELOX-M6 PASS B3'
+elif test -x /usr/lib/velox/check-session; then
     /usr/lib/velox/check-session
     systemctl is-system-running --wait
 fi
 if test -x /usr/lib/velox/check-display; then /usr/lib/velox/check-display; fi
+if grep -q '0.1 M6' /etc/velox-release; then
+    for unit in velox-session velox-display velox-desktop; do
+        count=$(systemctl show -p NRestarts --value "$unit.service")
+        echo "VELOX-M6 unit=$unit restarts=$count"
+        test "$count" = 0
+    done
+fi
 echo "VELOX-M1 PASS systemd=running multi-user=active"
 trap - EXIT
 systemctl poweroff --no-block

@@ -3,7 +3,13 @@ set -euo pipefail
 cd /work
 mkdir root bundle
 label=${STAGE^^}
-if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
+version=0.1-$label
+archive=velox-0.1-${STAGE}-arm64.tar.gz
+if [ "$STAGE" = m6 ]; then
+    version=0.1
+    archive=velox-0.1-arm64.tar.gz
+fi
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then
     sh /src/tools/m3/compile.sh
 elif [ "$STAGE" = m2 ]; then
     sh /src/tools/m2/compile.sh
@@ -32,10 +38,10 @@ ln -sfn /usr/lib/systemd/system/multi-user.target root/etc/systemd/system/defaul
 if [ "$STAGE" != m1 ]; then
     sh /guest/m2/install.sh
 fi
-if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then
     bash /guest/m3/install.sh
-    if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then bash /guest/m4/install.sh; fi
-    if [ "$STAGE" = m5 ]; then bash /guest/m5/install.sh; fi
+    if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then bash /guest/m4/install.sh; fi
+    if [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then bash /guest/m5/install.sh; fi
 fi
 python3 - "$abi" <<'PY'
 from pathlib import Path
@@ -61,15 +67,26 @@ install -m755 /platform/boot bundle/boot
 cp /platform/boot-profile.md bundle/
 cp /input/indices.txt bundle/apt-indices.txt
 sha256sum /tools/*.sh /tools/m1 /platform/* /guest/check-root /guest/packages.lock /guest/*.service > bundle/inputs.sha256
-if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then
-    if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ]; then sha256sum /guest/m4/* /src/tools/m4/* >> bundle/inputs.sha256; fi
-    if [ "$STAGE" = m5 ]; then sha256sum /guest/m5/* /src/tools/m5/* >> bundle/inputs.sha256; fi
+if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then
+    if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then sha256sum /guest/m4/* /src/tools/m4/* >> bundle/inputs.sha256; fi
+    if [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then sha256sum /guest/m5/* /src/tools/m5/* >> bundle/inputs.sha256; fi
     sha256sum /guest/m3/* /src/tools/m3/* /src/shell/Cargo.toml /src/shell/src/*.rs /src/shell/src/bin/*/*.rs >> bundle/inputs.sha256
 fi
 if [ "$STAGE" != m1 ]; then
     sha256sum /guest/m2/* /src/tools/m2/* /src/Cargo.* /src/services/session/Cargo.toml /src/services/session/src/{,bin/}*.rs >> bundle/inputs.sha256
 fi
-printf '{"version":"0.1-%s","arch":"arm64","kernel":"%s","baseCommit":"%s","qemu":"10.0.13","rootTarSha256":"%s"}\n' "$label" "$abi" "$SOURCE" "$(cut -d" " -f1 /input/root.sha256)" > bundle/build-info.json
+printf '{"version":"%s","arch":"arm64","kernel":"%s","baseCommit":"%s","qemu":"10.0.13","rootTarSha256":"%s"}\n' "$version" "$abi" "$SOURCE" "$(cut -d" " -f1 /input/root.sha256)" > bundle/build-info.json
+if [ "$STAGE" = m6 ]; then
+    cp /src/LICENSE bundle/LICENSE
+    cp /src/tools/m6/builder.id bundle/
+    sha256sum /src/tools/m6/{build,inputs.lock,builder.id} /src/LICENSE >>bundle/inputs.sha256
+    (cd root && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >bundle/files.sha256
+    (rustc -Vv; cargo -V; qemu-system-aarch64 --version; cat /etc/debian_version) >bundle/toolchain.txt
+    cargo metadata --frozen --format-version 1 | python3 -c 'import json,sys
+for p in sorted(json.load(sys.stdin)["packages"], key=lambda p:p["id"]):
+    print(p["name"], p["version"], p["license"] or p["license_file"], p["repository"] or "local")' >bundle/crates.txt
+    cp /src/Cargo.lock bundle/
+fi
 (cd bundle && sha256sum * > SHA256SUMS)
-tar -Scf - bundle | gzip -1 > /output/velox-0.1-${STAGE}-arm64.tar.gz.tmp
-mv /output/velox-0.1-${STAGE}-arm64.tar.gz.tmp /output/velox-0.1-${STAGE}-arm64.tar.gz
+tar -Scf - bundle | gzip -1 > /output/$archive.tmp
+mv /output/$archive.tmp /output/$archive

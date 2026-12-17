@@ -210,7 +210,11 @@ impl Canvas {
                 panel(&mut p, 32., 740., 656., 612., 40., bg);
                 text(&mut p, &self.bold, "Velox OS", 360, 860, 56., fg);
                 for (i, t) in [
-                    if std::path::Path::new("/usr/lib/velox/check-faults").exists() {
+                    if std::fs::read_to_string("/etc/velox-release")
+                        .is_ok_and(|v| v.contains("0.1 M6"))
+                    {
+                        "0.1   /   M6"
+                    } else if std::path::Path::new("/usr/lib/velox/check-faults").exists() {
                         "0.1   /   M5"
                     } else if d.m4 {
                         "0.1   /   M4"

@@ -46,6 +46,10 @@ impl Desktop {
             }
             Page::System => self.page = Page::Home,
             Page::Home => match n {
+                0 if self.m4 && !std::path::Path::new("/usr/lib/velox/counter").is_file() => {
+                    self.notice = "Counter unavailable";
+                    eprintln!("desktop launch failed: missing counter");
+                }
                 0 if self.m4 => {
                     let request = if self.night {
                         "start counter dark"
@@ -196,6 +200,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
         _: &QueueHandle<Self>,
     ) {
         if matches!(e, wl_keyboard::Event::Enter { .. }) {
+            if s.page == Page::Home && s.m4 {
+                s.focus = Some(0);
+                s.dirty = true;
+                eprintln!("desktop focus=launcher");
+            }
             eprintln!("desktop keyboard focus acquired");
         }
         if let wl_keyboard::Event::Key {
@@ -285,7 +294,7 @@ fn main() -> Result<()> {
     let connection = Connection::from_socket(socket)?;
     let mut queue = connection.new_event_queue();
     let mut desktop = Desktop {
-        m4: std::path::Path::new("/usr/lib/velox/counter").exists(),
+        m4: std::path::Path::new("/etc/systemd/system/velox-counter.socket").exists(),
         ..Desktop::default()
     };
     let q = queue.handle();

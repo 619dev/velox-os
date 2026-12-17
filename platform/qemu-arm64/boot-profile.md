@@ -11,3 +11,9 @@ M3 首次显示锁屏后按回车或点击 Unlock。Tab 和方向键移动焦点
 启动参数以 boot 为准。virt-9.2、GICv3、TCG、两核 Cortex-A57、3072 MiB、无网卡，PL011 使用标准输入输出。直接加载 Image 和 initrd.img，整盘 /dev/vda 为 ext4，先只读后读写。M3～M5 请求 VirtIO GPU 720 × 1440 竖屏与 VirtIO 键盘、绝对指针。开发验证包不提供生产安全保证。
 
 M5 的 tools/m5/m5 faults 仅用于独立开发客体，主动终止进程。正常使用时请直接运行 ./boot。桌面达到重启限制时会保持保护画面。开发包可退出模拟器后重新启动，临时写入会丢失。
+
+## Velox OS 0.1 · M6
+
+在 Linux ARM64 上准备 qemu-system-aarch64 10.0.13、sha256sum、tar、gzip 和 QEMU 图形后端。先在归档所在目录执行 `sha256sum -c archive.sha256`，再执行 `tar -xzf velox-0.1-arm64.tar.gz && cd bundle && ./boot`。解包请预留 10 GiB 空间。无图形后端时使用上文的 VELOX_VNC。验收配置使用本地 Unix VNC 和 QMP，不开放 TCP。桌面与 Counter 操作沿用 M4。正常模式关闭模拟器后丢弃写入，验收模式在返回桌面后按 F12 正常关机。M6 的常规验收只检查会话状态，不主动终止服务。
+
+仅限 QEMU 开发测试。锁屏没有口令认证，合成器故障时上一帧可能短暂残留。单应用、英文、固定竖屏，不可刷写手机。Velox 代码许可见 LICENSE，Rust 组件许可与上游见 crates.txt，系统组件版本见 packages.txt，Debian 组件版权见客体 /usr/share/doc/<包名>/copyright。源码与构建说明见 https://github.com/619dev/velox-os 及 docs/m6.md。

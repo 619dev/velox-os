@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+build=${1:?build ID}
+mode=${2:?keyboard, pointer, bad-root, missing, faults or ten}
+series=${3:?new evidence ID}
+[[ $build =~ ^[a-zA-Z0-9_-]+$ && $series =~ ^[a-zA-Z0-9_-]+$ ]]
+dir="$PWD/out/m6/$build"
+builder=$(cat tools/m6/builder.id)
+proof="$dir/$series"
+mkdir "$proof"
+(cd "$dir" && shasum -a 256 -c archive.sha256)
+cp "$dir/archive.sha256" "$proof/"
+shasum -a 256 tools/m6/{verify,run.py} tools/m3/display.py tools/m5/faults.{sh,py} >"$proof/harness.sha256"
+run() {
+    local name=$1 kind=$2 dest="$proof/$1"
+    local script='tar -xzf /archive.tar.gz; cd bundle; timeout 400 python3 -u /run.py'
+    mkdir "$dest"
+    case "$kind" in
+        shell|display) script='bash /faults.sh' ;;
+    esac
+    echo "BEGIN $build $series $name $kind"
+    docker run --rm --network none -e CASE="$kind" -e VELOX_FAULT="$([ "$mode" = faults ] && echo "$kind" || true)" \
+        -v "$dir/velox-0.1-arm64.tar.gz:/archive.tar.gz:ro" \
+        -v "$dest:/proof" -v "$PWD/tools/m6/run.py:/run.py:ro" \
+        -v "$PWD/tools/m3/display.py:/display.py:ro" \
+        -v "$PWD/tools/m5/faults.py:/faults.py:ro" -v "$PWD/tools/m5/faults.sh:/faults.sh:ro" \
+        "$builder" bash -ec "$script" >"$dest/host.log" 2>&1 || { tail -24 "$dest/host.log"; return 1; }
+    grep -E '^(VELOX-M5 )?PASS ' "$dest/host.log"
+}
+case "$mode" in
+    keyboard|pointer|bad-root|missing) run "$mode" "$mode" ;;
+    ten)
+        for i in {01..10}; do
+            if (( 10#$i % 2 )); then run "$i" keyboard; else run "$i" pointer; fi
+        done ;;
+    faults)
+        for i in 1 2 3; do
+            run "shell-$i" shell & first=$!
+            rc=0
+            run "display-$i" display || rc=1
+            wait "$first" || rc=1
+            test "$rc" = 0
+        done ;;
+    *) exit 2 ;;
+esac
+shasum -a 256 -c "$proof/harness.sha256"
+(cd "$dir" && shasum -a 256 -c "$proof/archive.sha256")
