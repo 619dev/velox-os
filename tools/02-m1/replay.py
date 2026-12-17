@@ -75,7 +75,7 @@ def audit(root):
     if serial.count("M4 connected") != 1 or serial.count("TAP Desktop") != 2:
         raise ValueError("unexpected window or launcher action")
     trace = serial.split("M4 connected", 1)[1]
-    if any(token in trace for token in ("MT Desktop", "M1 cancel", "M1 desync",
+    if any(token in trace for token in ("MT Desktop", "M2 action=", "M1 cancel", "M1 desync",
                                         "timed out", "MT Counter cancel", "FAIL")):
         raise ValueError("unexpected input, cancellation or fault")
     if trace.count("TAP ") != 1:

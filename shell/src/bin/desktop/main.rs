@@ -29,6 +29,7 @@ struct Desktop {
     surface: Option<wl_surface::WlSurface>,
     shm: Option<wl_shm::WlShm>,
     page: Page,
+    overlay: u32,
     focus: Option<usize>,
     pressed: Option<usize>,
     pos: (i32, i32),
@@ -40,7 +41,32 @@ struct Desktop {
 }
 
 impl Desktop {
+    fn navigate(&mut self, action: u32, _serial: u32) {
+        if self.page == Page::Locked {
+            return;
+        }
+        match action {
+            0 if self.overlay != 0 => self.overlay = 0,
+            0 | 1 => {
+                self.overlay = 0;
+                self.page = Page::Home;
+            }
+            2..=4 => self.overlay = action,
+            _ => return,
+        }
+        self.focus = None;
+        self.pressed = None;
+        self.tap = Tap::default();
+        self.dirty = true;
+        eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
+    }
     fn action(&mut self, n: usize) -> Result<()> {
+        if self.overlay != 0 {
+            if let Some(channel) = &self.channel {
+                channel.system_action(n as u32);
+            }
+            return Ok(());
+        }
         match self.page {
             Page::Locked => {
                 if velox_session::call("unlock")? != "OK READY" {
@@ -63,7 +89,12 @@ impl Desktop {
                     self.notice = match velox_session::call(request)?.as_str() {
                         "OK STARTED" => "",
                         "ERR RATE_LIMIT" => "Try again in one minute",
-                        "ERR BUSY" => "Counter is already running",
+                        "ERR BUSY" => {
+                            if let Some(channel) = &self.channel {
+                                channel.resume();
+                            }
+                            ""
+                        }
                         _ => "Counter unavailable",
                     };
                 }
@@ -97,6 +128,7 @@ impl Desktop {
         Ok(())
     }
     fn lock(&mut self) -> Result<()> {
+        self.overlay = 0;
         self.page = Page::Locked;
         self.notice = "";
         self.probe = false;
@@ -110,14 +142,39 @@ impl Desktop {
     fn click(&mut self, n: usize) {
         if let Err(err) = self.action(n) {
             eprintln!("desktop action failed: {err}");
+            self.overlay = 0;
             self.page = Page::Locked;
             self.dirty = true;
         }
+    }
+    fn items(&self) -> &'static [(usize, &'static str)] {
+        match self.overlay {
+            3 => &[
+                (3, "Toggle navigation keys"),
+                (4, "Counter options"),
+                (0, "Dismiss"),
+            ],
+            4 => &[(1, "Go to Home"), (2, "Recent apps"), (0, "Dismiss")],
+            _ => &[(0, "Back"), (1, "Home"), (5, "Controls")],
+        }
+    }
+    fn row(&self, h: i32, i: usize) -> i32 {
+        h / 2 - 66 + i as i32 * 116
     }
     fn hit(&self) -> Option<usize> {
         self.hit_at(self.pos)
     }
     fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        if self.overlay != 0 {
+            let (w, h) = self.layout.size();
+            if (px - w / 2).abs() >= 288 {
+                return None;
+            }
+            return self.items().iter().enumerate().find_map(|(i, (index, _))| {
+                let y = self.row(h, i);
+                (y..y + 96).contains(&py).then_some(*index)
+            });
+        }
         let (cx, b) = self.layout.controls();
         let (x, y) = (px - cx + 360, py - b + 1360);
         match self.page {
@@ -220,7 +277,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
         _: &QueueHandle<Self>,
     ) {
         if matches!(e, wl_keyboard::Event::Enter { .. }) {
-            if s.page == Page::Home && s.m4 {
+            if s.page == Page::Home && s.m4 && s.overlay == 0 {
                 s.focus = Some(0);
                 s.dirty = true;
                 eprintln!("desktop focus=launcher");
@@ -233,6 +290,19 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
             ..
         } = e
         {
+            if s.overlay != 0 {
+                let count = s.items().len();
+                match key {
+                    1 => s.click(0),
+                    28 | 57 => s.click(s.items()[s.focus.unwrap_or(0) % count].0),
+                    15 | 103 | 108 => {
+                        s.focus = Some((s.focus.unwrap_or(count - 1) + 1) % count);
+                        s.dirty = true;
+                    }
+                    _ => {}
+                }
+                return;
+            }
             let count = if s.page == Page::Home { 4 } else { 1 };
             match key {
                 88 if s.page == Page::Home
@@ -364,6 +434,10 @@ fn main() -> Result<()> {
             if desktop.page == Page::Locked {
                 channel.lock_barrier();
             }
+            channel.desktop_state(
+                u32::from(desktop.page == Page::Locked),
+                u32::from(desktop.page == Page::Home),
+            );
             channel.ack(desktop.layout.revision);
             velox_shell::client::submit(
                 &desktop.shm,

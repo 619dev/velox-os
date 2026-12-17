@@ -32,6 +32,13 @@ struct Counter {
     configured: bool,
 }
 impl Counter {
+    fn navigate(&mut self, action: u32, serial: u32) {
+        if action == 0 {
+            if let Some(channel) = &self.channel {
+                channel.back_result(serial);
+            }
+        }
+    }
     fn hit(&self) -> Option<usize> {
         self.hit_at(self.pos)
     }

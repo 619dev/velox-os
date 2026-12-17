@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
+mod gesture;
 mod kms;
+mod navigation;
+use gesture::Action;
+use navigation::Navigation;
 mod layout;
 mod touch;
 use velox_shell::mobile::{Layout, server::velox_layout_v1::VeloxLayoutV1};
@@ -77,6 +81,7 @@ impl ClientData for Peer {
     }
 }
 struct State {
+    nav: Navigation,
     layout: Layout,
     channels: Vec<VeloxLayoutV1>,
     barrier: bool,
@@ -92,7 +97,7 @@ struct State {
 impl State {
     fn active(&self) -> Option<&WlSurface> {
         self.surface.as_ref()?;
-        if self.top.is_some() {
+        if self.top.is_some() && !self.nav.hidden && self.nav.overlay.is_none() {
             self.window.as_ref()
         } else {
             self.surface.as_ref()
@@ -112,10 +117,12 @@ impl XdgShellHandler for State {
             top.send_close();
             return;
         }
+        self.nav.hidden = false;
         self.top = Some(top);
     }
     fn toplevel_destroyed(&mut self, top: ToplevelSurface) {
         if self.top.as_ref() == Some(&top) {
+            self.nav.pending = None;
             self.top = None;
             self.window = None;
             self.dirty = true;
@@ -213,6 +220,7 @@ fn render(
     surface: Option<&WlSurface>,
     cursor: Option<(i32, i32)>,
     layout: Layout,
+    navigation: Option<&Navigation>,
 ) -> Result<()> {
     let size = layout.size();
     let damage = Rectangle::from_size(size.into());
@@ -224,6 +232,53 @@ fn render(
     let mut frame = r.render(&mut target, size.into(), Transform::Normal)?;
     frame.clear(Color32F::new(0.06, 0.08, 0.1, 1.), &[damage])?;
     draw_render_elements(&mut frame, 2., &elements, &[damage])?;
+    if let Some(nav) = navigation.filter(|n| n.unlocked && surface.is_some()) {
+        let (w, h) = size;
+        let mut solid = |x, y, width, height, color| -> Result<()> {
+            let rect = Rectangle::new((x, y).into(), (width, height).into());
+            frame.draw_solid(rect, &[Rectangle::from_size(rect.size)], color)?;
+            Ok(())
+        };
+        let ink = Color32F::new(0.95, 0.97, 1., 1.);
+        if nav.buttons {
+            solid(0, h - 80, w, 80, Color32F::new(0.07, 0.11, 0.18, 1.))?;
+            for i in 0..14 {
+                for sign in [-1, 1] {
+                    solid(w / 6 - 8 + i, h - 42 + sign * i, 6, 5, ink)?;
+                }
+            }
+            for (x, y, a, b) in [
+                (w / 2 - 14, h - 55, 28, 5),
+                (w / 2 - 14, h - 30, 28, 5),
+                (w / 2 - 15, h - 55, 5, 30),
+                (w / 2 + 10, h - 55, 5, 30),
+            ] {
+                solid(x, y, a, b, ink)?;
+            }
+            for i in [-12, 0, 12] {
+                solid(w * 5 / 6 + i - 2, h - 55, 5, 30, ink)?;
+            }
+        }
+        if let Some((action, progress)) = nav.indicator {
+            let length = (progress * 240.) as i32;
+            let y = match action {
+                Action::Panel => 80,
+                Action::Back => h / 2,
+                _ => h - 88,
+            };
+            solid(
+                (w - length) / 2,
+                y,
+                length,
+                8,
+                Color32F::new(0., 0.36, 0.72, 1.),
+            )?;
+        }
+        if let Some((t, duration)) = nav.transition {
+            let alpha = 0.16 * (1. - t.elapsed().as_secs_f32() / duration.as_secs_f32()).max(0.);
+            solid(0, 0, w, h, Color32F::new(0., 0., 0., alpha))?;
+        }
+    }
     if let Some((x, y)) = cursor {
         for (offset, color) in [
             (0, Color32F::new(0.05, 0.1, 0.17, 1.)),
@@ -262,9 +317,18 @@ fn connected(mut socket: &UnixStream) -> bool {
 }
 
 fn main() -> Result<()> {
+    #[cfg(feature = "touch-test")]
+    gesture::verify();
     let mut output = kms::Output::open()?;
     let mut renderer = PixmanRenderer::new()?;
-    render(&mut renderer, &mut output, None, None, Layout::default())?;
+    render(
+        &mut renderer,
+        &mut output,
+        None,
+        None,
+        Layout::default(),
+        None,
+    )?;
     eprintln!("M3 protected output 720x1440");
     if std::env::args().nth(1).as_deref() == Some("--protect") {
         let _ = velox_session::call("lock");
@@ -289,6 +353,7 @@ fn main() -> Result<()> {
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        nav: Navigation::default(),
         layout: Layout::default(),
         channels: vec![],
         barrier: false,
@@ -361,6 +426,7 @@ fn main() -> Result<()> {
                 .as_ref()
                 .is_some_and(|t| !t.wl_surface().is_alive())
             {
+                state.nav.pending = None;
                 state.top = None;
                 state.window = None;
                 state.dirty = true;
@@ -389,6 +455,7 @@ fn main() -> Result<()> {
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
                 Err(e) => return Err(e.into()),
             }
+            state.check_navigation();
             let time = start.elapsed().as_millis() as u32;
             if std::mem::take(&mut state.barrier) {
                 mt.cancel(&mut state);
@@ -410,7 +477,7 @@ fn main() -> Result<()> {
                 if focused.is_some() {
                     eprintln!(
                         "M4 focus={}",
-                        if state.window.is_some() {
+                        if focused.as_ref().is_some_and(is_app) {
                             "counter"
                         } else {
                             "desktop"
@@ -419,6 +486,7 @@ fn main() -> Result<()> {
                 }
             }
             mt.drain(&mut state, time);
+            mt.tick(&mut state, time);
             for dev in &mut devices {
                 let events = match dev.fetch_events() {
                     Ok(e) => e,
@@ -455,6 +523,10 @@ fn main() -> Result<()> {
                             state.dirty = true;
                         }
                         EventSummary::Key(_, KeyCode::BTN_LEFT, v) => {
+                            if state.pointer_action(xy, v == 1) {
+                                continue;
+                            }
+
                             pointer.button(
                                 &mut state,
                                 &ButtonEvent {
@@ -469,6 +541,20 @@ fn main() -> Result<()> {
                                 },
                             );
                             pointer.frame(&mut state);
+                        }
+                        EventSummary::Key(_, key, v) if (59..=63).contains(&key.0) => {
+                            if v == 1 {
+                                mt.cancel(&mut state);
+                                state.navigate(
+                                    [
+                                        Action::Back,
+                                        Action::Home,
+                                        Action::Recent,
+                                        Action::Panel,
+                                        Action::Buttons,
+                                    ][usize::from(key.0 - 59)],
+                                );
+                            }
                         }
                         EventSummary::Key(_, KeyCode::KEY_F6, 1) => {
                             mt.cancel(&mut state);
@@ -506,6 +592,9 @@ fn main() -> Result<()> {
                 }
             }
             for v in mt.buttons() {
+                if state.pointer_action(xy, v == 1) {
+                    continue;
+                }
                 if state.active().is_some() {
                     pointer.button(
                         &mut state,
@@ -534,7 +623,10 @@ fn main() -> Result<()> {
                 pending = None;
                 state.dirty = true;
             }
-            if state.dirty {
+            // Deliver input before expensive software rendering. Keep the back
+            // deadline responsive even on emulated hardware.
+            display.flush_clients()?;
+            if state.dirty && state.nav.pending.is_none() {
                 #[cfg(feature = "mobile-probe")]
                 let before = Instant::now();
                 render(
@@ -543,6 +635,7 @@ fn main() -> Result<()> {
                     state.active(),
                     visible.then_some(((xy[0] * 2.) as i32, (xy[1] * 2.) as i32)),
                     state.layout,
+                    Some(&state.nav),
                 )?;
                 #[cfg(feature = "mobile-probe")]
                 eprintln!("M0 pixman_present_us={}", before.elapsed().as_micros());
@@ -556,7 +649,6 @@ fn main() -> Result<()> {
                 }
                 state.dirty = false;
             }
-            display.flush_clients()?;
             std::thread::sleep(Duration::from_millis(12));
         }
         mt.cancel(&mut state);
@@ -574,10 +666,18 @@ fn main() -> Result<()> {
             let _ = stream.shutdown(Shutdown::Both);
         }
         let _ = shell.shutdown(Shutdown::Both);
+        state.nav = Navigation::default();
         state.window = None;
         state.top = None;
         state.surface = None;
-        render(&mut renderer, &mut output, None, None, Layout::default())?;
+        render(
+            &mut renderer,
+            &mut output,
+            None,
+            None,
+            Layout::default(),
+            None,
+        )?;
         eprintln!("M5 shield active");
         let _ = velox_session::call("lock");
         visible = false;

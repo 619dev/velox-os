@@ -73,6 +73,10 @@ tap(360,1260)
 capture("home",360,1170,"ffffff")
 tap(114,1226)
 capture("zero",360,348,"475569",digit="ffffff")
+if os.environ.get("M1_CASE") == "navigation":
+    import runpy
+    runpy.run_path("/src/tools/02-m2/navigation.py")
+    raise SystemExit
 if os.environ.get("M1_CASE") == "pjd110":
     import sys
     sys.path.insert(0, "/src/tools/02-m1")

@@ -47,7 +47,30 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
         };
         match r {
             Request::Ack { revision } => peer.ack.store(revision, Ordering::Release),
-            Request::LockBarrier if !peer.application => s.barrier = true,
+            Request::LockBarrier if !peer.application => {
+                s.barrier = true;
+                s.nav = Navigation::default();
+            }
+            Request::DesktopState { locked, launcher } if !peer.application => {
+                s.nav.unlocked = locked == 0;
+                s.nav.launcher = launcher != 0;
+            }
+            Request::Resume if !peer.application => s.navigate(Action::Resume),
+            Request::BackResult { serial }
+                if peer.application
+                    && s.window.as_ref().and_then(|w| w.client()).as_ref() == Some(c) =>
+            {
+                s.back_result(serial)
+            }
+            Request::SystemAction { action } if !peer.application => match action {
+                0 => s.navigate(Action::Back),
+                1 => s.navigate(Action::Home),
+                2 => s.navigate(Action::Recent),
+                3 => s.navigate(Action::Buttons),
+                4 => s.navigate(Action::Context),
+                5 => s.navigate(Action::Panel),
+                _ => {}
+            },
             _ => {}
         }
     }

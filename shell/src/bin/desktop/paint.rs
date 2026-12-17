@@ -238,7 +238,71 @@ impl Canvas {
         }
         data
     }
+    fn overlay(&self, d: &Desktop) -> Vec<u8> {
+        let (w, h) = d.layout.size();
+        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
+        let (bg, surface, ink, accent, on) = if d.night {
+            (0x101418, 0x1b222a, 0xf2f5f8, 0x8fc5ff, 0x092644)
+        } else {
+            (0xe6f1fa, 0xffffff, 0x15202b, 0x005bb8, 0xffffff)
+        };
+        p.fill(color(bg));
+        let (title, subtitle) = match d.overlay {
+            3 => ("Controls", "No new notifications"),
+            4 => ("Counter", "Navigation options"),
+            _ => ("Recent apps", "No recent tasks to show"),
+        };
+        panel(
+            &mut p,
+            (w / 2 - 328) as f32,
+            (h / 2 - 280) as f32,
+            656.,
+            560.,
+            40.,
+            surface,
+        );
+        text(&mut p, &self.bold, title, w / 2, h / 2 - 177, 48., ink);
+        text(
+            &mut p,
+            &self.regular,
+            subtitle,
+            w / 2,
+            h / 2 - 118,
+            30.,
+            ink,
+        );
+        for (i, (id, label)) in d.items().iter().enumerate() {
+            let y = d.row(h, i);
+            let selected = d.focus.unwrap_or(0) == i || d.pressed == Some(*id);
+            panel(
+                &mut p,
+                (w / 2 - 288) as f32,
+                y as f32,
+                576.,
+                96.,
+                24.,
+                if selected { accent } else { bg },
+            );
+            text(
+                &mut p,
+                &self.bold,
+                label,
+                w / 2,
+                y + 59,
+                30.,
+                if selected { on } else { accent },
+            );
+        }
+        let mut bytes = p.take();
+        for px in bytes.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        bytes
+    }
     pub fn draw(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
+        if d.overlay != 0 {
+            return self.overlay(d);
+        }
         if d.layout.wide() {
             return self.wide(d, now);
         }

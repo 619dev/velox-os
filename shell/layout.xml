@@ -2,6 +2,10 @@
   <interface name="velox_layout_v1" version="1">
     <request name="ack"><arg name="revision" type="uint"/></request>
     <request name="lock_barrier"/>
+    <request name="desktop_state"><arg name="locked" type="uint"/><arg name="launcher" type="uint"/></request>
+    <request name="resume"/>
+    <request name="system_action"><arg name="action" type="uint"/></request>
+    <request name="back_result"><arg name="serial" type="uint"/></request>
     <event name="configure">
       <arg name="revision" type="uint"/>
       <arg name="turn" type="uint"/>
@@ -11,5 +15,6 @@
       <arg name="right" type="int"/><arg name="bottom" type="int"/>
       <arg name="viewport_height" type="int"/><arg name="keyboard" type="int"/>
     </event>
+    <event name="navigate"><arg name="action" type="uint"/><arg name="serial" type="uint"/></event>
   </interface>
 </protocol>

@@ -1,0 +1,117 @@
+Velox OS 0.2 M2 / ARM64 / touch-test
+60c679f89af656bf3a3366960fb8c7a5d5e9bf47613cb7d36517967ce4c628e1  /primary/release/desktop
+ae6abd3a59c742842bc3f547a5860bcd3d0103098fa10ddfb36bfe99d78f033e  /primary/release/compositor
+9d2592af806ddfd824fcd96f5fbed677abfe107b26d8bd344b62eb42a6ac4aeb  /primary/release/counter
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test gesture::navigation_boundaries ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 4.56s
+
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=Recent mode=720x1440 pixel=120,700 rgb=005bb8
+VELOX-M3 frame=Panel mode=720x1440 pixel=120,700 rgb=005bb8
+VELOX-M3 frame=Context mode=720x1440 pixel=120,700 rgb=005bb8
+M2 routes PASS
+02-01 PASS clean shutdown
+PASS ARM64 threshold rounds=10 cancel=8 Counter taps=1 connections=1
+PASS {'Home': 10, 'Resume': 10, 'Recent': 6, 'Back': 8, 'Panel': 2, 'Context': 1, 'Buttons': 2}
+PASS back requests=6 timeouts=1 restarts=0 clean shutdown
+
+[   32.127864] compositor[401]: M2 matrix PASS rounds=10
+[   38.571361] counter[459]: MT Counter down 0 4.004 349.988
+[   38.629762] counter[459]: MT Counter cancel
+[   38.779272] compositor[401]: M2 back request 13
+[   38.805711] compositor[401]: M2 action=Home buttons=false app=false
+[   39.833181] compositor[401]: M2 action=Resume buttons=false app=true
+[   40.720707] counter[459]: MT Counter down 0 355.000 349.988
+[   40.749609] counter[459]: MT Counter cancel
+[   40.979845] compositor[401]: M2 back request 21
+[   41.006298] compositor[401]: M2 action=Home buttons=false app=false
+[   42.082350] compositor[401]: M2 action=Resume buttons=false app=true
+[   42.963891] counter[459]: MT Counter down 0 179.996 709.988
+[   43.018827] counter[459]: MT Counter cancel
+[   43.284123] compositor[401]: M2 action=Home buttons=false app=false
+[   44.339599] compositor[401]: M2 action=Resume buttons=false app=true
+[   45.224849] counter[459]: MT Counter down 0 179.996 709.988
+[   45.276274] counter[459]: MT Counter cancel
+[   45.565686] compositor[401]: M2 action=Recent buttons=false app=false
+[   46.962272] compositor[401]: M2 action=Back buttons=false app=true
+[   48.066507] counter[459]: MT Counter down 0 179.996 5.992
+[   48.097359] counter[459]: MT Counter cancel
+[   48.243774] compositor[401]: M2 action=Panel buttons=false app=false
+[   49.582650] compositor[401]: M2 action=Back buttons=false app=true
+[   50.710716] counter[459]: MT Counter down 0 179.996 524.992
+[   51.190325] compositor[401]: M2 action=Context buttons=false app=false
+[   51.197467] counter[459]: MT Counter cancel
+[   52.557389] compositor[401]: M2 action=Back buttons=false app=true
+[   53.650880] counter[459]: MT Counter down 0 4.004 349.988
+[   53.679810] counter[459]: MT Counter down 1 250.004 360.000
+[   53.765515] counter[459]: MT Counter up 1
+[   53.799111] counter[459]: MT Counter up 0
+[   54.690810] counter[459]: MT Counter down 0 4.004 349.988
+[   54.737383] counter[459]: MT Counter cancel
+[   55.711881] counter[459]: MT Counter down 0 4.004 349.988
+[   55.759057] counter[459]: MT Counter cancel
+[   56.729562] counter[459]: MT Counter down 0 179.996 524.992
+[   56.757475] counter[459]: MT Counter up 0
+[   56.759246] counter[459]: TAP Counter 0
+[   56.839005] compositor[401]: M2 action=Buttons buttons=true app=true
+[   57.923022] counter[459]: MT Counter down 0 4.004 349.988
+[   57.988338] counter[459]: MT Counter up 0
+[   58.064989] compositor[401]: M2 back request 76
+[   58.085812] compositor[401]: M2 action=Home buttons=true app=false
+[   59.069263] compositor[401]: M2 action=Resume buttons=true app=true
+[   59.985768] compositor[401]: M2 action=Home buttons=true app=false
+[   61.015438] compositor[401]: M2 action=Resume buttons=true app=true
+[   61.932462] compositor[401]: M2 action=Recent buttons=true app=false
+[   62.818101] compositor[401]: M2 action=Back buttons=true app=true
+[   64.270531] compositor[401]: M2 back request 100
+[   64.297757] compositor[401]: M2 action=Home buttons=true app=false
+[   65.420107] compositor[401]: M2 action=Resume buttons=true app=true
+[   66.645365] compositor[401]: M2 action=Home buttons=true app=false
+[   67.777963] compositor[401]: M2 action=Resume buttons=true app=true
+[   68.996730] compositor[401]: M2 action=Recent buttons=true app=false
+[   70.013522] compositor[401]: M2 action=Back buttons=true app=true
+[   71.107261] compositor[401]: M2 back request 126
+[   71.127998] compositor[401]: M2 action=Home buttons=true app=false
+[   72.386058] compositor[401]: M2 action=Resume buttons=true app=true
+[   73.244873] compositor[401]: M2 action=Home buttons=true app=false
+[   74.499280] compositor[401]: M2 action=Resume buttons=true app=true
+[   75.360980] compositor[401]: M2 action=Recent buttons=true app=false
+[   76.470124] compositor[401]: M2 action=Back buttons=true app=true
+[   77.605162] compositor[401]: M2 action=Recent buttons=true app=false
+[   78.545590] compositor[401]: M2 action=Panel buttons=true app=false
+[   79.478470] compositor[401]: M2 action=Buttons buttons=false app=false
+[   79.641164] compositor[401]: M2 action=Back buttons=false app=true
+[   80.606200] compositor[401]: M2 action=Recent buttons=false app=false
+[   80.607844] compositor[401]: M2 action=Back buttons=false app=true
+[   81.529575] counter[459]: M1 delayed client
+[   81.809195] compositor[401]: M2 back request 180
+[   82.118634] compositor[401]: M2 back timeout unresponsive
+[   82.121537] compositor[401]: M2 action=Home buttons=false app=false
+[   83.233796] compositor[401]: M2 action=Resume buttons=false app=true
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[   90.478360] compositor[967]: M2 matrix PASS rounds=10
+[   91.825184] reboot: Power down
+
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+PJD110 sent 0 releases 14
+PJD110 sent 1 releases 14
+PJD110 sent 2 releases 14
+PJD110 sent 3 releases 14
+02-01 PASS clean shutdown
+PASS PJD110 angle=0 events=1324 max_error=0.01482
+PASS PJD110 angle=90 events=1324 max_error=0.01482
+PASS PJD110 angle=180 events=1324 max_error=0.01507
+PASS PJD110 angle=270 events=1324 max_error=0.01507

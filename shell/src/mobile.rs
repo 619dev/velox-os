@@ -144,6 +144,12 @@ macro_rules! mobile_client {
                 _: &Connection,
                 _: &QueueHandle<Self>,
             ) {
+                if let $crate::mobile::client::velox_layout_v1::Event::Navigate { action, serial } =
+                    event
+                {
+                    s.navigate(action, serial);
+                    return;
+                }
                 let $crate::mobile::client::velox_layout_v1::Event::Configure {
                     revision,
                     turn,

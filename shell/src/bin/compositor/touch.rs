@@ -20,6 +20,12 @@ struct Device {
     dropped: bool,
     button: Option<i32>,
 }
+fn normalized(axes: &[(i32, i32); 2], c: &Contact) -> [f64; 2] {
+    std::array::from_fn(|k| {
+        let (a, b) = axes[k];
+        (f64::from(c.xy[k]) - f64::from(a)) / (f64::from(b) - f64::from(a))
+    })
+}
 impl Device {
     fn open() -> Result<Option<Self>> {
         let Some((path, raw)) = evdev::raw_stream::enumerate().find(|(_, d)| {
@@ -76,6 +82,7 @@ impl Device {
     }
 }
 pub struct Touch {
+    tracking: Option<(gesture::Gesture, (f64, f64))>,
     handle: TouchHandle<State>,
     buttons: Vec<i32>,
     device: Option<Device>,
@@ -86,6 +93,7 @@ pub struct Touch {
 impl Touch {
     pub fn new(seat: &mut Seat<State>) -> Self {
         Self {
+            tracking: None,
             handle: seat.add_touch(),
             buttons: vec![],
             device: None,
@@ -98,6 +106,10 @@ impl Touch {
         self.buttons.drain(..)
     }
     pub fn cancel(&mut self, s: &mut State) {
+        self.tracking = None;
+        if s.nav.indicator.take().is_some() {
+            s.dirty = true;
+        }
         self.buttons.clear();
         if let Some(surface) = self.target.take() {
             // Smithay 0.7.1 skips already framed slots in cancel(). Mark each
@@ -230,7 +242,66 @@ impl Touch {
             _ => {}
         }
     }
+    pub fn tick(&mut self, s: &mut State, time: u32) {
+        if let Some((gesture, point)) = &mut self.tracking {
+            if let Some(action) = gesture.update(*point, time, false) {
+                self.cancel(s);
+                s.navigate(action);
+            }
+        }
+    }
+
+    fn arbitrate(&mut self, s: &mut State, time: u32) -> bool {
+        let d = self.device.as_ref().unwrap();
+        if self.blocked || !s.nav.unlocked || s.active().is_none() {
+            return false;
+        }
+        let mut held = d.contacts.iter().filter(|c| c.next.is_some());
+        let first = held.next();
+        let multi = held.next().is_some();
+        let point = first.map(|c| s.layout.local(normalized(&d.axes, c)));
+        let pressed = first.is_some();
+        if self.tracking.is_none() {
+            let Some(p) = point else { return false };
+            self.tracking = Some((
+                gesture::Gesture::start(s.layout, p, time, s.nav.buttons, s.contextual(p)),
+                p,
+            ));
+        }
+        let (mut gesture, old) = self.tracking.take().unwrap();
+        if multi {
+            gesture.multiple();
+        }
+        let location = point.unwrap_or(old);
+        let action = gesture.update(location, time, first.is_none());
+        let indicator = if first.is_some() {
+            gesture.indicator()
+        } else {
+            None
+        };
+        if s.nav.indicator != indicator {
+            s.dirty = true;
+            s.nav.indicator = indicator;
+        }
+        let owned = gesture.owns();
+        if owned && self.target.is_some() {
+            self.cancel(s);
+            self.blocked = false;
+            s.nav.indicator = indicator;
+        }
+        if let Some(action) = action {
+            self.blocked = pressed;
+            s.navigate(action);
+        } else if pressed {
+            self.tracking = Some((gesture, location));
+        }
+        owned
+    }
+
     fn frame(&mut self, s: &mut State, time: u32) {
+        if self.arbitrate(s, time) {
+            return;
+        }
         let d = self.device.as_mut().unwrap();
         let button = d.button.take();
         let held = d.contacts.iter().any(|c| c.next.is_some());
@@ -252,11 +323,7 @@ impl Touch {
             .map(|surface| (surface, (0., 0.).into()));
         for (i, c) in d.contacts.iter_mut().enumerate() {
             let slot = Some(i as u32).into();
-            let coords = std::array::from_fn(|k| {
-                let (a, b) = d.axes[k];
-                (f64::from(c.xy[k]) - f64::from(a)) / (f64::from(b) - f64::from(a))
-            });
-            let location = s.layout.local(coords).into();
+            let location = s.layout.local(normalized(&d.axes, c)).into();
             if c.active != c.next {
                 #[cfg(feature = "mobile-probe")]
                 if let Some(old) = c.active {
