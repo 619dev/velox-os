@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+trap 'echo "VELOX-M1 FAIL"; systemctl --failed --no-pager; systemctl poweroff --no-block' EXIT
+test "$(uname -m)" = aarch64
+test "$(cat /proc/1/comm)" = systemd
+test "$(readlink /proc/1/exe)" = /usr/lib/systemd/systemd
+test "$(findmnt -rn -o MAJ:MIN /)" = "$(cat /sys/class/block/vda/dev)"
+test "$(findmnt -rn -o FSTYPE /)" = ext4
+findmnt -rn -o OPTIONS / | grep -Eq '(^|,)rw(,|$)'
+test "$(cat /etc/hostname)" = velox
+probe=$(mktemp /var/lib/velox-m1.XXXXXX)
+echo velox > "$probe"
+test "$(cat "$probe")" = velox
+rm "$probe"
+echo "VELOX-M1 root=$(findmnt -rn -o SOURCE,FSTYPE,OPTIONS /) write=ok"
+echo "VELOX-M1 pid1=$(readlink /proc/1/exe) kernel=$(uname -r) arch=$(uname -m)"
+systemctl is-system-running --wait
+systemctl is-active --quiet multi-user.target
+echo "VELOX-M1 PASS systemd=running multi-user=active"
+trap - EXIT
+systemctl poweroff --no-block

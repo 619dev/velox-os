@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+mkdir root bundle
+(cd /input && sha256sum -c root.sha256)
+tar -xf /input/root.tar -C root
+abi=6.12.122+deb13-arm64
+test -d "root/lib/modules/$abi"
+test -x root/usr/lib/systemd/systemd
+chroot root dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' > guest-packages
+LC_ALL=C sort guest-packages > bundle/packages.txt
+diff -u /guest/packages.lock bundle/packages.txt
+echo velox > root/etc/hostname
+printf '127.0.0.1 localhost\n127.0.1.1 velox\n::1 localhost\n' > root/etc/hosts
+echo '/dev/vda / ext4 defaults 0 1' > root/etc/fstab
+printf 'NAME="Velox OS"\nID=velox\nID_LIKE=debian\nVERSION_ID=0.1\nPRETTY_NAME="Velox OS 0.1 M1"\n' > root/etc/velox-release
+ln -sfn velox-release root/etc/os-release
+: > root/etc/machine-id
+: > root/etc/resolv.conf
+rm -f root/var/lib/systemd/random-seed root/var/lib/dbus/machine-id
+find root/var/log -type f -delete
+install -Dm755 /guest/check-root root/usr/lib/velox/check-root
+install -m644 /guest/velox-m1.service root/etc/systemd/system/
+ln -s ../velox-m1.service root/etc/systemd/system/multi-user.target.wants/velox-m1.service
+ln -sfn /usr/lib/systemd/system/multi-user.target root/etc/systemd/system/default.target
+python3 - "$abi" <<'PY'
+from pathlib import Path
+import gzip, sys
+data = Path("root/boot/vmlinuz-" + sys.argv[1]).read_bytes()
+if data.startswith(b"\x1f\x8b"):
+    data = gzip.decompress(data)
+if data[56:60] != b"ARM\x64":
+    raise ValueError("Expected ARM64 Image")
+Path("bundle/Image").write_bytes(data)
+PY
+echo FSTYPE=ext4 > root/etc/initramfs-tools/conf.d/velox
+chroot root mkinitramfs -o "/boot/initrd.img-$abi" "$abi"
+cp "root/boot/initrd.img-$abi" bundle/initrd.img
+lsinitramfs bundle/initrd.img > modules
+for mod in ext4 virtio_blk; do grep -E "/$mod[.]ko([.]|$)" modules; done
+grep -E "/fsck[.]ext4$" modules
+disk=bundle/velox-0.1-arm64.raw
+truncate -s 8G "$disk"
+mkfs.ext4 -q -m 1 -L VELOX_ROOT -d root "$disk"
+e2fsck -fn "$disk"
+install -m755 /platform/boot bundle/boot
+cp /platform/boot-profile.md bundle/
+cp /input/indices.txt bundle/apt-indices.txt
+sha256sum /tools/*.sh /tools/m1 /platform/* /guest/* > bundle/inputs.sha256
+printf '{"version":"0.1-M1","arch":"arm64","kernel":"%s","baseCommit":"%s","qemu":"10.0.13","rootTarSha256":"%s"}\n' "$abi" "$SOURCE" "$(cut -d" " -f1 /input/root.sha256)" > bundle/build-info.json
+(cd bundle && sha256sum * > SHA256SUMS)
+tar -Scf - bundle | gzip -1 > /output/velox-0.1-m1-arm64.tar.gz.tmp
+mv /output/velox-0.1-m1-arm64.tar.gz.tmp /output/velox-0.1-m1-arm64.tar.gz

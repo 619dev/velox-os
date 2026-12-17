@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+sha256sum -c SHA256SUMS
+args="console=ttyAMA0,115200 root=/dev/vda rootfstype=ext4 ro rootwait systemd.show_status=yes"
+case "${1:-}" in
+    --verify) args="$args velox.verify=1 systemd.mask=serial-getty@ttyAMA0.service" ;;
+    "") ;;
+    *) echo "usage: ./boot [--verify]" >&2; exit 2 ;;
+esac
+set --
+if [ -n "${VELOX_QMP:-}" ]; then
+    set -- -qmp "unix:$VELOX_QMP,server=on,wait=off"
+fi
+exec qemu-system-aarch64 "$@" -nodefaults -no-reboot \
+    -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 \
+    -nic none -display none -monitor none -serial stdio \
+    -drive if=none,id=root,file=velox-0.1-arm64.raw,format=raw,snapshot=on \
+    -device virtio-blk-pci,drive=root -device virtio-gpu-pci \
+    -device virtio-keyboard-pci -device virtio-tablet-pci \
+    -kernel Image -initrd initrd.img -append "$args"

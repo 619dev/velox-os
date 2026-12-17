@@ -1,0 +1,15 @@
+[Unit]
+Description=Velox OS M1 root and system manager check
+ConditionKernelCommandLine=velox.verify=1
+After=local-fs.target systemd-remount-fs.service
+Before=serial-getty@ttyAMA0.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/velox/check-root
+StandardOutput=tty
+StandardError=inherit
+TTYPath=/dev/ttyAMA0
+
+[Install]
+WantedBy=multi-user.target

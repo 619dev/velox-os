@@ -1,0 +1,39 @@
+Velox OS 0.1 M1 | 2026-12-17 | build and verify excerpts
+5f0a49216572a525a1e776626683aa460d30b4364e35ba970827833cff808cf0  velox-0.1-m1-arm64.tar.gz
+root.tar: OK
+W: No zstd in /usr/bin:/sbin:/bin, using gzip
+usr/lib/modules/6.12.122+deb13-arm64/kernel/fs/ext4/ext4.ko.xz
+usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/block/virtio_blk.ko.xz
+usr/sbin/fsck.ext4
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_ROOT: 13638/524288 files (0.1% non-contiguous), 160986/2097152 blocks
+QMP version: {'qemu': {'micro': 13, 'minor': 0, 'major': 10}, 'package': 'Debian 1:10.0.13+ds-0+deb13u1'}
+VELOX-M1 QMP running cpus=2
+[    0.000000] Linux version 6.12.122+deb13-arm64 (debian-kernel@lists.debian.org) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Debian 6.12.122-1 (2026-12-15)
+[    0.000000] Machine model: linux,dummy-virt
+[    6.220839] virtio_blk virtio0: [vda] 16777216 512-byte logical blocks (8.59 GB/8.00 GiB)
+[/sbin/fsck.ext4 (1) -- /dev/vda] fsck.ext4 -a -C0 /dev/vda
+[    7.444890] EXT4-fs (vda): mounted filesystem 685ec462-c513-465e-972f-3b25d0d1ee7b ro with ordered data mode. Quota mode: none.
+[    8.671883] systemd[1]: systemd 257.13-1~deb13u1 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +IPE +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF -XKBCOMMON -UTMP +SYSVINIT +LIBARCHIVE)
+[    8.673006] systemd[1]: Detected architecture arm64.
+[   13.007693] EXT4-fs (vda): re-mounted 685ec462-c513-465e-972f-3b25d0d1ee7b r/w.
+VELOX-M1 root=/dev/vda ext4 rw,relatime write=ok
+VELOX-M1 pid1=/usr/lib/systemd/systemd kernel=6.12.122+deb13-arm64 arch=aarch64
+VELOX-M1 PASS systemd=running multi-user=active
+[   22.633286] EXT4-fs (vda): re-mounted 685ec462-c513-465e-972f-3b25d0d1ee7b ro.
+[   22.644191] systemd-shutdown[1]: All filesystems unmounted.
+[   22.743308] reboot: Power down
+Image: OK
+apt-indices.txt: OK
+boot: OK
+boot-profile.md: OK
+build-info.json: OK
+initrd.img: OK
+inputs.sha256: OK
+packages.txt: OK
+velox-0.1-arm64.raw: OK
