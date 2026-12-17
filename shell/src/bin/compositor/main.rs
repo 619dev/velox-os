@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 mod kms;
+#[cfg(feature = "mobile-probe")]
+mod probe;
 use evdev::{AbsoluteAxisCode as Axis, EventSummary, KeyCode};
 use smithay::{
     backend::{
@@ -242,6 +244,18 @@ fn main() -> Result<()> {
     let mut dh = display.handle();
     let mut seats = SeatState::new();
     let mut seat = seats.new_wl_seat(&dh, "seat0");
+    #[cfg(feature = "mobile-probe")]
+    let mut mt = probe::Probe::open(&mut seat)?;
+    #[cfg(feature = "mobile-probe")]
+    {
+        use smithay::wayland::{
+            input_method::InputMethodManagerState, text_input::TextInputManagerState,
+        };
+        TextInputManagerState::new::<State>(&dh);
+        InputMethodManagerState::new::<State, _>(&dh, |c| {
+            c.get_data::<Peer>().is_some_and(|p| !p.application)
+        });
+    }
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
@@ -342,6 +356,8 @@ fn main() -> Result<()> {
             }
             let time = start.elapsed().as_millis() as u32;
             if focused.as_ref() != state.active() {
+                #[cfg(feature = "mobile-probe")]
+                mt.cancel(&mut state);
                 focused = state.active().cloned();
                 keyboard.set_focus(&mut state, focused.clone(), SERIAL_COUNTER.next_serial());
                 pointer.motion(
@@ -363,6 +379,8 @@ fn main() -> Result<()> {
                     }
                 );
             }
+            #[cfg(feature = "mobile-probe")]
+            mt.drain(&mut state, time)?;
             for dev in &mut devices {
                 let events = match dev.fetch_events() {
                     Ok(e) => e,
@@ -434,12 +452,16 @@ fn main() -> Result<()> {
                 }
             }
             if state.dirty {
+                #[cfg(feature = "mobile-probe")]
+                let before = Instant::now();
                 render(
                     &mut renderer,
                     &mut output,
                     state.active(),
                     visible.then_some((xy[0] as i32, xy[1] as i32)),
                 )?;
+                #[cfg(feature = "mobile-probe")]
+                eprintln!("M0 pixman_present_us={}", before.elapsed().as_micros());
                 state.dirty = false;
             }
             display.flush_clients()?;

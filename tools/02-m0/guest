@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+trap 'echo "M0 guest failed line=$LINENO"; journalctl -n 14 --no-pager' ERR
+for event in /sys/class/input/event*; do
+    name=$(cat "$event/device/name")
+    echo "M0 input $event $name"
+    case "${name,,}" in *touch*) node=/dev/input/${event##*/} ;; esac
+done
+test -c "$node"
+udevadm info -q property "$node" | grep '^ID_INPUT'
+setpriv --reuid=vdisplay --regid=vcontrol --groups=input env LD_LIBRARY_PATH=/m0 /m0/observe "$node" &
+observer=$!
+systemctl start velox-desktop
+wait "$observer"
+for unit in velox-session velox-display velox-desktop; do
+    p=$(systemctl show "$unit" -p MainPID --value)
+    echo "M0 memory $unit $(grep '^Pss:' /proc/$p/smaps_rollup)"
+done
+systemd-run --quiet --unit=m0-worker -p User=vprobe -p NoNewPrivileges=yes /bin/sh -c 'sleep 120 & wait'
+path=/sys/fs/cgroup/system.slice/m0-worker.service
+for i in {1..30}; do
+    test "$(wc -l <"$path/cgroup.procs")" -ge 2 && break
+    sleep 0.1
+done
+test "$(wc -l <"$path/cgroup.procs")" -ge 2
+if setpriv --reuid=vprobe --regid=vprobe --clear-groups test -w "$path/cgroup.freeze"; then exit 1; fi
+systemd-run --quiet --unit=m0-guard -p User=vsession -p WatchdogSec=5s -p NotifyAccess=all /bin/sh -c 'while :; do systemd-notify WATCHDOG=1; sleep 1; done'
+systemctl freeze m0-worker
+grep -qx 'frozen 1' "$path/cgroup.events"
+before=$(grep '^usage_usec ' "$path/cpu.stat")
+sleep 10
+test "$before" = "$(grep '^usage_usec ' "$path/cpu.stat")"
+systemctl is-active --quiet m0-guard
+grep -qx 'frozen 1' "$path/cgroup.events"
+systemctl thaw m0-worker
+grep -qx 'frozen 0' "$path/cgroup.events"
+systemctl stop m0-worker m0-guard
+echo 'M0 freeze=10s group=2 guard=alive thaw=ok app-write=denied'
+systemd-run --quiet --unit=m0-missed -p User=vprobe -p WatchdogSec=2s -p LimitCORE=0 /bin/sleep 60
+sleep 4
+test "$(systemctl show m0-missed -p Result --value)" = watchdog
+systemctl reset-failed m0-missed
+echo 'M0 watchdog=expired'

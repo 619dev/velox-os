@@ -16,3 +16,6 @@ wayland-client = "0.31"
 tempfile = "3"
 rustix = { version = "1", features = ["net"] }
 wayland-protocols = { version = "0.32", features = ["client"] }
+
+[features]
+mobile-probe = []

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+id=${1:?new run name}
+[[ $id =~ ^[a-zA-Z0-9_-]+$ ]]
+proof="$PWD/out/02m0/$id"
+mkdir "$proof"
+(cd out/m6/A && shasum -a 256 -c archive.sha256)
+shasum -a 256 -c tools/02-m0/inputs.lock
+docker run -e BASELINE="${BASELINE:-0}" --rm -i --network none -v "$PWD:/src:ro" \
+ -v "$PWD/out/m6/A/velox-0.1-arm64.tar.gz:/archive.tar.gz:ro" \
+ -v "$proof:/proof" -v "$PWD/tools/m3/display.py:/display.py:ro" \
+ -v "$PWD/tools/02-m0/inject.py:/inject.py:ro" \
+ -v "${PRIMARY:-velox-m3-target}:/primary:ro" -v "${BENCH:-velox-02-probe}:/bench:ro" \
+ "$(cat tools/m6/builder.id)" bash -s <tools/02-m0/boot.sh >"$proof/host.log" 2>&1

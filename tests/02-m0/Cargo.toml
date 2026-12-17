@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "velox-mobile-probes"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+egui = { version = "=0.31.1", default-features = false, features = ["accesskit"] }
+tiny-skia = { version = "=0.11.4", default-features = false, features = ["std"] }
+fontdue = "=0.9.3"
+input = { version = "=0.9.1", default-features = false, features = ["libinput_1_21"] }
+rustix = { version = "1", features = ["fs"] }
+ab_glyph = "=0.2.33"

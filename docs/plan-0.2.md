@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [0.1 验收结果](m6-verification.md) · [架构](architecture.md) · [技术选型](technology.md) · [UI 规范](ui.md) · [SDK 事件](sdk.md) · [验证计划](validation.md)
 
-**状态为规划中。** 基线为 [v0.1.0](https://github.com/619dev/velox-os/releases/tag/v0.1.0)。下文的接口、时限、样本量与工作量均为计划值，尚无 0.2 实测结果。M0～M7 均指 0.2 内部里程碑，验收记录使用 02 前缀。
+**开发中。** [M0 实测与技术决策](02-m0.md)已归档，真实触屏待落实。 基线为 [v0.1.0](https://github.com/619dev/velox-os/releases/tag/v0.1.0)。下文的接口、时限、样本量与工作量均为计划值，各阶段结果以验收记录为准。M0～M7 均指 0.2 内部里程碑，验收记录使用 02 前缀。
 
 ## 1. 交付目标与边界
 

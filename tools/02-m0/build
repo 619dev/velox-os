@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+shasum -a 256 -c tools/02-m0/inputs.lock
+docker run --rm --network none -v "$PWD:/src:ro" -v velox-02-probe:/work/target "$(cat tools/m6/builder.id)" sh -ec '
+ cp -r /src/tests/02-m0/* .
+ mkdir .cargo
+ cp /src/tools/02-m0/vendor.toml .cargo/config.toml
+ cargo fmt --all --check
+ cargo clippy --all-targets --frozen -- -D warnings
+ cargo test --frozen
+ cargo build --release --frozen
+ dpkg-deb -x /src/out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb /work
+ for n in 1 2 3; do
+    for s in lock list editor; do
+        for ui in tiny lazy egui; do
+            target/release/scene "$ui" "$s" /work/usr/share/fonts/truetype/wqy/wqy-microhei.ttc
+        done
+    done
+ done'
+docker run --rm --network none -v "$PWD:/src:ro" -v velox-m3-target:/work/target "$(cat tools/m6/builder.id)" sh -ec '
+ cp -r /src/Cargo.* /src/services /src/tests /src/shell .
+ mkdir .cargo
+ cp /src/tools/m3/cargo.toml .cargo/config.toml
+ cargo fmt --all --check
+ cargo clippy --workspace --all-targets --frozen --features mobile-probe -- -D warnings
+ cargo test --workspace --frozen --features mobile-probe
+ cargo build --release --frozen -p velox-shell --features mobile-probe'

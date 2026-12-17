@@ -148,6 +148,13 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Desktop {
             name, interface, ..
         } = e
         {
+            #[cfg(feature = "mobile-probe")]
+            if matches!(
+                interface.as_str(),
+                "zwp_text_input_manager_v3" | "zwp_input_method_manager_v2"
+            ) {
+                eprintln!("M0 global={interface}");
+            }
             match interface.as_str() {
                 "wl_compositor" => {
                     s.surface = Some(
@@ -183,6 +190,10 @@ impl Dispatch<wl_seat::WlSeat, ()> for Desktop {
         {
             if c.contains(wl_seat::Capability::Keyboard) {
                 seat.get_keyboard(q, ());
+            }
+            #[cfg(feature = "mobile-probe")]
+            if c.contains(wl_seat::Capability::Touch) {
+                seat.get_touch(q, ());
             }
             if c.contains(wl_seat::Capability::Pointer) {
                 seat.get_pointer(q, ());
@@ -352,6 +363,25 @@ fn main() -> Result<()> {
     }
 }
 
+#[cfg(feature = "mobile-probe")]
+impl Dispatch<wayland_client::protocol::wl_touch::WlTouch, ()> for Desktop {
+    fn event(
+        _: &mut Self,
+        _: &wayland_client::protocol::wl_touch::WlTouch,
+        event: wayland_client::protocol::wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        use wayland_client::protocol::wl_touch::Event::*;
+        match event {
+            Down { id, x, y, .. } => eprintln!("M0 wl down {id} {x:.0} {y:.0}"),
+            Motion { id, x, y, .. } => eprintln!("M0 wl move {id} {x:.0} {y:.0}"),
+            Up { id, .. } => eprintln!("M0 wl up {id}"),
+            _ => {}
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

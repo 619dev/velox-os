@@ -1,0 +1,213 @@
+Velox OS 0.2 / 02-00 / ARM64 / selected synthetic traces
+base 1ba638f + M0 workspace, experimental feature off in default builds
+
+[v0.1.0]
+PASS keyboard {'kernel': 6.491, 'root': 14.416, 'protected': 34.849, 'lock': 37.777, 'interactive': 38.47, 'B5': 7.681, 'shutdown': 49.391}
+VELOX-M5 shield=display-1 observed_ms=820 last_app_ms=99 samples=19 rgb=0f1419
+VELOX-M5 frame=display-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 shield=session-1 observed_ms=372 last_app_ms=327 samples=9 rgb=0f1419
+VELOX-M5 frame=session-1-locked mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M5 PASS display
+
+[memory1 / sampling hook after blocking display check, failed]
+RuntimeError: M0 memory velox-desktop
+
+[memory2 / sampling before display check]
+M0 memory velox-session Pss:                 572 kB
+M0 memory velox-display Pss:                7133 kB
+M0 memory velox-desktop Pss:               44197 kB
+VELOX-M1 PASS systemd=running multi-user=active
+[   64.090410] reboot: Power down
+
+[ARM64 release scene runs]
+M0 scene=lock ui=tiny first_us=366383 pss_kib=182791 p50_us=152 p95_us=790 max_us=1117
+M0 scene=lock ui=lazy first_us=5026 pss_kib=10224 p50_us=254 p95_us=387 max_us=499
+M0 scene=lock ui=egui first_us=6979 pss_kib=12874 p50_us=18 p95_us=28 max_us=61
+M0 scene=list ui=tiny first_us=373392 pss_kib=182877 p50_us=382 p95_us=407 max_us=413
+M0 scene=list ui=lazy first_us=5671 pss_kib=10206 p50_us=431 p95_us=1766 max_us=3200
+M0 scene=list ui=egui first_us=7955 pss_kib=12995 p50_us=57 p95_us=177 max_us=4444
+M0 scene=editor ui=tiny first_us=330041 pss_kib=182883 p50_us=417 p95_us=476 max_us=505
+M0 scene=editor ui=lazy first_us=4059 pss_kib=10219 p50_us=200 p95_us=629 max_us=4208
+M0 scene=editor ui=egui first_us=12836 pss_kib=12895 p50_us=31 p95_us=111 max_us=238
+M0 scene=lock ui=tiny first_us=328454 pss_kib=182875 p50_us=122 p95_us=346 max_us=978
+M0 scene=lock ui=lazy first_us=3852 pss_kib=10223 p50_us=275 p95_us=365 max_us=393
+M0 scene=lock ui=egui first_us=7645 pss_kib=12875 p50_us=18 p95_us=36 max_us=60
+M0 scene=list ui=tiny first_us=303099 pss_kib=182883 p50_us=362 p95_us=380 max_us=391
+M0 scene=list ui=lazy first_us=5235 pss_kib=10222 p50_us=413 p95_us=432 max_us=464
+M0 scene=list ui=egui first_us=7412 pss_kib=13010 p50_us=64 p95_us=109 max_us=134
+M0 scene=editor ui=tiny first_us=304982 pss_kib=182905 p50_us=216 p95_us=696 max_us=1418
+M0 scene=editor ui=lazy first_us=4835 pss_kib=10224 p50_us=203 p95_us=504 max_us=507
+M0 scene=editor ui=egui first_us=4975 pss_kib=12900 p50_us=20 p95_us=26 max_us=38
+M0 scene=lock ui=tiny first_us=270847 pss_kib=182922 p50_us=261 p95_us=335 max_us=338
+M0 scene=lock ui=lazy first_us=4828 pss_kib=10198 p50_us=271 p95_us=292 max_us=329
+M0 scene=lock ui=egui first_us=5159 pss_kib=12850 p50_us=13 p95_us=14 max_us=26
+M0 scene=list ui=tiny first_us=268645 pss_kib=182823 p50_us=352 p95_us=367 max_us=382
+M0 scene=list ui=lazy first_us=5833 pss_kib=10219 p50_us=418 p95_us=1258 max_us=2182
+M0 scene=list ui=egui first_us=4891 pss_kib=13010 p50_us=50 p95_us=55 max_us=66
+M0 scene=editor ui=tiny first_us=291383 pss_kib=182919 p50_us=174 p95_us=186 max_us=197
+M0 scene=editor ui=lazy first_us=4240 pss_kib=10218 p50_us=207 p95_us=502 max_us=538
+M0 scene=editor ui=egui first_us=5008 pss_kib=12895 p50_us=20 p95_us=25 max_us=43
+
+[frozen tests]
+test tests::chinese_batch_is_focus_bound_and_consumed_once ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[trial1]
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero0 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=one0 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=back0 mode=720x1440 pixel=114,1165 rgb=005bb8
+VELOX-M3 frame=zero1 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=one1 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=back1 mode=720x1440 pixel=114,1165 rgb=005bb8
+M0 input /sys/class/input/event0 gpio-keys
+M0 input /sys/class/input/event1 QEMU Virtio Keyboard
+M0 input /sys/class/input/event2 QEMU Virtio Tablet
+M0 input /sys/class/input/event3 QEMU Virtio MultiTouch
+ID_INPUT_TOUCHSCREEN=1
+M0 libinput ready device=QEMU Virtio MultiTouch init_us=48347
+[   25.754319] compositor[409]: M0 mt device=/dev/input/event3 name=Some("QEMU Virtio MultiTouch") slots=11 axes=[(0, 32767), (0, 32767)]
+[   25.899637] desktop[411]: M0 global=zwp_text_input_manager_v3
+[   25.966640] desktop[411]: M0 global=zwp_input_method_manager_v2
+[   27.931597] compositor[409]: M0 pixman_present_us=150513
+M0 li down 0 132 352
+M0 li down 1 571 1055
+[   28.435721] compositor[409]: M0 ev down 0 tracking=101 ms=2591
+[   28.437051] compositor[409]: M0 ev down 1 tracking=102 ms=2591
+[   28.447715] desktop[411]: M0 wl down 0 132 351
+[   28.449436] desktop[411]: M0 wl down 1 571 1054
+M0 li move 1 330 703
+[   28.679775] compositor[409]: M0 ev move 1 ms=2839
+[   28.684052] desktop[411]: M0 wl move 1 329 703
+M0 li move 0 439 791
+[   29.032120] compositor[409]: M0 pixman_present_us=139254
+[   29.044680] compositor[409]: M0 ev move 0 ms=3208
+[   29.052306] desktop[411]: M0 wl move 0 439 790
+M0 li up 0
+[   29.176020] compositor[409]: M0 ev up 0 tracking=101 ms=3338
+[   29.186354] desktop[411]: M0 wl up 0
+M0 li up 1
+[   29.439079] compositor[409]: M0 ev up 1 tracking=102 ms=3599
+[   29.443325] desktop[411]: M0 wl up 1
+M0 memory velox-session Pss:                 561 kB
+M0 memory velox-display Pss:                7286 kB
+M0 memory velox-desktop Pss:               48253 kB
+M0 freeze=10s group=2 guard=alive thaw=ok app-write=denied
+M0 watchdog=expired
+[   46.078903] compositor[409]: M0 pixman_present_us=149970
+[   46.223337] compositor[409]: M0 pixman_present_us=136249
+[   46.370201] compositor[409]: M0 pixman_present_us=131920
+[   46.802037] compositor[409]: M0 pixman_present_us=159964
+[   46.965203] compositor[409]: M0 pixman_present_us=150110
+[   47.412497] compositor[409]: M0 pixman_present_us=137026
+[   48.332274] compositor[409]: M0 pixman_present_us=134525
+[   48.694606] compositor[409]: M0 pixman_present_us=134183
+[   48.839309] compositor[409]: M0 pixman_present_us=131522
+[   48.983840] compositor[409]: M0 pixman_present_us=129436
+[   49.386995] compositor[409]: M0 pixman_present_us=128703
+[   49.563219] compositor[409]: M0 pixman_present_us=158165
+[   49.750652] compositor[409]: M0 pixman_present_us=129220
+[   50.085132] compositor[409]: M0 pixman_present_us=128513
+[   50.241524] compositor[409]: M0 pixman_present_us=142161
+[   50.712666] compositor[409]: M0 pixman_present_us=148427
+[   51.451620] compositor[409]: M0 pixman_present_us=144675
+[   52.032645] compositor[409]: M0 pixman_present_us=131964
+[   52.175236] compositor[409]: M0 pixman_present_us=135861
+[   52.328007] compositor[409]: M0 pixman_present_us=138332
+[   52.722443] compositor[409]: M0 pixman_present_us=132726
+[   52.894229] compositor[409]: M0 pixman_present_us=157077
+[   53.218053] compositor[409]: M0 pixman_present_us=270438
+[   53.518186] compositor[409]: M0 pixman_present_us=213013
+[   53.675456] compositor[409]: M0 pixman_present_us=144869
+VELOX-M1 PASS systemd=running multi-user=active
+[   57.647397] reboot: Power down
+PASS MT+IME-globals+freeze+watchdog pixman_us n/p50/p95/max 27 138332 213013 270438
+
+[mtcheck]
+CONFIG_CGROUPS=y
+CONFIG_CGROUP_FREEZER=y
+CONFIG_INPUT_EVDEV=m
+CONFIG_VIRTIO_INPUT=m
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero0 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=one0 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=back0 mode=720x1440 pixel=114,1165 rgb=005bb8
+VELOX-M3 frame=zero1 mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=one1 mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=back1 mode=720x1440 pixel=114,1165 rgb=005bb8
+M0 input /sys/class/input/event0 gpio-keys
+M0 input /sys/class/input/event1 QEMU Virtio Keyboard
+M0 input /sys/class/input/event2 QEMU Virtio Tablet
+M0 input /sys/class/input/event3 QEMU Virtio MultiTouch
+ID_INPUT_TOUCHSCREEN=1
+M0 libinput ready device=QEMU Virtio MultiTouch init_us=39588
+[   43.452888] compositor[408]: M0 mt device=/dev/input/event3 name=Some("QEMU Virtio MultiTouch") slots=11 axes=[(0, 32767), (0, 32767)]
+[   43.640335] desktop[411]: M0 global=zwp_text_input_manager_v3
+[   43.715449] desktop[411]: M0 global=zwp_input_method_manager_v2
+[   45.920678] compositor[408]: M0 pixman_present_us=148862
+M0 li down 0 132 352
+M0 li down 1 571 1055
+[   46.534667] compositor[408]: M0 ev down 0 tracking=101 ms=2988
+[   46.536431] compositor[408]: M0 ev down 1 tracking=102 ms=2988
+[   46.554257] desktop[411]: M0 wl down 0 132 351
+[   46.555899] desktop[411]: M0 wl down 1 571 1054
+M0 li move 1 330 703
+[   46.789463] compositor[408]: M0 ev move 1 ms=3239
+[   46.797775] desktop[411]: M0 wl move 1 329 703
+M0 li move 0 439 791
+[   47.041060] compositor[408]: M0 ev move 0 ms=3497
+[   47.057110] desktop[411]: M0 wl move 0 439 790
+[   47.288675] compositor[408]: M0 ev up 0 tracking=101 ms=3743
+[   47.290790] desktop[411]: M0 wl up 0
+M0 li up 0
+M0 li up 1
+[   47.547487] compositor[408]: M0 ev up 1 tracking=102 ms=4003
+[   47.556126] desktop[411]: M0 wl up 1
+M0 memory velox-session Pss:                 564 kB
+M0 memory velox-display Pss:                7274 kB
+M0 memory velox-desktop Pss:               44210 kB
+M0 freeze=10s group=2 guard=alive thaw=ok app-write=denied
+M0 watchdog=expired
+[   66.202287] compositor[408]: M0 pixman_present_us=173167
+[   66.368072] compositor[408]: M0 pixman_present_us=158948
+[   66.523837] compositor[408]: M0 pixman_present_us=142247
+[   66.850281] compositor[408]: M0 pixman_present_us=130710
+[   67.045611] compositor[408]: M0 pixman_present_us=182455
+[   67.504921] compositor[408]: M0 pixman_present_us=159551
+[   68.507257] compositor[408]: M0 pixman_present_us=155929
+[   68.770957] compositor[408]: M0 pixman_present_us=137013
+[   68.926102] compositor[408]: M0 pixman_present_us=139139
+[   69.079856] compositor[408]: M0 pixman_present_us=140906
+[   69.464520] compositor[408]: M0 pixman_present_us=139830
+[   69.770597] compositor[408]: M0 pixman_present_us=294715
+[   70.261632] compositor[408]: M0 pixman_present_us=455857
+[   70.680019] compositor[408]: M0 pixman_present_us=341383
+[   71.043720] compositor[408]: M0 pixman_present_us=192305
+[   71.257403] compositor[408]: M0 pixman_present_us=194829
+[   71.719502] compositor[408]: M0 pixman_present_us=145541
+[   72.733566] compositor[408]: M0 pixman_present_us=159025
+[   73.329208] compositor[408]: M0 pixman_present_us=138106
+[   73.482303] compositor[408]: M0 pixman_present_us=139766
+[   73.873767] compositor[408]: M0 pixman_present_us=333879
+[   74.027598] compositor[408]: M0 pixman_present_us=141645
+[   74.230103] compositor[408]: M0 pixman_present_us=187326
+[   74.435342] compositor[408]: M0 pixman_present_us=159291
+[   74.730521] compositor[408]: M0 pixman_present_us=151187
+[   74.891060] compositor[408]: M0 pixman_present_us=141762
+[   76.126810] compositor[408]: M0 pixman_present_us=158712
+VELOX-M1 PASS systemd=running multi-user=active
+[   79.959967] reboot: Power down
+PASS MT+IME-globals+freeze+watchdog pixman_us n/p50/p95/max 28 155929 341383 455857
+
+[mobileA / offline]
+6a012b989998d21f86aa91cbd90fc688add7e576e42feb151bcf5efb253b4dd5  velox-0.1-arm64.tar.gz
+PASS keyboard {'kernel': 7.558, 'root': 16.869, 'protected': 44.094, 'lock': 47.198, 'interactive': 47.9, 'B5': 8.089, 'shutdown': 59.567}
+
+[mobileB / offline]
+562b83345691a2a7acec5bddc5dcdde6236ac1dc9336994f9d2b8f2c5b064157  velox-0.1-arm64.tar.gz
+PASS keyboard {'kernel': 7.91, 'root': 15.113, 'protected': 33.296, 'lock': 36.003, 'interactive': 36.719, 'B5': 7.368, 'shutdown': 47.555}

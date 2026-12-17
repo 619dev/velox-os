@@ -1,0 +1,6 @@
+systemctl start velox-desktop
+sleep 5
+for unit in velox-session velox-display velox-desktop; do
+    p=$(systemctl show "$unit" -p MainPID --value)
+    echo "M0 memory $unit $(grep '^Pss:' /proc/$p/smaps_rollup)"
+done
