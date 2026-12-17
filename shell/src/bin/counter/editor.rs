@@ -235,6 +235,19 @@ impl Counter {
                 return;
             }
             #[cfg(feature = "touch-test")]
+            104 | 109 if std::env::var_os("VELOX_SLOT").is_some() => {
+                if k == 109 {
+                    self.editor
+                        .draft
+                        .save(std::path::Path::new(super::draft::ROOT))
+                        .unwrap();
+                    eprintln!("T2 fault=committed");
+                } else {
+                    eprintln!("T2 fault=unsaved");
+                }
+                std::process::exit(71)
+            }
+            #[cfg(feature = "touch-test")]
             70 => {
                 self.editor.test.fail = !self.editor.test.fail;
                 return;

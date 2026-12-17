@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+trap 'echo "T2 FAIL"; journalctl -b -u velox-tasks -u velox-session -n 20 --no-pager' EXIT
+systemctl start velox-desktop
+echo "M1 driver ready"
+/usr/lib/velox/taskcheck
+systemctl restart velox-session
+systemctl stop velox-desktop
+setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl status | grep '^OK state=locked generation=0 pid=0 retry=false'
+if grep -qsxE 'counter|taskcheck' /proc/[0-9]*/comm; then exit 1; fi
+test "$(grep -lsx taskd /proc/[0-9]*/comm | wc -l)" = 1
+echo 'T2 PASS locked no-orphans'
+trap - EXIT

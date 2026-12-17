@@ -74,6 +74,18 @@ impl Budget {
     }
 }
 
+pub const TASK_SOCKET: &str = "/run/velox-tasks/control";
+pub fn managed() -> bool {
+    std::path::Path::new("/etc/systemd/system/velox-tasks.service").exists()
+}
+pub fn task(request: &str) -> io::Result<String> {
+    let mut s = UnixStream::connect(TASK_SOCKET)?;
+    s.set_read_timeout(Some(WAIT))?;
+    s.set_write_timeout(Some(WAIT))?;
+    writeln!(s, "T2 {request}")?;
+    line(&mut s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

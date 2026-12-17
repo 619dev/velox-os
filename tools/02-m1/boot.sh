@@ -9,6 +9,10 @@ s/seq 1 180/seq 1 720/' /src/images/debian/m3/check-display >/work/check-display
 if [[ $M1_CASE == shell ]]; then
  sed -i '/^systemctl start velox-desktop/r /src/tools/02-m3/restart' /work/check-display
 fi
+if [[ $M1_CASE == tasks ]]; then
+ cp /src/tools/02-m5/check /work/check-display
+ sed 's/Requires=velox-probe.socket/Requires=velox-probe.socket velox-tasks.service/' /src/images/debian/m2/velox-session.service >/work/session
+fi
 chmod 755 /work/check-display
 (cd /src && grep fonts-wqy tools/02-m0/inputs.lock | sha256sum -c -)
 dpkg-deb -x /src/out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb /work/font
@@ -27,10 +31,21 @@ sed 's/WatchdogSec=20s/WatchdogSec=8s/' /src/images/debian/m4/velox-counter@.ser
     echo "rm /usr/lib/velox/$exe"
     echo "write /primary/release/$exe /usr/lib/velox/$exe"
  done
+ if [[ $M1_CASE == tasks ]]; then
+   echo 'rm /etc/systemd/system/velox-session.service'
+   echo 'write /work/session /etc/systemd/system/velox-session.service'
+   echo 'write /src/tools/02-m5/velox-tasks.service /etc/systemd/system/velox-tasks.service'
+   echo 'rm /usr/lib/velox/velox-sessiond'
+   for exe in taskd velox-sessiond taskcheck; do
+     echo "write /primary/release/$exe /usr/lib/velox/$exe"
+   done
+   for dir in draft test{1..5}; do echo "mkdir /var/lib/velox-$dir"; done
+ fi
 } > /work/overlay
 debugfs -w -f /work/overlay "$disk" >/proof/overlay.log 2>&1
 cp /src/platform/qemu-arm64/boot boot
 sha256sum /primary/release/{desktop,compositor,counter,ime} > /proof/binaries.sha256
+if [[ $M1_CASE == tasks ]]; then sha256sum /primary/release/{taskd,velox-sessiond,taskcheck} >>/proof/binaries.sha256; fi
 sha256sum $(awk '{print $2}' SHA256SUMS) > sums
 mv sums SHA256SUMS
 export VELOX_QMP=/work/control.sock

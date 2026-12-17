@@ -76,6 +76,7 @@ impl State {
             }
             Home => {
                 self.nav.overlay = None;
+                self.lease.resume = false;
                 self.nav.hidden = true;
                 self.notify(false, 1, 0);
             }
@@ -84,6 +85,10 @@ impl State {
                 self.notify(false, 0, 0);
             }
             Resume => {
+                if velox_session::managed() && self.nav.hidden && self.top.is_some() {
+                    self.lease.resume = true;
+                    return;
+                }
                 if self.window.is_none() {
                     return;
                 }

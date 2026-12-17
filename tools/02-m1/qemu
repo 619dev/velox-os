@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 id=${1:?fresh test id}
 [[ $id =~ ^[a-zA-Z0-9_-]+$ ]]
 mode=${2:-synthetic}
-[[ $mode == synthetic || $mode == draft || $mode == shell || $mode == navigation || $mode == pjd110 ]]
+[[ $mode == tasks || $mode == synthetic || $mode == draft || $mode == shell || $mode == navigation || $mode == pjd110 ]]
 proof="$PWD/out/02m1/$id"
 mkdir -p out/02m1
 mkdir "$proof"
@@ -15,6 +15,7 @@ docker run -e M1_CASE="$mode" --rm -i --network none -v "$PWD:/src:ro" \
  -v "$PWD/tools/02-m1/test.py:/test.py:ro" \
  "$(cat tools/m6/builder.id)" bash -s <tools/02-m1/boot.sh >"$proof/host.log" 2>&1
 audit=02-m1/audit.py
+if [[ $mode == tasks ]]; then audit=02-m5/audit.py; fi
 if [[ $mode == pjd110 ]]; then audit=02-m1/replay.py; fi
 if [[ $mode == navigation ]]; then audit=02-m2/audit.py; fi
 if [[ $mode == shell ]]; then audit=02-m3/audit.py; fi

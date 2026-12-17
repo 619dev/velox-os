@@ -2,7 +2,7 @@ use super::*;
 use velox_shell::mobile::server::velox_layout_v1::{Request, VeloxLayoutV1};
 use wayland_server::{DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
 
-fn publish(channel: &VeloxLayoutV1, l: Layout) {
+pub(super) fn publish(channel: &VeloxLayoutV1, l: Layout) {
     let [left, top, right, bottom] = l.safe;
     channel.configure(
         l.revision,

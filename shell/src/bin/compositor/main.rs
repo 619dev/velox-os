@@ -80,7 +80,9 @@ impl ClientData for Peer {
         self.disconnected.store(true, Ordering::Release);
     }
 }
+mod lifecycle;
 struct State {
+    lease: lifecycle::Lease,
     input: input::Bridge,
     nav: Navigation,
     layout: Layout,
@@ -191,7 +193,9 @@ impl CompositorHandler for State {
             return;
         }
         if peer.application {
-            self.window = Some(s.clone());
+            if !velox_session::managed() || (!self.nav.hidden && self.lease.frame()) {
+                self.window = Some(s.clone());
+            }
         } else {
             self.surface = Some(s.clone());
         }
@@ -362,6 +366,7 @@ fn main() -> Result<()> {
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        lease: Default::default(),
         input: Default::default(),
         nav: Navigation::default(),
         layout: Layout::default(),
@@ -452,6 +457,9 @@ fn main() -> Result<()> {
                         && velox_session::call("foreground")
                             .is_ok_and(|v| v == format!("OK counter={pid}"))
                     {
+                        if !state.lease.attach(pid) {
+                            continue;
+                        }
                         app = Some(stream.try_clone()?);
                         dh.insert_client(
                             stream,
@@ -497,6 +505,7 @@ fn main() -> Result<()> {
                     );
                 }
             }
+            state.sync_task();
             mt.drain(&mut state, time);
             mt.tick(&mut state, time);
             for dev in &mut devices {

@@ -41,8 +41,20 @@ struct Session {
     budget: Budget,
 }
 
+fn managed_pid() -> u32 {
+    if !velox_session::managed() {
+        return 0;
+    }
+    velox_session::task("pid 0")
+        .ok()
+        .and_then(|v| v.strip_prefix("OK counter=")?.parse().ok())
+        .unwrap_or(0)
+}
 impl Session {
     fn stop(&mut self) {
+        if velox_session::managed() && velox_session::task("clear").as_deref().ok() != Some("OK") {
+            panic!("task cleanup failed")
+        }
         self.counter = None;
         self.retry_at = None;
         if let Some(worker) = self.worker.take() {
@@ -54,7 +66,11 @@ impl Session {
         if !self.unlocked {
             return "ERR LOCKED";
         }
-        if self.counter.is_some() || self.worker.is_some() || self.retry_at.is_some() {
+        if managed_pid() != 0
+            || self.counter.is_some()
+            || self.worker.is_some()
+            || self.retry_at.is_some()
+        {
             return "ERR BUSY";
         }
         if !self.budget.allow(Instant::now()) {
@@ -83,6 +99,23 @@ impl Session {
         self.check_counter();
         if self.counter.is_some() || self.worker.is_some() || self.retry_at.is_some() {
             return "ERR BUSY";
+        }
+        if velox_session::managed() {
+            let busy = managed_pid() != 0;
+            if !busy && !self.budget.allow(Instant::now()) {
+                return "ERR RATE_LIMIT";
+            }
+            return match velox_session::task(if dark {
+                "launch 0 dark"
+            } else {
+                "launch 0 light"
+            })
+            .as_deref()
+            {
+                Ok("OK STARTED") => "OK STARTED",
+                Ok("ERR BUSY") => "ERR BUSY",
+                _ => "ERR UNAVAILABLE",
+            };
         }
         if !self.budget.allow(Instant::now()) {
             return "ERR RATE_LIMIT";
@@ -129,7 +162,7 @@ impl Session {
                     .counter
                     .as_ref()
                     .or(self.worker.as_ref())
-                    .map_or(0, |w| w.pid);
+                    .map_or_else(managed_pid, |w| w.pid);
                 return format!(
                     "OK state={state} generation={} pid={pid} retry={}",
                     self.generation,
@@ -153,7 +186,9 @@ impl Session {
             Some(Command::Foreground) => {
                 return format!(
                     "OK counter={}",
-                    self.counter.as_ref().map_or(0, |app| app.pid)
+                    self.counter
+                        .as_ref()
+                        .map_or_else(managed_pid, |app| app.pid)
                 );
             }
             Some(Command::Start) => self.start(),

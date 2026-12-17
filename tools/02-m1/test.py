@@ -77,6 +77,10 @@ tap(360,1260)
 capture("home",360,1170,"ffffff")
 tap(114,1226)
 capture("zero",360,348,"475569",digit="ffffff")
+if os.environ.get("M1_CASE") == "tasks":
+    import runpy
+    runpy.run_path("/src/tools/02-m5/tasks.py")
+    raise SystemExit
 if os.environ.get("M1_CASE") == "draft":
     import runpy
     runpy.run_path("/src/tools/02-m4/draft.py")

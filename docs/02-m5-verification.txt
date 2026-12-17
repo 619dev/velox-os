@@ -1,0 +1,411 @@
+Velox OS 0.2 M5 / QEMU ARM64 / m5-c
+tools/02-m1/build
+tools/02-m1/qemu m5-c tasks
+
+5a963deb95d878f538797c6d6169461e9587ca1f10b113f7e3cc130ba13ce491  /primary/release/desktop
+16a4e024815a974a796fe80d78144c99a44e2a3a66a5121860fd3c2c51faeeda  /primary/release/compositor
+90aea186149dc210b1e4095f8c37daf2c3ee03e924fe9c6cf67f096f8b267fca  /primary/release/counter
+98e74ba4c55818b8c427bc3175d7597a15c48e7c81bc6dbdc2eddf153e37ee33  /primary/release/ime
+1ac2d834f98264d449d52829431bf8401c7c7b9d5880fe6d134f1a5f0026ab7e  /primary/release/taskd
+d3a17fe6586b98403e0d7b9210664b34462b9e56c6e89017cb48375c7ef7a93e  /primary/release/velox-sessiond
+4127f43c61979a6122e068c6cf47dd318986bca0bc46abb299f6f8498a5fdc03  /primary/release/taskcheck
+d34f5456480d58a466692f9a3efeef2e9e9cd845431a62f88d13c717e70f9245  serial.log
+98fa9538a0533b17e7dba396acf9313e94470da7eca7cd04c8ac6ec322c9d714  one.png
+238f5757f08356db7334d0491888aa71663913ff5e09e02fc10e09506d989fad  warm.png
+3a58ed69b4a53b8923d1f64c7e4e1e1446e21c7ef263945a9beee16fcdad0610  cold.png
+
+out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb: OK
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=one mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=warm mode=720x1440 pixel=360,348 rgb=005bb8
+VELOX-M3 frame=cold mode=720x1440 pixel=360,348 rgb=475569
+PASS Counter warm cold restart
+02-01 PASS clean shutdown
+
+OK state=locked generation=0 pid=0 retry=false
+[   41.576225] compositor[402]: M4 focus=desktop
+[   45.168078] taskd[318]: T2 launch id=0 epoch=1 uid=61005 pid=411
+[   45.261760] compositor[402]: M4 connected uid=61005 pid=411
+[   46.273163] taskd[318]: T2 id=0 epoch=1 seq=1 phase=Front beats=4
+T2 mem n=1 load=0 pss=20485 bytes=24276992 avail=2823788 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+[   46.299782] compositor[402]: M4 focus=counter
+[   46.380970] taskd[318]: T2 launch id=1 epoch=2 uid=61006 pid=413
+[   46.770220] taskd[318]: T2 id=1 epoch=2 seq=1 phase=Front beats=1
+[   46.819934] taskd[318]: T2 id=1 epoch=2 seq=2 phase=Back beats=1
+[   46.868795] taskd[318]: T2 launch id=2 epoch=3 uid=61007 pid=415
+[   47.186122] taskd[318]: T2 id=2 epoch=3 seq=1 phase=Front beats=1
+T2 mem n=3 load=0 pss=25511 bytes=28880896 avail=2808976 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+[   47.238783] taskd[318]: T2 id=2 epoch=3 seq=2 phase=Back beats=1
+[   47.309741] taskd[318]: T2 launch id=3 epoch=4 uid=61008 pid=417
+[   47.624910] taskd[318]: T2 id=3 epoch=4 seq=1 phase=Front beats=1
+[   47.665551] taskd[318]: T2 id=3 epoch=4 seq=2 phase=Back beats=1
+[   47.733758] taskd[318]: T2 launch id=4 epoch=5 uid=61009 pid=419
+[   48.084078] taskd[318]: T2 id=4 epoch=5 seq=1 phase=Front beats=1
+T2 mem n=5 load=0 pss=26215 bytes=29261824 avail=2808956 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+[   48.153466] taskd[318]: T2 id=4 epoch=5 seq=2 phase=Back beats=1
+[   48.178699] compositor[402]: M4 focus=desktop
+[   48.219666] taskd[318]: T2 launch id=5 epoch=6 uid=61010 pid=421
+[   48.226001] taskd[318]: T2 id=0 epoch=1 seq=2 phase=Back beats=11
+[   48.558049] taskd[318]: T2 id=5 epoch=6 seq=1 phase=Front beats=1
+[   48.612913] taskd[318]: T2 id=5 epoch=6 seq=2 phase=Back beats=1
+[   51.840743] taskd[318]: T2 id=1 epoch=2 seq=3 phase=Freezing beats=21
+[   51.842684] taskd[318]: T2 id=1 epoch=2 seq=4 phase=Frozen beats=21
+[   52.252579] taskd[318]: T2 id=2 epoch=3 seq=3 phase=Freezing beats=20
+[   52.271444] taskd[318]: T2 id=2 epoch=3 seq=4 phase=Frozen beats=20
+[   52.667053] taskd[318]: T2 id=3 epoch=4 seq=3 phase=Freezing beats=20
+[   52.672110] taskd[318]: T2 id=3 epoch=4 seq=4 phase=Frozen beats=20
+[   53.167844] taskd[318]: T2 id=4 epoch=5 seq=3 phase=Freezing beats=20
+[   53.178014] taskd[318]: T2 id=4 epoch=5 seq=4 phase=Frozen beats=20
+[   53.233669] taskd[318]: T2 id=0 epoch=1 seq=3 phase=Freezing beats=31
+[   53.240360] taskd[318]: T2 id=0 epoch=1 seq=4 phase=Frozen beats=31
+[   53.612844] taskd[318]: T2 id=5 epoch=6 seq=3 phase=Freezing beats=20
+[   53.631526] taskd[318]: T2 id=5 epoch=6 seq=4 phase=Frozen beats=20
+T2 stable id=0 seconds=30 pids=1 beats=31 usage_usec 1159727 delta=0
+T2 stable id=1 seconds=30 pids=2 beats=21 usage_usec 26654 delta=0
+T2 stable id=2 seconds=30 pids=2 beats=20 usage_usec 22362 delta=0
+T2 stable id=3 seconds=30 pids=2 beats=20 usage_usec 23173 delta=0
+T2 stable id=4 seconds=30 pids=2 beats=20 usage_usec 21574 delta=0
+T2 stable id=5 seconds=30 pids=2 beats=20 usage_usec 22746 delta=0
+T2 resume now
+[   85.334901] taskd[318]: T2 id=0 epoch=1 seq=5 phase=Thawing beats=31
+[   85.337790] taskd[318]: T2 id=0 epoch=1 seq=6 phase=Starting beats=31
+[   85.656208] taskd[318]: T2 id=0 epoch=1 seq=7 phase=Front beats=33
+[   85.661437] compositor[402]: M4 focus=counter
+[   85.729884] taskd[318]: T2 id=1 epoch=2 seq=5 phase=Thawing beats=21
+[   85.731303] taskd[318]: T2 id=1 epoch=2 seq=6 phase=Starting beats=21
+[   85.778561] taskd[318]: T2 id=1 epoch=2 seq=7 phase=Front beats=22
+[   85.832764] taskd[318]: T2 id=1 epoch=2 seq=8 phase=Back beats=22
+[   85.881039] taskd[318]: T2 id=1 epoch=2 seq=9 phase=Starting beats=22
+[   85.888364] taskd[318]: T2 id=1 epoch=2 seq=10 phase=Front beats=22
+[   85.921721] taskd[318]: T2 id=1 epoch=2 seq=11 phase=Back beats=22
+[   85.937106] taskd[318]: T2 id=2 epoch=3 seq=5 phase=Thawing beats=20
+[   85.938269] taskd[318]: T2 id=2 epoch=3 seq=6 phase=Starting beats=20
+[   85.969521] taskd[318]: T2 id=2 epoch=3 seq=7 phase=Front beats=21
+[   85.980979] taskd[318]: T2 id=2 epoch=3 seq=8 phase=Back beats=21
+[   85.997142] taskd[318]: T2 id=2 epoch=3 seq=9 phase=Starting beats=21
+[   86.025054] taskd[318]: T2 id=2 epoch=3 seq=10 phase=Front beats=21
+[   86.043398] taskd[318]: T2 id=2 epoch=3 seq=11 phase=Back beats=21
+[   86.047875] taskd[318]: T2 id=3 epoch=4 seq=5 phase=Thawing beats=20
+[   86.053462] taskd[318]: T2 id=3 epoch=4 seq=6 phase=Starting beats=20
+[   86.099372] taskd[318]: T2 id=3 epoch=4 seq=7 phase=Front beats=21
+[   86.157273] taskd[318]: T2 id=3 epoch=4 seq=8 phase=Back beats=21
+[   86.177476] taskd[318]: T2 id=3 epoch=4 seq=9 phase=Starting beats=21
+[   86.216926] taskd[318]: T2 id=3 epoch=4 seq=10 phase=Front beats=21
+[   86.245457] taskd[318]: T2 id=3 epoch=4 seq=11 phase=Back beats=21
+[   86.251356] taskd[318]: T2 id=4 epoch=5 seq=5 phase=Thawing beats=20
+[   86.254240] taskd[318]: T2 id=4 epoch=5 seq=6 phase=Starting beats=20
+[   86.281067] taskd[318]: T2 id=4 epoch=5 seq=7 phase=Front beats=21
+[   86.299980] taskd[318]: T2 id=4 epoch=5 seq=8 phase=Back beats=21
+[   86.307582] taskd[318]: T2 id=4 epoch=5 seq=9 phase=Starting beats=21
+[   86.315810] taskd[318]: T2 id=4 epoch=5 seq=10 phase=Front beats=21
+[   86.341984] taskd[318]: T2 id=4 epoch=5 seq=11 phase=Back beats=21
+[   86.380252] taskd[318]: T2 id=5 epoch=6 seq=5 phase=Thawing beats=20
+[   86.381715] taskd[318]: T2 id=5 epoch=6 seq=6 phase=Starting beats=20
+[   86.402170] taskd[318]: T2 id=5 epoch=6 seq=7 phase=Front beats=21
+[   86.443316] taskd[318]: T2 id=5 epoch=6 seq=8 phase=Back beats=21
+[   86.473863] taskd[318]: T2 id=5 epoch=6 seq=9 phase=Starting beats=21
+[   86.512574] taskd[318]: T2 id=5 epoch=6 seq=10 phase=Front beats=21
+[   86.546977] taskd[318]: T2 id=5 epoch=6 seq=11 phase=Back beats=21
+[   90.934813] taskd[318]: T2 id=1 epoch=2 seq=12 phase=Freezing beats=42
+[   90.942124] taskd[318]: T2 id=1 epoch=2 seq=13 phase=Frozen beats=42
+[   91.039560] taskd[318]: T2 id=2 epoch=3 seq=12 phase=Freezing beats=40
+[   91.059190] taskd[318]: T2 id=2 epoch=3 seq=13 phase=Frozen beats=40
+[   91.261788] taskd[318]: T2 id=3 epoch=4 seq=12 phase=Freezing beats=41
+[   91.283560] taskd[318]: T2 id=3 epoch=4 seq=13 phase=Frozen beats=41
+[   91.345455] taskd[318]: T2 id=4 epoch=5 seq=12 phase=Freezing beats=40
+[   91.353554] taskd[318]: T2 id=4 epoch=5 seq=13 phase=Frozen beats=40
+[   91.555139] taskd[318]: T2 id=5 epoch=6 seq=12 phase=Freezing beats=40
+[   91.575907] taskd[318]: T2 id=5 epoch=6 seq=13 phase=Frozen beats=40
+[   91.618111] taskd[318]: T2 empty id=1 epoch=2 reason=pressure
+[   91.619858] taskd[318]: T2 trim=368 victim=1
+[   91.681498] taskd[318]: T2 launch id=1 epoch=7 uid=61006 pid=423
+[   92.026041] taskd[318]: T2 id=1 epoch=7 seq=1 phase=Front beats=1
+[   92.052058] taskd[318]: T2 id=1 epoch=7 seq=2 phase=Back beats=1
+[   92.066380] taskd[318]: T2 empty id=2 epoch=3 reason=pressure
+[   92.067976] taskd[318]: T2 trim=63 victim=2
+[   92.118754] taskd[318]: T2 launch id=2 epoch=8 uid=61007 pid=425
+[   92.448145] taskd[318]: T2 id=2 epoch=8 seq=1 phase=Front beats=1
+[   92.479873] taskd[318]: T2 id=2 epoch=8 seq=2 phase=Back beats=1
+[   92.511585] taskd[318]: T2 empty id=3 epoch=4 reason=pressure
+[   92.514862] taskd[318]: T2 trim=59 victim=3
+[   92.558588] taskd[318]: T2 launch id=3 epoch=9 uid=61008 pid=427
+[   92.904015] taskd[318]: T2 id=3 epoch=9 seq=1 phase=Front beats=1
+[   92.953124] taskd[318]: T2 id=3 epoch=9 seq=2 phase=Back beats=1
+[   92.966228] taskd[318]: T2 empty id=4 epoch=5 reason=pressure
+[   92.968029] taskd[318]: T2 trim=63 victim=4
+[   93.047274] taskd[318]: T2 launch id=4 epoch=10 uid=61009 pid=429
+[   93.375409] taskd[318]: T2 id=4 epoch=10 seq=1 phase=Front beats=1
+[   93.442397] taskd[318]: T2 id=4 epoch=10 seq=2 phase=Back beats=1
+[   93.473539] taskd[318]: T2 empty id=5 epoch=6 reason=pressure
+[   93.476678] taskd[318]: T2 trim=63 victim=5
+[   93.547345] taskd[318]: T2 launch id=5 epoch=11 uid=61010 pid=431
+[   93.868767] taskd[318]: T2 id=5 epoch=11 seq=1 phase=Front beats=1
+[   93.942738] taskd[318]: T2 id=5 epoch=11 seq=2 phase=Back beats=1
+[   97.081164] taskd[318]: T2 id=1 epoch=7 seq=3 phase=Freezing beats=20
+[   97.090920] taskd[318]: T2 id=1 epoch=7 seq=4 phase=Frozen beats=20
+[   97.486969] taskd[318]: T2 id=2 epoch=8 seq=3 phase=Freezing beats=20
+[   97.496454] taskd[318]: T2 id=2 epoch=8 seq=4 phase=Frozen beats=20
+[   97.960648] taskd[318]: T2 id=3 epoch=9 seq=3 phase=Freezing beats=20
+[   97.980099] taskd[318]: T2 id=3 epoch=9 seq=4 phase=Frozen beats=20
+[   98.465520] taskd[318]: T2 id=4 epoch=10 seq=3 phase=Freezing beats=20
+[   98.474075] taskd[318]: T2 id=4 epoch=10 seq=4 phase=Frozen beats=20
+[   98.950234] taskd[318]: T2 id=5 epoch=11 seq=3 phase=Freezing beats=20
+[   98.970718] taskd[318]: T2 id=5 epoch=11 seq=4 phase=Frozen beats=20
+T2 round=1 lifecycle=5
+[   99.002517] taskd[318]: T2 id=1 epoch=7 seq=5 phase=Thawing beats=20
+[   99.004204] taskd[318]: T2 id=1 epoch=7 seq=6 phase=Starting beats=20
+[   99.017392] taskd[318]: T2 id=1 epoch=7 seq=7 phase=Front beats=21
+[   99.022955] taskd[318]: T2 id=1 epoch=7 seq=8 phase=Back beats=21
+[   99.048191] taskd[318]: T2 id=1 epoch=7 seq=9 phase=Starting beats=21
+[   99.055122] taskd[318]: T2 id=1 epoch=7 seq=10 phase=Front beats=21
+[   99.080928] taskd[318]: T2 id=1 epoch=7 seq=11 phase=Back beats=21
+[   99.088603] taskd[318]: T2 id=2 epoch=8 seq=5 phase=Thawing beats=20
+[   99.090059] taskd[318]: T2 id=2 epoch=8 seq=6 phase=Starting beats=20
+[   99.115634] taskd[318]: T2 id=2 epoch=8 seq=7 phase=Front beats=21
+[   99.122505] taskd[318]: T2 id=2 epoch=8 seq=8 phase=Back beats=21
+[   99.147116] taskd[318]: T2 id=2 epoch=8 seq=9 phase=Starting beats=21
+[   99.171629] taskd[318]: T2 id=2 epoch=8 seq=10 phase=Front beats=21
+[   99.197036] taskd[318]: T2 id=2 epoch=8 seq=11 phase=Back beats=21
+[   99.204350] taskd[318]: T2 id=3 epoch=9 seq=5 phase=Thawing beats=20
+[   99.207009] taskd[318]: T2 id=3 epoch=9 seq=6 phase=Starting beats=20
+[   99.229807] taskd[318]: T2 id=3 epoch=9 seq=7 phase=Front beats=21
+[   99.269531] taskd[318]: T2 id=3 epoch=9 seq=8 phase=Back beats=21
+[   99.293030] taskd[318]: T2 id=3 epoch=9 seq=9 phase=Starting beats=21
+[   99.332115] taskd[318]: T2 id=3 epoch=9 seq=10 phase=Front beats=21
+[   99.355095] taskd[318]: T2 id=3 epoch=9 seq=11 phase=Back beats=21
+[   99.363394] taskd[318]: T2 id=4 epoch=10 seq=5 phase=Thawing beats=20
+[   99.368808] taskd[318]: T2 id=4 epoch=10 seq=6 phase=Starting beats=20
+[   99.388162] taskd[318]: T2 id=4 epoch=10 seq=7 phase=Front beats=21
+[   99.427060] taskd[318]: T2 id=4 epoch=10 seq=8 phase=Back beats=21
+[   99.472578] taskd[318]: T2 id=4 epoch=10 seq=9 phase=Starting beats=21
+[   99.503741] taskd[318]: T2 id=4 epoch=10 seq=10 phase=Front beats=21
+[   99.527117] taskd[318]: T2 id=4 epoch=10 seq=11 phase=Back beats=21
+[   99.549891] taskd[318]: T2 id=5 epoch=11 seq=5 phase=Thawing beats=20
+[   99.553546] taskd[318]: T2 id=5 epoch=11 seq=6 phase=Starting beats=20
+[   99.604413] taskd[318]: T2 id=5 epoch=11 seq=7 phase=Front beats=21
+[   99.641312] taskd[318]: T2 id=5 epoch=11 seq=8 phase=Back beats=21
+[   99.666496] taskd[318]: T2 id=5 epoch=11 seq=9 phase=Starting beats=21
+[   99.702245] taskd[318]: T2 id=5 epoch=11 seq=10 phase=Front beats=21
+[   99.738680] taskd[318]: T2 id=5 epoch=11 seq=11 phase=Back beats=21
+[  104.106399] taskd[318]: T2 id=1 epoch=7 seq=12 phase=Freezing beats=40
+[  104.111386] taskd[318]: T2 id=1 epoch=7 seq=13 phase=Frozen beats=40
+[  104.210259] taskd[318]: T2 id=2 epoch=8 seq=12 phase=Freezing beats=40
+[  104.217854] taskd[318]: T2 id=2 epoch=8 seq=13 phase=Frozen beats=40
+[  104.374033] taskd[318]: T2 id=3 epoch=9 seq=12 phase=Freezing beats=40
+[  104.393744] taskd[318]: T2 id=3 epoch=9 seq=13 phase=Frozen beats=40
+[  104.535031] taskd[318]: T2 id=4 epoch=10 seq=12 phase=Freezing beats=41
+[  104.555698] taskd[318]: T2 id=4 epoch=10 seq=13 phase=Frozen beats=41
+[  104.742181] taskd[318]: T2 id=5 epoch=11 seq=12 phase=Freezing beats=40
+[  104.762327] taskd[318]: T2 id=5 epoch=11 seq=13 phase=Frozen beats=40
+[  104.777789] taskd[318]: T2 empty id=1 epoch=7 reason=pressure
+[  104.779332] taskd[318]: T2 trim=313 victim=1
+[  104.837251] taskd[318]: T2 launch id=1 epoch=12 uid=61006 pid=433
+[  105.186213] taskd[318]: T2 id=1 epoch=12 seq=1 phase=Front beats=1
+[  105.210617] taskd[318]: T2 id=1 epoch=12 seq=2 phase=Back beats=1
+[  105.238224] taskd[318]: T2 empty id=2 epoch=8 reason=pressure
+[  105.244624] taskd[318]: T2 trim=64 victim=2
+[  105.305247] taskd[318]: T2 launch id=2 epoch=13 uid=61007 pid=435
+[  105.634456] taskd[318]: T2 id=2 epoch=13 seq=1 phase=Front beats=1
+[  105.665692] taskd[318]: T2 id=2 epoch=13 seq=2 phase=Back beats=1
+[  105.695680] taskd[318]: T2 empty id=3 epoch=9 reason=pressure
+[  105.701460] taskd[318]: T2 trim=62 victim=3
+[  105.767241] taskd[318]: T2 launch id=3 epoch=14 uid=61008 pid=437
+[  106.111048] taskd[318]: T2 id=3 epoch=14 seq=1 phase=Front beats=1
+[  106.161395] taskd[318]: T2 id=3 epoch=14 seq=2 phase=Back beats=1
+[  106.199494] taskd[318]: T2 empty id=4 epoch=10 reason=pressure
+[  106.201799] taskd[318]: T2 trim=63 victim=4
+[  106.247566] taskd[318]: T2 launch id=4 epoch=15 uid=61009 pid=439
+[  106.575926] taskd[318]: T2 id=4 epoch=15 seq=1 phase=Front beats=1
+[  106.641177] taskd[318]: T2 id=4 epoch=15 seq=2 phase=Back beats=1
+[  106.690434] taskd[318]: T2 empty id=5 epoch=11 reason=pressure
+[  106.692439] taskd[318]: T2 trim=63 victim=5
+[  106.749058] taskd[318]: T2 launch id=5 epoch=16 uid=61010 pid=441
+[  107.082809] taskd[318]: T2 id=5 epoch=16 seq=1 phase=Front beats=1
+[  107.161680] taskd[318]: T2 id=5 epoch=16 seq=2 phase=Back beats=1
+[  110.235663] taskd[318]: T2 id=1 epoch=12 seq=3 phase=Freezing beats=20
+[  110.239379] taskd[318]: T2 id=1 epoch=12 seq=4 phase=Frozen beats=20
+[  110.675650] taskd[318]: T2 id=2 epoch=13 seq=3 phase=Freezing beats=20
+[  110.685973] taskd[318]: T2 id=2 epoch=13 seq=4 phase=Frozen beats=20
+[  111.176564] taskd[318]: T2 id=3 epoch=14 seq=3 phase=Freezing beats=20
+[  111.200139] taskd[318]: T2 id=3 epoch=14 seq=4 phase=Frozen beats=20
+[  111.666062] taskd[318]: T2 id=4 epoch=15 seq=3 phase=Freezing beats=20
+[  111.677556] taskd[318]: T2 id=4 epoch=15 seq=4 phase=Frozen beats=20
+[  112.166450] taskd[318]: T2 id=5 epoch=16 seq=3 phase=Freezing beats=20
+[  112.186284] taskd[318]: T2 id=5 epoch=16 seq=4 phase=Frozen beats=20
+T2 round=2 lifecycle=5
+[  112.223050] taskd[318]: T2 empty id=1 epoch=12 reason=close
+[  112.241241] taskd[318]: T2 empty id=2 epoch=13 reason=close
+[  112.274228] taskd[318]: T2 empty id=3 epoch=14 reason=close
+[  112.323259] taskd[318]: T2 empty id=4 epoch=15 reason=close
+[  112.364646] taskd[318]: T2 empty id=5 epoch=16 reason=close
+[  112.409966] taskd[318]: T2 launch id=1 epoch=17 uid=61006 pid=443
+[  112.741826] taskd[318]: T2 id=1 epoch=17 seq=1 phase=Front beats=1
+[  112.773704] taskd[318]: T2 empty id=1 epoch=17 reason=close
+[  112.828936] taskd[318]: T2 launch id=2 epoch=18 uid=61007 pid=445
+[  113.149035] taskd[318]: T2 id=2 epoch=18 seq=1 phase=Front beats=1
+[  113.192675] taskd[318]: T2 empty id=2 epoch=18 reason=close
+[  113.271690] taskd[318]: T2 launch id=3 epoch=19 uid=61008 pid=447
+[  113.602171] taskd[318]: T2 id=3 epoch=19 seq=1 phase=Front beats=1
+[  113.651399] taskd[318]: T2 empty id=3 epoch=19 reason=close
+[  113.725843] taskd[318]: T2 launch id=4 epoch=20 uid=61009 pid=449
+[  114.059427] taskd[318]: T2 id=4 epoch=20 seq=1 phase=Front beats=1
+[  114.092777] taskd[318]: T2 empty id=4 epoch=20 reason=close
+[  114.147766] taskd[318]: T2 launch id=5 epoch=21 uid=61010 pid=451
+[  114.587408] taskd[318]: T2 id=5 epoch=21 seq=1 phase=Front beats=1
+[  114.637122] taskd[318]: T2 empty id=5 epoch=21 reason=close
+T2 pressure ready
+[  116.353144] taskd[411]: Draft saved=true rev=1
+[  117.022273] compositor[402]: M4 focus=desktop
+[  117.039911] taskd[318]: T2 id=0 epoch=1 seq=8 phase=Back beats=154
+[  122.050213] taskd[318]: T2 id=0 epoch=1 seq=9 phase=Freezing beats=173
+[  122.061456] taskd[318]: T2 id=0 epoch=1 seq=10 phase=Frozen beats=173
+T2 mem n=1 load=32 pss=29644 bytes=38834176 avail=2776256 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=64 pss=29644 bytes=38834176 avail=2756428 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=96 pss=29644 bytes=38834176 avail=2727756 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=128 pss=29644 bytes=38834176 avail=2694988 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=160 pss=29644 bytes=38834176 avail=2666316 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=192 pss=29644 bytes=38834176 avail=2633548 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=224 pss=29644 bytes=38834176 avail=2597276 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=256 pss=29644 bytes=38834176 avail=2568328 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=288 pss=29644 bytes=38834176 avail=2535664 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=320 pss=29644 bytes=38834176 avail=2502864 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=352 pss=29644 bytes=38834176 avail=2470096 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=384 pss=29644 bytes=38834176 avail=2441224 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=416 pss=29644 bytes=38834176 avail=2410996 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=448 pss=29644 bytes=38834176 avail=2372204 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=480 pss=29644 bytes=38834176 avail=2335892 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=512 pss=29644 bytes=38834176 avail=2299140 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=544 pss=29644 bytes=38834176 avail=2266468 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=576 pss=29644 bytes=38834176 avail=2225668 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=608 pss=29644 bytes=38834176 avail=2196932 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=640 pss=29644 bytes=38834176 avail=2164164 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=672 pss=29644 bytes=38834176 avail=2131396 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=704 pss=29644 bytes=38834176 avail=2094724 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=736 pss=29644 bytes=38834176 avail=2065988 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=768 pss=29644 bytes=38834176 avail=2025220 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=800 pss=29644 bytes=38834176 avail=1996484 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=832 pss=29644 bytes=38834176 avail=1963716 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=864 pss=29644 bytes=38834176 avail=1922884 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=896 pss=29644 bytes=38834176 avail=1894212 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=928 pss=29644 bytes=38834176 avail=1865540 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=960 pss=29644 bytes=38834176 avail=1832772 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=992 pss=29644 bytes=38834176 avail=1800004 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1024 pss=29644 bytes=38834176 avail=1766236 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1056 pss=29644 bytes=38834176 avail=1736864 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1088 pss=29644 bytes=38834176 avail=1701032 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1120 pss=29644 bytes=38834176 avail=1668344 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1152 pss=29644 bytes=38834176 avail=1635544 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1184 pss=29644 bytes=38834176 avail=1604856 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1216 pss=29644 bytes=38834176 avail=1568056 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1248 pss=29644 bytes=38834176 avail=1531384 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1280 pss=29644 bytes=38834176 avail=1498560 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1312 pss=29644 bytes=38834176 avail=1469888 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1344 pss=29644 bytes=38834176 avail=1437120 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1376 pss=29644 bytes=38834176 avail=1408448 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1408 pss=29644 bytes=38834176 avail=1367616 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1440 pss=29644 bytes=38834176 avail=1338944 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+T2 mem n=1 load=1472 pss=29644 bytes=38834176 avail=1302272 some avg10=0.00 avg60=0.00 avg300=0.00 total=59
+[  167.892749] taskd[318]: T2 low_kib=1302208
+[  167.903663] taskd[318]: T2 empty id=0 epoch=1 reason=pressure
+[  167.905744] taskd[318]: T2 trim=69 victim=0
+[  168.898213] taskd[318]: T2 recovered_kib=2841672
+T2 pressure released
+[  200.435713] taskd[318]: T2 launch id=0 epoch=22 uid=61005 pid=458
+[  200.531170] compositor[402]: M4 connected uid=61005 pid=458
+[  200.555002] taskd[458]: Draft recovered rev=1 selected=false
+[  201.441574] taskd[318]: T2 id=0 epoch=22 seq=1 phase=Front beats=3
+[  201.456041] compositor[402]: M4 focus=counter
+T2 cold ready
+T2 armed=unsaved
+[  202.607208] taskd[458]: T2 fault=unsaved
+[  202.639080] taskd[318]: T2 empty id=0 epoch=22 reason=exit
+[  202.737089] compositor[402]: M4 focus=desktop
+[  205.456253] taskd[318]: T2 launch id=0 epoch=23 uid=61005 pid=460
+[  205.537917] compositor[402]: M4 connected uid=61005 pid=460
+[  205.566083] taskd[460]: Draft recovered rev=1 selected=false
+[  206.435267] taskd[318]: T2 id=0 epoch=23 seq=1 phase=Front beats=3
+[  206.444695] compositor[402]: M4 focus=counter
+T2 recovered=unsaved old=22 new=23
+T2 armed=committed
+[  208.013583] taskd[460]: T2 fault=committed
+[  208.040476] taskd[318]: T2 empty id=0 epoch=23 reason=exit
+[  208.112948] compositor[402]: M4 focus=desktop
+[  272.827234] taskd[318]: T2 launch id=0 epoch=24 uid=61005 pid=462
+[  272.907782] compositor[402]: M4 connected uid=61005 pid=462
+[  272.935402] taskd[462]: Draft recovered rev=2 selected=false
+[  273.791318] taskd[318]: T2 id=0 epoch=24 seq=1 phase=Front beats=3
+[  273.797484] compositor[402]: M4 focus=counter
+T2 recovered=committed old=23 new=24
+T2 armed=Back
+[  274.956023] compositor[402]: M4 focus=desktop
+[  274.978021] taskd[318]: T2 fault=Back
+[  274.987833] taskd[318]: T2 empty id=0 epoch=24 reason=injection
+[  277.582222] taskd[318]: T2 launch id=0 epoch=25 uid=61005 pid=464
+[  277.712359] compositor[402]: M4 connected uid=61005 pid=464
+[  277.738612] taskd[464]: Draft recovered rev=2 selected=false
+[  278.576403] taskd[318]: T2 id=0 epoch=25 seq=1 phase=Front beats=3
+[  278.582268] compositor[402]: M4 focus=counter
+T2 recovered=Back old=24 new=25
+T2 armed=Thawing
+[  279.730040] compositor[402]: M4 focus=desktop
+[  279.750517] taskd[318]: T2 id=0 epoch=25 seq=2 phase=Back beats=8
+[  284.762395] taskd[318]: T2 id=0 epoch=25 seq=3 phase=Freezing beats=27
+[  284.775401] taskd[318]: T2 id=0 epoch=25 seq=4 phase=Frozen beats=27
+[  286.247288] taskd[318]: T2 fault=Thawing
+[  286.249560] taskd[318]: T2 empty id=0 epoch=25 reason=injection
+[  288.889562] taskd[318]: T2 launch id=0 epoch=26 uid=61005 pid=466
+[  288.985430] compositor[402]: M4 connected uid=61005 pid=466
+[  289.011410] taskd[466]: Draft recovered rev=2 selected=false
+[  289.872655] taskd[318]: T2 id=0 epoch=26 seq=1 phase=Front beats=3
+T2 recovered=Thawing old=25 new=26
+T2 final home
+[  289.877158] compositor[402]: M4 focus=counter
+[  290.999000] compositor[402]: M4 focus=desktop
+[  291.009657] taskd[318]: T2 id=0 epoch=26 seq=2 phase=Back beats=8
+[  291.100121] taskd[318]: T2 launch id=1 epoch=27 uid=61006 pid=468
+[  291.433079] taskd[318]: T2 id=1 epoch=27 seq=1 phase=Front beats=1
+[  291.468779] taskd[318]: T2 id=1 epoch=27 seq=2 phase=Back beats=1
+[  291.494693] taskd[318]: T2 launch id=2 epoch=28 uid=61007 pid=470
+[  291.796435] taskd[318]: T2 id=2 epoch=28 seq=1 phase=Front beats=1
+[  291.813202] taskd[318]: T2 id=2 epoch=28 seq=2 phase=Back beats=1
+[  291.857172] taskd[318]: T2 launch id=3 epoch=29 uid=61008 pid=472
+[  292.166185] taskd[318]: T2 id=3 epoch=29 seq=1 phase=Front beats=1
+[  292.193207] taskd[318]: T2 id=3 epoch=29 seq=2 phase=Back beats=1
+[  292.224899] taskd[318]: T2 launch id=4 epoch=30 uid=61009 pid=474
+[  292.541622] taskd[318]: T2 id=4 epoch=30 seq=1 phase=Front beats=1
+[  292.577590] taskd[318]: T2 id=4 epoch=30 seq=2 phase=Back beats=1
+[  292.619012] taskd[318]: T2 launch id=5 epoch=31 uid=61010 pid=476
+[  292.951981] taskd[318]: T2 id=5 epoch=31 seq=1 phase=Front beats=1
+[  292.990377] taskd[318]: T2 id=5 epoch=31 seq=2 phase=Back beats=1
+[  296.022645] taskd[318]: T2 id=0 epoch=26 seq=3 phase=Freezing beats=27
+[  296.026901] taskd[318]: T2 id=0 epoch=26 seq=4 phase=Frozen beats=27
+[  296.484125] taskd[318]: T2 id=1 epoch=27 seq=3 phase=Freezing beats=20
+[  296.506299] taskd[318]: T2 id=1 epoch=27 seq=4 phase=Frozen beats=20
+[  296.817571] taskd[318]: T2 id=2 epoch=28 seq=3 phase=Freezing beats=20
+[  296.841404] taskd[318]: T2 id=2 epoch=28 seq=4 phase=Frozen beats=20
+[  297.201529] taskd[318]: T2 id=3 epoch=29 seq=3 phase=Freezing beats=20
+[  297.215808] taskd[318]: T2 id=3 epoch=29 seq=4 phase=Frozen beats=20
+[  297.585191] taskd[318]: T2 id=4 epoch=30 seq=3 phase=Freezing beats=20
+[  297.605508] taskd[318]: T2 id=4 epoch=30 seq=4 phase=Frozen beats=20
+[  297.994079] taskd[318]: T2 id=5 epoch=31 seq=3 phase=Freezing beats=20
+[  298.013644] taskd[318]: T2 id=5 epoch=31 seq=4 phase=Frozen beats=20
+T2 restart populated
+OK state=locked generation=0 pid=0 retry=false
+T2 PASS locked no-orphans
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+VELOX-M1 PASS systemd=running multi-user=active
+[  302.352290] reboot: Power down
+
+Back Freezing 34
+Back Starting 10
+Freezing Frozen 34
+Front Back 44
+Frozen Reclaimed 11
+Frozen Thawing 11
+Starting Front 52
+Thawing Starting 11
+02-05 PASS

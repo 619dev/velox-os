@@ -22,6 +22,7 @@ use velox_shell::ui::*;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[derive(Default)]
 struct Counter {
+    dark: bool,
     editor: editor::Editor,
     layout: Layout,
     channel: Option<LayoutProxy>,
@@ -44,6 +45,11 @@ impl Counter {
     }
     fn feedback(&mut self, _id: Option<usize>) {}
     fn navigate(&mut self, action: u32, serial: u32) {
+        if action == 30 || action == 31 {
+            self.dark = action == 31;
+            self.dirty = true;
+            return;
+        }
         if action == 0 && self.editor.open {
             self.editor.back();
             self.dirty = true;
@@ -449,6 +455,25 @@ fn heartbeat(
     progress: std::sync::Arc<std::sync::Mutex<std::time::Instant>>,
 ) -> Result<()> {
     use std::io::{Write, stdin, stdout};
+    if std::env::var_os("VELOX_SLOT").is_some() {
+        use std::io::BufRead;
+        let mut input = stdin().lock().lines();
+        theme.send(input.next().ok_or("no theme")?? == "dark")?;
+        let base = std::time::Instant::now();
+        for msg in input {
+            if msg? != "ping" {
+                break;
+            }
+            let tick = progress
+                .lock()
+                .unwrap()
+                .saturating_duration_since(base)
+                .as_nanos() as u64;
+            stdout().write_all(&tick.to_le_bytes())?;
+            stdout().flush()?;
+        }
+        return Ok(());
+    }
     let notify = std::os::unix::net::UnixDatagram::unbound()?;
     notify.connect(std::env::var_os("NOTIFY_SOCKET").ok_or("no watchdog")?)?;
     let mut input = stdin().lock();
@@ -485,7 +510,10 @@ fn main() -> Result<()> {
     let connection = Connection::from_socket(UnixStream::connect(APP_SOCKET)?)?;
     let mut queue = connection.new_event_queue();
     let q = queue.handle();
-    let mut app = Counter::default();
+    let mut app = Counter {
+        dark,
+        ..Default::default()
+    };
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut app)?;
     let e = &mut app.editor;
@@ -551,7 +579,7 @@ fn main() -> Result<()> {
                 &app.surface,
                 &q,
                 app.layout,
-                &app.draw(&font, dark),
+                &app.draw(&font, app.dark),
             )?;
             app.dirty = false;
             #[cfg(feature = "touch-test")]

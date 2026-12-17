@@ -1,0 +1,28 @@
+[Unit]
+Description=Velox task supervisor
+PartOf=velox-session.service
+Before=velox-session.service
+
+[Service]
+Type=notify
+ExecStart=/usr/lib/velox/taskd
+Group=vcontrol
+RuntimeDirectory=velox-tasks
+RuntimeDirectoryMode=0750
+ReadWritePaths=/var/lib/velox-draft /var/lib/velox-test1 /var/lib/velox-test2 /var/lib/velox-test3 /var/lib/velox-test4 /var/lib/velox-test5
+Delegate=yes
+KillMode=control-group
+TimeoutStopSec=4
+WatchdogSec=12
+UMask=0077
+StandardError=journal+console
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_KILL CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+TasksMax=64
+MemoryMax=256M
+LimitCORE=0
