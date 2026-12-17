@@ -4,13 +4,36 @@
 
 Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们希望前端开发者能用熟悉的 React 和 TypeScript 开发应用，离线安装到手机上，并通过统一的系统 API 使用相机、文件和通知等能力。
 
-> **项目状态：0.1 QEMU ARM64 开发版已冻结，连续 10 轮冷启动验收通过。** [开发环境](docs/m0.md) · [最小启动包](docs/m1.md) · [会话服务与复验](docs/m2.md) · [图形桌面与复验](docs/m3.md) · [Counter 独立应用与复验](docs/m4.md) · [故障隔离与恢复](docs/m5.md) · [M6 发布与复验](docs/m6.md)。暂不提供真机刷写镜像。
+> **[Velox OS v0.1.0 已发布](https://github.com/619dev/velox-os/releases/tag/v0.1.0)** · QEMU ARM64 开发版 · 连续 10 轮冷启动验收通过。当前仅用于模拟器测试，不能刷入手机。
 
-[0.1 启动说明](docs/m6.md#无源码启动) · [逐轮验收报告](docs/m6-verification.md) · [版本与 SHA-256 清单](docs/release-0.1.json)
+## 下载与启动
+
+| 文件 | 用途 |
+| --- | --- |
+| [独立启动包](https://github.com/619dev/velox-os/releases/download/v0.1.0/velox-0.1-arm64.tar.gz) · 约 267 MiB | 离线启动内核、桌面与 Counter 应用 |
+| [SHA-256 校验文件](https://github.com/619dev/velox-os/releases/download/v0.1.0/archive.sha256) | 与启动包放在同一目录 |
+| [完整验收证据](https://github.com/619dev/velox-os/releases/download/v0.1.0/velox-0.1-evidence.tar.gz) · 约 9.3 MiB | 构建记录、串口日志、计时与截图，按需下载 |
+
+已验证环境为 Linux ARM64 和 QEMU 10.0.13。请准备带图形前端的 `qemu-system-aarch64`、GNU coreutils、tar 和 gzip，预留 3 GiB 客体内存及 10 GiB 解包空间。将校验值与[冻结清单](docs/release-0.1.json)中的 `sha256` 核对后执行以下命令。
+
+```sh
+sha256sum -c archive.sha256 &&
+tar -xzf velox-0.1-arm64.tar.gz &&
+cd bundle &&
+./boot
+```
+
+按回车解锁，再按回车打开 Counter。选择 Add one 增加计数，按 Esc 返回桌面。退出模拟器后更改会丢弃。锁屏没有密码认证，合成器故障时可能短暂残留旧画面，请勿处理敏感数据。
+
+[详细发布说明](docs/releases/v0.1.0.md) · [无图形前端启动与离线复验](docs/m6.md) · [逐轮验收报告](docs/m6-verification.md)
 
 <img src="docs/screenshots/m6-lock.png" alt="锁屏" width="30%"> <img src="docs/screenshots/m6-home.png" alt="桌面与启动焦点" width="30%"> <img src="docs/screenshots/m6-counter.png" alt="Counter 独立应用" width="30%">
 
 [查看首个独立应用 Counter 的运行截图与操作说明](docs/m4.md#操作)
+
+## 开发里程碑
+
+[M0 开发环境](docs/m0.md) · [M1 最小启动包](docs/m1.md) · [M2 会话服务](docs/m2.md) · [M3 图形桌面](docs/m3.md) · [M4 独立应用](docs/m4.md) · [M5 故障恢复](docs/m5.md) · [M6 交付验收](docs/m6.md)
 
 ## 架构设计文档
 
