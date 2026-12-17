@@ -217,6 +217,14 @@ macro_rules! mobile_client {
                         _ => {}
                     }
                 }
+                match &event {
+                    wayland_client::protocol::wl_touch::Event::Down { x, y, .. } => {
+                        s.feedback(s.hit_at(((*x * 2.) as i32, (*y * 2.) as i32)))
+                    }
+                    wayland_client::protocol::wl_touch::Event::Cancel
+                    | wayland_client::protocol::wl_touch::Event::Up { .. } => s.feedback(None),
+                    _ => {}
+                }
                 let mut tap = std::mem::take(&mut s.tap);
                 let action = tap.event(event, |x, y| s.hit_at(((x * 2.) as i32, (y * 2.) as i32)));
                 s.tap = tap;

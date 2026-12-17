@@ -32,6 +32,7 @@ struct Counter {
     configured: bool,
 }
 impl Counter {
+    fn feedback(&mut self, _id: Option<usize>) {}
     fn navigate(&mut self, action: u32, serial: u32) {
         if action == 0 {
             if let Some(channel) = &self.channel {

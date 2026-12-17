@@ -26,7 +26,13 @@ enum Zone {
 type Point = (f64, f64);
 
 pub fn button(l: Layout, (x, y): Point) -> Option<Action> {
-    if y < f64::from(l.height - 40) {
+    if y < f64::from(l.height - 48) {
+        return None;
+    }
+    if [l.width / 3, 2 * l.width / 3]
+        .into_iter()
+        .any(|edge| (x - f64::from(edge)).abs() < 4.)
+    {
         return None;
     }
     match (x * 3. / f64::from(l.width)) as i32 {

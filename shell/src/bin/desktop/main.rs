@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod paint;
+mod shell;
 use std::{
     os::unix::net::UnixStream,
     time::{Duration, Instant},
@@ -32,8 +33,13 @@ struct Desktop {
     overlay: u32,
     focus: Option<usize>,
     pressed: Option<usize>,
+    feedback: Option<(usize, Instant)>,
     pos: (i32, i32),
-    night: bool,
+    settings: shell::Settings,
+    busy: Option<Instant>,
+    retry: bool,
+    cleared: bool,
+    saved_focus: Option<usize>,
     probe: bool,
     m4: bool,
     notice: &'static str,
@@ -41,9 +47,28 @@ struct Desktop {
 }
 
 impl Desktop {
+    fn feedback(&mut self, id: Option<usize>) {
+        if let Some(id) = id {
+            self.feedback = Some((id, Instant::now()));
+            self.dirty = true;
+        } else if self.feedback.take().is_some() {
+            self.dirty = true;
+        }
+    }
     fn navigate(&mut self, action: u32, _serial: u32) {
         if self.page == Page::Locked {
             return;
+        }
+        if action == 8 {
+            self.configure(11);
+            return;
+        }
+        if action == 9 {
+            let _ = self.lock();
+            return;
+        }
+        if self.overlay == 0 && (2..=4).contains(&action) {
+            self.saved_focus = self.focus;
         }
         match action {
             0 if self.overlay != 0 => self.overlay = 0,
@@ -54,48 +79,66 @@ impl Desktop {
             2..=4 => self.overlay = action,
             _ => return,
         }
-        self.focus = None;
+        self.focus = if action == 0 {
+            self.saved_focus.take()
+        } else {
+            None
+        };
         self.pressed = None;
+        self.feedback = None;
         self.tap = Tap::default();
         self.dirty = true;
         eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
     }
     fn action(&mut self, n: usize) -> Result<()> {
-        if self.overlay != 0 {
-            if let Some(channel) = &self.channel {
-                channel.system_action(n as u32);
-            }
-            return Ok(());
+        if self.overlay != 0 || self.page == Page::System && n != 0 {
+            return self.panel(n);
         }
         match self.page {
             Page::Locked => {
+                self.focus = None;
                 if velox_session::call("unlock")? != "OK READY" {
                     return Err("unlock denied".into());
                 }
                 self.page = Page::Home;
             }
-            Page::System => self.page = Page::Home,
+            Page::System => {
+                self.page = Page::Home;
+                self.focus = Some(2);
+            }
             Page::Home => match n {
                 0 if self.m4 && !std::path::Path::new("/usr/lib/velox/counter").is_file() => {
-                    self.notice = "Counter unavailable";
+                    self.notice = "App missing";
+                    self.retry = true;
                     eprintln!("desktop launch failed: missing counter");
                 }
+                0 if self.m4 && self.busy.is_some() => return Ok(()),
                 0 if self.m4 => {
-                    let request = if self.night {
+                    let request = if self.settings.night {
                         "start counter dark"
                     } else {
                         "start counter"
                     };
                     self.notice = match velox_session::call(request)?.as_str() {
-                        "OK STARTED" => "",
-                        "ERR RATE_LIMIT" => "Try again in one minute",
+                        "OK STARTED" => {
+                            self.busy = Some(Instant::now());
+                            self.retry = false;
+                            ""
+                        }
+                        "ERR RATE_LIMIT" => {
+                            self.retry = true;
+                            "Rate limited"
+                        }
                         "ERR BUSY" => {
                             if let Some(channel) = &self.channel {
                                 channel.resume();
                             }
                             ""
                         }
-                        _ => "Counter unavailable",
+                        _ => {
+                            self.retry = true;
+                            "Start failed"
+                        }
                     };
                 }
                 0 => {
@@ -110,25 +153,34 @@ impl Desktop {
                             self.probe = false;
                             "Probe stopped"
                         }
-                        "ERR RATE_LIMIT" => "Try again in one minute",
+                        "ERR RATE_LIMIT" => "Rate limited",
                         _ => "Probe unavailable",
                     };
                 }
                 1 => {
-                    self.night = !self.night;
-                    self.notice = "";
+                    self.configure(10);
                 }
-                2 => self.page = Page::System,
+                2 => {
+                    self.page = Page::System;
+                    self.focus = None;
+                }
                 3 => self.lock()?,
                 _ => return Ok(()),
             },
         }
-        self.focus = None;
+        if self.page == Page::Home && n != 0 {
+            self.focus = None;
+        }
         self.dirty = true;
         Ok(())
     }
     fn lock(&mut self) -> Result<()> {
         self.overlay = 0;
+        self.busy = None;
+        self.pressed = None;
+        self.feedback = None;
+        self.saved_focus = None;
+        self.tap = Tap::default();
         self.page = Page::Locked;
         self.notice = "";
         self.probe = false;
@@ -142,50 +194,12 @@ impl Desktop {
     fn click(&mut self, n: usize) {
         if let Err(err) = self.action(n) {
             eprintln!("desktop action failed: {err}");
-            self.overlay = 0;
-            self.page = Page::Locked;
+            let _ = self.lock();
             self.dirty = true;
         }
     }
-    fn items(&self) -> &'static [(usize, &'static str)] {
-        match self.overlay {
-            3 => &[
-                (3, "Toggle navigation keys"),
-                (4, "Counter options"),
-                (0, "Dismiss"),
-            ],
-            4 => &[(1, "Go to Home"), (2, "Recent apps"), (0, "Dismiss")],
-            _ => &[(0, "Back"), (1, "Home"), (5, "Controls")],
-        }
-    }
-    fn row(&self, h: i32, i: usize) -> i32 {
-        h / 2 - 66 + i as i32 * 116
-    }
     fn hit(&self) -> Option<usize> {
         self.hit_at(self.pos)
-    }
-    fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
-        if self.overlay != 0 {
-            let (w, h) = self.layout.size();
-            if (px - w / 2).abs() >= 288 {
-                return None;
-            }
-            return self.items().iter().enumerate().find_map(|(i, (index, _))| {
-                let y = self.row(h, i);
-                (y..y + 96).contains(&py).then_some(*index)
-            });
-        }
-        let (cx, b) = self.layout.controls();
-        let (x, y) = (px - cx + 360, py - b + 1360);
-        match self.page {
-            Page::Home if (1152..1352).contains(&y) && (32..688).contains(&x) => {
-                Some(((x - 32) / 164) as usize)
-            }
-            Page::System | Page::Locked if (104..616).contains(&x) && (1216..1320).contains(&y) => {
-                Some(0)
-            }
-            _ => None,
-        }
     }
 }
 impl Dispatch<wl_buffer::WlBuffer, ()> for Desktop {
@@ -276,6 +290,10 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if matches!(e, wl_keyboard::Event::Leave { .. }) {
+            s.busy = None;
+            s.dirty = true;
+        }
         if matches!(e, wl_keyboard::Event::Enter { .. }) {
             if s.page == Page::Home && s.m4 && s.overlay == 0 {
                 s.focus = Some(0);
@@ -290,22 +308,15 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
             ..
         } = e
         {
-            if s.overlay != 0 {
-                let count = s.items().len();
-                match key {
-                    1 => s.click(0),
-                    28 | 57 => s.click(s.items()[s.focus.unwrap_or(0) % count].0),
-                    15 | 103 | 108 => {
-                        s.focus = Some((s.focus.unwrap_or(count - 1) + 1) % count);
-                        s.dirty = true;
-                    }
-                    _ => {}
-                }
-                return;
-            }
-            let count = if s.page == Page::Home { 4 } else { 1 };
+            let items = s.items();
+            let count = items.len();
             match key {
-                88 if s.page == Page::Home
+                #[cfg(feature = "touch-test")]
+                87 => {
+                    let _ = std::fs::write("/run/velox-ui/restart", "test");
+                }
+                88 if s.overlay == 0
+                    && s.page == Page::Home
                     && std::fs::read_to_string("/proc/cmdline")
                         .unwrap_or_default()
                         .split_whitespace()
@@ -313,13 +324,18 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
                 {
                     let _ = std::fs::write("/run/velox-ui/finish", "done");
                 }
-                28 | 57 => s.click(s.focus.unwrap_or(0)),
+                28 | 57 => s.click(items[s.focus.unwrap_or(0) % count].id),
+                1 if s.overlay != 0 => s.click(0),
                 1 if s.page == Page::System => s.click(0),
                 1 => {
                     let _ = s.lock();
                 }
-                15 | 106 | 105 => {
-                    let step = if key == 105 { count - 1 } else { 1 };
+                15 | 103 | 108 | 106 | 105 => {
+                    let step = if key == 105 || key == 103 {
+                        count - 1
+                    } else {
+                        1
+                    };
                     s.focus = Some(s.focus.map_or(0, |i| (i + step) % count));
                     s.dirty = true;
                 }
@@ -353,19 +369,27 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Desktop {
                 button: 272,
                 state: WEnum::Value(ButtonState::Pressed),
                 ..
-            } => s.pressed = s.hit(),
+            } => {
+                s.pressed = s.hit();
+                s.feedback(s.pressed);
+                s.dirty = true;
+            }
             Button {
                 button: 272,
                 state: WEnum::Value(ButtonState::Released),
                 ..
             } => {
+                s.dirty = true;
                 if let Some(n) = s.pressed.take() {
                     if Some(n) == s.hit() {
                         s.click(n);
                     }
                 }
             }
-            Leave { .. } => s.pressed = None,
+            Leave { .. } => {
+                s.pressed = None;
+                s.feedback(None);
+            }
             _ => {}
         }
     }
@@ -384,6 +408,7 @@ fn main() -> Result<()> {
     let connection = Connection::from_socket(socket)?;
     let mut queue = connection.new_event_queue();
     let mut desktop = Desktop {
+        settings: shell::Settings::load(),
         m4: std::path::Path::new("/etc/systemd/system/velox-counter.socket").exists(),
         ..Desktop::default()
     };
@@ -393,6 +418,8 @@ fn main() -> Result<()> {
     queue.roundtrip(&mut desktop)?;
     desktop.lock()?;
     let mut canvas = paint::Canvas::new()?;
+    #[cfg(feature = "touch-test")]
+    canvas.verify();
     let mut minute = 0;
     let mut check = Instant::now();
     loop {
@@ -417,16 +444,31 @@ fn main() -> Result<()> {
                         }
                     }
                     _ => {
-                        desktop.page = Page::Locked;
+                        let _ = desktop.lock();
                         desktop.dirty = true;
                     }
                 }
             }
         }
+        if desktop
+            .busy
+            .is_some_and(|t| t.elapsed() > Duration::from_secs(3))
+        {
+            desktop.busy = None;
+            desktop.retry = true;
+            desktop.notice = "Retry launch";
+            desktop.dirty = true;
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_secs()
             / 60;
+        if desktop
+            .feedback
+            .is_some_and(|(_, t)| t.elapsed() >= Duration::from_millis(80))
+        {
+            desktop.feedback(None);
+        }
         if desktop.dirty || now != minute {
             minute = now;
             let pixels = canvas.draw(&desktop, now);
@@ -436,7 +478,22 @@ fn main() -> Result<()> {
             }
             channel.desktop_state(
                 u32::from(desktop.page == Page::Locked),
-                u32::from(desktop.page == Page::Home),
+                u32::from(desktop.page == Page::Home && desktop.overlay == 0),
+            );
+            let icon = desktop.items().remove(0);
+            channel.icon(icon.x, icon.y, icon.w, icon.h);
+            let prefs = desktop.settings;
+            channel.preferences(
+                prefs.buttons.into(),
+                prefs.rotation.into(),
+                prefs.reduce.into(),
+            );
+            #[cfg(feature = "touch-test")]
+            eprintln!(
+                "Shell frame {} focus={:?} {:?}",
+                desktop.title(),
+                desktop.focus,
+                prefs
             );
             channel.ack(desktop.layout.revision);
             velox_shell::client::submit(
@@ -449,7 +506,7 @@ fn main() -> Result<()> {
             desktop.dirty = false;
             eprintln!(
                 "desktop page={:?} night={} probe={}",
-                desktop.page, desktop.night, desktop.probe
+                desktop.page, desktop.settings.night, desktop.probe
             );
         }
         queue.flush()?;
@@ -501,6 +558,6 @@ mod tests {
         assert_eq!(d.page, Page::System);
         d.action(0).unwrap();
         assert_eq!(d.page, Page::Home);
-        assert!(d.night);
+        assert!(d.settings.night);
     }
 }

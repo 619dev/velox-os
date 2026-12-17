@@ -1,0 +1,6 @@
+(
+    while [ ! -f /run/velox-ui/restart ]; do sleep 0.25; done
+    systemctl restart velox-desktop
+    mkdir /run/velox-ui/preferences.new
+    echo 'Shell restart test ready'
+) &

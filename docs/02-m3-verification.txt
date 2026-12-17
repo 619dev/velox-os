@@ -1,0 +1,79 @@
+Velox OS 0.2 M3 / QEMU aarch64 / touch-test
+02b7f86b180fdad3dda9f266bfef3896b295e801eca4d240e5203a0c65803b4f  /primary/release/desktop
+bb8912348ae56afc3b4767497574df528d6ec6880192a7435f8331f52365d423  /primary/release/compositor
+079a8421798f8db60b11cb9946fa0a2620334e2a400f5a9e297a47d1d4b37967  /primary/release/counter
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test touch::queued_release_preserves_short_swipe ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test shell::atomic_settings ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 6.44s
+
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+Shell cycle PASS 1
+Shell cycle PASS 2
+Shell cycle PASS 3
+Shell cycle PASS 4
+Shell cycle PASS 5
+Shell cycle PASS 6
+Shell cycle PASS 7
+Shell cycle PASS 8
+Shell cycle PASS 9
+Shell cycle PASS 10
+Shell settings PASS
+02-01 PASS clean shutdown
+PASS layouts=1080 panels=7 cycles=10 lock_interruptions=70
+PASS launch=1 settings restart=1 failed_save=1 rollback=1
+Render + present us n=1054 median=152820.5 p95=251878 max=771273
+PASS 12 color pairs minimum=5.414:1
+[   33.417275] desktop[404]: Shell matrix PASS layouts=1080
+[  425.351753] compositor[402]: M4 connected uid=61005 pid=5317
+[  428.528074] desktop[404]: desktop focus=launcher
+[  429.582354] desktop[404]: Shell saved Settings { night: false, buttons: false, rotation: false, reduce: false, font: 1 }
+[  429.901882] desktop[404]: Shell saved Settings { night: false, buttons: false, rotation: false, reduce: false, font: 2 }
+[  430.210705] desktop[404]: Shell saved Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[  430.540508] desktop[404]: Shell saved Settings { night: true, buttons: false, rotation: false, reduce: true, font: 2 }
+[  432.960581] desktop[404]: Shell saved Settings { night: true, buttons: false, rotation: true, reduce: true, font: 2 }
+[  433.159228] compositor[402]: Shell rotation locked
+[  433.473300] desktop[404]: Shell saved Settings { night: true, buttons: false, rotation: false, reduce: true, font: 2 }
+[  433.799149] desktop[404]: Shell saved Settings { night: true, buttons: true, rotation: false, reduce: true, font: 2 }
+[  435.090470] compositor[402]: M1 rotate rev=2 turn=1
+[  435.868083] desktop[404]: desktop focus=launcher
+[  436.612699] compositor[402]: M1 rotate rev=3 turn=2
+[  437.423909] desktop[404]: desktop focus=launcher
+[  437.588781] compositor[402]: M1 rotate rev=4 turn=3
+[  438.941295] desktop[404]: desktop focus=launcher
+[  439.201388] compositor[402]: M1 rotate rev=5 turn=0
+[  440.473338] desktop[404]: desktop focus=launcher
+Shell restart test ready
+[  443.317095] desktop[5539]: Shell matrix PASS layouts=1080
+[  444.501487] desktop[5539]: Shell frame Locked focus=None Settings { night: true, buttons: true, rotation: false, reduce: true, font: 2 }
+[  446.017361] desktop[5539]: Shell save failed
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  452.228331] reboot: Power down
+
+M2 regression
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+VELOX-M3 frame=Recent mode=720x1440 pixel=120,1060 rgb=ffffff
+VELOX-M3 frame=Panel mode=720x1440 pixel=120,700 rgb=ffffff
+VELOX-M3 frame=Context mode=720x1440 pixel=120,1060 rgb=ffffff
+M2 routes PASS
+02-01 PASS clean shutdown
+PASS ARM64 threshold rounds=10 cancel=8 Counter taps=1 connections=1
+PASS {'Home': 10, 'Resume': 10, 'Recent': 6, 'Back': 8, 'Panel': 2, 'Context': 1, 'Buttons': 2}
+PASS back requests=6 timeouts=1 restarts=0 clean shutdown
+
+781a386116746c37d7a08cb1054d6a204cd124329c11ecd4cb27308187c5cd2f  docs/02-m3/Controls.png
+09dec3d14a419f6889593e9b4674248205ba2ec78eebe99d32ad96d3977a5075  docs/02-m3/Notifications.png
+fb7d876619c6d6c2ff8bf744f389d27f00b5e3059b2aa470702d81eb4b846430  docs/02-m3/Privacy.png
+145e03d1b38156c5fd897aac70a8bb7528d0e7b2e14909369b640b5c09d1ceb2  docs/02-m3/home.png
+495004939498d4708a4985c0c0fe9e69e824220e1b89286ba1b08b2f9dbd132f  docs/02-m3/large-dark.png
+35177828e15ecfde953f77dfb15d14097f528abd74a1b910a0fdd51b86a00704  docs/02-m3/lock-Notifications.png

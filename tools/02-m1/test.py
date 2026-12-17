@@ -68,6 +68,10 @@ def check_cancel(start, alive=True):
 
 wait("M1 attached")
 wait("M1 driver ready")
+if os.environ.get("M1_CASE") == "shell":
+    import runpy
+    runpy.run_path("/src/tools/02-m3/shell.py")
+    raise SystemExit
 begin = time.monotonic()
 tap(360,1260)
 capture("home",360,1170,"ffffff")

@@ -10,6 +10,7 @@ User=vcontrol
 Group=vcontrol
 RuntimeDirectory=velox-ui
 RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
 ExecStart=/usr/lib/velox/desktop
 StandardError=journal+console
 Restart=always

@@ -81,7 +81,20 @@ impl Device {
         Ok(self.raw.get_key_state()?.contains(KeyCode::BTN_TOUCH))
     }
 }
+// evdev defaults to CLOCK_REALTIME. Use it only to measure the age of
+// queued events. Keep timers in the seat's wrapping monotonic time domain.
+fn sample_time(now: u32, previous: u32, age: Duration) -> u32 {
+    let elapsed = now.wrapping_sub(previous);
+    let lag = if age <= Duration::from_secs(5) {
+        age.as_millis() as u32
+    } else {
+        0
+    };
+    now.wrapping_sub(lag.min(elapsed))
+}
+
 pub struct Touch {
+    last_sample: u32,
     tracking: Option<(gesture::Gesture, (f64, f64))>,
     handle: TouchHandle<State>,
     buttons: Vec<i32>,
@@ -93,6 +106,7 @@ pub struct Touch {
 impl Touch {
     pub fn new(seat: &mut Seat<State>) -> Self {
         Self {
+            last_sample: 0,
             tracking: None,
             handle: seat.add_touch(),
             buttons: vec![],
@@ -167,8 +181,11 @@ impl Touch {
             self.detach(s);
             return;
         }
+        let wall = std::time::SystemTime::now();
         for e in batch {
-            self.event(s, time, e.destructure());
+            let age = wall.duration_since(e.timestamp()).unwrap_or_default();
+            self.last_sample = sample_time(time, self.last_sample, age);
+            self.event(s, self.last_sample, e.destructure());
         }
     }
     #[cfg(feature = "touch-test")]
@@ -381,4 +398,20 @@ impl Touch {
             self.target = None;
         }
     }
+}
+
+#[test]
+fn queued_release_preserves_short_swipe() {
+    let l = Layout::default();
+    let mut g = gesture::Gesture::start(l, (180., 710.), 980, false, false);
+    let end = (180., 600.);
+    assert_eq!(g.update(end, 1000, false), None);
+    let up = sample_time(1341, 1000, Duration::from_millis(306));
+    assert_eq!(up, 1035);
+    assert_eq!(g.update(end, up, true), Some(Action::Home));
+    assert_eq!(sample_time(1341, 1035, Duration::from_millis(400)), 1035);
+    assert_eq!(
+        sample_time(10, u32::MAX - 20, Duration::from_millis(12)),
+        u32::MAX - 1
+    );
 }

@@ -4,7 +4,11 @@ use gesture::{Action, button};
 #[derive(Default)]
 pub struct Navigation {
     pub unlocked: bool,
+    pub rotation: bool,
+    pub reduce: bool,
+    pub locking: bool,
     pub launcher: bool,
+    pub icon: [i32; 4],
     pub hidden: bool,
     pub overlay: Option<Action>,
     pub buttons: bool,
@@ -15,7 +19,7 @@ pub struct Navigation {
 }
 
 impl State {
-    fn notify(&self, app: bool, action: u32, serial: u32) {
+    pub fn notify(&self, app: bool, action: u32, serial: u32) {
         for channel in self.channels.iter().filter(|c| c.is_alive()) {
             if channel
                 .client()
@@ -65,7 +69,10 @@ impl State {
         }
         self.nav.pending = None;
         match action {
-            Buttons => self.nav.buttons = !self.nav.buttons,
+            Buttons => {
+                self.notify(false, 8, 0);
+                return;
+            }
             Home => {
                 self.nav.overlay = None;
                 self.nav.hidden = true;
@@ -96,7 +103,9 @@ impl State {
                 );
             }
         }
-        let duration = if matches!(action, Home | Resume) {
+        let duration = if self.nav.reduce {
+            80
+        } else if matches!(action, Home | Resume) {
             240
         } else {
             160
@@ -133,8 +142,9 @@ impl State {
             let (cx, top) = self.layout.counter();
             (x - f64::from(cx)).abs() < 296. && (0.0..112.).contains(&(y - f64::from(top)))
         } else {
-            let (cx, b) = self.layout.controls();
-            (x - f64::from(cx - 246)).abs() < 82. && (8.0..208.).contains(&(f64::from(b) - y))
+            let [l, t, w, h] = self.nav.icon;
+            (f64::from(l)..f64::from(l + w)).contains(&x)
+                && (f64::from(t)..f64::from(t + h)).contains(&y)
         }
     }
 }

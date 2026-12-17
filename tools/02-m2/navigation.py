@@ -44,7 +44,7 @@ def snapshot(name):
         time.sleep(.8)
         command("screendump", filename="/proof/Buttons.png", format="png")
     else:
-        capture(name, 120, 700, "005bb8")
+        capture(name, 120, 700 if name=="Panel" else 1060, "ffffff")
 
 
 for x, y, u, v in [(8, 700, 160, 700), (710, 700, 550, 700), (360, 1420, 360, 1210)]:
@@ -125,7 +125,7 @@ for control in (tap, click, lambda x, y: key(f"f{x//240+1}")):
 start = mark()
 tap(600, 1400)
 action("Recent", start)
-tap(360, 930)
+tap(360, 1300)
 action("Panel", start)
 tap(360, 700)
 wait("M2 action=Buttons buttons=false", start)

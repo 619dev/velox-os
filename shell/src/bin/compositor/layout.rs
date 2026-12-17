@@ -55,6 +55,19 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
                 s.nav.unlocked = locked == 0;
                 s.nav.launcher = launcher != 0;
             }
+            Request::Icon { x, y, w, h } if !peer.application => s.nav.icon = [x, y, w, h],
+            Request::Preferences {
+                buttons,
+                rotation,
+                reduce,
+            } if !peer.application => {
+                if s.nav.buttons != (buttons != 0) {
+                    s.nav.buttons = buttons != 0;
+                    eprintln!("M2 action=Buttons buttons={}", s.nav.buttons);
+                }
+                s.nav.rotation = rotation != 0;
+                s.nav.reduce = reduce != 0;
+            }
             Request::Resume if !peer.application => s.navigate(Action::Resume),
             Request::BackResult { serial }
                 if peer.application

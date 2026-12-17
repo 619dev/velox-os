@@ -6,8 +6,13 @@ sha256sum -c SHA256SUMS >/dev/null
 disk=velox-0.1-arm64.raw
 sed '/^systemctl start velox-desktop/r /src/tools/02-m1/replug
 s/seq 1 180/seq 1 480/' /src/images/debian/m3/check-display >/work/check-display
+if [[ $M1_CASE == shell ]]; then
+ sed -i '/^systemctl start velox-desktop/r /src/tools/02-m3/restart' /work/check-display
+fi
 chmod 755 /work/check-display
 {
+ echo 'rm /etc/systemd/system/velox-desktop.service'
+ echo 'write /src/images/debian/m3/velox-desktop.service /etc/systemd/system/velox-desktop.service'
  echo 'rm /usr/lib/velox/check-display'
  echo 'write /work/check-display /usr/lib/velox/check-display'
  for exe in desktop compositor counter; do

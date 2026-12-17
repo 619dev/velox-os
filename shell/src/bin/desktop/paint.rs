@@ -114,337 +114,347 @@ impl Canvas {
             wallpaper: None,
         })
     }
-    fn wide(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
+    pub fn draw(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
         let (w, h) = d.layout.size();
-        let (cx, b) = d.layout.controls();
-        let (fg, bg, accent, on) = if d.night {
-            (0xf2f5f8, 0x1b222a, 0x8fc5ff, 0x092644)
-        } else {
-            (0x15202b, 0xffffff, 0x005bb8, 0xffffff)
-        };
-        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
-        p.fill(color(if d.night { 0x101418 } else { 0xe6f1fa }));
-        text(&mut p, &self.bold, "Velox", 110, 57, 28., fg);
-        text(&mut p, &self.regular, "Offline", w - 110, 57, 28., fg);
-        text(
-            &mut p,
-            &self.regular,
-            &format!("{:02}:{:02}", now / 60 % 24, now % 60),
-            360,
-            368,
-            148.,
-            fg,
-        );
-        text(&mut p, &self.bold, "UTC", 360, 450, 30., fg);
-        if d.page == Page::Home {
-            text(&mut p, &self.regular, d.notice, cx, b - 260, 28., fg);
-            panel(
-                &mut p,
-                (cx - 328) as f32,
-                (b - 208) as f32,
-                656.,
-                200.,
-                40.,
-                bg,
-            );
-            for (i, label) in ["Counter", "Theme", "System", "Lock"].iter().enumerate() {
-                let x = cx - 246 + i as i32 * 164;
-                if d.focus == Some(i) {
-                    panel(
-                        &mut p,
-                        (x - 63) as f32,
-                        (b - 197) as f32,
-                        126.,
-                        126.,
-                        38.,
-                        fg,
-                    );
-                }
-                panel(
-                    &mut p,
-                    (x - 51) as f32,
-                    (b - 185) as f32,
-                    102.,
-                    102.,
-                    28.,
-                    accent,
-                );
-                text(
-                    &mut p,
-                    &self.bold,
-                    ["+", "◐", "i", "L"][i],
-                    x,
-                    b - 117,
-                    48.,
-                    on,
-                );
-                text(&mut p, &self.regular, label, x, b - 40, 28., fg);
-            }
-        } else {
-            let lock = d.page == Page::Locked;
-            text(
-                &mut p,
-                &self.bold,
-                if lock { "Velox" } else { "Velox OS" },
-                cx,
-                242,
-                52.,
-                fg,
-            );
-            text(
-                &mut p,
-                &self.regular,
-                if lock {
-                    "Locked"
-                } else {
-                    "ARM64   /   1440 × 720"
-                },
-                cx,
-                320,
-                32.,
-                fg,
-            );
-            panel(
-                &mut p,
-                (cx - 256) as f32,
-                (b - 144) as f32,
-                512.,
-                104.,
-                24.,
-                accent,
-            );
-            text(
-                &mut p,
-                &self.bold,
-                if lock { "Unlock" } else { "Back" },
-                cx,
-                b - 80,
-                32.,
-                on,
-            );
-        }
-        panel(
-            &mut p,
-            (w / 2 - 76) as f32,
-            (h - 50) as f32,
-            152.,
-            9.,
-            4.,
-            fg,
-        );
-        let mut data = p.take();
-        for px in data.chunks_exact_mut(4) {
-            px.swap(0, 2)
-        }
-        data
-    }
-    fn overlay(&self, d: &Desktop) -> Vec<u8> {
-        let (w, h) = d.layout.size();
-        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
-        let (bg, surface, ink, accent, on) = if d.night {
+        let night = d.settings.night;
+        let (bg, surface, ink, accent, on) = if night {
             (0x101418, 0x1b222a, 0xf2f5f8, 0x8fc5ff, 0x092644)
         } else {
             (0xe6f1fa, 0xffffff, 0x15202b, 0x005bb8, 0xffffff)
         };
+        let scale = 1. + f32::from(d.settings.font) * 0.5;
+        let home = d.overlay == 0 && d.page == Page::Home;
+        let locked = d.page == Page::Locked;
+        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
         p.fill(color(bg));
-        let (title, subtitle) = match d.overlay {
-            3 => ("Controls", "No new notifications"),
-            4 => ("Counter", "Navigation options"),
-            _ => ("Recent apps", "No recent tasks to show"),
-        };
-        panel(
-            &mut p,
-            (w / 2 - 328) as f32,
-            (h / 2 - 280) as f32,
-            656.,
-            560.,
-            40.,
-            surface,
-        );
-        text(&mut p, &self.bold, title, w / 2, h / 2 - 177, 48., ink);
+        if home || locked {
+            if self.wallpaper.as_ref().map(|v| v.0) != Some(night) {
+                self.wallpaper = Some((night, landscape(night)));
+            }
+            p.draw_pixmap(
+                0,
+                0,
+                self.wallpaper.as_ref().unwrap().1.as_ref(),
+                &PixmapPaint::default(),
+                Transform::from_scale(w as f32 / 720., h as f32 / 1440.),
+                None,
+            );
+        }
+        let clock = format!("{:02}:{:02}", now / 60 % 24, now % 60);
+        panel(&mut p, 0., 0., w as f32, 80., 0., surface);
+        text(&mut p, &self.bold, &clock, 114, 53, 26. * scale, ink);
         text(
             &mut p,
             &self.regular,
-            subtitle,
-            w / 2,
-            h / 2 - 118,
-            30.,
+            if w < 980 && scale > 1. {
+                "Net / BAT N/A"
+            } else {
+                "Network N/A    Battery N/A"
+            },
+            w - if w < 980 && scale > 1. {
+                210
+            } else {
+                220 + (100. * (scale - 1.)) as i32
+            },
+            52,
+            22. * scale,
             ink,
         );
-        for (i, (id, label)) in d.items().iter().enumerate() {
-            let y = d.row(h, i);
-            let selected = d.focus.unwrap_or(0) == i || d.pressed == Some(*id);
+        let items = d.items();
+        let top = items[0].y;
+        if home && items[0].h > 150 {
             panel(
                 &mut p,
-                (w / 2 - 288) as f32,
-                y as f32,
-                576.,
-                96.,
+                16.,
+                (top - 12) as f32,
+                (w - 32) as f32,
+                224.,
+                38.,
+                surface,
+            );
+        }
+        if home || locked {
+            let cy = if w > h { 198 } else { 322 };
+            panel(
+                &mut p,
+                (w / 2 - 250) as f32,
+                (cy - 92) as f32,
+                500.,
+                184.,
+                48.,
+                surface,
+            );
+            text(&mut p, &self.regular, &clock, w / 2, cy + 13, 96., ink);
+            text(
+                &mut p,
+                &self.bold,
+                d.title(),
+                w / 2,
+                cy + 67,
+                24. * scale,
+                accent,
+            );
+        } else {
+            text(
+                &mut p,
+                &self.bold,
+                if d.notice == "Save failed" {
+                    d.notice
+                } else {
+                    d.title()
+                },
+                w / 2,
+                152,
+                32. * scale,
+                ink,
+            );
+            let lines: &[&str] = match d.overlay {
+                2 => &["No recent apps"],
+                4 => &["Counter · Built in"],
+                5 if d.cleared => &["No alerts"],
+                5 => &[
+                    "Counter · 2 tests",
+                    "Saved · Updated",
+                    "System · 1 test",
+                    "Shell ready",
+                ],
+                6 => &["Camera N/A", "Mic N/A", "Lock hides alerts"],
+                7 => &["Velox OS 0.2 dev", "Linux ARM64", "Smithay · Pixman"],
+                _ => &[],
+            };
+            for (i, line) in lines.iter().enumerate() {
+                let cols = if w > h && lines.len() > 2 { 2 } else { 1 };
+                let x = w / cols * (i as i32 % cols) + w / cols / 2;
+                let y = 184 + i as i32 / cols * 82;
+                panel(
+                    &mut p,
+                    (x - w / cols / 2 + 32) as f32,
+                    y as f32,
+                    (w / cols - 64) as f32,
+                    76.,
+                    22.,
+                    surface,
+                );
+                let heading = d.overlay == 5 && !d.cleared && i % 2 == 0;
+                text(
+                    &mut p,
+                    &self.regular,
+                    line,
+                    x,
+                    y + 53,
+                    26. * scale,
+                    if heading { accent } else { ink },
+                );
+            }
+        }
+        if !d.notice.is_empty() && home {
+            panel(
+                &mut p,
+                32.,
+                (top - 90) as f32,
+                (w - 64) as f32,
+                76.,
                 24.,
-                if selected { accent } else { bg },
+                surface,
             );
             text(
                 &mut p,
                 &self.bold,
-                label,
+                d.notice,
                 w / 2,
-                y + 59,
-                30.,
-                if selected { on } else { accent },
+                top - 36,
+                24. * scale,
+                ink,
             );
         }
+        for (index, item) in items.iter().enumerate() {
+            let super::shell::Item {
+                id,
+                x,
+                y,
+                w: width,
+                h: height,
+                label,
+            } = *item;
+            let selected = d.focus == Some(index)
+                || d.pressed == Some(id)
+                || d.feedback.is_some_and(|(n, _)| n == id);
+            let disabled = id == 16 && d.cleared || home && id == 0 && d.busy.is_some();
+            let (fill, fg) = if disabled {
+                (0x475569, 0xffffff)
+            } else if selected || locked {
+                (accent, on)
+            } else {
+                (surface, ink)
+            };
+            panel(
+                &mut p,
+                x as f32,
+                y as f32,
+                width as f32,
+                height as f32,
+                30.,
+                fill,
+            );
+            let cx = x + width / 2;
+            if height > 150 {
+                let icon = [0x005bb8, 0x644798, 0x11776c, 0x934433][index];
+                panel(
+                    &mut p,
+                    (cx - 46) as f32,
+                    (y + 18) as f32,
+                    92.,
+                    92.,
+                    28.,
+                    icon,
+                );
+                text(
+                    &mut p,
+                    &self.bold,
+                    ["+", "◐", "⚙", "L"][index],
+                    cx,
+                    y + 80,
+                    50.,
+                    0xffffff,
+                );
+            }
+            if !home && !locked && width >= 500 && scale <= 1.5 {
+                let glyph = match id {
+                    10 => "◐",
+                    11 => "≡",
+                    12 => "↻",
+                    13 => "≈",
+                    14 => "T",
+                    15 => "•",
+                    18 => "◇",
+                    19 | 4 => "i",
+                    0 => "×",
+                    _ => "›",
+                };
+                text(
+                    &mut p,
+                    &self.bold,
+                    glyph,
+                    x + 56,
+                    y + 66,
+                    38.,
+                    if selected { fg } else { accent },
+                );
+            }
+            let size = if home { 22. } else { 26. } * scale;
+            text(
+                &mut p,
+                &self.regular,
+                label,
+                cx,
+                if height > 150 {
+                    y + 165
+                } else {
+                    y + 52 + (size * 0.35) as i32
+                },
+                size,
+                fg,
+            );
+        }
+        panel(
+            &mut p,
+            (w / 2 - 70) as f32,
+            (h - 40) as f32,
+            140.,
+            10.,
+            5.,
+            if home || locked { 0xffffff } else { ink },
+        );
         let mut bytes = p.take();
         for px in bytes.chunks_exact_mut(4) {
             px.swap(0, 2);
         }
         bytes
     }
-    pub fn draw(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
-        if d.overlay != 0 {
-            return self.overlay(d);
-        }
-        if d.layout.wide() {
-            return self.wide(d, now);
-        }
-        if self.wallpaper.as_ref().map(|v| v.0) != Some(d.night) {
-            self.wallpaper = Some((d.night, landscape(d.night)));
-        }
-        let mut p = self.wallpaper.as_ref().unwrap().1.clone();
-        let (fg, bg, accent, on) = if d.night {
-            (0xf2f5f8, 0x1b222a, 0x8fc5ff, 0x092644)
-        } else {
-            (0x15202b, 0xffffff, 0x005bb8, 0xffffff)
-        };
-        stroke(&mut p, &[(35., 38.), (48., 60.), (63., 34.)], 7., fg);
-        text(&mut p, &self.bold, "Velox", 119, 57, 28., fg);
-        text(&mut p, &self.regular, "Offline", 622, 57, 28., fg);
-        let clock = format!("{:02}:{:02}", now / 60 % 24, now % 60);
-        text(&mut p, &self.regular, &clock, 360, 315, 158., fg);
-        let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(now / 1440 % 7) as usize];
-        text(
-            &mut p,
-            &self.bold,
-            &format!("{weekday}   /   UTC"),
-            360,
-            388,
-            30.,
-            fg,
-        );
-        if d.page == Page::Home {
-            if !d.notice.is_empty() {
-                text(&mut p, &self.regular, d.notice, 360, 1120, 28., 0xffffff)
-            }
-            panel(&mut p, 32., 1152., 656., 200., 40., bg);
-            for (i, (label, c)) in [
-                (
-                    if d.m4 {
-                        "Counter"
-                    } else if d.probe {
-                        "Stop"
-                    } else {
-                        "Probe"
-                    },
-                    accent,
-                ),
-                ("Theme", 0x7554b5),
-                ("System", 0x11776c),
-                ("Lock", 0x384f68),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let x = 114. + 164. * i as f32;
-                if d.focus == Some(i) {
-                    panel(&mut p, x - 63., 1163., 126., 126., 39., accent);
-                    panel(&mut p, x - 59., 1167., 118., 118., 35., bg);
-                }
-                panel(&mut p, x - 51., 1175., 102., 102., 27., c);
-                let ink = if i == 0 { on } else { 0xffffff };
-                match i {
-                    0 if d.m4 => {
-                        stroke(&mut p, &[(x - 24., 1226.), (x + 24., 1226.)], 8., ink);
-                        stroke(&mut p, &[(x, 1202.), (x, 1250.)], 8., ink);
-                    }
-                    0 => stroke(
-                        &mut p,
-                        &[
-                            (x - 30., 1227.),
-                            (x - 17., 1227.),
-                            (x - 6., 1202.),
-                            (x + 6., 1250.),
-                            (x + 17., 1227.),
-                            (x + 30., 1227.),
-                        ],
-                        6.,
-                        ink,
-                    ),
-                    1 => {
-                        circle(&mut p, x, 1226., 26., ink);
-                        circle(&mut p, x + 13., 1216., 23., c);
-                    }
-                    2 => {
-                        circle(&mut p, x, 1226., 29., ink);
-                        circle(&mut p, x, 1226., 23., c);
-                        circle(&mut p, x, 1215., 3.5, ink);
-                        stroke(&mut p, &[(x, 1226.), (x, 1238.)], 6., ink);
-                    }
-                    _ => {
-                        panel(&mut p, x - 16., 1197., 32., 35., 15., ink);
-                        panel(&mut p, x - 10., 1204., 20., 25., 10., c);
-                        panel(&mut p, x - 24., 1220., 48., 33., 7., ink);
+}
+
+#[cfg(feature = "touch-test")]
+impl Canvas {
+    pub fn verify(&self) {
+        let mut n = 0;
+        for (a, b) in [(320, 640), (360, 720), (360, 800), (390, 844), (430, 932)] {
+            for (width, height) in [(a, b), (b, a)] {
+                for night in [false, true] {
+                    for font in 0..=2 {
+                        let mut d = Desktop {
+                            layout: velox_shell::mobile::Layout {
+                                width,
+                                height,
+                                viewport_height: height,
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        };
+                        d.settings.night = night;
+                        d.settings.font = font;
+                        for enabled in [false, true] {
+                            d.settings.rotation = enabled;
+                            d.settings.reduce = enabled;
+                            d.settings.buttons = enabled;
+                            d.cleared = enabled;
+                            d.retry = enabled;
+                            for (page, overlay) in [
+                                (Page::Locked, 0),
+                                (Page::Home, 0),
+                                (Page::System, 0),
+                                (Page::Home, 2),
+                                (Page::Home, 3),
+                                (Page::Home, 4),
+                                (Page::Home, 5),
+                                (Page::System, 6),
+                                (Page::System, 7),
+                            ] {
+                                d.page = page;
+                                d.overlay = overlay;
+                                let items = d.items();
+                                for (i, it) in items.iter().enumerate() {
+                                    assert!(
+                                        it.w >= 96
+                                            && it.h >= 96
+                                            && it.x >= 32
+                                            && it.x + it.w <= 2 * width - 32
+                                            && it.y >= 176
+                                            && it.y + it.h <= 2 * height - 80
+                                    );
+                                    assert_eq!(
+                                        d.hit_at((it.x + it.w / 2, it.y + it.h / 2)),
+                                        Some(it.id)
+                                    );
+                                    for other in &items[..i] {
+                                        assert!(
+                                            it.x >= other.x + other.w + 16
+                                                || it.y >= other.y + other.h + 16
+                                        );
+                                    }
+                                    let size = if page == Page::Home && overlay == 0 {
+                                        22.
+                                    } else {
+                                        26.
+                                    } * (1. + f32::from(font) * 0.5);
+                                    let pixels: f32 = it
+                                        .label
+                                        .chars()
+                                        .map(|c| self.regular.metrics(c, size).advance_width)
+                                        .sum();
+                                    assert!(
+                                        pixels <= it.w as f32 - 8.,
+                                        "{} {pixels} {}",
+                                        it.label,
+                                        it.w
+                                    );
+                                }
+                                n += 1;
+                            }
+                        }
                     }
                 }
-                text(&mut p, &self.regular, label, x as i32, 1320, 28., fg);
             }
-        } else {
-            if d.page == Page::System {
-                panel(&mut p, 32., 740., 656., 612., 40., bg);
-                text(&mut p, &self.bold, "Velox OS", 360, 860, 56., fg);
-                for (i, t) in [
-                    if std::fs::read_to_string("/etc/velox-release")
-                        .is_ok_and(|v| v.contains("0.1 M6"))
-                    {
-                        "0.1   /   M6"
-                    } else if std::path::Path::new("/usr/lib/velox/check-faults").exists() {
-                        "0.1   /   M5"
-                    } else if d.m4 {
-                        "0.1   /   M4"
-                    } else {
-                        "0.1   /   M3"
-                    },
-                    "Linux ARM64",
-                    "Smithay   ·   Pixman",
-                    "720 × 1440",
-                ]
-                .iter()
-                .enumerate()
-                {
-                    text(&mut p, &self.regular, t, 360, 940 + i as i32 * 63, 32., fg);
-                }
-            }
-            if d.focus.is_some() {
-                panel(&mut p, 96., 1208., 528., 120., 32., 0xffffff);
-            }
-            panel(&mut p, 104., 1216., 512., 104., 24., accent);
-            text(
-                &mut p,
-                &self.bold,
-                if d.page == Page::Locked {
-                    "Unlock"
-                } else {
-                    "Back"
-                },
-                360,
-                1280,
-                32.,
-                on,
-            );
         }
-        panel(&mut p, 284., 1390., 152., 9., 4., 0xffffff);
-        let mut data = p.take();
-        for px in data.chunks_exact_mut(4) {
-            px.swap(0, 2)
-        }
-        data
+        eprintln!("Shell matrix PASS layouts={n}");
     }
 }

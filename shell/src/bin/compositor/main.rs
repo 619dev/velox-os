@@ -96,8 +96,12 @@ struct State {
 }
 impl State {
     fn active(&self) -> Option<&WlSurface> {
+        if self.nav.locking {
+            return None;
+        }
         self.surface.as_ref()?;
-        if self.top.is_some() && !self.nav.hidden && self.nav.overlay.is_none() {
+        if self.nav.unlocked && self.top.is_some() && !self.nav.hidden && self.nav.overlay.is_none()
+        {
             self.window.as_ref()
         } else {
             self.surface.as_ref()
@@ -220,7 +224,7 @@ fn render(
     surface: Option<&WlSurface>,
     cursor: Option<(i32, i32)>,
     layout: Layout,
-    navigation: Option<&Navigation>,
+    navigation: Option<(&Navigation, Option<&WlSurface>)>,
 ) -> Result<()> {
     let size = layout.size();
     let damage = Rectangle::from_size(size.into());
@@ -229,10 +233,23 @@ fn render(
     let elements: Vec<WaylandSurfaceRenderElement<PixmanRenderer>> = surface
         .map(|s| render_elements_from_surface_tree(r, s, (0, 0), 2., 1., Kind::Unspecified))
         .unwrap_or_default();
+    let bar: Vec<WaylandSurfaceRenderElement<PixmanRenderer>> = navigation
+        .and_then(|(_, d)| d)
+        .filter(|_| surface.is_some_and(is_app))
+        .map(|trusted| {
+            render_elements_from_surface_tree(r, trusted, (0, 0), 2., 1., Kind::Unspecified)
+        })
+        .unwrap_or_default();
     let mut frame = r.render(&mut target, size.into(), Transform::Normal)?;
     frame.clear(Color32F::new(0.06, 0.08, 0.1, 1.), &[damage])?;
     draw_render_elements(&mut frame, 2., &elements, &[damage])?;
-    if let Some(nav) = navigation.filter(|n| n.unlocked && surface.is_some()) {
+    draw_render_elements(
+        &mut frame,
+        2.,
+        &bar,
+        &[Rectangle::from_size((size.0, 80).into())],
+    )?;
+    if let Some((nav, _)) = navigation.filter(|(n, _)| n.unlocked && surface.is_some()) {
         let (w, h) = size;
         let mut solid = |x, y, width, height, color| -> Result<()> {
             let rect = Rectangle::new((x, y).into(), (width, height).into());
@@ -241,7 +258,7 @@ fn render(
         };
         let ink = Color32F::new(0.95, 0.97, 1., 1.);
         if nav.buttons {
-            solid(0, h - 80, w, 80, Color32F::new(0.07, 0.11, 0.18, 1.))?;
+            solid(0, h - 96, w, 96, Color32F::new(0.07, 0.11, 0.18, 1.))?;
             for i in 0..14 {
                 for sign in [-1, 1] {
                     solid(w / 6 - 8 + i, h - 42 + sign * i, 6, 5, ink)?;
@@ -556,7 +573,20 @@ fn main() -> Result<()> {
                                 );
                             }
                         }
+                        EventSummary::Key(_, KeyCode::KEY_F10, 1) if state.nav.unlocked => {
+                            mt.cancel(&mut state);
+                            state.nav = Navigation {
+                                locking: true,
+                                ..Default::default()
+                            };
+                            state.notify(false, 9, 0);
+                            state.dirty = true;
+                        }
                         EventSummary::Key(_, KeyCode::KEY_F6, 1) => {
+                            if state.nav.rotation {
+                                eprintln!("Shell rotation locked");
+                                continue;
+                            }
                             mt.cancel(&mut state);
                             state.rotate();
                             pending = Some(Instant::now());
@@ -627,7 +657,7 @@ fn main() -> Result<()> {
             // deadline responsive even on emulated hardware.
             display.flush_clients()?;
             if state.dirty && state.nav.pending.is_none() {
-                #[cfg(feature = "mobile-probe")]
+                #[cfg(any(feature = "touch-test", feature = "mobile-probe"))]
                 let before = Instant::now();
                 render(
                     &mut renderer,
@@ -635,12 +665,17 @@ fn main() -> Result<()> {
                     state.active(),
                     visible.then_some(((xy[0] * 2.) as i32, (xy[1] * 2.) as i32)),
                     state.layout,
-                    Some(&state.nav),
+                    Some((&state.nav, state.surface.as_ref())),
                 )?;
                 #[cfg(feature = "mobile-probe")]
                 eprintln!("M0 pixman_present_us={}", before.elapsed().as_micros());
                 #[cfg(feature = "touch-test")]
                 if let Some(surface) = state.active() {
+                    eprintln!(
+                        "Shell present_us={} transition={:?}",
+                        before.elapsed().as_micros(),
+                        state.nav.transition.map(|(_, d)| d.as_millis())
+                    );
                     eprintln!(
                         "M1 ready rev={} app={}",
                         state.layout.revision,
