@@ -1,0 +1,118 @@
+Velox OS 0.2 M4 / QEMU ARM64 / touch-test
+19169a4b6090a8b0c719a11d5ff3ceec092eb87d964c97d26537f5278c5a7ac7  /primary/release/desktop
+5df606e12c0106775742a9863d4c2f5a0aa208149ad08c9622a54d031a540736  /primary/release/compositor
+520446b4205107bccb0ce2c9c6760ddbf665d90ca76da6eb73bc5aea59ea3c83  /primary/release/counter
+98e74ba4c55818b8c427bc3175d7597a15c48e7c81bc6dbdc2eddf153e37ee33  /primary/release/ime
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test pinyin::alternatives ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test gesture::navigation_boundaries ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test draft::boundaries ... ok
+test draft::recovery ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `release` profile [optimized] target(s) in 4.84s
+
+out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb: OK
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+VELOX-M3 frame=home mode=720x1440 pixel=360,1170 rgb=ffffff
+VELOX-M3 frame=zero mode=720x1440 pixel=360,348 rgb=475569
+PASS input portrait=20 landscape=20
+PASS interrupt 1
+PASS interrupt 2
+PASS interrupt 3
+PASS interrupt 4
+PASS interrupt 5
+PASS interrupt 6
+PASS interrupt 7
+PASS interrupt 8
+PASS interrupt 9
+PASS interrupt 10
+PASS ime 1
+PASS ime 2
+PASS ime 3
+PASS ime 4
+PASS ime 5
+PASS ime 6
+PASS ime 7
+PASS ime 8
+PASS ime 9
+PASS ime 10
+PASS lock recovery 1
+PASS lock recovery 2
+PASS lock recovery 3
+PASS lock recovery 4
+PASS lock recovery 5
+PASS lock recovery 6
+PASS lock recovery 7
+PASS lock recovery 8
+PASS lock recovery 9
+PASS lock recovery 10
+02-01 PASS clean shutdown
+PASS ARM64 text-input-v3 / input-method-v2 portrait=20 landscape=20 stale=40
+PASS rotate=10 field=10 focus=10 IME-kill=10 lock=10 service-restarts=0
+PASS failed=1 retry=1 recovered=10 exact=11 no sample content in logs
+
+[   26.879693] compositor[401]: IME trusted ready
+[   52.607377] counter[482]: Draft wire PASS rounds=20 turn=0
+[   69.663489] counter[482]: Draft wire PASS rounds=20 turn=1
+[  119.942170] compositor[401]: IME revoked
+[  120.276978] compositor[401]: IME trusted ready
+[  120.999061] compositor[401]: IME revoked
+[  121.322063] compositor[401]: IME trusted ready
+[  121.924765] compositor[401]: IME revoked
+[  122.259383] compositor[401]: IME trusted ready
+[  122.848724] compositor[401]: IME revoked
+[  123.164387] compositor[401]: IME trusted ready
+[  123.730921] compositor[401]: IME revoked
+[  123.922500] compositor[401]: IME trusted ready
+[  124.432011] compositor[401]: IME revoked
+[  124.469813] compositor[401]: IME trusted ready
+[  125.140074] compositor[401]: IME revoked
+[  125.316475] compositor[401]: IME trusted ready
+[  125.856459] compositor[401]: IME revoked
+[  126.175206] compositor[401]: IME trusted ready
+[  126.767853] compositor[401]: IME revoked
+[  127.076905] compositor[401]: IME trusted ready
+[  127.673532] compositor[401]: IME revoked
+[  128.005115] compositor[401]: IME trusted ready
+[  132.176993] counter[482]: Draft saved=false rev=0
+[  133.282638] counter[482]: Draft saved=true rev=1
+[  135.989958] counter[482]: Draft exact PASS
+[  140.631096] counter[1477]: Draft recovered rev=1 selected=true
+[  142.238724] counter[1477]: Draft exact PASS
+[  146.854520] counter[1540]: Draft recovered rev=1 selected=true
+[  148.477287] counter[1540]: Draft exact PASS
+[  153.171864] counter[1604]: Draft recovered rev=1 selected=true
+[  154.750532] counter[1604]: Draft exact PASS
+[  221.059119] counter[2249]: Draft recovered rev=1 selected=true
+[  222.874102] counter[2249]: Draft exact PASS
+[  227.561152] counter[2314]: Draft recovered rev=1 selected=true
+[  229.061742] counter[2314]: Draft exact PASS
+[  234.051752] counter[2380]: Draft recovered rev=1 selected=true
+[  235.733661] counter[2380]: Draft exact PASS
+[  301.534806] counter[3026]: Draft recovered rev=1 selected=true
+[  303.209575] counter[3026]: Draft exact PASS
+[  308.019890] counter[3091]: Draft recovered rev=1 selected=true
+[  310.048759] counter[3091]: Draft exact PASS
+[  315.539101] counter[3159]: Draft recovered rev=1 selected=true
+[  317.290028] counter[3159]: Draft exact PASS
+[  383.176063] counter[3781]: Draft recovered rev=1 selected=true
+[  384.897064] counter[3781]: Draft exact PASS
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  390.165148] reboot: Power down
+
+PASS PJD110 angle=0 events=1324 max_error=0.01482
+PASS PJD110 angle=90 events=1324 max_error=0.01482
+PASS PJD110 angle=180 events=1324 max_error=0.01507
+PASS PJD110 angle=270 events=1324 max_error=0.01507
+
+6209f1bbbde8fa4d3a837da12ffd9c450b6c663a5e6fab4e01d41a7c0b7d0c39  docs/02-m4/candidates.png
+68b60909af69d7f99c4218e627cf9c473b48d043992b19e747226641c7ed8924  docs/02-m4/failed.png
+e947519700da95ab1595a029a644fb0be85fac2a0fc4550eca0bb1057c90660d  docs/02-m4/mixed.png
+f6d744515774fd03fd9907d20dc4b3ea13987914db216a942642fe286d37ff46  docs/02-m4/saved.png

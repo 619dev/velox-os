@@ -47,6 +47,10 @@ struct Desktop {
 }
 
 impl Desktop {
+    #[cfg(any(feature = "touch-test", feature = "mobile-probe"))]
+    fn private_input(&self) -> bool {
+        false
+    }
     fn feedback(&mut self, id: Option<usize>) {
         if let Some(id) = id {
             self.feedback = Some((id, Instant::now()));

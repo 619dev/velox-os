@@ -5,6 +5,8 @@
     <request name="desktop_state"><arg name="locked" type="uint"/><arg name="launcher" type="uint"/></request>
     <request name="icon"><arg name="x" type="int"/><arg name="y" type="int"/><arg name="w" type="int"/><arg name="h" type="int"/></request>
     <request name="preferences"><arg name="buttons" type="uint"/><arg name="rotation" type="uint"/><arg name="reduce" type="uint"/></request>
+    <request name="input_key"><arg name="key" type="uint"/><arg name="before" type="uint"/></request>
+    <request name="handled"><arg name="serial" type="uint"/></request>
     <request name="resume"/>
     <request name="system_action"><arg name="action" type="uint"/></request>
     <request name="back_result"><arg name="serial" type="uint"/></request>

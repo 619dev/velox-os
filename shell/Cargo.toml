@@ -9,6 +9,9 @@ license.workspace = true
 [dependencies]
 smithay = { version = "=0.7.1", default-features = false, features = ["backend_drm", "renderer_pixman", "wayland_frontend"] }
 evdev = "0.13"
+unicode-segmentation = "=1.12.0"
+ttf-parser = "=0.21.1"
+wayland-protocols-misc = {version="=0.3.12",features=["client","server"]}
 fontdue = "=0.9.3"
 tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
 velox-session = { path = "../services/session" }

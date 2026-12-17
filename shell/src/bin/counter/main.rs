@@ -1,5 +1,10 @@
 #![forbid(unsafe_code)]
 
+mod draft;
+mod editor;
+#[cfg(feature = "touch-test")]
+mod exercise;
+mod keyboard;
 use std::{os::unix::net::UnixStream, time::Duration};
 use velox_shell::mobile::{Layout, Tap, client::velox_layout_v1::VeloxLayoutV1 as LayoutProxy};
 use velox_shell::{APP_SOCKET, Result};
@@ -17,6 +22,7 @@ use velox_shell::ui::*;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[derive(Default)]
 struct Counter {
+    editor: editor::Editor,
     layout: Layout,
     channel: Option<LayoutProxy>,
     tap: Tap,
@@ -32,8 +38,20 @@ struct Counter {
     configured: bool,
 }
 impl Counter {
+    #[cfg(any(feature = "touch-test", feature = "mobile-probe"))]
+    fn private_input(&self) -> bool {
+        self.editor.open
+    }
     fn feedback(&mut self, _id: Option<usize>) {}
     fn navigate(&mut self, action: u32, serial: u32) {
+        if action == 0 && self.editor.open {
+            self.editor.back();
+            self.dirty = true;
+            if let Some(c) = &self.channel {
+                c.handled(serial);
+            }
+            return;
+        }
         if action == 0 {
             if let Some(channel) = &self.channel {
                 channel.back_result(serial);
@@ -44,6 +62,12 @@ impl Counter {
         self.hit_at(self.pos)
     }
     fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        if self.editor.open {
+            return self.editor.hit(self.layout, (px, py));
+        }
+        if (484..688).contains(&px) && (88..186).contains(&py) {
+            return Some(2);
+        }
         let (cx, top) = self.layout.counter();
         let (x, y) = (px - cx + 360, py - top + 1000);
         if !(64..656).contains(&x) {
@@ -56,6 +80,15 @@ impl Counter {
         }
     }
     fn activate(&mut self, n: usize) {
+        if self.editor.open {
+            self.edit(n as u32);
+            return;
+        }
+        if n == 2 {
+            self.editor.start(self.layout);
+            self.dirty = true;
+            return;
+        }
         if n == 0 {
             self.count = self.count.saturating_add(1);
         } else {
@@ -91,6 +124,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Counter {
         } = e
         {
             match interface.as_str() {
+                "zwp_text_input_manager_v3" => s.editor.manager = Some(r.bind(name, 1, q, ())),
+                "zwp_input_method_manager_v2" => panic!("IME manager exposed to app"),
                 "velox_layout_v1" => s.channel = Some(r.bind(name, 1, q, ())),
                 "wl_compositor" => {
                     s.surface = Some(
@@ -101,7 +136,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Counter {
                 "xdg_wm_base" => s.wm = Some(r.bind(name, 1, q, ())),
                 "wl_shm" => s.shm = Some(r.bind(name, 1, q, ())),
                 "wl_seat" => {
-                    r.bind::<wl_seat::WlSeat, _, _>(name, 7, q, ());
+                    s.editor.seat = Some(r.bind::<wl_seat::WlSeat, _, _>(name, 7, q, ()));
                 }
                 _ => {}
             }
@@ -260,7 +295,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
                     std::thread::sleep(Duration::from_secs(60));
                 }
             }
+            if s.editor.open {
+                s.hardware(key);
+                return;
+            }
             match key {
+                32 => s.activate(2),
                 #[cfg(feature = "touch-test")]
                 67 => {
                     eprintln!("M1 delayed client");
@@ -280,6 +320,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
 
 impl Counter {
     fn draw(&self, font: &Font, dark: bool) -> Vec<u8> {
+        if self.editor.open {
+            return self.editor.draw(self.layout, font, dark);
+        }
         let (bg, fg, muted, accent, on, surface) = if dark {
             (0x101418, 0xf2f5f8, 0xb6c2cf, 0x8fc5ff, 0x092644, 0x1b222a)
         } else {
@@ -386,6 +429,8 @@ impl Counter {
             4.,
             fg,
         );
+        panel(&mut p, 484., 88., 204., 98., 26., accent);
+        text(&mut p, font, "Draft", 586, 150, 32., on);
         let mut bytes = p.take();
         for px in bytes.chunks_exact_mut(4) {
             px.swap(0, 2)
@@ -443,6 +488,27 @@ fn main() -> Result<()> {
     let mut app = Counter::default();
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut app)?;
+    let e = &mut app.editor;
+    e.text = Some(
+        e.manager
+            .as_ref()
+            .ok_or("missing text manager")?
+            .get_text_input(e.seat.as_ref().ok_or("missing seat")?, &q, ()),
+    );
+    eprintln!("Draft application manager isolated");
+    match draft::Draft::read(std::path::Path::new(draft::ROOT)) {
+        Ok(saved) => {
+            eprintln!(
+                "Draft recovered rev={} selected={}",
+                saved.revision,
+                !saved.fields[saved.current].range().is_empty()
+            );
+            e.draft = saved;
+            e.status = "Restored";
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => e.status = "Read failed",
+    }
     let surface = app.surface.as_ref().ok_or("no surface")?.clone();
     let x = app
         .wm
@@ -471,6 +537,10 @@ fn main() -> Result<()> {
         if app.closed {
             break;
         }
+        #[cfg(feature = "touch-test")]
+        if app.editor.test.running() {
+            app.dirty = false;
+        }
         if app.configured && app.dirty {
             app.channel
                 .as_ref()
@@ -484,6 +554,17 @@ fn main() -> Result<()> {
                 &app.draw(&font, dark),
             )?;
             app.dirty = false;
+            #[cfg(feature = "touch-test")]
+            if app.editor.open {
+                eprintln!(
+                    "Draft frame turn={} field={} shown={} composing={} secure={}",
+                    app.layout.turn,
+                    app.editor.draft.current,
+                    app.editor.shown,
+                    !app.editor.pre.is_empty(),
+                    app.editor.password
+                );
+            }
             eprintln!("M4 count={} pid={}", app.count, std::process::id());
         }
         queue.flush()?;

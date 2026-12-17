@@ -191,7 +191,7 @@ macro_rules! mobile_client {
                 _: &QueueHandle<Self>,
             ) {
                 #[cfg(feature = "touch-test")]
-                {
+                if !s.private_input() {
                     use wayland_client::protocol::wl_touch::Event::*;
                     let name = stringify!($state);
                     match &event {
@@ -203,7 +203,7 @@ macro_rules! mobile_client {
                     }
                 }
                 #[cfg(feature = "mobile-probe")]
-                {
+                if !s.private_input() {
                     // The original M0 comparison uses display pixels, not surface units.
                     use wayland_client::protocol::wl_touch::Event::*;
                     match &event {
@@ -230,7 +230,9 @@ macro_rules! mobile_client {
                 s.tap = tap;
                 if let Some(n) = action {
                     #[cfg(feature = "touch-test")]
-                    eprintln!("TAP {} {n}", stringify!($state));
+                    if !s.private_input() {
+                        eprintln!("TAP {} {n}", stringify!($state));
+                    }
                     s.$click(n);
                 }
             }

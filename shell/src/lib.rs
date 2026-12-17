@@ -6,4 +6,5 @@ pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const APP_SOCKET: &str = "/run/velox-display/counter";
 pub mod client;
 pub mod mobile;
+pub mod pinyin;
 pub mod ui;

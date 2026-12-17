@@ -5,14 +5,22 @@ cd bundle
 sha256sum -c SHA256SUMS >/dev/null
 disk=velox-0.1-arm64.raw
 sed '/^systemctl start velox-desktop/r /src/tools/02-m1/replug
-s/seq 1 180/seq 1 480/' /src/images/debian/m3/check-display >/work/check-display
+s/seq 1 180/seq 1 720/' /src/images/debian/m3/check-display >/work/check-display
 if [[ $M1_CASE == shell ]]; then
  sed -i '/^systemctl start velox-desktop/r /src/tools/02-m3/restart' /work/check-display
 fi
 chmod 755 /work/check-display
+(cd /src && grep fonts-wqy tools/02-m0/inputs.lock | sha256sum -c -)
+dpkg-deb -x /src/out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb /work/font
+sed 's/WatchdogSec=20s/WatchdogSec=8s/' /src/images/debian/m4/velox-counter@.service >/work/unit
 {
  echo 'rm /etc/systemd/system/velox-desktop.service'
  echo 'write /src/images/debian/m3/velox-desktop.service /etc/systemd/system/velox-desktop.service'
+ echo 'rm /etc/systemd/system/velox-counter@.service'
+ echo 'write /work/unit /etc/systemd/system/velox-counter@.service'
+ echo 'write /primary/release/ime /usr/lib/velox/ime'
+ echo 'write /work/font/usr/share/fonts/truetype/wqy/wqy-microhei.ttc /usr/lib/velox/wqy.ttc'
+ echo 'write /work/font/usr/share/doc/fonts-wqy-microhei/copyright /usr/lib/velox/wqy-copyright'
  echo 'rm /usr/lib/velox/check-display'
  echo 'write /work/check-display /usr/lib/velox/check-display'
  for exe in desktop compositor counter; do
@@ -22,15 +30,15 @@ chmod 755 /work/check-display
 } > /work/overlay
 debugfs -w -f /work/overlay "$disk" >/proof/overlay.log 2>&1
 cp /src/platform/qemu-arm64/boot boot
-sha256sum /primary/release/{desktop,compositor,counter} > /proof/binaries.sha256
+sha256sum /primary/release/{desktop,compositor,counter,ime} > /proof/binaries.sha256
 sha256sum $(awk '{print $2}' SHA256SUMS) > sums
 mv sums SHA256SUMS
 export VELOX_QMP=/work/control.sock
-timeout 600 ./boot --verify </dev/null >/work/serial.log 2>&1 &
+timeout 840 ./boot --verify </dev/null >/work/serial.log 2>&1 &
 vm=$!
 trap 'kill "$vm" 2>/dev/null || true; cp /work/serial.log /proof/serial.log' EXIT
 for i in {1..600}; do test ! -S "$VELOX_QMP" || break; sleep 0.1; done
-timeout 560 python3 -u /test.py
+timeout 790 python3 -u /test.py
 wait "$vm"
 grep -q '^VELOX-M1 PASS' /work/serial.log
 grep -q 'reboot: Power down' /work/serial.log

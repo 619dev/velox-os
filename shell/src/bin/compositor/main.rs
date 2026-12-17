@@ -7,8 +7,7 @@ use navigation::Navigation;
 mod layout;
 mod touch;
 use velox_shell::mobile::{Layout, server::velox_layout_v1::VeloxLayoutV1};
-#[cfg(feature = "mobile-probe")]
-mod probe;
+mod input;
 use evdev::{AbsoluteAxisCode as Axis, EventSummary, KeyCode};
 use smithay::{
     backend::{
@@ -70,6 +69,7 @@ use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
 
 #[derive(Default)]
 struct Peer {
+    ime: bool,
     compositor: CompositorClientState,
     application: bool,
     ack: std::sync::atomic::AtomicU32,
@@ -81,6 +81,7 @@ impl ClientData for Peer {
     }
 }
 struct State {
+    input: input::Bridge,
     nav: Navigation,
     layout: Layout,
     channels: Vec<VeloxLayoutV1>,
@@ -357,19 +358,11 @@ fn main() -> Result<()> {
     let mut seat = seats.new_wl_seat(&dh, "seat0");
     dh.create_global::<State, VeloxLayoutV1, _>(1, ());
     let mut mt = touch::Touch::new(&mut seat);
-    #[cfg(feature = "mobile-probe")]
-    {
-        use smithay::wayland::{
-            input_method::InputMethodManagerState, text_input::TextInputManagerState,
-        };
-        TextInputManagerState::new::<State>(&dh);
-        InputMethodManagerState::new::<State, _>(&dh, |c| {
-            c.get_data::<Peer>().is_some_and(|p| !p.application)
-        });
-    }
+    input::register(&dh);
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        input: Default::default(),
         nav: Navigation::default(),
         layout: Layout::default(),
         channels: vec![],
@@ -430,6 +423,7 @@ fn main() -> Result<()> {
         dh.insert_client(stream, peer.clone())?;
         let mut focused = None;
         loop {
+            state.input.supervise(&mut dh)?;
             display.dispatch_clients(&mut state)?;
             if peer.disconnected.load(Ordering::Acquire)
                 || !connected(&watch)
@@ -480,6 +474,7 @@ fn main() -> Result<()> {
             if focused.as_ref() != state.active() {
                 mt.cancel(&mut state);
                 focused = state.active().cloned();
+                state.input.focus(focused.clone());
                 keyboard.set_focus(&mut state, focused.clone(), SERIAL_COUNTER.next_serial());
                 pointer.motion(
                     &mut state,
@@ -594,6 +589,12 @@ fn main() -> Result<()> {
                             visible = false;
                         }
                         #[cfg(feature = "touch-test")]
+                        EventSummary::Key(_, KeyCode::KEY_F11, 1)
+                            if state.active().is_some_and(is_app) =>
+                        {
+                            state.input.interrupt()
+                        }
+                        #[cfg(feature = "touch-test")]
                         EventSummary::Key(_, KeyCode::KEY_F7, 1) => {
                             mt.inject_loss(&mut state, time)
                         }
@@ -701,6 +702,7 @@ fn main() -> Result<()> {
             let _ = stream.shutdown(Shutdown::Both);
         }
         let _ = shell.shutdown(Shutdown::Both);
+        state.input.focus(None);
         state.nav = Navigation::default();
         state.window = None;
         state.top = None;

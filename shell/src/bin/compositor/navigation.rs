@@ -21,10 +21,11 @@ pub struct Navigation {
 impl State {
     pub fn notify(&self, app: bool, action: u32, serial: u32) {
         for channel in self.channels.iter().filter(|c| c.is_alive()) {
-            if channel
-                .client()
-                .and_then(|c| c.get_data::<Peer>().map(|p| p.application))
-                == Some(app)
+            if channel.client().and_then(|c| {
+                c.get_data::<Peer>()
+                    .filter(|p| !p.ime)
+                    .map(|p| p.application)
+            }) == Some(app)
             {
                 channel.navigate(action, serial);
             }

@@ -45,7 +45,11 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
         let Some(peer) = c.get_data::<Peer>() else {
             return;
         };
+        if peer.ime {
+            return;
+        }
         match r {
+            Request::InputKey { key, before } if peer.application => s.input_key(c, key, before),
             Request::Ack { revision } => peer.ack.store(revision, Ordering::Release),
             Request::LockBarrier if !peer.application => {
                 s.barrier = true;
@@ -69,6 +73,13 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
                 s.nav.reduce = reduce != 0;
             }
             Request::Resume if !peer.application => s.navigate(Action::Resume),
+            Request::Handled { serial }
+                if peer.application
+                    && s.active().and_then(Resource::client).as_ref() == Some(c)
+                    && s.nav.pending.is_some_and(|(id, _)| id == serial) =>
+            {
+                s.nav.pending = None;
+            }
             Request::BackResult { serial }
                 if peer.application
                     && s.window.as_ref().and_then(|w| w.client()).as_ref() == Some(c) =>
@@ -90,6 +101,7 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
 }
 impl State {
     pub fn rotate(&mut self) {
+        self.input.focus(None);
         self.layout = Layout::new(
             self.layout.revision.wrapping_add(1).max(1),
             (self.layout.turn + 1) % 4,
