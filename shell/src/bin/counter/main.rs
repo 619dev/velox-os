@@ -22,6 +22,7 @@ use velox_shell::ui::*;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[derive(Default)]
 struct Counter {
+    slot: Option<u32>,
     dark: bool,
     editor: editor::Editor,
     layout: Layout,
@@ -50,6 +51,12 @@ impl Counter {
             self.dirty = true;
             return;
         }
+        if action == 0 && self.slot == Some(0) && !self.editor.shown {
+            if let Some(c) = &self.channel {
+                c.back_result(serial);
+            }
+            return;
+        }
         if action == 0 && self.editor.open {
             self.editor.back();
             self.dirty = true;
@@ -71,7 +78,10 @@ impl Counter {
         if self.editor.open {
             return self.editor.hit(self.layout, (px, py));
         }
-        if (484..688).contains(&px) && (88..186).contains(&py) {
+        if self.slot == Some(2) {
+            return Some(400);
+        }
+        if self.slot.is_none() && (484..688).contains(&px) && (88..186).contains(&py) {
             return Some(2);
         }
         let (cx, top) = self.layout.counter();
@@ -88,6 +98,19 @@ impl Counter {
     fn activate(&mut self, n: usize) {
         if self.editor.open {
             self.edit(n as u32);
+            return;
+        }
+        if self.slot == Some(2) {
+            self.count = match n {
+                401 => (self.count + 4).min(90),
+                402 => self.count.saturating_sub(4),
+                _ => self.count,
+            };
+            self.dirty = true;
+            eprintln!("M6 list offset={}", self.count);
+            return;
+        }
+        if n == 2 && self.slot.is_some() {
             return;
         }
         if n == 2 {
@@ -301,6 +324,16 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
                     std::thread::sleep(Duration::from_secs(60));
                 }
             }
+            #[cfg(feature = "touch-test")]
+            if s.slot == Some(1) && key == 70 {
+                eprintln!("M6 stalled");
+                std::thread::sleep(Duration::from_secs(7));
+                return;
+            }
+            if s.slot == Some(2) && matches!(key, 103 | 108) {
+                s.activate(if key == 103 { 402 } else { 401 });
+                return;
+            }
             if s.editor.open {
                 s.hardware(key);
                 return;
@@ -343,6 +376,33 @@ impl Counter {
         };
         let mut p = Pixmap::new(w as u32, h as u32).unwrap();
         p.fill(color(bg));
+        if self.slot == Some(2) {
+            text(&mut p, font, "Reading list", w / 2, 152, 42., fg);
+            for i in 0..((h - 300) / 110) {
+                let y = 194 + i * 110;
+                panel(&mut p, 36., y as f32, (w - 72) as f32, 98., 24., surface);
+                let n = self.count + i as u32;
+                text(
+                    &mut p,
+                    font,
+                    &format!(
+                        "{:02}    {}",
+                        n + 1,
+                        ["Orbit", "Glacier", "Dunes", "Aurora", "Lagoon", "Forest"][n as usize % 6]
+                    ),
+                    w / 2,
+                    y + 60,
+                    34.,
+                    accent,
+                );
+            }
+            text(&mut p, font, "Swipe to scroll", w / 2, h - 108, 28., muted);
+            let mut bytes = p.take();
+            for px in bytes.chunks_exact_mut(4) {
+                px.swap(0, 2)
+            }
+            return bytes;
+        }
         text(
             &mut p,
             font,
@@ -435,8 +495,10 @@ impl Counter {
             4.,
             fg,
         );
-        panel(&mut p, 484., 88., 204., 98., 26., accent);
-        text(&mut p, font, "Draft", 586, 150, 32., on);
+        if self.slot.is_none() {
+            panel(&mut p, 484., 88., 204., 98., 26., accent);
+            text(&mut p, font, "Draft", 586, 150, 32., on);
+        }
         let mut bytes = p.take();
         for px in bytes.chunks_exact_mut(4) {
             px.swap(0, 2)
@@ -510,32 +572,43 @@ fn main() -> Result<()> {
     let connection = Connection::from_socket(UnixStream::connect(APP_SOCKET)?)?;
     let mut queue = connection.new_event_queue();
     let q = queue.handle();
+    let slot = if velox_session::multi() {
+        Some(std::env::var("VELOX_SLOT")?.parse::<u32>()?)
+    } else {
+        None
+    };
     let mut app = Counter {
+        slot,
         dark,
         ..Default::default()
     };
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut app)?;
-    let e = &mut app.editor;
-    e.text = Some(
-        e.manager
-            .as_ref()
-            .ok_or("missing text manager")?
-            .get_text_input(e.seat.as_ref().ok_or("missing seat")?, &q, ()),
-    );
-    eprintln!("Draft application manager isolated");
-    match draft::Draft::read(std::path::Path::new(draft::ROOT)) {
-        Ok(saved) => {
-            eprintln!(
-                "Draft recovered rev={} selected={}",
-                saved.revision,
-                !saved.fields[saved.current].range().is_empty()
-            );
-            e.draft = saved;
-            e.status = "Restored";
+    if slot.is_none() || slot == Some(0) {
+        let e = &mut app.editor;
+        e.text = Some(
+            e.manager
+                .as_ref()
+                .ok_or("missing text manager")?
+                .get_text_input(e.seat.as_ref().ok_or("missing seat")?, &q, ()),
+        );
+        eprintln!("Draft application manager isolated");
+        match draft::Draft::read(std::path::Path::new(draft::ROOT)) {
+            Ok(saved) => {
+                eprintln!(
+                    "Draft recovered rev={} selected={}",
+                    saved.revision,
+                    !saved.fields[saved.current].range().is_empty()
+                );
+                e.draft = saved;
+                e.status = "Restored";
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => e.status = "Read failed",
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => e.status = "Read failed",
+        if slot == Some(0) {
+            e.start(app.layout);
+        }
     }
     let surface = app.surface.as_ref().ok_or("no surface")?.clone();
     let x = app
@@ -544,8 +617,13 @@ fn main() -> Result<()> {
         .ok_or("no wm")?
         .get_xdg_surface(&surface, &q, ());
     let top = x.get_toplevel(&q, ());
-    top.set_app_id("org.velox.Counter".into());
-    top.set_title("Counter".into());
+    let name = match slot {
+        Some(0) => "Draft",
+        Some(2) => "List",
+        _ => "Counter",
+    };
+    top.set_app_id(format!("org.velox.{name}"));
+    top.set_title(name.into());
     surface.commit();
     let font = Font::from_bytes(
         std::fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")?,
@@ -562,7 +640,7 @@ fn main() -> Result<()> {
             }
         }
         queue.dispatch_pending(&mut app)?;
-        if app.closed {
+        if app.closed || slot == Some(0) && !app.editor.open {
             break;
         }
         #[cfg(feature = "touch-test")]

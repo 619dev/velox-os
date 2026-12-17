@@ -23,7 +23,7 @@ impl State {
         for channel in self.channels.iter().filter(|c| c.is_alive()) {
             if channel.client().and_then(|c| {
                 c.get_data::<Peer>()
-                    .filter(|p| !p.ime)
+                    .filter(|p| !p.ime && (!p.application || p.slot == self.lease.slot))
                     .map(|p| p.application)
             }) == Some(app)
             {
@@ -75,6 +75,7 @@ impl State {
                 return;
             }
             Home => {
+                self.cancel_switch();
                 self.nav.overlay = None;
                 self.lease.resume = false;
                 self.nav.hidden = true;

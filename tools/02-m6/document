@@ -1,0 +1,2 @@
+echo 'ab3fbc7dcb02b8cc926827a003984a8c095217f71c80723b52bd9fb352a5b5c5  /var/lib/velox-draft/document' | sha256sum -c -
+echo 'M6 document PASS'

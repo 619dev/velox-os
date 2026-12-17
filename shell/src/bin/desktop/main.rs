@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod paint;
+mod recent;
 mod shell;
 use std::{
     os::unix::net::UnixStream,
@@ -24,6 +25,7 @@ enum Page {
 }
 #[derive(Default)]
 struct Desktop {
+    cards: Vec<recent::Card>,
     layout: Layout,
     channel: Option<LayoutProxy>,
     tap: Tap,
@@ -63,6 +65,11 @@ impl Desktop {
         if self.page == Page::Locked {
             return;
         }
+        if action == 40 {
+            self.notice = "Memory low";
+            self.dirty = true;
+            return;
+        }
         if action == 8 {
             self.configure(11);
             return;
@@ -83,6 +90,7 @@ impl Desktop {
             2..=4 => self.overlay = action,
             _ => return,
         }
+        self.refresh();
         self.focus = if action == 0 {
             self.saved_focus.take()
         } else {
@@ -95,6 +103,12 @@ impl Desktop {
         eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
     }
     fn action(&mut self, n: usize) -> Result<()> {
+        if velox_session::multi() && (100..=112).contains(&n) {
+            if n < 110 || self.overlay == 2 {
+                self.choose(n);
+            }
+            return Ok(());
+        }
         if self.overlay != 0 || self.page == Page::System && n != 0 {
             return self.panel(n);
         }
@@ -179,6 +193,7 @@ impl Desktop {
         Ok(())
     }
     fn lock(&mut self) -> Result<()> {
+        self.cards.clear();
         self.overlay = 0;
         self.busy = None;
         self.pressed = None;
@@ -438,6 +453,7 @@ fn main() -> Result<()> {
         queue.dispatch_pending(&mut desktop)?;
         if check.elapsed() >= Duration::from_secs(1) {
             check = Instant::now();
+            desktop.refresh();
             if desktop.page != Page::Locked {
                 match velox_session::call("status") {
                     Ok(v) if v.starts_with("OK state=ready ") => {
@@ -499,6 +515,14 @@ fn main() -> Result<()> {
                 desktop.focus,
                 prefs
             );
+            if velox_session::multi() {
+                channel.system_action(200 + u32::from(prefs.night));
+                if desktop.overlay == 2 {
+                    for (i, card) in desktop.cards.iter().enumerate() {
+                        channel.system_action(210 + i as u32 * 3 + card.id as u32);
+                    }
+                }
+            }
             channel.ack(desktop.layout.revision);
             velox_shell::client::submit(
                 &desktop.shm,

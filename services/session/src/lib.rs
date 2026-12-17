@@ -75,6 +75,10 @@ impl Budget {
 }
 
 pub const TASK_SOCKET: &str = "/run/velox-tasks/control";
+pub fn multi() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::path::Path::new("/etc/velox-multi").exists())
+}
 pub fn managed() -> bool {
     std::path::Path::new("/etc/systemd/system/velox-tasks.service").exists()
 }

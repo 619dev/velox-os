@@ -73,7 +73,17 @@ if os.environ.get("M1_CASE") == "shell":
     runpy.run_path("/src/tools/02-m3/shell.py")
     raise SystemExit
 begin = time.monotonic()
-tap(360,1260)
+if os.environ.get("M1_CASE") == "multi":
+    # Hold the unlock contact through the pressed-state repaint.
+    down(360,1260)
+    time.sleep(.9)
+    up()
+else:
+    tap(360,1260)
+if os.environ.get("M1_CASE") in ("multi","privacy","journey"):
+    import runpy
+    runpy.run_path("/src/tools/02-m6/drive.py")
+    raise SystemExit
 capture("home",360,1170,"ffffff")
 tap(114,1226)
 capture("zero",360,348,"475569",digit="ffffff")

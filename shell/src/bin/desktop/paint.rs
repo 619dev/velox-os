@@ -209,7 +209,7 @@ impl Canvas {
                 ink,
             );
             let lines: &[&str] = match d.overlay {
-                2 => &["No recent apps"],
+                2 if d.cards.is_empty() => &["No recent apps"],
                 4 => &["Counter · Built in"],
                 5 if d.cleared => &["No alerts"],
                 5 => &[
@@ -297,8 +297,65 @@ impl Canvas {
                 fill,
             );
             let cx = x + width / 2;
+            if d.overlay == 2 && (100..=112).contains(&id) {
+                if id >= 110 {
+                    text(&mut p, &self.bold, "×", cx, y + 126, 44., fg);
+                    continue;
+                }
+                let state = d
+                    .cards
+                    .iter()
+                    .find(|c| c.id == id - 100)
+                    .map(|c| c.phase.as_str())
+                    .unwrap_or("");
+                let status = match state {
+                    "Reclaimed" => "Reopen",
+                    "Frozen" => "Frozen",
+                    "Failed" => "Retry",
+                    "Starting" | "Thawing" => "Opening",
+                    _ => "Running",
+                };
+                panel(
+                    &mut p,
+                    (x + 16) as f32,
+                    (y + 26) as f32,
+                    112.,
+                    168.,
+                    22.,
+                    accent,
+                );
+                text(
+                    &mut p,
+                    &self.bold,
+                    ["D", "+", "≡"][id - 100],
+                    x + 72,
+                    y + 128,
+                    50.,
+                    on,
+                );
+                let mid = cx + 62;
+                text(
+                    &mut p,
+                    &self.bold,
+                    label,
+                    mid,
+                    y + 98,
+                    30. * scale.min(1.4),
+                    fg,
+                );
+                text(
+                    &mut p,
+                    &self.regular,
+                    status,
+                    mid,
+                    y + 148,
+                    24. * scale.min(1.4),
+                    fg,
+                );
+                continue;
+            }
             if height > 150 {
-                let icon = [0x005bb8, 0x644798, 0x11776c, 0x934433][index];
+                let icon = [0x005bb8, 0x644798, 0x11776c, 0x934433, 0x475569, 0x644798][index];
                 panel(
                     &mut p,
                     (cx - 46) as f32,
@@ -311,7 +368,11 @@ impl Canvas {
                 text(
                     &mut p,
                     &self.bold,
-                    ["+", "◐", "⚙", "L"][index],
+                    if velox_session::multi() {
+                        ["+", "D", "≡", "⚙", "L", "◐"][index]
+                    } else {
+                        ["+", "◐", "⚙", "L"][index]
+                    },
                     cx,
                     y + 80,
                     50.,

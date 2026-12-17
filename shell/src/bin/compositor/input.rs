@@ -93,7 +93,12 @@ impl Bridge {
         self.clear();
     }
     pub fn focus(&mut self, next: Option<WlSurface>) {
-        let next = next.filter(is_app);
+        let next = next.filter(|s| {
+            is_app(s)
+                && s.client()
+                    .and_then(|c| c.get_data::<Peer>().map(|p| p.slot))
+                    == Some(0)
+        });
         if self.focus == next {
             return;
         }

@@ -88,6 +88,9 @@ impl Desktop {
         }
     }
     pub fn items(&self) -> Vec<Item> {
+        if velox_session::multi() && self.overlay == 2 {
+            return self.recents();
+        }
         let s = self.settings;
         let keys = if s.buttons { "Keys on" } else { "Gestures" };
         let theme = if s.night { "Dark theme" } else { "Light theme" };
@@ -121,6 +124,14 @@ impl Desktop {
             6 => vec![(17, "Lock now"), (0, "Back")],
             7 => vec![(0, "Back")],
             _ => match self.page {
+                Page::Home if velox_session::multi() => vec![
+                    (101, "Counter"),
+                    (100, "Draft"),
+                    (102, "List"),
+                    (2, "Settings"),
+                    (3, "Lock"),
+                    (1, "Theme"),
+                ],
                 Page::Home => vec![
                     (
                         0,
@@ -151,7 +162,9 @@ impl Desktop {
         let (w, h) = self.layout.size();
         let dock = self.overlay == 0 && self.page == Page::Home;
         let wide = w > h;
-        let cols = if dock && (w >= 720 && s.font == 0 || wide) {
+        let cols = if dock && velox_session::multi() {
+            if !wide && s.font > 0 { 2 } else { 3 }
+        } else if dock && (w >= 720 && s.font == 0 || wide) {
             4
         } else if wide && rows.len() > 6 {
             3

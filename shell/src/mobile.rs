@@ -94,6 +94,7 @@ impl Layout {
 pub struct Tap {
     contacts: std::collections::HashSet<i32>,
     candidate: Option<(i32, f64, f64, usize)>,
+    swipe: Option<(i32, f64, f64, usize, f64)>,
 }
 impl Tap {
     pub fn event(
@@ -110,8 +111,21 @@ impl Tap {
                 } else {
                     None
                 };
+                self.swipe = self
+                    .candidate
+                    .filter(|(_, _, _, n)| {
+                        velox_session::multi() && ((100..103).contains(n) || *n == 400)
+                    })
+                    .map(|(f, x, y, n)| (f, x, y, n, y));
             }
             Motion { id, x, y, .. } => {
+                if let Some((finger, u, _, _, dy)) = &mut self.swipe {
+                    if *finger != id || (x - *u).abs() > 34. {
+                        self.swipe = None;
+                    } else {
+                        *dy = y;
+                    }
+                }
                 if let Some((first, u, v, n)) = self.candidate {
                     if first != id || (x - u).hypot(y - v) > 8. || hit(x, y) != Some(n) {
                         self.candidate = None;
@@ -120,6 +134,17 @@ impl Tap {
             }
             Up { id, .. } => {
                 self.contacts.remove(&id);
+                if let Some((finger, _, from, n, to)) = self.swipe.take() {
+                    if finger == id && self.contacts.is_empty() && (from - to).abs() >= 52. {
+                        self.candidate = None;
+                        if (100..103).contains(&n) && from > to {
+                            return Some(n + 10);
+                        }
+                        if n == 400 {
+                            return Some(if from > to { 401 } else { 402 });
+                        }
+                    }
+                }
                 if let Some((first, _, _, n)) = self.candidate.take() {
                     if first == id && self.contacts.is_empty() {
                         return Some(n);

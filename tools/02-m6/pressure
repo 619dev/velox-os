@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+/usr/lib/velox/taskcheck matrix
+echo 'M6 matrix complete'

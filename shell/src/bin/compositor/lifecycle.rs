@@ -3,18 +3,20 @@ use velox_session::task;
 
 #[derive(Default)]
 pub(super) struct Lease {
-    epoch: u64,
+    pub slot: u32,
+    pub epoch: u64,
     seq: u64,
-    front: bool,
+    pub front: bool,
     pub resume: bool,
 }
 impl Lease {
-    pub fn attach(&mut self, pid: i32) -> bool {
+    pub fn attach(&mut self, slot: u32, pid: i32) -> bool {
         *self = Self::default();
+        self.slot = slot;
         if !velox_session::managed() {
             return true;
         }
-        let Some(epoch) = task(&format!("attach 0 {pid}"))
+        let Some(epoch) = task(&format!("attach {slot} {pid}"))
             .ok()
             .and_then(|s| s.strip_prefix("OK ")?.parse().ok())
         else {
@@ -24,7 +26,7 @@ impl Lease {
         true
     }
     fn event(&mut self, op: &str) -> bool {
-        let Ok(reply) = task(&format!("{op} 0 {} {}", self.epoch, self.seq)) else {
+        let Ok(reply) = task(&format!("{op} {} {} {}", self.slot, self.epoch, self.seq)) else {
             return false;
         };
         if !reply.starts_with("OK ") {
@@ -56,7 +58,9 @@ impl State {
         if !self.lease.resume {
             return;
         }
-        let Ok(reply) = task("status 0") else { return };
+        let Ok(reply) = task(&format!("status {}", self.lease.slot)) else {
+            return;
+        };
         let parts: Vec<_> = reply.split_whitespace().collect();
         let ["OK", phase, epoch, seq, _, _, dark] = parts.as_slice() else {
             return;
@@ -78,7 +82,19 @@ impl State {
                 self.window = None;
                 self.notify(true, if *dark == "1" { 31 } else { 30 }, 0);
                 for c in self.channels.iter().filter(|c| c.is_alive()) {
-                    layout::publish(c, self.layout);
+                    if c.client().and_then(|peer| {
+                        peer.get_data::<Peer>()
+                            .map(|p| !p.application || p.slot == self.lease.slot)
+                    }) == Some(true)
+                    {
+                        layout::publish(c, self.layout);
+                    }
+                }
+                if let Some(top) = &self.top {
+                    top.with_pending_state(|st| {
+                        st.size = Some((self.layout.width, self.layout.height).into())
+                    });
+                    top.send_configure();
                 }
                 self.notify(false, 1, 0);
                 self.dirty = true;

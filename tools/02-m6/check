@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+systemctl start velox-desktop
+echo 'M1 driver ready'
+for i in $(seq 1 2100); do
+    test ! -f /run/velox-ui/finish || break
+    if test -f /run/velox-display/test-pressure; then
+        unlink /run/velox-display/test-pressure
+        /usr/lib/velox/taskcheck pressure
+    fi
+    sleep 1
+done
+test -f /run/velox-ui/finish
+systemctl is-active --quiet velox-tasks
+systemctl is-active --quiet velox-desktop
+systemctl is-active --quiet velox-display
+for path in /sys/fs/cgroup/system.slice/velox-tasks.service/app*; do
+    test ! -d "$path"
+done
+echo 'M6 clean registry'

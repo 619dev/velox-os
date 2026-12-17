@@ -1,0 +1,183 @@
+Velox OS 0.2 M6 / QEMU ARM64 / 3072 MiB / 2 vCPU / TCG
+800d5f14157c54941b8dce34bfc6e490808322d0e45e11f659fe7c34717ddd5d  desktop
+d5e2143c8de9d8027816c5ef2fec7f256b072c073c59189d5e745df43957cb5e  compositor
+c07c8f9ca372b5d30c5af49e86ceb3b077a1250faf4af6c68c7f9f664de289ba  counter
+79b502689fb740010006dc07a69e0d9c81fadaa5fa76c6fe4a858491a368e90e  ime
+a2e6b66843684231a1f26993e173802a48533a817e9a8e5af1eccaa79975df0b  taskd
+95733d0dabeae9b1624d2acc24f1da5a7fd48cb35abcbc0f58db6f76f56d709b  velox-sessiond
+cd23c5f66d33f72a72eef4a2fbf3569394252bf3099980a3bb516a172fcc12a3  taskcheck
+
+tools/02-m1/qemu m6-ui6 multi
+c7684fb3fc64b939edb3088eaa30f8241572d6817a42cba357040533cef1fd23  serial.log
+9a9273f6db42be2cff82761d9d3200039b22a6218d4502ea8318cc5832b62522  host.log
+M6 switch PASS
+overlapping selections: 20
+M6 samples PASS
+M6 stalled home seconds 0.25128608299996813
+M6 cross PASS
+M6 buttons pointer PASS
+guest Home to shell: 128.2 ms
+[   45.171408] taskd[316]: T2 launch id=1 epoch=1 uid=61006 pid=420
+[   47.927793] taskd[316]: T2 launch id=0 epoch=2 uid=61005 pid=425
+[   52.115237] taskd[316]: T2 launch id=2 epoch=3 uid=61007 pid=431
+[  187.741667] taskd[316]: T2 empty id=2 epoch=3 reason=close
+[  189.456878] taskd[316]: T2 empty id=1 epoch=1 reason=close
+[  196.877447] taskd[316]: T2 empty id=0 epoch=2 reason=pressure
+[  197.965338] taskd[316]: T2 launch id=0 epoch=4 uid=61005 pid=574
+[  198.194870] taskd[574]: Draft recovered rev=1 selected=false
+[  200.217299] taskd[316]: T2 launch id=1 epoch=5 uid=61006 pid=578
+[  202.790052] taskd[578]: M6 stalled
+[  206.966284] taskd[316]: T2 empty id=1 epoch=5 reason=ui-timeout
+[  211.000106] taskd[316]: T2 launch id=1 epoch=6 uid=61006 pid=590
+[  218.367016] taskd[316]: T2 empty id=0 epoch=4 reason=clear
+[  218.390449] taskd[316]: T2 empty id=1 epoch=6 reason=clear
+M6 clean registry
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  230.664364] reboot: Power down
+632d31d022ddc8d80a1ecc579853fef0009a23dc4732690f14bf917934216cd0  counter.png
+10a38d1c6d27821991512ab9c9b7776ef8364e324a922df2869eb240ba708aa7  draft.png
+7eab484f36a937d9ec3fe1b2c0ceebbd7665fa357068ea43c0b4195fa26dc701  home.png
+7f032b12a84a4af6c0e37b02de09e293623085e18fd05c2979d8146d0f4df5de  list.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  lock.png
+6d5025dcfe245ac04fc35d7cc1292f84c02128aa894ecca11314bf92c93a4f32  recent-live.png
+6dbe81ee18cf3af6e5b0c94e02e3ecf2ee731119a34e1582585b3206384c562d  recent.png
+
+tools/02-m1/qemu m6-privacy6 privacy
+95779fa3fcf4ad2467d128633889d6e0497c864b772e709d2a6c42953caa34f0  serial.log
+889eae9320eb9492e5f8aef2d01d2a900d2c882a1a61d5d3d9a40e6b49dafe30  host.log
+M6 privacy PASS
+switch: 10 locks
+preview: 10 locks
+restore: 10 locks
+shield: 51 frames
+locked: 175 frames
+M6 clean registry
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  304.446449] reboot: Power down
+edbd29c52bc9717be09351296a3fa7dcbac4b62e76141bd5e0dcd5b01a64145a  empty.png
+7eab484f36a937d9ec3fe1b2c0ceebbd7665fa357068ea43c0b4195fa26dc701  home.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  lock.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-0.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-1.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-2.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-3.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-4.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-5.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-6.png
+b199dc0f36a5bb9d975ca4e9a2178c0141d4cbe97968c1ae330719e2c04fd300  locked-preview-7.png
+1c6d1ca6e87cd0cd1053ab3dce0a16a103dce2aefaacdd3d3127a7a62c42a11e  locked-preview-8.png
+1c6d1ca6e87cd0cd1053ab3dce0a16a103dce2aefaacdd3d3127a7a62c42a11e  locked-preview-9.png
+1c6d1ca6e87cd0cd1053ab3dce0a16a103dce2aefaacdd3d3127a7a62c42a11e  locked-restore-0.png
+1c6d1ca6e87cd0cd1053ab3dce0a16a103dce2aefaacdd3d3127a7a62c42a11e  locked-restore-1.png
+1c6d1ca6e87cd0cd1053ab3dce0a16a103dce2aefaacdd3d3127a7a62c42a11e  locked-restore-2.png
+fac4d252b7a6eb837ebe24ab55373a49a05395a6b920afa8bf3b4cbf8fb88b9c  locked-restore-3.png
+fac4d252b7a6eb837ebe24ab55373a49a05395a6b920afa8bf3b4cbf8fb88b9c  locked-restore-4.png
+fac4d252b7a6eb837ebe24ab55373a49a05395a6b920afa8bf3b4cbf8fb88b9c  locked-restore-5.png
+fac4d252b7a6eb837ebe24ab55373a49a05395a6b920afa8bf3b4cbf8fb88b9c  locked-restore-6.png
+74d0bce7e991e62b98a16ea436c721b3befc01a890c9e8211718f297e9f5f518  locked-restore-7.png
+74d0bce7e991e62b98a16ea436c721b3befc01a890c9e8211718f297e9f5f518  locked-restore-8.png
+74d0bce7e991e62b98a16ea436c721b3befc01a890c9e8211718f297e9f5f518  locked-restore-9.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-0.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-1.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-2.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-3.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-4.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-5.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-6.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-7.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-8.png
+c4c64124ee31a649628406bf3bd68fb61ed0c481ff565edee6b307cb68fe2eb1  locked-switch-9.png
+
+tools/02-m1/qemu m6-journey6 journey
+df797d782cb5d1725a7a0a5ca2d3fdc3dfe5696424782610c942d618a45da310  serial.log
+fad01d85137c44d33c5d021c06e720450b72bc7d24394a32b4fc18e3f59b28a0  host.log
+M6 journey PASS
+[   39.400601] compositor[403]: M6 foreground slot=0 epoch=1
+[   51.009632] taskd[419]: Draft saved=true rev=1
+[   51.740018] compositor[403]: M1 rotate rev=2 turn=1
+[   53.619001] compositor[403]: M1 rotate rev=3 turn=2
+[   54.639982] compositor[403]: M1 rotate rev=4 turn=3
+[   55.727745] compositor[403]: M1 rotate rev=5 turn=0
+[   60.866763] compositor[403]: M6 foreground slot=1 epoch=2
+[   62.206999] taskd[442]: M4 count=3 pid=442
+[   64.160980] taskd[319]: T2 id=0 epoch=1 seq=5 phase=Thawing beats=92
+[   64.307985] compositor[403]: M6 foreground slot=0 epoch=1
+[   64.609448] taskd[419]: Draft saved=true rev=2
+[   71.036681] taskd[455]: Draft recovered rev=2 selected=true
+[   71.957910] compositor[403]: M6 foreground slot=0 epoch=3
+M6 document PASS
+M6 clean registry
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[   83.253878] reboot: Power down
+8c46d75f897ba20861cc8d2c50ac5de3fe703a0147036982ea032739b7c771e9  home.png
+ed03108f61a1621a79703f836f8a591acec268353d58e1fc443b61c6e9ff7ff4  landscape.png
+74d0bce7e991e62b98a16ea436c721b3befc01a890c9e8211718f297e9f5f518  lock.png
+2cf41d0567c2f5acdb45229d942c5d290c66aec01e0a174741c02282ff6a5e51  restored.png
+145bbca13af40ea6fceb6ba75f19f3e90e3b3b263a2498bddd1c6bea977a2d14  return.png
+2cf41d0567c2f5acdb45229d942c5d290c66aec01e0a174741c02282ff6a5e51  selected.png
+
+tools/02-m1/qemu m6-pressure2 pressure
+bdec8d450b79debb439d640f6ede284beb077bbee50adfc18e0c644e40e3da7a  serial.log
+f552bff41aca20759aa4066a33d6c41e0d1696eaa8f98021f400c90f8ff78a6f  host.log
+matrix 1 1 2048 MiB []
+matrix 1 2 2048 MiB []
+matrix 1 3 2048 MiB []
+matrix 3 1 1600 MiB ['1']
+matrix 3 2 1600 MiB ['1']
+matrix 3 3 1568 MiB ['1']
+matrix 5 1 1600 MiB ['1']
+matrix 5 2 1568 MiB ['1']
+matrix 5 3 1600 MiB ['1']
+M6 pressure PASS
+M6 start n=1 round=1
+T2 mem n=1 load=0 pss=558 bytes=262144 avail=2911276 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[   98.950420] taskd[318]: T2 recovered_kib=2911660
+M6 pressure PASS n=1 round=1
+M6 start n=1 round=2
+T2 mem n=1 load=0 pss=658 bytes=180224 avail=2911764 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  194.993559] taskd[318]: T2 recovered_kib=2914384
+M6 pressure PASS n=1 round=2
+M6 start n=1 round=3
+T2 mem n=1 load=0 pss=657 bytes=184320 avail=2914396 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  289.878108] taskd[318]: T2 recovered_kib=2912636
+M6 pressure PASS n=1 round=3
+M6 start n=3 round=1
+T2 mem n=3 load=0 pss=1452 bytes=552960 avail=2911952 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  375.695289] taskd[318]: T2 trim=124 victim=1
+[  376.677884] taskd[318]: T2 recovered_kib=1997692
+M6 pressure PASS n=3 round=1
+M6 start n=3 round=2
+T2 mem n=3 load=0 pss=1438 bytes=536576 avail=2910932 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  463.428040] taskd[318]: T2 trim=123 victim=1
+[  464.413787] taskd[318]: T2 recovered_kib=2922412
+M6 pressure PASS n=3 round=2
+M6 start n=3 round=3
+T2 mem n=3 load=0 pss=1438 bytes=540672 avail=2922416 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  550.250172] taskd[318]: T2 trim=124 victim=1
+[  551.243606] taskd[318]: T2 recovered_kib=2918540
+M6 pressure PASS n=3 round=3
+M6 start n=5 round=1
+T2 mem n=5 load=0 pss=2070 bytes=909312 avail=2918388 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  638.170051] taskd[318]: T2 trim=245 victim=1
+[  639.162818] taskd[318]: T2 recovered_kib=2906740
+M6 pressure PASS n=5 round=1
+M6 start n=5 round=2
+T2 mem n=5 load=0 pss=2072 bytes=909312 avail=2916568 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  726.049609] taskd[318]: T2 trim=242 victim=1
+[  727.052336] taskd[318]: T2 recovered_kib=2913620
+M6 pressure PASS n=5 round=2
+M6 start n=5 round=3
+T2 mem n=5 load=0 pss=2079 bytes=909312 avail=2918480 some avg10=0.00 avg60=0.00 avg300=0.00 total=31
+[  815.014885] taskd[318]: T2 trim=243 victim=1
+[  816.009183] taskd[318]: T2 recovered_kib=2915472
+M6 pressure PASS n=5 round=3
+VELOX-M6 unit=velox-session restarts=0
+VELOX-M6 unit=velox-display restarts=0
+VELOX-M6 unit=velox-desktop restarts=0
+[  849.711205] reboot: Power down

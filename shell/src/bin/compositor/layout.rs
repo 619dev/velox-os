@@ -51,7 +51,9 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
         match r {
             Request::InputKey { key, before } if peer.application => s.input_key(c, key, before),
             Request::Ack { revision } => peer.ack.store(revision, Ordering::Release),
-            Request::LockBarrier if !peer.application => {
+            // Locked repaints (including press feedback) must not cancel the
+            // unlock contact. Cancel only when crossing the lock boundary.
+            Request::LockBarrier if !peer.application && (s.nav.unlocked || s.nav.locking) => {
                 s.barrier = true;
                 s.nav = Navigation::default();
             }
@@ -93,7 +95,7 @@ impl Dispatch<VeloxLayoutV1, ()> for State {
                 3 => s.navigate(Action::Buttons),
                 4 => s.navigate(Action::Context),
                 5 => s.navigate(Action::Panel),
-                _ => {}
+                _ => s.command(action),
             },
             _ => {}
         }

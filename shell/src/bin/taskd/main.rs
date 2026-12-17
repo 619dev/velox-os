@@ -17,7 +17,7 @@ use std::{
     thread::sleep,
     time::{Duration, Instant},
 };
-use velox_session::{TASK_SOCKET, line};
+use velox_session::{TASK_SOCKET, line, multi};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Starting,
@@ -58,6 +58,35 @@ fn service() -> io::Result<PathBuf> {
 fn group(id: u32) -> io::Result<PathBuf> {
     Ok(service()?.join(format!("app{id}")))
 }
+// A stream may split even a single 8-byte write, including at a newline
+// inside the binary tick written through the child stdout line buffer.
+#[derive(Default)]
+struct Heartbeat {
+    bytes: [u8; 8],
+    used: usize,
+}
+impl Heartbeat {
+    fn read(&mut self, r: &mut impl Read) -> io::Result<Option<u64>> {
+        match r.read(&mut self.bytes[self.used..]) {
+            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => self.used += n,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        }
+        if self.used < 8 {
+            return Ok(None);
+        }
+        self.used = 0;
+        Ok(Some(u64::from_le_bytes(self.bytes)))
+    }
+}
 struct Task {
     id: u32,
     epoch: u64,
@@ -74,8 +103,10 @@ struct Task {
     beats: u64,
     tick: u64,
     waiting: bool,
+    reply: Heartbeat,
     cache: Vec<u8>,
     dark: bool,
+    failed: bool,
     closed: bool,
 }
 fn flag(cg: &std::path::Path, name: &str) -> io::Result<bool> {
@@ -94,7 +125,7 @@ impl Task {
         let uid = 61005 + id;
         let (mut channel, end) = UnixStream::pair()?;
         channel.set_nonblocking(true)?;
-        let mut cmd = Command::new(if id == 0 {
+        let mut cmd = Command::new(if id == 0 || multi() && id <= 2 {
             "/usr/lib/velox/counter"
         } else {
             "/usr/lib/velox/taskd"
@@ -133,8 +164,10 @@ impl Task {
             beats: 0,
             tick: 0,
             waiting: false,
+            reply: Heartbeat::default(),
             cache: vec![],
             closed: false,
+            failed: false,
             dark,
         })
     }
@@ -160,7 +193,7 @@ impl Task {
             return self.retire("injection");
         }
         self.since = Instant::now();
-        if next == Front || next == Back {
+        if next == Front {
             self.last = self.since;
         }
         if next == Starting {
@@ -188,6 +221,7 @@ impl Task {
             let _ = self.channel.shutdown(std::net::Shutdown::Both);
             self.cache = vec![];
             self.closed = why == "closed";
+            self.failed = !matches!(why, "pressure" | "closed" | "close" | "clear");
             self.phase = Reclaimed;
             self.seq += 1;
             eprintln!("T2 empty id={} epoch={} reason={why}", self.id, self.epoch);
@@ -229,10 +263,8 @@ impl Task {
             self.waiting = true;
         }
         if self.waiting {
-            let mut data = [0; 8];
-            match self.channel.read(&mut data) {
-                Ok(8) => {
-                    let tick = u64::from_le_bytes(data);
+            match self.reply.read(&mut self.channel) {
+                Ok(Some(tick)) => {
                     if tick != self.tick {
                         self.progress = Instant::now();
                         self.tick = tick;
@@ -244,8 +276,8 @@ impl Task {
                         return self.retire("ui-timeout");
                     }
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-                _ => return self.retire("protocol"),
+                Ok(None) => {}
+                Err(_) => return self.retire("protocol"),
             }
         }
         if self.heartbeat.elapsed() >= Duration::from_secs(8) {
@@ -258,9 +290,12 @@ impl Task {
 struct Registry {
     tasks: BTreeMap<u32, Task>,
     epoch: u64,
+    low: bool,
+    trim: u64,
 }
 impl Registry {
     fn pressure(&mut self) -> io::Result<String> {
+        self.trim += 1;
         let mut bytes = 0;
         for t in self.tasks.values_mut() {
             bytes += t.cache.len();
@@ -269,8 +304,8 @@ impl Registry {
         let victim = self
             .tasks
             .values_mut()
-            .filter(|t| transition(t.phase, "pressure").is_some())
-            .min_by_key(|t| t.last);
+            .filter(|t| t.phase == Frozen || self.low && t.phase == Back)
+            .min_by_key(|t| (t.phase != Frozen, t.last));
         let mut id = String::from("none");
         if let Some(t) = victim {
             id = t.id.to_string();
@@ -285,7 +320,23 @@ impl Registry {
             return Ok("ERR FORMAT".into());
         };
         let root = uid == 0;
+        let display = uid == 61004 && multi();
+        if *op == "list" && multi() && (uid == 61002 || display || root) {
+            let mut tasks: Vec<_> = self.tasks.values().filter(|t| t.id <= 2).collect();
+            tasks.sort_by_key(|t| std::cmp::Reverse(t.last));
+            let mut reply = format!("OK {}", self.trim);
+            for t in tasks {
+                let phase = if t.failed {
+                    "Failed".to_owned()
+                } else {
+                    format!("{:?}", t.phase)
+                };
+                reply.push_str(&format!(" {}:{}:{}:{}", t.id, t.epoch, t.seq, phase));
+            }
+            return Ok(reply);
+        }
         if !(root
+            || display && matches!(*op, "launch" | "close")
             || uid == 61001 && matches!(*op, "launch" | "pid" | "clear")
             || uid == 61004 && matches!(*op, "status" | "attach" | "frame" | "hide" | "resume"))
         {
@@ -294,6 +345,7 @@ impl Registry {
         if *op == "clear" {
             for t in self.tasks.values_mut() {
                 t.retire("clear")?;
+                fs::remove_dir(&t.cg)?;
             }
             self.tasks.clear();
             return Ok("OK".into());
@@ -304,7 +356,9 @@ impl Registry {
         let Some(id) = rest
             .first()
             .and_then(|s| s.parse::<u32>().ok())
-            .filter(|&id| id == 0 || root && cfg!(feature = "touch-test") && id <= 5)
+            .filter(|&id| {
+                id == 0 || display && id <= 2 || root && cfg!(feature = "touch-test") && id <= 5
+            })
         else {
             return Ok("ERR TASK".into());
         };
@@ -317,6 +371,9 @@ impl Registry {
             if let Some(t) = entry.filter(|t| t.phase != Reclaimed) {
                 t.dark = dark;
                 return Ok("ERR BUSY".into());
+            }
+            if self.low {
+                return Ok("ERR PRESSURE".into());
             }
             self.epoch += 1;
             self.tasks.insert(id, Task::spawn(id, self.epoch, dark)?);
@@ -350,6 +407,7 @@ impl Registry {
         match *op {
             "close" => {
                 t.retire("close")?;
+                fs::remove_dir(&t.cg)?;
                 self.tasks.remove(&id);
                 return Ok("OK".into());
             }
@@ -357,7 +415,7 @@ impl Registry {
                 if transition(t.phase, op).is_none() {
                     return Ok("ERR STATE".into());
                 }
-                if *op == "frame" && id == 0 && root {
+                if *op == "frame" && (id == 0 || multi() && id <= 2) && root {
                     return Ok("ERR UID".into());
                 }
                 t.change(op)?;
@@ -416,7 +474,7 @@ fn main() -> io::Result<()> {
     notify.send(b"READY=1")?;
     let mut registry = Registry::default();
     let mut clock = Instant::now();
-    let mut low = false;
+
     loop {
         for t in registry.tasks.values_mut() {
             if let Err(e) = t.poll() {
@@ -424,7 +482,9 @@ fn main() -> io::Result<()> {
                 t.retire("channel")?;
             }
         }
-        registry.tasks.retain(|_, t| !t.closed);
+        registry
+            .tasks
+            .retain(|_, t| !t.closed || fs::remove_dir(&t.cg).is_err());
         if clock.elapsed() >= Duration::from_secs(1) {
             notify.send(b"WATCHDOG=1")?;
             clock = Instant::now();
@@ -435,13 +495,13 @@ fn main() -> io::Result<()> {
                 .and_then(|s| s.split_whitespace().nth(1)?.parse::<usize>().ok())
                 .ok_or(io::ErrorKind::InvalidData)?;
             if available < 1280 * 1024 {
-                low = true;
+                registry.low = true;
             }
-            if low && available >= 1536 * 1024 {
-                low = false;
+            if registry.low && available >= 1536 * 1024 {
+                registry.low = false;
                 eprintln!("T2 recovered_kib={available}");
             }
-            if low {
+            if registry.low {
                 eprintln!("T2 low_kib={available}");
                 registry.pressure()?;
             }
@@ -466,6 +526,17 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fragmented_tick() {
+        let mut h = Heartbeat::default();
+        let n = 0x1213140a10111213u64;
+        for i in 1..8 {
+            let b = n.to_le_bytes();
+            assert_eq!(h.read(&mut &b[..i]).unwrap(), None);
+            assert_eq!(h.read(&mut &b[i..]).unwrap(), Some(n));
+        }
+        assert!(h.read(&mut &[][..]).is_err());
+    }
     #[test]
     fn matrix() {
         let events = [

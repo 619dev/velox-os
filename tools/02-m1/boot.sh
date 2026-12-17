@@ -9,8 +9,11 @@ s/seq 1 180/seq 1 720/' /src/images/debian/m3/check-display >/work/check-display
 if [[ $M1_CASE == shell ]]; then
  sed -i '/^systemctl start velox-desktop/r /src/tools/02-m3/restart' /work/check-display
 fi
-if [[ $M1_CASE == tasks ]]; then
+if [[ $M1_CASE =~ ^(tasks|pressure|multi|privacy|journey)$ ]]; then
  cp /src/tools/02-m5/check /work/check-display
+ if [[ $M1_CASE == pressure ]]; then cp /src/tools/02-m6/pressure /work/check-display; fi
+ if [[ $M1_CASE == multi || $M1_CASE == privacy || $M1_CASE == journey ]]; then cp /src/tools/02-m6/check /work/check-display; fi
+ if [[ $M1_CASE == journey ]]; then cat /src/tools/02-m6/document >>/work/check-display; fi
  sed 's/Requires=velox-probe.socket/Requires=velox-probe.socket velox-tasks.service/' /src/images/debian/m2/velox-session.service >/work/session
 fi
 chmod 755 /work/check-display
@@ -31,7 +34,8 @@ sed 's/WatchdogSec=20s/WatchdogSec=8s/' /src/images/debian/m4/velox-counter@.ser
     echo "rm /usr/lib/velox/$exe"
     echo "write /primary/release/$exe /usr/lib/velox/$exe"
  done
- if [[ $M1_CASE == tasks ]]; then
+ if [[ $M1_CASE =~ ^(tasks|pressure|multi|privacy|journey)$ ]]; then
+   if [[ $M1_CASE == multi || $M1_CASE == privacy || $M1_CASE == journey ]]; then echo 'write /src/tools/02-m6/check /etc/velox-multi'; fi
    echo 'rm /etc/systemd/system/velox-session.service'
    echo 'write /work/session /etc/systemd/system/velox-session.service'
    echo 'write /src/tools/02-m5/velox-tasks.service /etc/systemd/system/velox-tasks.service'
@@ -45,15 +49,15 @@ sed 's/WatchdogSec=20s/WatchdogSec=8s/' /src/images/debian/m4/velox-counter@.ser
 debugfs -w -f /work/overlay "$disk" >/proof/overlay.log 2>&1
 cp /src/platform/qemu-arm64/boot boot
 sha256sum /primary/release/{desktop,compositor,counter,ime} > /proof/binaries.sha256
-if [[ $M1_CASE == tasks ]]; then sha256sum /primary/release/{taskd,velox-sessiond,taskcheck} >>/proof/binaries.sha256; fi
+if [[ $M1_CASE =~ ^(tasks|pressure|multi|privacy|journey)$ ]]; then sha256sum /primary/release/{taskd,velox-sessiond,taskcheck} >>/proof/binaries.sha256; fi
 sha256sum $(awk '{print $2}' SHA256SUMS) > sums
 mv sums SHA256SUMS
 export VELOX_QMP=/work/control.sock
-timeout 840 ./boot --verify </dev/null >/work/serial.log 2>&1 &
+timeout 2200 ./boot --verify </dev/null >/work/serial.log 2>&1 &
 vm=$!
 trap 'kill "$vm" 2>/dev/null || true; cp /work/serial.log /proof/serial.log' EXIT
 for i in {1..600}; do test ! -S "$VELOX_QMP" || break; sleep 0.1; done
-timeout 790 python3 -u /test.py
+if [[ $M1_CASE != pressure ]]; then timeout 2100 python3 -u /test.py; fi
 wait "$vm"
 grep -q '^VELOX-M1 PASS' /work/serial.log
 grep -q 'reboot: Power down' /work/serial.log

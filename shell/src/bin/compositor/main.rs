@@ -69,6 +69,7 @@ use velox_shell::{HEIGHT, Result, SOCKET, WIDTH};
 
 #[derive(Default)]
 struct Peer {
+    slot: u32,
     ime: bool,
     compositor: CompositorClientState,
     application: bool,
@@ -81,7 +82,9 @@ impl ClientData for Peer {
     }
 }
 mod lifecycle;
+mod multi;
 struct State {
+    switcher: multi::Switcher,
     lease: lifecycle::Lease,
     input: input::Bridge,
     nav: Navigation,
@@ -186,14 +189,25 @@ impl CompositorHandler for State {
         {
             if peer.application {
                 self.window = None;
-            } else {
+            } else if !velox_session::multi() {
                 self.surface = None;
             }
             self.dirty = true;
             return;
         }
         if peer.application {
+            // The client may finish an already queued configure after the
+            // shield went up. Never issue a foreground grant for that frame.
+            if velox_session::multi()
+                && (!self.nav.unlocked
+                    || self.nav.locking
+                    || self.switcher.replacing()
+                    || peer.slot != self.lease.slot)
+            {
+                return;
+            }
             if !velox_session::managed() || (!self.nav.hidden && self.lease.frame()) {
+                self.frame_ready();
                 self.window = Some(s.clone());
             }
         } else {
@@ -230,6 +244,7 @@ fn render(
     cursor: Option<(i32, i32)>,
     layout: Layout,
     navigation: Option<(&Navigation, Option<&WlSurface>)>,
+    previews: Option<(&mut multi::Switcher, u32, u64)>,
 ) -> Result<()> {
     let size = layout.size();
     let damage = Rectangle::from_size(size.into());
@@ -319,7 +334,16 @@ fn render(
         Rectangle::from_size(size.into()),
         DrmFourcc::Xrgb8888,
     )?;
-    layout::present(out, r.map_texture(&data)?, layout)
+    let bytes = r.map_texture(&data)?;
+    if let (Some((s, id, epoch)), Some((nav, _))) = (previews, navigation) {
+        let app = surface
+            .filter(|v| is_app(v) && cursor.is_none())
+            .map(|_| (id, epoch));
+        if let Some(frame) = s.present(bytes, layout, nav, app) {
+            return layout::present(out, &frame, layout);
+        }
+    }
+    layout::present(out, bytes, layout)
 }
 
 fn watch_session() -> Result<UnixStream> {
@@ -350,6 +374,7 @@ fn main() -> Result<()> {
         None,
         Layout::default(),
         None,
+        None,
     )?;
     eprintln!("M3 protected output 720x1440");
     if std::env::args().nth(1).as_deref() == Some("--protect") {
@@ -366,6 +391,7 @@ fn main() -> Result<()> {
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
     let mut state = State {
+        switcher: Default::default(),
         lease: Default::default(),
         input: Default::default(),
         nav: Navigation::default(),
@@ -451,13 +477,18 @@ fn main() -> Result<()> {
                 Ok((stream, _)) => {
                     let peer = rustix::net::sockopt::socket_peercred(&stream)?;
                     let pid = peer.pid.as_raw_nonzero().get();
-                    if peer.uid.as_raw() == 61005
-                        && state.surface.is_some()
+                    let slot = peer.uid.as_raw().wrapping_sub(61005);
+                    if (if velox_session::multi() {
+                        state.switcher.target == Some(slot) && state.nav.unlocked
+                    } else {
+                        slot == 0
+                    }) && state.surface.is_some()
                         && state.top.is_none()
-                        && velox_session::call("foreground")
-                            .is_ok_and(|v| v == format!("OK counter={pid}"))
+                        && (velox_session::multi()
+                            || velox_session::call("foreground")
+                                .is_ok_and(|v| v == format!("OK counter={pid}")))
                     {
-                        if !state.lease.attach(pid) {
+                        if !state.lease.attach(slot, pid) {
                             continue;
                         }
                         app = Some(stream.try_clone()?);
@@ -465,10 +496,11 @@ fn main() -> Result<()> {
                             stream,
                             Arc::new(Peer {
                                 application: true,
+                                slot,
                                 ..Peer::default()
                             }),
                         )?;
-                        eprintln!("M4 connected uid=61005 pid={pid}");
+                        eprintln!("M4 connected uid={} pid={pid}", peer.uid.as_raw());
                     }
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
@@ -506,6 +538,7 @@ fn main() -> Result<()> {
                 }
             }
             state.sync_task();
+            state.switch();
             mt.drain(&mut state, time);
             mt.tick(&mut state, time);
             for dev in &mut devices {
@@ -516,7 +549,12 @@ fn main() -> Result<()> {
                 };
                 for event in events {
                     // Discard queued input while the replacement shell has no lock frame.
-                    if state.active().is_none() {
+                    if state.active().is_none()
+                        && !(velox_session::multi()
+                            && state.nav.unlocked
+                            && !state.nav.locking
+                            && matches!(event.destructure(),EventSummary::Key(_,key,1) if (59..=68).contains(&key.0)))
+                    {
                         continue;
                     }
                     let serial = SERIAL_COUNTER.next_serial();
@@ -577,8 +615,16 @@ fn main() -> Result<()> {
                                 );
                             }
                         }
+                        EventSummary::Key(_, key, 1)
+                            if velox_session::multi() && (65..=67).contains(&key.0) =>
+                        {
+                            mt.cancel(&mut state);
+                            state.select(u32::from(key.0 - 65), state.switcher.dark);
+                        }
                         EventSummary::Key(_, KeyCode::KEY_F10, 1) if state.nav.unlocked => {
                             mt.cancel(&mut state);
+                            eprintln!("M6 shield requested");
+                            state.switcher = Default::default();
                             state.nav = Navigation {
                                 locking: true,
                                 ..Default::default()
@@ -596,6 +642,13 @@ fn main() -> Result<()> {
                             pending = Some(Instant::now());
                             xy = state.layout.local(raw_xy).into();
                             visible = false;
+                        }
+                        #[cfg(feature = "touch-test")]
+                        EventSummary::Key(_, KeyCode::KEY_F11, 1)
+                            if velox_session::multi() && state.nav.unlocked && state.nav.hidden =>
+                        {
+                            state.switcher.trim();
+                            std::fs::write("/run/velox-display/test-pressure", b"1")?;
                         }
                         #[cfg(feature = "touch-test")]
                         EventSummary::Key(_, KeyCode::KEY_F11, 1)
@@ -669,13 +722,15 @@ fn main() -> Result<()> {
             if state.dirty && state.nav.pending.is_none() {
                 #[cfg(any(feature = "touch-test", feature = "mobile-probe"))]
                 let before = Instant::now();
+                let active = state.active().cloned();
                 render(
                     &mut renderer,
                     &mut output,
-                    state.active(),
+                    active.as_ref(),
                     visible.then_some(((xy[0] * 2.) as i32, (xy[1] * 2.) as i32)),
                     state.layout,
                     Some((&state.nav, state.surface.as_ref())),
+                    Some((&mut state.switcher, state.lease.slot, state.lease.epoch)),
                 )?;
                 #[cfg(feature = "mobile-probe")]
                 eprintln!("M0 pixman_present_us={}", before.elapsed().as_micros());
@@ -691,6 +746,19 @@ fn main() -> Result<()> {
                         state.layout.revision,
                         is_app(surface)
                     );
+                }
+                #[cfg(feature = "touch-test")]
+                if velox_session::multi() {
+                    let plane = if state.nav.locking {
+                        "shield"
+                    } else if !state.nav.unlocked {
+                        "locked"
+                    } else if state.active().is_some_and(is_app) {
+                        "app"
+                    } else {
+                        "shell"
+                    };
+                    eprintln!("M6 presented plane={plane} slot={}", state.lease.slot);
                 }
                 state.dirty = false;
             }
@@ -712,6 +780,7 @@ fn main() -> Result<()> {
         }
         let _ = shell.shutdown(Shutdown::Both);
         state.input.focus(None);
+        state.switcher = Default::default();
         state.nav = Navigation::default();
         state.window = None;
         state.top = None;
@@ -722,6 +791,7 @@ fn main() -> Result<()> {
             None,
             None,
             Layout::default(),
+            None,
             None,
         )?;
         eprintln!("M5 shield active");
