@@ -1,5 +1,6 @@
-"""Drive the real QEMU input bus. All coordinates and contents are synthetic."""
+"""Drive the real QEMU input bus. Synthetic suite or recorded PJD110 gestures."""
 from pathlib import Path
+import os
 import re
 import time
 from display import command, capture, key, click
@@ -72,6 +73,16 @@ tap(360,1260)
 capture("home",360,1170,"ffffff")
 tap(114,1226)
 capture("zero",360,348,"475569",digit="ffffff")
+if os.environ.get("M1_CASE") == "pjd110":
+    import sys
+    sys.path.insert(0, "/src/tools/02-m1")
+    from replay import run
+    run(event, point, send, rotate, log, wait)
+    key("esc")
+    wait("desktop focus=launcher")
+    key("f12")
+    sys.exit(0)
+
 start = len(log())
 for i in range(100):
     tap(360,1056)
