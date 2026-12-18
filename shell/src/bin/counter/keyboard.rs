@@ -126,14 +126,25 @@ impl Editor {
                 w: width,
             })
         };
-        for (i, (code, label)) in [
-            (FIELD, "A"),
-            (FIELD + 1, "B"),
-            (FIELD + 2, "PIN"),
-            (SELECT, "All"),
-            (SAVE, "Save"),
-            (EXIT, "Exit"),
-        ]
+        for (i, (code, label)) in if self.web {
+            [
+                (321, "Copy"),
+                (322, "Paste"),
+                (EMOJI, "🙂"),
+                (SELECT, "All"),
+                (HIDE, "Hide"),
+                (EXIT, "Exit"),
+            ]
+        } else {
+            [
+                (FIELD, "A"),
+                (FIELD + 1, "B"),
+                (FIELD + 2, "PIN"),
+                (SELECT, "All"),
+                (SAVE, "Save"),
+                (EXIT, "Exit"),
+            ]
+        }
         .into_iter()
         .enumerate()
         {
@@ -186,7 +197,13 @@ impl Editor {
         if !self.pre.is_empty() {
             let (cx, cy) = self.caret(l);
             let x = if l.wide() { 724 } else { cx.clamp(24, w - 672) };
-            let y = if l.wide() { 88 } else { cy + 60 };
+            let y = if l.wide() {
+                88
+            } else if self.web {
+                l.size().1 - 868
+            } else {
+                cy + 60
+            };
             for (i, word) in words(&self.pre).iter().enumerate() {
                 add(FIRST + i as u32, word, x + 216 * i as i32, y, 200);
             }

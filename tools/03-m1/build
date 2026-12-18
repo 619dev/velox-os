@@ -1,0 +1,15 @@
+#!/bin/bash
+# Offline build. Only the lab image includes fault-injection keys.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mode=${1:-normal}
+[[ $mode == normal || $mode == lab ]]
+mkdir -p out/03m1
+test -d out/03m1/vendor
+shasum -a 256 -c tools/03-m1/inputs.lock
+openssl pkeyutl -verify -pubin -inkey tools/03-m0/fixture.pub -rawin -in tools/03-m0/page.html -sigfile tools/03-m0/page.sig
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/03m1:/proof" -e MODE="$mode" "$(cat tools/m6/builder.id)" bash -ec '
+for s in compile prepare install disk; do bash /src/tools/03-m1/$s; done
+cd /proof
+sha256sum Image initrd.img root.raw >SHA256SUMS
+'

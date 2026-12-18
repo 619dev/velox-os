@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+ln -s /src/images/debian /guest
+mkdir root bundle
+(cd /src/out/m1 && sha256sum -c root.sha256)
+tar xf /src/out/m1/root.tar -C root
+mkdir root/pool
+cp /proof/fonts-noto-color-emoji_*.deb root/pool/
+(cd /src/out/03m0/debs && sha256sum -c /src/tools/03-m0/debs.lock)
+while read -r hash name; do cp "/src/out/03m0/debs/$name" root/pool/; done </src/tools/03-m0/debs.lock
+printf '#!/bin/sh\nexit 101\n' >root/usr/sbin/policy-rc.d
+chmod +x root/usr/sbin/policy-rc.d
+chroot root sh -ec 'DEBIAN_FRONTEND=noninteractive apt-get --no-install-recommends -y install /pool/*.deb'
+rm -r root/pool
+label=M6
+source <(sed -n '25,37p' /src/tools/m1/assemble.sh)
+cp /src/out/03m0/A1/{Image,initrd.img} /proof/

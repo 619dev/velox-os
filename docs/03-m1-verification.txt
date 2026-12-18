@@ -1,0 +1,151 @@
+cycles serial d520c06ce4322bcac0923c75dfd4853ca31f0a78ff31576797ed434e5a85c7aa host 853985fd0f9234e1bde1a046198961a80450da3a22a03a753ed26b26ea44b30a
+30 desktop returns, no stale Web presentation after focus return
+cold 36.426
+CYCLE 1
+cold 22.531
+CYCLE 2
+cold 21.269
+CYCLE 3
+cold 24.068
+CYCLE 4
+cold 19.745
+CYCLE 5
+cold 21.341
+CYCLE 6
+cold 18.947
+CYCLE 7
+cold 24.136
+CYCLE 8
+cold 32.525
+CYCLE 9
+cold 31.971
+CYCLE 10
+cold 36.212
+CYCLE 11
+cold 31.518
+CYCLE 12
+cold 29.621
+CYCLE 13
+cold 30.172
+CYCLE 14
+cold 25.738
+CYCLE 15
+cold 22.915
+CYCLE 16
+cold 23.662
+CYCLE 17
+cold 22.338
+CYCLE 18
+cold 28.253
+CYCLE 19
+cold 30.358
+CYCLE 20
+cold 29.59
+CYCLE 21
+cold 31.0
+CYCLE 22
+cold 28.458
+CYCLE 23
+cold 31.41
+CYCLE 24
+cold 26.861
+CYCLE 25
+cold 28.725
+CYCLE 26
+cold 26.916
+CYCLE 27
+cold 28.485
+CYCLE 28
+cold 26.718
+CYCLE 29
+cold 28.848
+CYCLE 30
+PASS cycles
+empty groups [('1', 'closed'), ('3', 'closed'), ('4', 'closed'), ('5', 'closed'), ('6', 'closed'), ('7', 'closed'), ('8', 'closed'), ('9', 'closed'), ('10', 'closed'), ('11', 'closed'), ('12', 'closed'), ('13', 'closed'), ('14', 'closed'), ('15', 'closed'), ('16', 'closed'), ('17', 'closed'), ('18', 'closed'), ('19', 'closed'), ('20', 'closed'), ('21', 'closed'), ('22', 'closed'), ('23', 'closed'), ('24', 'closed'), ('25', 'closed'), ('26', 'closed'), ('27', 'closed'), ('28', 'closed'), ('29', 'closed'), ('30', 'closed'), ('31', 'closed')]
+editing serial 1c63519b8eba9d0516dd61913d43c66b35b3fdc853f5187a55efef036d67015c host f3e641f5af2c6b79f6825633b565183a59d3bf6da845144a9b09995467a3f167
+cold 35.654
+EDIT 1 0
+EDIT 2 1
+EDIT 3 2
+EDIT 4 3
+EDIT 5 0
+EDIT 6 1
+EDIT 7 2
+EDIT 8 3
+EDIT 9 0
+EDIT 10 1
+EDIT 11 2
+EDIT 12 3
+EDIT 13 0
+EDIT 14 1
+EDIT 15 2
+EDIT 16 3
+EDIT 17 0
+EDIT 18 1
+EDIT 19 2
+EDIT 20 3
+PASS editing
+empty groups [('1', 'closed')]
+freeze serial ab831538e502d6494e698d62de6a07fd86bea534a07b7e23d4391aa001fcfb57 host 694b21493a6ec6f9d1572ce8030494c2e3efffab5e2cfaeef0f937e182920e03
+frozen_s 31.01 members 15 beats 145
+frozen_s 31.084 members 15 beats 192
+frozen_s 31.019 members 15 beats 228
+frozen_s 31.104 members 15 beats 267
+frozen_s 31.087 members 17 beats 306
+frozen_s 31.002 members 17 beats 343
+frozen_s 31.059 members 17 beats 380
+frozen_s 31.054 members 17 beats 415
+frozen_s 31.002 members 17 beats 453
+frozen_s 31.041 members 17 beats 488
+cold 31.654
+FREEZE 1 [('15', '145'), ('15', '145')]
+FREEZE 2 [('15', '192'), ('15', '192')]
+FREEZE 3 [('15', '228'), ('15', '228')]
+FREEZE 4 [('15', '267'), ('15', '267')]
+FREEZE 5 [('17', '306'), ('17', '306')]
+FREEZE 6 [('17', '343'), ('17', '343')]
+FREEZE 7 [('17', '380'), ('17', '380')]
+FREEZE 8 [('17', '415'), ('17', '415')]
+FREEZE 9 [('17', '453'), ('17', '453')]
+FREEZE 10 [('17', '488'), ('17', '488')]
+PASS freeze
+empty groups [('1', 'closed')]
+faults serial ce73e4ddf7c742cb99fbd27670951c97789ac1febc22f17e1f1f373cef5a64cc host 2ee2b73452bef150f7f79ff44d583163a1f03260750f5332d37e94e89b4aa94e
+cold 30.688
+FAULT 1 page 0.41799900000023626
+cold 18.49
+FAULT 1 renderer 0.3339170839999497
+cold 18.795
+FAULT 1 host 0.2527349160000085
+cold 17.761
+FAULT 2 page 0.2523711250000815
+cold 16.301
+FAULT 2 renderer 0.3336047499997221
+cold 19.039
+FAULT 2 host 0.2532505829999536
+cold 18.773
+FAULT 3 page 0.33868158300037976
+cold 19.062
+FAULT 3 renderer 0.3413975839998784
+cold 16.584
+FAULT 3 host 0.2535902919998989
+cold 17.567
+FAULT 4 page 0.25238166700000875
+cold 18.82
+FAULT 4 renderer 0.25310991700007435
+cold 17.182
+FAULT 4 host 0.5202059590001227
+cold 19.691
+FAULT 5 page 0.25347083299993756
+cold 17.793
+FAULT 5 renderer 0.41867550000006304
+cold 23.273
+FAULT 5 host 0.42263979200015456
+PASS faults
+empty groups [('1', 'ui-timeout'), ('3', 'exit'), ('4', 'exit'), ('5', 'ui-timeout'), ('6', 'exit'), ('7', 'exit'), ('8', 'ui-timeout'), ('9', 'exit'), ('10', 'exit'), ('11', 'ui-timeout'), ('12', 'exit'), ('13', 'exit'), ('14', 'ui-timeout'), ('15', 'exit'), ('16', 'exit')]
+audit serial 8ba639f4f3f0f2f49cc92f5a26c522e2c10b1ce63daa4cc04f8b4e06cf9b3b31 host 713122e1650684777c67c76afd0c3e3aaac4e04edfee2497904611e089206f9c
+W1 isolation uid=61008 directory origin cache cookie device PASS 1555.38
+W1 isolation uid=61009 directory origin cache cookie device PASS 1571.176
+PASS audit
+empty groups []
+03-01 PASS

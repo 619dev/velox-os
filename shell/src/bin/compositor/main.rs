@@ -627,6 +627,11 @@ fn main() -> Result<()> {
                             mt.cancel(&mut state);
                             state.select(u32::from(key.0 - 65), state.switcher.dark);
                         }
+                        EventSummary::Key(_, KeyCode::KEY_F12, 1)
+                            if velox_session::web() && state.nav.unlocked =>
+                        {
+                            state.select(3, state.switcher.dark)
+                        }
                         EventSummary::Key(_, KeyCode::KEY_F10, 1) if state.nav.unlocked => {
                             mt.cancel(&mut state);
                             eprintln!("M6 shield requested");
@@ -765,6 +770,23 @@ fn main() -> Result<()> {
                         "shell"
                     };
                     eprintln!("M6 presented plane={plane} slot={}", state.lease.slot);
+                }
+                if velox_session::web()
+                    && state.lease.slot == 3
+                    && active.as_ref().is_some_and(is_app)
+                {
+                    state.notify(true, 35, 0);
+                }
+                #[cfg(feature = "web-test")]
+                if velox_session::web() && state.nav.unlocked {
+                    eprintln!(
+                        "W1 present {}",
+                        if active.as_ref().is_some_and(is_app) {
+                            state.lease.slot.to_string()
+                        } else {
+                            "home".into()
+                        }
+                    );
                 }
                 state.dirty = false;
             }

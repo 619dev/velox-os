@@ -297,7 +297,7 @@ impl Canvas {
                 fill,
             );
             let cx = x + width / 2;
-            if d.overlay == 2 && (100..=112).contains(&id) {
+            if d.overlay == 2 && (100..=113).contains(&id) {
                 if id >= 110 {
                     text(&mut p, &self.bold, "×", cx, y + 126, 44., fg);
                     continue;
@@ -327,7 +327,7 @@ impl Canvas {
                 text(
                     &mut p,
                     &self.bold,
-                    ["D", "+", "≡"][id - 100],
+                    ["D", "+", "≡", "W"][id - 100],
                     x + 72,
                     y + 128,
                     50.,
@@ -355,7 +355,9 @@ impl Canvas {
                 continue;
             }
             if height > 150 {
-                let icon = [0x005bb8, 0x644798, 0x11776c, 0x934433, 0x475569, 0x644798][index];
+                let icon = [
+                    0x005bb8, 0x644798, 0x11776c, 0x934433, 0x475569, 0x644798, 0x11776c,
+                ][index];
                 panel(
                     &mut p,
                     (cx - 46) as f32,
@@ -369,7 +371,7 @@ impl Canvas {
                     &mut p,
                     &self.bold,
                     if velox_session::multi() {
-                        ["+", "D", "≡", "⚙", "L", "◐"][index]
+                        ["+", "D", "≡", "⚙", "L", "◐", "W"][index]
                     } else {
                         ["+", "◐", "⚙", "L"][index]
                     },

@@ -159,6 +159,13 @@ impl Desktop {
                 ],
             },
         };
+        if velox_session::web()
+            && self.overlay == 0
+            && self.page == Page::Home
+            && velox_session::multi()
+        {
+            rows.push((103, "Web"));
+        }
         let (w, h) = self.layout.size();
         let dock = self.overlay == 0 && self.page == Page::Home;
         let wide = w > h;

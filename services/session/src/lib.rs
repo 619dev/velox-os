@@ -90,6 +90,12 @@ pub fn task(request: &str) -> io::Result<String> {
     line(&mut s)
 }
 
+/// Only images carrying the verified fixture expose a Web task.
+pub fn web() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::path::Path::new("/etc/velox-web").exists())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

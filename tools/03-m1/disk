@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+install -m755 target/release/{counter,taskd,desktop,ime,compositor} root/usr/lib/velox/
+install -m755 target/release/counter root/usr/lib/velox/web-host
+truncate -s 8G /proof/new.raw
+mkfs.ext4 -q -m 1 -d root /proof/new.raw
+e2fsck -fn /proof/new.raw
+mv /proof/new.raw /proof/root.raw

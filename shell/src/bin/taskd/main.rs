@@ -122,10 +122,20 @@ impl Task {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
         fs::write(cg.join("cgroup.freeze"), "0")?;
+        if id == 3 && velox_session::web() {
+            if cg.join("memory.max").exists() {
+                fs::write(cg.join("memory.max"), "805306368")?;
+            }
+            if cg.join("pids.max").exists() {
+                fs::write(cg.join("pids.max"), "256")?;
+            }
+        }
         let uid = 61005 + id;
         let (mut channel, end) = UnixStream::pair()?;
         channel.set_nonblocking(true)?;
-        let mut cmd = Command::new(if id == 0 || multi() && id <= 2 {
+        let mut cmd = Command::new(if id == 3 && velox_session::web() {
+            "/usr/lib/velox/web-host"
+        } else if id == 0 || multi() && id <= 2 {
             "/usr/lib/velox/counter"
         } else {
             "/usr/lib/velox/taskd"
@@ -200,6 +210,7 @@ impl Task {
             self.progress = self.since;
             self.heartbeat = self.since;
             self.tick = 0;
+            self.sent = self.since;
         }
         eprintln!(
             "T2 id={} epoch={} seq={} phase={next:?} beats={}",
@@ -244,6 +255,14 @@ impl Task {
                 let freeze = self.phase == Freezing;
                 if flag(&self.cg, "frozen")? == freeze {
                     self.change(if freeze { "stopped" } else { "running" })?;
+                    if self.id == 3 && velox_session::web() {
+                        let tasks = fs::read_to_string(self.cg.join("cgroup.procs"))?;
+                        eprintln!(
+                            "W1 group frozen={freeze} members={} beats={}",
+                            tasks.lines().count(),
+                            self.beats
+                        );
+                    }
                 }
                 return Ok(());
             }
@@ -253,8 +272,18 @@ impl Task {
                 }
                 return Ok(());
             }
-            Back if age >= Duration::from_secs(5) => return self.change("timer"),
-            Starting if age >= Duration::from_secs(10) => return self.retire("frame-timeout"),
+            // Never freeze a Web host midway through renderer teardown. Wait for
+            // fresh page progress after the grace period or let its watchdog fire.
+            Back if age >= Duration::from_secs(5)
+                && (self.id != 3
+                    || !velox_session::web()
+                    || self.progress >= self.since + Duration::from_secs(5)) =>
+            {
+                return self.change("timer");
+            }
+            Starting if age >= Duration::from_secs(if self.id == 3 { 60 } else { 10 }) => {
+                return self.retire("frame-timeout");
+            }
             _ => {}
         }
         if !self.waiting && self.sent.elapsed() >= Duration::from_millis(250) {
@@ -272,7 +301,9 @@ impl Task {
                     self.heartbeat = Instant::now();
                     self.beats += 1;
                     self.waiting = false;
-                    if self.progress.elapsed() >= Duration::from_secs(4) {
+                    if self.progress.elapsed()
+                        >= Duration::from_secs(if self.id == 3 { 15 } else { 4 })
+                    {
                         return self.retire("ui-timeout");
                     }
                 }
@@ -288,6 +319,7 @@ impl Task {
 }
 #[derive(Default)]
 struct Registry {
+    web_starts: velox_session::Budget,
     tasks: BTreeMap<u32, Task>,
     epoch: u64,
     low: bool,
@@ -322,7 +354,11 @@ impl Registry {
         let root = uid == 0;
         let display = uid == 61004 && multi();
         if *op == "list" && multi() && (uid == 61002 || display || root) {
-            let mut tasks: Vec<_> = self.tasks.values().filter(|t| t.id <= 2).collect();
+            let mut tasks: Vec<_> = self
+                .tasks
+                .values()
+                .filter(|t| t.id <= 2 || t.id == 3 && velox_session::web())
+                .collect();
             tasks.sort_by_key(|t| std::cmp::Reverse(t.last));
             let mut reply = format!("OK {}", self.trim);
             for t in tasks {
@@ -357,7 +393,9 @@ impl Registry {
             .first()
             .and_then(|s| s.parse::<u32>().ok())
             .filter(|&id| {
-                id == 0 || display && id <= 2 || root && cfg!(feature = "touch-test") && id <= 5
+                id == 0
+                    || display && (id <= 2 || id == 3 && velox_session::web())
+                    || root && cfg!(feature = "touch-test") && id <= 5
             })
         else {
             return Ok("ERR TASK".into());
@@ -374,6 +412,9 @@ impl Registry {
             }
             if self.low {
                 return Ok("ERR PRESSURE".into());
+            }
+            if id == 3 && velox_session::web() && !self.web_starts.allow(Instant::now()) {
+                return Ok("ERR RATE_LIMIT".into());
             }
             self.epoch += 1;
             self.tasks.insert(id, Task::spawn(id, self.epoch, dark)?);
@@ -415,7 +456,10 @@ impl Registry {
                 if transition(t.phase, op).is_none() {
                     return Ok("ERR STATE".into());
                 }
-                if *op == "frame" && (id == 0 || multi() && id <= 2) && root {
+                if *op == "frame"
+                    && (id == 0 || multi() && (id <= 2 || id == 3 && velox_session::web()))
+                    && root
+                {
                     return Ok("ERR UID".into());
                 }
                 t.change(op)?;

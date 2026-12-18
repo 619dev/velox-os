@@ -21,7 +21,7 @@ impl Desktop {
                 let id = p.next()?.parse::<usize>().ok()?;
                 let epoch = p.next()?.parse().ok()?;
                 let phase = p.nth(1)?.to_string();
-                (id < 3).then_some(Card { id, epoch, phase })
+                (id < 4).then_some(Card { id, epoch, phase })
             })
             .collect();
         if self.cards != cards {
@@ -38,23 +38,33 @@ impl Desktop {
         let mut items = vec![];
         for (i, c) in self.cards.iter().enumerate() {
             let x = if wide {
-                32 + i as i32 * ((w - 48) / 3)
+                32 + i as i32 * ((w - 48) / self.cards.len().max(3) as i32)
             } else {
                 32
             };
             let y = if wide {
                 218.min(h - 452)
+            } else if self.cards.len() > 3 {
+                176 + i as i32 * 220
             } else {
                 268 + i as i32 * 252
             };
-            let width = if wide { (w - 48) / 3 - 16 } else { w - 64 };
+            let width = if wide {
+                (w - 48) / self.cards.len().max(3) as i32 - 16
+            } else {
+                w - 64
+            };
             items.push(Item {
                 id: 100 + c.id,
-                label: ["Draft", "Counter", "List"][c.id],
+                label: ["Draft", "Counter", "List", "Web"][c.id],
                 x,
                 y,
                 w: width - 120,
-                h: 220,
+                h: if !wide && self.cards.len() > 3 {
+                    204
+                } else {
+                    220
+                },
             });
             items.push(Item {
                 id: 110 + c.id,
@@ -62,7 +72,11 @@ impl Desktop {
                 x: x + width - 104,
                 y,
                 w: 104,
-                h: 220,
+                h: if !wide && self.cards.len() > 3 {
+                    204
+                } else {
+                    220
+                },
             });
         }
         items.push(Item {
@@ -102,7 +116,7 @@ impl Desktop {
 fn card_targets_do_not_overlap() {
     for (w, h) in [(320, 640), (360, 720), (360, 800), (390, 844), (430, 932)] {
         for (width, height) in [(w, h), (h, w)] {
-            for n in 0..=3 {
+            for n in 0..=4 {
                 let d = Desktop {
                     page: Page::Home,
                     overlay: 2,

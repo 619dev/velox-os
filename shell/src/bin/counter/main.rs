@@ -5,6 +5,7 @@ mod editor;
 #[cfg(feature = "touch-test")]
 mod exercise;
 mod keyboard;
+mod web;
 use std::{os::unix::net::UnixStream, time::Duration};
 use velox_shell::mobile::{Layout, Tap, client::velox_layout_v1::VeloxLayoutV1 as LayoutProxy};
 use velox_shell::{APP_SOCKET, Result};
@@ -22,6 +23,12 @@ use velox_shell::ui::*;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 #[derive(Default)]
 struct Counter {
+    web: Option<web::Web>,
+    web_font: u32,
+    clip: String,
+    ack_due: Option<std::time::Instant>,
+    #[cfg(feature = "web-test")]
+    fault: u32,
     slot: Option<u32>,
     dark: bool,
     editor: editor::Editor,
@@ -46,12 +53,21 @@ impl Counter {
     }
     fn feedback(&mut self, _id: Option<usize>) {}
     fn navigate(&mut self, action: u32, serial: u32) {
+        if action == 35 {
+            self.ack_due = None;
+            return;
+        }
+        if self.web.is_some() && (32..=34).contains(&action) {
+            self.web_font = 16 + (action - 32) * 2;
+            self.dirty = true;
+            return;
+        }
         if action == 30 || action == 31 {
             self.dark = action == 31;
             self.dirty = true;
             return;
         }
-        if action == 0 && self.slot == Some(0) && !self.editor.shown {
+        if action == 0 && matches!(self.slot, Some(0 | 3)) && !self.editor.shown {
             if let Some(c) = &self.channel {
                 c.back_result(serial);
             }
@@ -76,7 +92,10 @@ impl Counter {
     }
     fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
         if self.editor.open {
-            return self.editor.hit(self.layout, (px, py));
+            return self
+                .editor
+                .hit(self.layout, (px, py))
+                .or_else(|| self.web.as_ref().map(|_| 400));
         }
         if self.slot == Some(2) {
             return Some(400);
@@ -96,6 +115,18 @@ impl Counter {
         }
     }
     fn activate(&mut self, n: usize) {
+        if self.web.is_some() && matches!(n, 400..=402) {
+            self.count = match n {
+                401 => (self.count + 1).min(32),
+                402 => self.count.saturating_sub(1),
+                _ => {
+                    self.edit(editor::OPEN);
+                    0
+                }
+            };
+            self.dirty = true;
+            return;
+        }
         if self.editor.open {
             self.edit(n as u32);
             return;
@@ -335,6 +366,24 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
                 s.activate(if key == 103 { 402 } else { 401 });
                 return;
             }
+            #[cfg(feature = "web-test")]
+            if s.web.is_some() && matches!(key, 70 | 110 | 111) {
+                if key == 70 {
+                    eprintln!("W1 inject host");
+                    std::process::exit(70);
+                }
+                s.fault = key;
+                return;
+            }
+            if s.web.is_some() && matches!(key, 15 | 107 | 104 | 109) {
+                match key {
+                    104 => s.edit(321),
+                    109 => s.edit(322),
+                    107 => s.closed = true,
+                    _ => {}
+                }
+                return;
+            }
             if s.editor.open {
                 s.hardware(key);
                 return;
@@ -361,7 +410,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
 impl Counter {
     fn draw(&self, font: &Font, dark: bool) -> Vec<u8> {
         if self.editor.open {
-            return self.editor.draw(self.layout, font, dark);
+            let p = self.editor.draw(self.layout, font, dark);
+            return if self.web.is_some() {
+                self.web_draw(p)
+            } else {
+                p
+            };
         }
         let (bg, fg, muted, accent, on, surface) = if dark {
             (0x101418, 0xf2f5f8, 0xb6c2cf, 0x8fc5ff, 0x092644, 0x1b222a)
@@ -561,6 +615,10 @@ fn heartbeat(
     Ok(())
 }
 fn main() -> Result<()> {
+    #[cfg(feature = "web-test")]
+    if std::env::args().nth(1).as_deref() == Some("--audit") {
+        return web::audit();
+    }
     let (tx, rx) = std::sync::mpsc::channel();
     let tick = std::sync::Arc::new(std::sync::Mutex::new(std::time::Instant::now()));
     let progress = tick.clone();
@@ -585,7 +643,11 @@ fn main() -> Result<()> {
     };
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut app)?;
-    if slot.is_none() || slot == Some(0) {
+    if slot == Some(3) {
+        app.web = Some(web::Web::start());
+        app.editor.web = true;
+    }
+    if slot.is_none() || matches!(slot, Some(0 | 3)) {
         let e = &mut app.editor;
         e.text = Some(
             e.manager
@@ -594,20 +656,22 @@ fn main() -> Result<()> {
                 .get_text_input(e.seat.as_ref().ok_or("missing seat")?, &q, ()),
         );
         eprintln!("Draft application manager isolated");
-        match draft::Draft::read(std::path::Path::new(draft::ROOT)) {
-            Ok(saved) => {
-                eprintln!(
-                    "Draft recovered rev={} selected={}",
-                    saved.revision,
-                    !saved.fields[saved.current].range().is_empty()
-                );
-                e.draft = saved;
-                e.status = "Restored";
+        if slot != Some(3) {
+            match draft::Draft::read(std::path::Path::new(draft::ROOT)) {
+                Ok(saved) => {
+                    eprintln!(
+                        "Draft recovered rev={} selected={}",
+                        saved.revision,
+                        !saved.fields[saved.current].range().is_empty()
+                    );
+                    e.draft = saved;
+                    e.status = "Restored";
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => e.status = "Read failed",
             }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => e.status = "Read failed",
         }
-        if slot == Some(0) {
+        if matches!(slot, Some(0 | 3)) {
             e.start(app.layout);
         }
     }
@@ -621,6 +685,7 @@ fn main() -> Result<()> {
     let name = match slot {
         Some(0) => "Draft",
         Some(2) => "List",
+        Some(3) => "Web",
         _ => "Counter",
     };
     top.set_app_id(format!("org.velox.{name}"));
@@ -631,7 +696,9 @@ fn main() -> Result<()> {
         FontSettings::default(),
     )?;
     while !lease.is_finished() {
-        *tick.lock().unwrap() = std::time::Instant::now();
+        if app.web.is_none() || app.web_poll()? {
+            *tick.lock().unwrap() = std::time::Instant::now();
+        }
         if let Some(guard) = queue.prepare_read() {
             if let Err(err) = guard.read() {
                 if !matches!(&err,wayland_client::backend::WaylandError::Io(e) if e.kind()==std::io::ErrorKind::WouldBlock)
@@ -641,7 +708,7 @@ fn main() -> Result<()> {
             }
         }
         queue.dispatch_pending(&mut app)?;
-        if app.closed || slot == Some(0) && !app.editor.open {
+        if app.closed || matches!(slot, Some(0 | 3)) && !app.editor.open {
             break;
         }
         #[cfg(feature = "touch-test")]
@@ -660,6 +727,9 @@ fn main() -> Result<()> {
                 app.layout,
                 &app.draw(&font, app.dark),
             )?;
+            if app.web.is_some() && app.editor.focused() {
+                app.ack_due.get_or_insert_with(std::time::Instant::now);
+            }
             app.dirty = false;
             #[cfg(feature = "touch-test")]
             if app.editor.open {

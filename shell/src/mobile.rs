@@ -114,7 +114,7 @@ impl Tap {
                 self.swipe = self
                     .candidate
                     .filter(|(_, _, _, n)| {
-                        velox_session::multi() && ((100..103).contains(n) || *n == 400)
+                        velox_session::multi() && ((100..104).contains(n) || *n == 400)
                     })
                     .map(|(f, x, y, n)| (f, x, y, n, y));
             }
@@ -137,7 +137,7 @@ impl Tap {
                 if let Some((finger, _, from, n, to)) = self.swipe.take() {
                     if finger == id && self.contacts.is_empty() && (from - to).abs() >= 52. {
                         self.candidate = None;
-                        if (100..103).contains(&n) && from > to {
+                        if (100..104).contains(&n) && from > to {
                             return Some(n + 10);
                         }
                         if n == 400 {

@@ -17,6 +17,7 @@ pub const FIELD: u32 = 310;
 pub const OPEN: u32 = 320;
 #[derive(Default)]
 pub struct Editor {
+    pub web: bool,
     pub manager: Option<Manager>,
     pub seat: Option<wl_seat::WlSeat>,
     pub text: Option<ti::ZwpTextInputV3>,
@@ -40,6 +41,9 @@ pub struct Editor {
     pub test: super::exercise::Suite,
 }
 impl Editor {
+    pub fn focused(&self) -> bool {
+        self.entered
+    }
     pub fn field(&self) -> &Field {
         if self.password {
             &self.secret
@@ -182,6 +186,27 @@ impl Editor {
 }
 impl Counter {
     pub fn edit(&mut self, k: u32) {
+        if self.web.is_some() {
+            self.count = 0;
+            match k {
+                321 => {
+                    let f = self.editor.field();
+                    self.clip = f.body[f.range()].to_string();
+                    eprintln!("W1 copy nonempty={}", !self.clip.is_empty());
+                    return;
+                }
+                322 => {
+                    if !self.clip.is_empty() {
+                        self.editor.apply(&self.clip, 0);
+                        self.dirty = true;
+                        eprintln!("W1 paste");
+                    }
+                    return;
+                }
+                SAVE | FIELD..=312 => return,
+                _ => {}
+            }
+        }
         if let Some(ch) = &self.channel {
             self.editor.key(k, self.layout, ch);
         }
@@ -275,6 +300,7 @@ impl Dispatch<ti::ZwpTextInputV3, ()> for Counter {
                 }
             }
             ti::Event::Leave { .. } => {
+                s.ack_due = None;
                 d.entered = false;
                 d.hide();
                 d.secret = Field::default();

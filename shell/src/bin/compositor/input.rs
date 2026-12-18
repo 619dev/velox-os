@@ -18,6 +18,7 @@ type TextManager = tm::ZwpTextInputManagerV3;
 type MethodManager = mm::ZwpInputMethodManagerV2;
 #[derive(Default)]
 pub struct Bridge {
+    texts: Vec<(Text, u32)>,
     text: Option<Text>,
     focus: Option<WlSurface>,
     method: Option<Method>,
@@ -97,7 +98,7 @@ impl Bridge {
             is_app(s)
                 && s.client()
                     .and_then(|c| c.get_data::<Peer>().map(|p| p.slot))
-                    == Some(0)
+                    .is_some_and(|id| id == 0 || id == 3 && velox_session::web())
         });
         if self.focus == next {
             return;
@@ -107,8 +108,16 @@ impl Bridge {
             if let Some(f) = self.focus.take().filter(|f| f.is_alive()) {
                 t.leave(&f);
             }
-            if let Some(f) = &next {
-                t.enter(f);
+        }
+        self.text = None;
+        self.texts.retain(|(t, _)| t.is_alive());
+        if let Some(f) = &next {
+            if let Some((t, seq)) = self.texts.iter().find(|(t, _)| t.client() == f.client()) {
+                self.text = Some(t.clone());
+                self.client_seq = *seq;
+                if self.method.is_some() {
+                    t.enter(f);
+                }
             }
         }
         self.focus = next;
@@ -183,14 +192,19 @@ impl Dispatch<TextManager, ()> for State {
     ) {
         if let tm::Request::GetTextInput { id, .. } = r {
             let t = i.init(id, ());
-            if s.input.text.as_ref().is_some_and(|old| old.is_alive()) {
+            let b = &mut s.input;
+            b.texts.retain(|(text, _)| text.is_alive());
+            if b.texts.iter().any(|(text, _)| text.client() == t.client()) {
                 return;
             }
-            s.input.reset();
-            s.input.client_seq = 0;
-            if let Some(f) = s.input.focus.as_ref().filter(|_| s.input.method.is_some()) {
+            b.texts.push((t.clone(), 0));
+            let Some(f) = b.focus.as_ref().filter(|f| f.client() == t.client()) else {
+                return;
+            };
+            if b.method.is_some() {
                 t.enter(f);
             }
+            b.client_seq = 0;
             s.input.text = Some(t);
         }
     }
@@ -229,6 +243,12 @@ impl Dispatch<Text, ()> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
+        // Commits after leave still advance that client's serial, never another client's.
+        if matches!(r, ti::Request::Commit) {
+            if let Some((_, seq)) = s.input.texts.iter_mut().find(|(text, _)| text == t) {
+                *seq = seq.wrapping_add(1);
+            }
+        }
         if s.input.text.as_ref() != Some(t) {
             return;
         }

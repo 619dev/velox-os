@@ -11,13 +11,18 @@ pub(super) struct Switcher {
     cards: Vec<(usize, u32)>,
     trim: u64,
     pub dark: bool,
+    pub font: u32,
     sampled: Option<Instant>,
     conserve: bool,
     images: BTreeMap<u32, (u64, Vec<u8>)>,
 }
 impl State {
     pub fn select(&mut self, slot: u32, dark: bool) {
-        if !multi() || !self.nav.unlocked || self.nav.locking || slot > 2 {
+        if !multi()
+            || !self.nav.unlocked
+            || self.nav.locking
+            || slot > if velox_session::web() { 3 } else { 2 }
+        {
             return;
         }
         let replaced = self.switcher.pending.is_some() || self.switcher.started.is_some();
@@ -57,8 +62,8 @@ impl State {
             return;
         }
         match code {
-            100..=102 => self.select(code % 10, self.switcher.dark),
-            110..=112 if self.nav.overlay == Some(gesture::Action::Recent) => {
+            100..=103 => self.select(code % 10, self.switcher.dark),
+            110..=113 if self.nav.overlay == Some(gesture::Action::Recent) => {
                 let id = code % 10;
                 if self.switcher.cards.iter().any(|(_, slot)| *slot == id) {
                     self.close_slot(id);
@@ -70,10 +75,11 @@ impl State {
                 self.switcher.dark = code == 201;
                 self.switcher.cards.clear();
             }
-            210..=218 => self
+            202..=204 => self.switcher.font = code - 202,
+            210..=225 => self
                 .switcher
                 .cards
-                .push((((code - 210) / 3) as usize, (code - 210) % 3)),
+                .push((((code - 210) / 4) as usize, (code - 210) % 4)),
             _ => {}
         }
     }
@@ -151,6 +157,9 @@ impl State {
     pub fn frame_ready(&mut self) {
         if multi() && self.switcher.started.take().is_some() {
             self.switcher.target = None;
+            if self.lease.slot == 3 {
+                self.notify(true, 32 + self.switcher.font, 0);
+            }
             eprintln!(
                 "M6 foreground slot={} epoch={}",
                 self.lease.slot, self.lease.epoch
@@ -211,7 +220,7 @@ impl Switcher {
         let (width, height) = layout.size();
         let w = width as usize;
         if let Some((id, epoch)) = app {
-            if id != 0
+            if matches!(id, 1 | 2)
                 && !self.conserve
                 && nav.overlay.is_none()
                 && nav.transition.is_none()
@@ -258,9 +267,19 @@ impl Switcher {
                 continue;
             }
             let (left, top) = if layout.wide() {
-                (48 + i * ((w - 48) / 3), 244.min(height as usize - 426))
+                (
+                    48 + i * ((w - 48) / self.cards.len().max(3)),
+                    244.min(height as usize - 426),
+                )
             } else {
-                (48, 294 + i * 252)
+                (
+                    48,
+                    if self.cards.len() > 3 {
+                        194 + i * 220
+                    } else {
+                        294 + i * 252
+                    },
+                )
             };
             for y in 0..168 {
                 let pos = 4 * ((top + y) * w + left);

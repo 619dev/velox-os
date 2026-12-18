@@ -1,0 +1,10 @@
+#!/bin/sh
+# Interactive boot. Keep the image read-only through QEMU's temporary snapshot.
+set -eu
+cd "$(dirname "$0")/../../out/03m1"
+exec qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 \
+    -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -serial stdio -monitor none \
+    -drive if=none,id=root,file=root.raw,format=raw,snapshot=on \
+    -device virtio-blk-pci,drive=root -device virtio-gpu-pci,xres=720,yres=1440 \
+    -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+    -kernel Image -initrd initrd.img -append 'console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait'

@@ -108,7 +108,7 @@ impl Desktop {
         eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
     }
     fn action(&mut self, n: usize) -> Result<()> {
-        if velox_session::multi() && (100..=112).contains(&n) {
+        if velox_session::multi() && (100..=113).contains(&n) {
             if n < 110 || self.overlay == 2 {
                 self.choose(n);
             }
@@ -522,9 +522,12 @@ fn main() -> Result<()> {
             );
             if velox_session::multi() {
                 channel.system_action(200 + u32::from(prefs.night));
+                if velox_session::web() {
+                    channel.system_action(202 + u32::from(prefs.font));
+                }
                 if desktop.overlay == 2 {
                     for (i, card) in desktop.cards.iter().enumerate() {
-                        channel.system_action(210 + i as u32 * 3 + card.id as u32);
+                        channel.system_action(210 + i as u32 * 4 + card.id as u32);
                     }
                 }
             }

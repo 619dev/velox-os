@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+mkdir -p .cargo
+sed 's@out/m3@out/03m1@' /src/tools/m3/cargo.toml >.cargo/config.toml
+cp -R /src/{Cargo.toml,Cargo.lock,services,tests,shell} .
+mkdir -p tools
+cp -R /src/tools/03-m0 tools/
+args=()
+if [[ ${MODE:-normal} == lab ]]; then args+=(--features velox-shell/web-test); fi
+cargo build "${args[@]}" --release --frozen -p velox-shell -p velox-session
+cargo test --frozen --workspace "${args[@]}"

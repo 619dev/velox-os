@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+grep -qw velox.audit=1 /proc/cmdline || exit 0
+for id in 61008 61009; do
+    systemd-run --unit="audit$id" --wait -p StandardOutput=journal+console -p StandardError=journal+console -p PrivateNetwork=yes -p NoNewPrivileges=yes -p PrivateDevices=yes -p PrivateTmp=yes -p RuntimeMaxSec=90 /usr/bin/setpriv --reuid="$id" --regid="$id" --clear-groups /usr/lib/velox/web-host --audit || {
+        journalctl -u "audit$id" -n 12 --no-pager
+        exit 1
+    }
+done
+echo "W1 identities PASS"

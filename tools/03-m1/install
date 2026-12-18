@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+for stage in m2 m3 m4 m5; do bash /guest/$stage/install.sh; done
+bash /src/tools/02-m7/install
+sed -i 's/TasksMax=64/TasksMax=768/;s/MemoryMax=256M/MemoryMax=1536M/;s/RestrictAddressFamilies=AF_UNIX/RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6\nPrivateNetwork=yes/' root/etc/systemd/system/velox-tasks.service
+touch root/etc/velox-web
+sed -i 's/0.2 RC/0.3 M1/g;s/VERSION_ID=0.2/VERSION_ID=0.3/' root/etc/velox-release
+sed -i 's/0.2 RC/0.3 M1/g;s/seq 1 300/seq 1 7200/' root/usr/lib/velox/{check-root,check-display}
+if [[ ${MODE:-normal} == lab ]]; then
+    install -m755 /src/tools/03-m1/audit root/usr/lib/velox/audit
+    sed -i '/systemctl start velox-desktop/a /usr/lib/velox/audit' root/usr/lib/velox/check-display
+fi
