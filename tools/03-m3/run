@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ && $2 =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=$PWD/out/03m3/$2
+mkdir "$dir"
+docker run --rm --network none -v "$PWD:/src:ro" -v "$dir:/logs" -e CASESET="$1" "$(cat tools/m6/builder.id)" bash -ec '
+cd /work
+base=/src/out/03m2
+cp --sparse=always "$base/root.raw" root.raw
+debugfs -w -R "write /src/tools/03-m3/guest /v3-init" root.raw
+debugfs -w -R "write /src/out/03m3/vapp-verify /vapp-verify" root.raw
+truncate -s 512M tests.raw
+mkfs.ext4 -q -m 0 -d "/src/out/03m3/$CASESET/cases" tests.raw
+truncate -s 32M fixture.raw
+mkfs.ext4 -q -m 0 fixture.raw
+for round in first recheck;do
+  timeout 1800 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -display none -serial file:/logs/$round.log \
+    -drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+    -drive if=none,id=samples,file=tests.raw,format=raw,readonly=on -device virtio-blk-pci,drive=samples \
+    -drive if=none,id=fixture,file=fixture.raw,format=raw -device virtio-blk-pci,drive=fixture \
+    -kernel "$base/Image" -initrd "$base/initrd.img" -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait init=/v3-init panic=2 velox.$round=1"
+  if grep -Eq "Kernel panic|Segmentation fault|I/O error|EXT4-fs error|V3 FAILED|Out of memory:" /logs/$round.log; then exit 1; fi
+  grep -q "V3 arch=aarch64" /logs/$round.log
+  if [[ $round == first ]]; then grep -q "V3 CUT before-commit" /logs/first.log; fi
+done
+grep -q "V3 PASS" /logs/recheck.log
+grep -q "reboot: Power down" /logs/recheck.log
+e2fsck -fn fixture.raw
+'

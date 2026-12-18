@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD/out/03m3
+mkdir -p "$base"
+export UV_PROJECT_ENVIRONMENT="$base/venv"
+uv sync --project tools/03-m3 --python 3.13.13 --frozen --offline
+shasum -a 256 -c tools/03-m0/host.lock
+(cd tools/03-m3/vectors && shasum -a 256 -c SHA256SUMS)
+docker run --rm --network none -v "$PWD:/src:ro" -v "$base:/proof" "$(cat tools/m6/builder.id)" bash /src/tools/03-m3/compile

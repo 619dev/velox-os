@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+dir=$(cd "$(dirname "$0")" && pwd)
+exec "$dir/../../out/03m3/venv/bin/python" -IB "$dir/vapp.py" "$@"

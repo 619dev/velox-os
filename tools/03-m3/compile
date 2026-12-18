@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p /work/verifier
+cp -R /src/tools/03-m3/vectors /work/
+cd /work/verifier
+cp -R /src/tools/03-m3/verifier/. .
+mkdir -p .cargo
+sed 's|out/m3|out/03m3|' /src/tools/m3/cargo.toml >.cargo/config.toml
+cargo build --release --frozen
+cargo clippy --release --all-targets --frozen -- -D warnings
+cargo test --release --frozen
+cp target/release/vapp-verify /proof/

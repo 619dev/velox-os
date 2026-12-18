@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [0.2 冻结基线](release-0.2.json) · [架构](architecture.md) · [技术选型](technology.md) · [UI](ui.md) · [SDK](sdk.md) · [VAPP](vapp.md) · [开发规范](development.md) · [验证计划](validation.md)
 
-**M0 已完成[引擎对照与依赖冻结](03-m0.md)。** [M1 受监管的 Chromium 宿主](03-m1.md) 已通过 03-01，[M2 安全桥接与 SDK](03-m2.md) 已通过 03-02。M3 及后续阶段仍为计划。
+**M0 已完成[引擎对照与依赖冻结](03-m0.md)。** [M1 受监管的 Chromium 宿主](03-m1.md) 已通过 03-01，[M2 安全桥接与 SDK](03-m2.md) 已通过 03-02。[M3 VAPP 与开发者工具](03-m3.md) 已通过 03-03。M4 及后续阶段仍为计划。
 
 ## 1. 交付目标
 

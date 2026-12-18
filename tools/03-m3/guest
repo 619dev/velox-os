@@ -1,0 +1,96 @@
+#!/bin/sh
+# Test-only PID 1. The validator never opens a writable installation target.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mount -t proc proc /proc || true
+mount -t sysfs sysfs /sys || true
+mount -t devtmpfs devtmpfs /dev || true
+halt_guest() {
+    cd /
+    sync
+    umount /var/tmp
+    umount /mnt
+    echo o >/proc/sysrq-trigger
+    # Power-off is asynchronous. PID 1 must not resume the test script.
+    while :; do :; done
+}
+trap 'echo "V3 FAILED"; halt_guest' EXIT
+mount -o ro,noexec,nodev,nosuid /dev/vdb /mnt
+mount -o noexec,nodev,nosuid /dev/vdc /var/tmp
+cd /mnt
+echo "V3 arch=$(uname -m)"
+test "$(uname -m)" = aarch64
+verify() {
+    setpriv --reuid=61008 --regid=61008 --clear-groups --no-new-privs /vapp-verify "$1.vapp" "$1.json"
+}
+baseline() {
+    test "$(cat /var/tmp/version)" = 1
+    test "$(cat /var/tmp/note)" = original
+    test ! -e /var/tmp/grant
+    test ! -e /var/tmp/active2
+}
+if grep -qw velox.recheck=1 /proc/cmdline; then
+    baseline
+    test -s /var/tmp/pending
+    cmp /var/tmp/pending upgrade.vapp
+    echo 'V3 RESTART version=1 note=original grants=0'
+    echo 'V3 PASS'
+    trap - EXIT
+    halt_guest
+fi
+echo 1 >/var/tmp/version
+echo original >/var/tmp/note
+sync
+while read -r id code hash; do
+    if answer=$(verify "$id"); then
+        test "$code" = OK
+        test "$answer" = "OK $hash"
+    else
+        test "$code" != OK
+        test "$answer" = "$code"
+    fi
+    echo "V3 CASE $id $answer"
+    baseline
+done <expect
+# Faults at the hand-off to a future installer. Only a disposable noexec disk
+# and a private tmpfs are used, never an application directory or real data.
+mount -t tmpfs -o size=4096,noexec,nosuid,nodev tmpfs /tmp
+dd if=/dev/zero of=/tmp/fill bs=4096 count=1 2>/dev/null
+# Only the decision and trial receipt are injected. The copy, validation,
+# refusal, cleanup and durable old-state checks are exercised in this guest.
+prepare() {
+    target=$1
+    decision=$2
+    receipt=$3
+    verify upgrade >/dev/null || return 1
+    if ! cp upgrade.vapp "$target" 2>/dev/null; then
+        rm -f "$target"
+        echo NO_SPACE
+    elif [ "$decision" != accept ]; then
+        rm -f "$target"
+        echo CANCELLED
+    elif [ "$receipt" != ready ]; then
+        rm -f "$target"
+        echo ACTIVATION_FAILED
+    else
+        echo PREPARED
+    fi
+}
+reject() {
+    need=$1
+    shift
+    result=$(prepare "$@")
+    test "$result" = "$need"
+    test ! -e "$1"
+    baseline
+    echo "V3 HANDOFF $result"
+}
+reject NO_SPACE /tmp/new accept ready
+umount /tmp
+reject CANCELLED /var/tmp/pending cancel ready
+reject ACTIVATION_FAILED /var/tmp/pending accept unavailable
+test "$(prepare /var/tmp/pending accept ready)" = PREPARED
+sync
+echo 'V3 CUT before-commit'
+trap - EXIT
+echo b >/proc/sysrq-trigger
