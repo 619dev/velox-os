@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=$PWD/out/03m2/$1
+mkdir "$dir"
+docker run --rm --network none -v "$PWD/out/03m2:/image:ro" -v "$dir:/proof" -v "$PWD/tools:/tools:ro" -e CASE=bridge "$(cat tools/m6/builder.id)" bash -ec '
+export VELOX_QMP=/work/control.sock PYTHONPATH=/tools/m3
+cd /image
+extra=velox.bridge=1
+timeout 6400 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial file:/proof/serial.log -display none -qmp unix:/work/control.sock,server=on,wait=off \
+-drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+-kernel Image -initrd initrd.img -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service velox.verify=1 systemd.unit=multi-user.target $extra" &
+pid=$!
+ln -s /proof/serial.log /work/serial.log
+trap " kill $pid || true" EXIT
+python3 -u /tools/03-m2/verify.py
+wait "$pid"
+trap - EXIT
+grep -q "reboot: Power down" /proof/serial.log
+grep -q "PASS $CASE" /proof/host.log
+' >"$dir/host.log" 2>&1

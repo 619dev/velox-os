@@ -1,0 +1,352 @@
+export type Code =
+  | "INVALID_ARGUMENT"
+  | "LIMIT_EXCEEDED"
+  | "UNSUPPORTED"
+  | "UNAVAILABLE"
+  | "BUSY"
+  | "CANCELLED"
+  | "TIMEOUT"
+  | "DISCONNECTED";
+export class BridgeError extends Error {
+  constructor(public code: Code, public retryable = false) {
+    super(code);
+  }
+}
+function invalid(): never {
+  throw new BridgeError("INVALID_ARGUMENT");
+}
+export type State = Readonly<{
+  sequence: number;
+  visibility: "foreground" | "background";
+  focused: boolean;
+  width: number;
+  height: number;
+  safeArea: readonly number[];
+  viewport: readonly number[];
+  keyboard: readonly number[] | null;
+  dark: boolean;
+  fontScale: number;
+  reducedMotion: boolean;
+}>;
+export const operations = [
+  "app.getState",
+  "app.getCapabilities",
+  "app.subscribe",
+] as const;
+export type Capabilities = {
+  api: 1;
+  protocol: "1.0";
+  operations: readonly string[];
+};
+type Options = { signal?: AbortSignal; deadlineMs?: number };
+export interface Port {
+  hello(version: string): string;
+  send(frame: string): void;
+  listen(receiver: (frame: string | null) => void): () => void;
+}
+declare global {
+  interface Window {
+    veloxPort?: Port;
+  }
+}
+const encoder = new TextEncoder();
+const idPattern = /^[0-9a-f]{32}$/;
+function object(x: unknown): asserts x is Record<string, unknown> {
+  if (!x || typeof x !== "object" || Array.isArray(x)) invalid();
+}
+// Scan tokens before JSON.parse can collapse equivalent escaped keys.
+export function decode(bytes: Uint8Array) {
+  if (bytes.length > 65536) throw new BridgeError("LIMIT_EXCEEDED");
+  try {
+    const raw = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
+    const scopes: Set<string>[] = [];
+    for (const match of raw.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/gs)) {
+      const t = match[0];
+      if (t === "{" || t === "[") {
+        if (scopes.push(new Set()) > 16) invalid();
+      } else if (t === "}" || t === "]") scopes.pop();
+      else {
+        const str: string = JSON.parse(t);
+        if (/[\uD800-\uDFFF]/u.test(str)) invalid();
+        if (/^\s*:/.test(raw.slice(match.index + t.length))) {
+          const keys = scopes.at(-1)!;
+          if (keys.has(str)) invalid();
+          keys.add(str);
+        }
+      }
+    }
+    const data: unknown = JSON.parse(raw, (_, x) => {
+      if (
+        typeof x === "number" &&
+        (!Number.isFinite(x) || Math.abs(x) > Number.MAX_SAFE_INTEGER)
+      )
+        invalid();
+      return x;
+    });
+    object(data);
+    return data;
+  } catch {
+    return invalid();
+  }
+}
+function read(s: string) {
+  if (/[\uD800-\uDFFF]/u.test(s)) invalid();
+  return decode(encoder.encode(s));
+}
+function state(x: unknown): State {
+  object(x);
+  const rect = (v: unknown) =>
+    Array.isArray(v) &&
+    v.length === 4 &&
+    v.every((n) => Number.isSafeInteger(n) && n >= 0);
+  if (
+    !Number.isSafeInteger(x.sequence) ||
+    Number(x.sequence) < 0 ||
+    (x.visibility !== "foreground" && x.visibility !== "background") ||
+    ![x.focused, x.dark, x.reducedMotion].every(
+      (v) => typeof v === "boolean"
+    ) ||
+    ![x.width, x.height, x.fontScale].every(
+      (v) => typeof v === "number" && v > 0
+    ) ||
+    !rect(x.safeArea) ||
+    !rect(x.viewport) ||
+    (x.keyboard !== null && !rect(x.keyboard))
+  )
+    invalid();
+  for (const key of ["safeArea", "viewport", "keyboard"]) Object.freeze(x[key]);
+  return Object.freeze(x) as State;
+}
+function capabilities(x: unknown): Capabilities {
+  object(x);
+  if (
+    x.api !== 1 ||
+    x.protocol !== "1.0" ||
+    !Array.isArray(x.operations) ||
+    !x.operations.every((v) => typeof v === "string")
+  )
+    invalid();
+  Object.freeze(x.operations);
+  return Object.freeze(x) as Capabilities;
+}
+type Pending = {
+  finish: (error?: BridgeError, value?: unknown) => void;
+  op: string;
+};
+const eventFields = {
+  focusChanged: ["focused"],
+  visibilityChanged: ["visibility"],
+  windowChanged: ["width", "height", "safeArea", "viewport", "keyboard"],
+  appearanceChanged: ["dark", "fontScale", "reducedMotion"],
+} as const;
+export type EventName = keyof typeof eventFields;
+export class Session {
+  private pending = new Map<string, Pending>();
+  private listeners = new Set<() => void>();
+  private sid: string;
+  private current: State;
+  private detach: () => void = () => {};
+  private closed = false;
+  private target = 0;
+  private syncing = false;
+  private serial = 0n;
+  generation = 0;
+  readonly capabilities: Capabilities;
+  constructor(private port: Port, version = "1.0") {
+    const hello = read(port.hello(version));
+    if (version !== "1.0" || hello.protocol !== version)
+      throw new BridgeError("UNSUPPORTED");
+    if (typeof hello.sessionId !== "string" || !idPattern.test(hello.sessionId))
+      invalid();
+    this.sid = hello.sessionId;
+    this.current = state(hello.state);
+    this.capabilities = capabilities(hello.capabilities);
+    this.detach = port.listen((s) => this.receive(s));
+  }
+  get counts() {
+    return [this.pending.size, this.listeners.size] as const;
+  }
+  snapshot = () => this.current;
+  subscribe = (fn: () => void) => {
+    if (this.closed) throw new BridgeError("DISCONNECTED");
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+  private publish(next: State) {
+    if (next.sequence <= this.current.sequence) return;
+    this.current = next;
+    for (const f of [...this.listeners]) {
+      try {
+        f();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+  }
+  private async resync() {
+    this.syncing = true;
+    this.generation++;
+    try {
+      const fresh = await this.getState();
+      if (fresh.sequence < this.target) {
+        this.close();
+        return;
+      }
+      if (!this.closed) this.publish(fresh);
+    } catch {
+      this.close();
+    } finally {
+      this.syncing = false;
+    }
+  }
+  private receive(raw: string | null) {
+    if (raw === null) {
+      this.close();
+      return;
+    }
+    try {
+      const m = read(raw);
+      if (m.sessionId !== this.sid || this.closed) return;
+      if (m.protocol !== "1.0") invalid();
+      if (m.kind === "event") {
+        const next = state(m.payload);
+        if (m.sequence !== next.sequence || typeof m.name !== "string")
+          invalid();
+        if (next.sequence <= this.current.sequence) return;
+        this.target = Math.max(next.sequence, this.target);
+        if (this.syncing) return;
+        if (next.sequence > this.current.sequence + 1) {
+          void this.resync();
+          return;
+        }
+        this.publish(next);
+        return;
+      }
+      if (
+        m.kind !== "response" ||
+        typeof m.requestId !== "string" ||
+        !idPattern.test(m.requestId)
+      )
+        invalid();
+      const p = this.pending.get(m.requestId);
+      if (!p) return;
+      if (m.status === "ok" && !("error" in m)) {
+        p.finish(
+          undefined,
+          p.op === "app.getState" ? state(m.result) : capabilities(m.result)
+        );
+      } else if (m.status === "error" && !("result" in m)) {
+        object(m.error);
+        if (
+          typeof m.error.code !== "string" ||
+          ![
+            "INVALID_ARGUMENT",
+            "LIMIT_EXCEEDED",
+            "UNSUPPORTED",
+            "UNAVAILABLE",
+            "BUSY",
+            "CANCELLED",
+            "TIMEOUT",
+            "DISCONNECTED",
+          ].includes(m.error.code) ||
+          typeof m.error.retryable !== "boolean"
+        )
+          invalid();
+        p.finish(new BridgeError(m.error.code as Code, m.error.retryable));
+      } else invalid();
+    } catch {
+      this.close();
+    }
+  }
+  close = () => {
+    if (this.closed) return;
+    this.closed = true;
+    this.generation++;
+    this.detach();
+    this.listeners.clear();
+    for (const p of this.pending.values())
+      p.finish(new BridgeError("DISCONNECTED"));
+  };
+  private call<T>(
+    operation: string,
+    { signal, deadlineMs = 5000 }: Options = {}
+  ): Promise<T> {
+    return new Promise((resolve, reject) => {
+      if (this.closed) throw new BridgeError("DISCONNECTED");
+      if (signal?.aborted) throw new BridgeError("CANCELLED");
+      if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 5000)
+        invalid();
+      if (this.pending.size >= 32) throw new BridgeError("BUSY", true);
+      const requestId = (++this.serial).toString(16).padStart(32, "0");
+      const common = { protocol: "1.0", sessionId: this.sid, requestId };
+      const cancel = (code: Code) => {
+        if (!this.pending.has(requestId)) return;
+        finish(new BridgeError(code));
+        try {
+          this.port.send(JSON.stringify({ ...common, kind: "cancel" }));
+        } catch {
+          this.close();
+        }
+      };
+      const abort = () => cancel("CANCELLED");
+      const timer = setTimeout(() => cancel("TIMEOUT"), deadlineMs);
+      const finish = (e?: BridgeError, v?: unknown) => {
+        if (!this.pending.delete(requestId)) return;
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+        if (e) reject(e);
+        else resolve(v as T);
+      };
+      this.pending.set(requestId, { finish, op: operation });
+      signal?.addEventListener("abort", abort, { once: true });
+      try {
+        this.port.send(
+          JSON.stringify({
+            ...common,
+            kind: "request",
+            operation,
+            deadlineMs,
+            params: {},
+          })
+        );
+      } catch {
+        this.close();
+      }
+    });
+  }
+  // A coalesced native snapshot may change several properties at once.
+  // Compare all fields so a background transition also revokes input focus.
+  private on = (name: EventName, listener: (snapshot: State) => void) => {
+    if (!Object.hasOwn(eventFields, name) || typeof listener !== "function")
+      invalid();
+    let last = this.current;
+    return this.subscribe(() => {
+      const next = this.current;
+      const changed = eventFields[name].some(
+        (key) => JSON.stringify(last[key]) !== JSON.stringify(next[key])
+      );
+      last = next;
+      if (changed) listener(next);
+    });
+  };
+  getState = (o?: Options) => this.call<State>("app.getState", o);
+  getCapabilities = (o?: Options) =>
+    this.call<Capabilities>("app.getCapabilities", o);
+  readonly app = Object.freeze({
+    getState: this.getState,
+    getCapabilities: this.getCapabilities,
+    subscribe: this.on,
+  });
+}
+export function connect(): Session | null {
+  return typeof window !== "undefined" &&
+    window === window.top &&
+    window.veloxPort
+    ? new Session(window.veloxPort)
+    : null;
+}

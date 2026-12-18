@@ -1,0 +1,21 @@
+#!/bin/bash
+# Build on the frozen M1 inputs without changing the M1 disk.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mode=${1:-normal}
+[[ $mode == normal || $mode == lab ]]
+mkdir -p out/03m2
+if [[ $mode == lab ]]; then
+    tools/03-m2/front "${2:?new frontend output name}"
+    cp "out/03m2/$2/probe.js" out/03m2/probe.js
+fi
+shasum -a 256 -c tools/03-m1/inputs.lock
+openssl pkeyutl -verify -pubin -inkey tools/03-m0/fixture.pub -rawin -in tools/03-m0/page.html -sigfile tools/03-m0/page.sig
+cp out/03m1/fonts-noto-color-emoji_2.051-0+deb13u1_all.deb out/03m2/
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/03m2:/proof" -e MODE="$mode" "$(cat tools/m6/builder.id)" bash -ec '
+for s in compile prepare install; do bash /src/tools/03-m1/$s; done
+if [[ "$MODE" == lab ]]; then install -m644 /proof/probe.js root/usr/lib/velox/probe.js; fi
+bash /src/tools/03-m1/disk
+cd /proof
+sha256sum Image initrd.img root.raw >SHA256SUMS
+'

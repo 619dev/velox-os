@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+[[ $(node -v) == v26.15.0 ]]
+shasum -a 256 -c tools/03-m0/host.lock
+dir=$PWD/out/03m2/$1
+mkdir -p out/03m2
+mkdir "$dir"
+cp sdk/{core.ts,contracts.ts,react.tsx,style.css,tsconfig.json,package.json,pnpm-lock.yaml,probe.tsx} shell/src/bin/counter/web/vectors.json "$dir/"
+sed -i.bak "s|../shell/src/bin/counter/web/vectors.json|./vectors.json|" "$dir/probe.tsx"
+cp -R sdk/{react,vue} "$dir/"
+base=$PWD/out/03m0
+cd "$dir"
+export npm_config_offline=true
+"$base/web/node_modules/.bin/pnpm" install --offline --frozen-lockfile --ignore-scripts --store-dir "$base/store"
+node_modules/.bin/tsc
+for framework in react vue; do
+    node_modules/.bin/vite build "$framework" --base=./
+    grep -q 'src="./assets/' "$framework/dist/index.html"
+    shasum -a 256 "$framework/dist/index.html" "$framework"/dist/assets/*
+done
+node_modules/.pnpm/esbuild@0.27.7/node_modules/esbuild/bin/esbuild probe.tsx --bundle --minify --define:process.env.NODE_ENV='"production"' --outfile=probe.js

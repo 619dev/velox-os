@@ -1,0 +1,52 @@
+8b037509707985f6c10a5cd183eede8d7f4589a69c7bc97dba70797a98871fb3 serial.log
+32b9f3d2bdc0cfc31b4cc723513e4cdbc73c4e341719cf8c3be0cadca07b1dd1 host.log
+1f2b0f5e4e37f0819fa13a2ed7a565c292199421432d0058e4f242011a77e27c probe.js
+[   71.086826] taskd[433]: W2 ordinary child external worker denied PASS
+[   79.947560] taskd[433]: W2 event focusChanged seq=1
+[   81.782346] taskd[433]: W2 Rust vectors limits contracts PASS
+[   87.498634] taskd[433]: W2 PASS round=1 react vue reload restore cancel timeout late disconnect gap contracts limits
+[   91.018953] taskd[433]: W2 PASS round=2 react vue reload restore cancel timeout late disconnect gap contracts limits
+[   94.404747] taskd[433]: W2 PASS round=3 react vue reload restore cancel timeout late disconnect gap contracts limits
+[   98.066658] taskd[433]: W2 PASS round=4 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  101.423048] taskd[433]: W2 PASS round=5 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  104.809791] taskd[433]: W2 PASS round=6 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  108.192813] taskd[433]: W2 PASS round=7 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  111.671964] taskd[433]: W2 PASS round=8 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  115.642214] taskd[433]: W2 PASS round=9 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  119.445234] taskd[433]: W2 PASS round=10 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  123.106161] taskd[433]: W2 PASS round=11 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  126.801208] taskd[433]: W2 PASS round=12 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  130.764903] taskd[433]: W2 PASS round=13 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  134.668965] taskd[433]: W2 PASS round=14 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  138.014655] taskd[433]: W2 PASS round=15 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  141.872999] taskd[433]: W2 PASS round=16 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  145.338381] taskd[433]: W2 PASS round=17 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  148.715308] taskd[433]: W2 PASS round=18 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  152.025307] taskd[433]: W2 PASS round=19 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  155.317057] taskd[433]: W2 PASS round=20 react vue reload restore cancel timeout late disconnect gap contracts limits
+[  156.611474] taskd[433]: W2 event windowChanged seq=1
+[  157.532695] taskd[433]: W2 event focusChanged seq=2
+[  158.249492] taskd[433]: W2 event focusChanged seq=3
+[  159.442224] taskd[433]: W2 delivered seq=3
+[  160.982858] taskd[433]: W2 event visibilityChanged seq=4
+[  162.581199] taskd[433]: W2 delivered seq=4
+[  166.200330] taskd[338]: W1 group frozen=true members=15 beats=455
+[  166.694574] taskd[338]: W1 group frozen=false members=15 beats=455
+[  166.721131] taskd[433]: W2 event visibilityChanged seq=5
+[  167.001507] taskd[433]: W2 delivered seq=5
+[  167.749679] taskd[433]: W2 event focusChanged seq=6
+[  169.348406] taskd[338]: T2 empty id=3 epoch=1 reason=closed
+[  174.260180] reboot: Power down
+03-02 PASS | 21 verified documents, 41 handshakes, 20 revocations
+
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+62ee199f76b8e1212ca99f8c89a6d02072375831966802aa954c5906f2a75a02  root.raw
+5191d7080d057a9a636223afb721ca27f009760ee8fe82a35ccff044516bfaab  react/dist/index.html
+d4fe2bd334b9fd79904bce7f80df6432c1a86da5e0171966869c3e6c7c06fbcb  react/dist/assets/index-B41IIWeh.css
+206685e877e227231eb36591b9f9a50077483ee20327d0db79099bd2540d6a0a  react/dist/assets/index-DzlJo4XV.js
+5f36ca39de376d1646d717cade621d4de6750fb86336734c852366e7af6cb8e4  vue/dist/index.html
+d4fe2bd334b9fd79904bce7f80df6432c1a86da5e0171966869c3e6c7c06fbcb  vue/dist/assets/index-B41IIWeh.css
+d67842839001de9f579c28fc062c8ae2bb1cc1eba3f2b86c1950bac16585505d  vue/dist/assets/index-CKrRbsIP.js
+8f646d940f46db6b555ef379721b35fcf8a611fff36749b19088a106bc0dabb3  sdk/pnpm-lock.yaml
+adf5e8d5e7935b605a5977de5729be4c08f1c09c9f79040a8946a1a2a8ffae0f  shell/src/bin/counter/web/vectors.json

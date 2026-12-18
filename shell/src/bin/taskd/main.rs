@@ -513,6 +513,19 @@ fn main() -> io::Result<()> {
     let listener = UnixListener::bind(TASK_SOCKET)?;
     fs::set_permissions(TASK_SOCKET, fs::Permissions::from_mode(0o660))?;
     listener.set_nonblocking(true)?;
+    // A read-only identity endpoint. No application-supplied IDs or payloads.
+    let broker = if velox_session::web() {
+        let path = "/run/velox-tasks/web";
+        let _ = fs::remove_file(path);
+        let socket = UnixListener::bind(path)?;
+        std::os::unix::fs::chown(path, Some(61008), None)?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        fs::set_permissions("/run/velox-tasks", fs::Permissions::from_mode(0o751))?;
+        socket.set_nonblocking(true)?;
+        Some(socket)
+    } else {
+        None
+    };
     let notify = UnixDatagram::unbound()?;
     notify.connect(std::env::var_os("NOTIFY_SOCKET").unwrap())?;
     notify.send(b"READY=1")?;
@@ -548,6 +561,22 @@ fn main() -> io::Result<()> {
             if registry.low {
                 eprintln!("T2 low_kib={available}");
                 registry.pressure()?;
+            }
+        }
+        if let Some((mut peer, _)) = broker.as_ref().and_then(|b| b.accept().ok()) {
+            if let (Ok(cred), Some(t)) = (
+                rustix::net::sockopt::socket_peercred(&peer),
+                registry.tasks.get(&3),
+            ) {
+                if cred.uid.as_raw() == 61008
+                    && cred.pid.as_raw_pid() as u32 == t.pid()
+                    && t.pid() != 0
+                    && !t.failed
+                    && !t.closed
+                    && t.phase != Reclaimed
+                {
+                    let _ = writeln!(peer, "{} {:?}", t.epoch, t.phase);
+                }
             }
         }
         match listener.accept() {

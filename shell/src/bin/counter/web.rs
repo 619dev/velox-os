@@ -1,4 +1,5 @@
-//! The only renderer input is the signed, built-in M0 document. No page IPC.
+//! The only renderer input is the signed, built-in M0 document. Bridge authority is bound to a verified Chromium execution context.
+mod bridge;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -20,6 +21,8 @@ struct Pipe {
     seq: u64,
     session: String,
     root: String,
+    context: String,
+    bridge: bridge::Bridge,
     served: bool,
     loaded: bool,
 }
@@ -43,6 +46,23 @@ impl Pipe {
         let m: Value = serde_json::from_slice(&buf)?;
         let p = &m["params"];
         match m["method"].as_str().unwrap_or("") {
+            "Runtime.executionContextCreated" if m["sessionId"] == self.session => {
+                let c = &p["context"];
+                if c["auxData"]["frameId"] == self.root
+                    && c["auxData"]["isDefault"] == true
+                    && c["origin"] == self.origin
+                {
+                    if !self.context.is_empty() {
+                        return Err("context replaced".into());
+                    }
+                    self.context = c["uniqueId"].as_str().ok_or("context id")?.into();
+                }
+            }
+            "Runtime.executionContextsCleared" | "Runtime.executionContextDestroyed"
+                if !self.context.is_empty() =>
+            {
+                return Err("context lost".into());
+            }
             "Fetch.requestPaused" => {
                 let id = &p["requestId"];
                 if !self.served
@@ -94,7 +114,7 @@ impl Pipe {
     fn eval(&mut self, expression: &str) -> Result<Value> {
         let m = self.call(
             "Runtime.evaluate",
-            json!({"expression":expression,"returnByValue":true}),
+            json!({"expression":expression,"returnByValue":true,"uniqueContextId":self.context}),
         )?;
         if m.get("exceptionDetails").is_some() {
             return Err("page evaluation failed".into());
@@ -123,6 +143,17 @@ impl Pipe {
             json!({"targetId":pages[0]["targetId"],"flatten":true}),
         )?;
         self.session = attach["sessionId"].as_str().ok_or("session")?.into();
+        #[cfg(feature = "web-test")]
+        if std::fs::read_to_string("/proc/cmdline")?
+            .split_whitespace()
+            .any(|x| x == "velox.bridge=1")
+        {
+            let check=self.call("Runtime.evaluate",json!({"expression":include_str!("web/untrusted.js"),"returnByValue":true,"awaitPromise":true}))?;
+            if check["result"]["value"] != true {
+                return Err("unexpected privileged context".into());
+            }
+            eprintln!("W2 ordinary child external worker denied PASS");
+        }
         self.call("Page.enable", json!({}))?;
         self.call("Inspector.enable", json!({}))?;
         self.call("Network.setBypassServiceWorker", json!({"bypass":true}))?;
@@ -133,12 +164,17 @@ impl Pipe {
             .ok_or("root")?
             .into();
         self.call("Page.navigate", json!({"url":self.url}))?;
+        self.verify_document()
+    }
+    fn verify_document(&mut self) -> Result<()> {
         while !self.loaded {
             self.read()?;
         }
         let tree = self.call("Page.getFrameTree", json!({}))?;
+        self.call("Runtime.enable", json!({}))?;
         let f = &tree["frameTree"]["frame"];
-        if f["url"] != self.url
+        if self.context.is_empty()
+            || f["url"] != self.url
             || f["id"] != self.root
             || f["securityOrigin"] != self.origin
             || f.get("parentId").is_some()
@@ -204,6 +240,9 @@ impl Pipe {
 
 #[derive(Clone, PartialEq)]
 struct Scene {
+    layout: Layout,
+    focused: bool,
+    shown: bool,
     w: i32,
     h: i32,
     body: String,
@@ -223,6 +262,9 @@ impl Scene {
         let range = f.range();
         let utf = |i| f.body[..i].encode_utf16().count();
         Self {
+            layout: app.layout,
+            focused: app.web_focus,
+            shown: app.editor.shown,
             w,
             h: h - 196
                 - if app.editor.shown {
@@ -267,6 +309,8 @@ fn browser(origin: &'static str) -> Result<(std::process::Child, Pipe)> {
         seq: 0,
         session: String::new(),
         root: String::new(),
+        context: String::new(),
+        bridge: bridge::Bridge::default(),
         served: false,
         loaded: false,
     };
@@ -276,6 +320,9 @@ fn browser(origin: &'static str) -> Result<(std::process::Child, Pipe)> {
 
 fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
     let (mut child, mut pipe) = browser(ORIGIN)?;
+    let mut current = None;
+    #[cfg(feature = "web-test")]
+    let mut probe = bridge::Probe::new()?;
     loop {
         if child.try_wait()?.is_some() {
             return Err("engine exit".into());
@@ -294,11 +341,18 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                     }
                     _ => {}
                 }
+                pipe.pump(&s)?;
+                current = Some(s.clone());
                 let pixels = pipe.render(&s)?;
                 output.send(Update::Paint(s, pixels))?;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             Err(_) => {
+                if let Some(s) = &current {
+                    pipe.pump(s)?;
+                    #[cfg(feature = "web-test")]
+                    probe.step(&mut pipe, s)?;
+                }
                 if pipe.eval("document.readyState==='complete' && window===top")? != true {
                     return Err("document lost".into());
                 }

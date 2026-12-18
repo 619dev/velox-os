@@ -25,6 +25,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Counter {
     web: Option<web::Web>,
     web_font: u32,
+    web_focus: bool,
     clip: String,
     ack_due: Option<std::time::Instant>,
     #[cfg(feature = "web-test")]
@@ -338,6 +339,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        match &e {
+            wl_keyboard::Event::Enter { .. } => s.web_focus = true,
+            wl_keyboard::Event::Leave { .. } => s.web_focus = false,
+            _ => {}
+        }
         if let wl_keyboard::Event::Key {
             key,
             state: WEnum::Value(wl_keyboard::KeyState::Pressed),
