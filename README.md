@@ -6,7 +6,7 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 
 > **Velox OS 0.3 M7 候选版本 · 未冻结、未发布**
 >
-> QEMU ARM64 连续冷启动 30 轮、高负载布局测试 10 轮和一加 12 实时触摸 3 轮均通过。**独立开发者复验及密钥管理评审待完成。** 详见[交付复验报告](docs/03-m7-delivery.md)和[逐轮证据](docs/03-m7-delivery.jsonl)。
+> QEMU ARM64 连续冷启动 30 轮、高负载布局测试 10 轮和一加 12 实时触摸 3 轮均通过。**独立开发者复验及密钥管理评审待完成。** 详见[交付复验报告](docs/03-m7-delivery.md)、[逐轮证据](docs/03-m7-delivery.jsonl)及[独立复验与密钥管理评审方案](docs/03-review/README.md)。
 
 > **[Velox OS v0.2.0 已发布](https://github.com/619dev/velox-os/releases/tag/v0.2.0)** · QEMU ARM64 开发版。新增触摸手势、中文草稿和多任务。已通过 30 轮冷启动与一加 12 实时触摸验收。仅供模拟器运行，不能刷入手机。
 
