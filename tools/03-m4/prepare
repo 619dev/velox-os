@@ -1,0 +1,11 @@
+#!/bin/bash
+# In a fresh ARM64 builder with the repository read-only at /src, output at /proof.
+set -euo pipefail
+cd /work
+mkdir /mini
+unmkinitramfs /src/out/03m2/initrd.img /mini
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m1/compile
+bash /src/tools/03-m4/lab
+bash /src/tools/03-m4/compile
+bash /src/tools/03-m4/image

@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p out/03m4
+(cd out/03m2 && shasum -a 256 -c SHA256SUMS)
+if ! test -d out/03m4/media; then
+    out/03m3/venv/bin/python -B tools/03-m4/samples.py
+fi
+# Never change the signing domain implicitly on a rebuild.
+test -s out/03m4/developer.json
+test -s out/03m4/release.json
+docker run -d --name "${BUILDER:-velox034}" --network none -v "$PWD:/src:ro" -v "$PWD/out/03m4:/proof" "$(cat tools/m6/builder.id)" sleep 25000
+docker exec "${BUILDER:-velox034}" bash /src/tools/03-m4/prepare

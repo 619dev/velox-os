@@ -148,6 +148,9 @@ impl Editor {
         .into_iter()
         .enumerate()
         {
+            if self.installed && !self.shown && i < 5 {
+                continue;
+            }
             add(code, label, 32 + 112 * i as i32, 88, 96);
         }
         if !self.shown {
@@ -323,6 +326,21 @@ impl Editor {
                     fg,
                 );
             }
+        }
+        if self.installed && !self.shown {
+            text(
+                &mut p,
+                font,
+                if self.developer {
+                    "DEV · Local app"
+                } else {
+                    "Local app"
+                },
+                218,
+                148,
+                30.,
+                accent,
+            );
         }
         let mut bytes = p.take();
         for px in bytes.chunks_exact_mut(4) {

@@ -25,6 +25,8 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Counter {
     web: Option<web::Web>,
     web_font: u32,
+    installed: bool,
+    page_click: (u32, i32, i32),
     web_focus: bool,
     clip: String,
     ack_due: Option<std::time::Instant>,
@@ -92,6 +94,9 @@ impl Counter {
         self.hit_at(self.pos)
     }
     fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        if self.installed && py >= 196 && py < self.layout.size().1 - 206 && !self.editor.shown {
+            return Some(10000 + ((py - 196) / 2 * 4096 + px / 2) as usize);
+        }
         if self.editor.open {
             return self
                 .editor
@@ -116,6 +121,15 @@ impl Counter {
         }
     }
     fn activate(&mut self, n: usize) {
+        if self.installed && n >= 10000 {
+            self.page_click = (
+                self.page_click.0.wrapping_add(1),
+                (n - 10000) as i32 % 4096,
+                (n - 10000) as i32 / 4096,
+            );
+            self.dirty = true;
+            return;
+        }
         if self.web.is_some() && matches!(n, 400..=402) {
             self.count = match n {
                 401 => (self.count + 1).min(32),
@@ -621,6 +635,9 @@ fn heartbeat(
     Ok(())
 }
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("--trial") {
+        return web::trial(std::env::args_os().nth(2).ok_or("trial path")?.into());
+    }
     #[cfg(feature = "web-test")]
     if std::env::args().nth(1).as_deref() == Some("--audit") {
         return web::audit();
@@ -650,8 +667,11 @@ fn main() -> Result<()> {
     connection.display().get_registry(&q, ());
     queue.roundtrip(&mut app)?;
     if slot == Some(3) {
+        app.installed = std::path::Path::new("/etc/velox-vapp").exists();
         app.web = Some(web::Web::start());
         app.editor.web = true;
+        app.editor.installed = app.installed;
+        app.editor.developer = app.installed && std::path::Path::new("/run/vapp/dev").is_file();
     }
     if slot.is_none() || matches!(slot, Some(0 | 3)) {
         let e = &mut app.editor;
@@ -679,6 +699,9 @@ fn main() -> Result<()> {
         }
         if matches!(slot, Some(0 | 3)) {
             e.start(app.layout);
+            if app.installed {
+                e.hide();
+            }
         }
     }
     let surface = app.surface.as_ref().ok_or("no surface")?.clone();

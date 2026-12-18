@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp -R /src/shell .
+cargo build --release --frozen -p velox-shell
+cd verifier
+cp -R /src/tools/03-m3/verifier/src .
+cp /src/tools/03-m3/verifier/Cargo.toml .
+cargo build --release --frozen

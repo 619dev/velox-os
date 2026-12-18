@@ -80,6 +80,10 @@ impl Desktop {
             5 => "Notifications",
             6 => "Privacy",
             7 => "Device",
+            8 => "Applications",
+            9 => "Review package",
+            10 => "Uninstall",
+            11 => "Developer mode",
             _ => match self.page {
                 Page::System => "Settings",
                 Page::Home => "Velox",
@@ -159,7 +163,15 @@ impl Desktop {
                 ],
             },
         };
-        if velox_session::web()
+        if self.packages.enabled && self.overlay >= 8 {
+            rows = self.packages.rows(self.overlay);
+        }
+        if self.packages.enabled && self.overlay == 0 && self.page != Page::Locked {
+            rows.push((20, "Apps"));
+            if self.page == Page::Home && !self.packages.app().is_null() {
+                rows.push((29, "VAPP"));
+            }
+        } else if velox_session::web()
             && self.overlay == 0
             && self.page == Page::Home
             && velox_session::multi()

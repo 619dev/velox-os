@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! Read-only, standalone format 1 verifier. No staging or archive extraction.
+mod store;
+// The default verifier is read-only. Only --service manages the data volume.
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -473,6 +474,12 @@ fn read(path: &str, limit: usize) -> Check<Vec<u8>> {
 }
 fn run() -> Check<()> {
     let args: Vec<_> = env::args().collect();
+    if args
+        .get(1)
+        .is_some_and(|a| a == "--service" || a == "--lab")
+    {
+        return store::run(&args);
+    }
     ensure(args.len() == 3, "INPUT_ERROR")?;
     let source = read(&args[2], M)?;
     let policy: Policy = serde_json::from_slice(&source).map_err(|_| TRUST)?;

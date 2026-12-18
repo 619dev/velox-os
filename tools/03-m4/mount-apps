@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+udevadm settle --timeout=10 || true
+# Only the named devices. Never probe the system disk as a fallback.
+data=/dev/disk/by-id/virtio-velox-data
+media=/dev/disk/by-id/virtio-velox-import
+if [ -b "$data" ] && [ "$(blockdev --getro "$data")" = 0 ] && [ "$(blkid -s LABEL -o value "$data")" = VELOX_DATA ]; then
+    mountpoint -q /srv || mount -t ext4 -o rw,nosuid,nodev,noexec "$data" /srv || true
+fi
+if [ -b "$media" ] && [ "$(blockdev --getro "$media")" = 1 ]; then
+    mountpoint -q /mnt || mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$media" /mnt || true
+fi

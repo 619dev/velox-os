@@ -1,0 +1,123 @@
+03-E / QEMU virt-9.2 ARM64 / ext4 / readiness callback substituted
+V4 DENY 4.vapp RESOURCE_MISMATCH
+V4 DENY 5.vapp BAD_SIGNATURE
+V4 DENY 1.vapp VERSION_CONFLICT
+V4 DENY 2.vapp VERSION_CONFLICT
+V4 DENY BUSY UNTRUSTED_SIGNER ACTIVATION_FAILED PASS
+unpack-1 SIGKILL version 1 seq 54 54 logs-sha256 f6e1852d847778c31e49f0f01c444faffc068f832d08e3191e394bf780a6595b
+unpack-2 SIGKILL version 1 seq 56 56 logs-sha256 e51951f1552bce37d197c1aaf18b630ced60f4ff026689c65d539a9daa631640
+unpack-3 SIGKILL version 1 seq 58 58 logs-sha256 324d1c7c5b4f7a1cf8ee8cdc5e5bcc3ed7b875f751d6906eced8711cff8f3933
+unpack-4 SIGKILL version 1 seq 60 60 logs-sha256 2faac77ce0dea87901ad2f1c158b43bf6791a20baf98e07260bad5f5d915794e
+unpack-5 SIGKILL version 1 seq 62 62 logs-sha256 eca38059c3fdecca11c142d91a8136e7cc505fa0c2ded965eff9a50af249a837
+before-pointer-1 SIGKILL version 1 seq 64 64 logs-sha256 7a5a1f9bb6b23d6faf50900fa2ad955adae1b63063052c0807847c3113731c7f
+before-pointer-2 SIGKILL version 1 seq 66 66 logs-sha256 031ff3fe39e2be7af7881a10ae9179e9b12eee55d6e81a8d47a8a5ff1eea515b
+before-pointer-3 SIGKILL version 1 seq 68 68 logs-sha256 65ac2a5cafa3fa2e7136fbeed1c166b7557481e291d7aea16f33254b8b4cce9d
+before-pointer-4 SIGKILL version 1 seq 70 70 logs-sha256 6b3a399d21fbba070f2c15da6d287b00df2f554d2055a0369e5c14b5a58ac568
+before-pointer-5 SIGKILL version 1 seq 72 72 logs-sha256 f2e559bb4e54f55085dd260f00183bcedc0dee4511b47904222a68c56737af02
+after-pointer-1 SIGKILL version 1 seq 74 74 logs-sha256 76ec730b3b5147bf6c04b75f15daae92c5d18d9d6580ab31a631c74912d589e6
+after-pointer-2 SIGKILL version 1 seq 76 76 logs-sha256 4015233378c07ac8f6a919c235a6cba1cf8bf60011373465fb93e4bd33eee285
+after-pointer-3 SIGKILL version 1 seq 78 78 logs-sha256 7dde05cb2b77d2d4363790b8c3745e456990d3d8f170e9ad4fed479ac2fa19b7
+after-pointer-4 SIGKILL version 1 seq 80 80 logs-sha256 7c8d0779f3736937d705affcb3879ad16e3ae8cfc1d60c95bdbb20f2838185a1
+after-pointer-5 SIGKILL version 1 seq 82 82 logs-sha256 7326f14aaee7faae0eca8a71f74d24d37efb9a4cf57bec6cc420e8d5abbd4747
+migration-1 SIGKILL version 1 seq 84 84 logs-sha256 efb5ea4dafea08bdf54dc4caff8f1561017ab2769926f7a6860b8ac4f19628c2
+migration-2 SIGKILL version 1 seq 86 86 logs-sha256 11173f1751433c3072c7f5489291cd743bceebcc3c62da09283cdea12b045c92
+migration-3 SIGKILL version 1 seq 88 88 logs-sha256 bcc06f5d9b5cd22b6ea2dc1c9b0e6ca7b7a660943de323b9291a8b91c79cb077
+migration-4 SIGKILL version 1 seq 90 90 logs-sha256 d4a18b31ffdc507a33bc5aa00122903ab44ca0500193838fcf010f877837c51c
+migration-5 SIGKILL version 1 seq 92 92 logs-sha256 558b01eb0f43a291f3225e3a3610df26a493a794f6b71b106a577488a8667e05
+before-commit-1 SIGKILL version 1 seq 94 94 logs-sha256 33ffd2b03c47df4318695f1c9212476b6ba4479faa68fda1e566bf451a2077fa
+before-commit-2 SIGKILL version 1 seq 96 96 logs-sha256 d48a1687480fefde1a4e132ba9eb3794b695c7c00d43c1ddf751abaf1bd98f9e
+before-commit-3 SIGKILL version 1 seq 98 98 logs-sha256 d0d115b6ea1ac074a8d0c65dc0560b0dceeb87895d68842cba633b9c8b9e78dd
+before-commit-4 SIGKILL version 1 seq 100 100 logs-sha256 da58c1002723f876bcb38e2bef152e1dca2127af4811335cc5cfd606dcced18c
+before-commit-5 SIGKILL version 1 seq 102 102 logs-sha256 0629c5fcb096aa7bdf3a930753e31da06fb7dfff531e5b3869e7d741c86a4874
+after-commit-1 SIGKILL version 2 seq 105 105 logs-sha256 95155a306dc470e0024424f0c60986531cb3fbbc63a57dd168b989ca6c46ccd6
+after-commit-2 SIGKILL version 2 seq 108 108 logs-sha256 fe584127afcd97fdf4296002b84b43fe3ce3988802fb0a691a142f52b879b59d
+after-commit-3 SIGKILL version 2 seq 111 111 logs-sha256 19bd458593c8d0ed9c994c975a4cca5cd7d8f65b4b71502a92b953960252f8a3
+after-commit-4 SIGKILL version 2 seq 114 114 logs-sha256 4ff6ff45d866c821a1e77232dd24356ea4e7ce08a7bbf78a8f3f44d5d1de3119
+after-commit-5 SIGKILL version 2 seq 117 117 logs-sha256 70e0153d7bc6636fd49675d735aa2848ef40fee9ebc86c7dac24ee351cf3dff5
+cleanup-1 SIGKILL version 2 seq 120 120 logs-sha256 e135c1c696b8ce9ebc4ecd438e65dfbb874f9bafd609514fb10952c5f71fb18f
+cleanup-2 SIGKILL version 2 seq 123 123 logs-sha256 dc02a0de5785eb66a6131d13c6fd3cc8049edd6fa89633a43cd34335ecff6985
+cleanup-3 SIGKILL version 2 seq 126 126 logs-sha256 14310a76c0d88ec3d438a7dda695acedf4473e902287662ead16b6915f981725
+cleanup-4 SIGKILL version 2 seq 129 129 logs-sha256 962be85943920c36d3403f6e0ebbf079e27d936c5d5b7c9f8f98d18ba6d889d7
+cleanup-5 SIGKILL version 2 seq 132 132 logs-sha256 f3d26fb4520c7f6e523980596e7a18d741439b665d2db5dc89aa4825b93bc5a2
+uninstall-1 SIGKILL version 0 seq 135 135 logs-sha256 9f67fda5b348ae8255fd4a80bd26f7c87a3085484069e0a78159cd98f5e8c384
+uninstall-2 SIGKILL version 0 seq 137 137 logs-sha256 6f48ac62358b5f198dd6e444ba7f4625394b6bd697991018fcf5902535d522d0
+uninstall-3 SIGKILL version 0 seq 139 139 logs-sha256 a81f3d5d60f2e4db46345af0e3e9547ba61bb7ded29a6d0d5f58b84e02e69df2
+uninstall-4 SIGKILL version 0 seq 141 141 logs-sha256 8848479bc98e4d49cccff2c21e79534616970e8dbcee77ad6e11abed2662dbba
+uninstall-5 SIGKILL version 0 seq 143 143 logs-sha256 3edc98a4a5847f64d502702935a1092cb87a452f88fdd211eff2f03faf2702ee
+volume V4.1-c2496de1c0b9dacee40ddfb782675430cb01927cb1d18bad5a0bcfb4b9c1d4d7 40 cuts / 80 checks / e2fsck PASS
+03-04 / systemd / Smithay / Chromium / no NIC
+install serial-sha256 5963e79fc80d7b55a4144953b3fcfd85b17e5ae7bff4cd97085fce628e9b4a38
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 0
+  V4 mode OK seq=0 dev=true apps=0
+  V4 verified installed id="org.example.notes" version=1
+  V4 trial verified document bridge frame
+  V4 confirm OK seq=1 dev=true apps=1
+  T2 launch id=3 epoch=1 uid=61008 pid=630
+  V4 verified installed id="org.example.notes" version=1
+  T2 empty id=3 epoch=1 reason=closed
+readonly serial-sha256 37e0adae76b2b41ece47f82222a6c1a525061f7a904233ace45f09d3a6753244
+  limited storage / Counter 1
+update serial-sha256 53db29927c82eedfaf48f25148f40199469bb74bb74815054129b991c63d0491
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 1
+  V4 verified installed id="org.example.notes" version=2
+  V4 trial verified document bridge frame
+  V4 confirm OK seq=2 dev=true apps=1
+  V4 clear OK seq=2 dev=true apps=1
+  T2 launch id=3 epoch=1 uid=61008 pid=628
+  V4 verified installed id="org.example.notes" version=2
+  T2 empty id=3 epoch=1 reason=closed
+full serial-sha256 9ccb463d4b077a491fd2a1f672229da0a4c5070cc9f1833ae5309f922f8cfe6b
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 1
+  V4 preview NO_SPACE
+  T2 launch id=3 epoch=1 uid=61008 pid=473
+  V4 verified installed id="org.example.notes" version=1
+  T2 empty id=3 epoch=1 reason=closed
+missing serial-sha256 c1b11f994744172ee100814da7b94386cd60a76b347e5e143d1cc421677422af
+  limited storage / Counter 1
+damaged serial-sha256 e7e298ff339b297602f7c002ace93471256808c8a6579122cb45bf5ee32ef278
+  limited storage / Counter 1
+incompatible serial-sha256 9d409595ef251785ba9991f5340d01643c4ce3b3a192040b8971634ac7ceeb7f
+  limited storage / Counter 1
+restore serial-sha256 408e2b9c2fb7664d43522b842d878be2da16b532178e535025632187c070a699
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 2
+  v2 button label changed (138, 32, 342, 56) cbab822f921300a59cc4f64b22dd6124c60b61ce8e5dbca48abd23af5f7777a9
+  T2 launch id=3 epoch=1 uid=61008 pid=461
+  V4 verified installed id="org.example.notes" version=2
+  T2 empty id=3 epoch=1 reason=closed
+reject serial-sha256 43cecb55d04b94186ee18d08909d15990e624597ed91455bfd62145bd655c558
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 2
+  v2 button label changed (138, 32, 342, 56) 66538aca8808dc4fbdad9ed49007d25eacd603d0dc6959aeca66592d706dd192
+  V4 preview VERSION_CONFLICT
+  V4 preview VERSION_CONFLICT
+  V4 verified installed id="org.example.notes" version=3
+  V4 confirm ACTIVATION_FAILED
+  V4 preview RESOURCE_MISMATCH
+  V4 preview BAD_SIGNATURE
+  T2 launch id=3 epoch=1 uid=61008 pid=628
+  V4 verified installed id="org.example.notes" version=2
+  T2 empty id=3 epoch=1 reason=closed
+disable serial-sha256 c557e642c72c47b087597ac4176fcecec218c30f0e8f57656a5093590b7f4ab3
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 2
+  v2 button label changed (138, 32, 342, 56) fa58749ffb5e1fc9218e7c3d0933fee824def2a2c89919aad39323a63d8c8ec5
+  T2 launch id=3 epoch=1 uid=61008 pid=461
+  V4 verified installed id="org.example.notes" version=2
+  T2 empty id=3 epoch=1 reason=close
+  V4 mode OK seq=2 dev=false apps=0
+  V4 mode OK seq=2 dev=true apps=1
+remove serial-sha256 ba50b16c9b3cd66b168754c77dcdd463b277deeb6f74aa9ad1866776008de19d
+  volume V4.1-d677ece796676ecf94ba82e309512944aac8c60caeec3a256b33842538528b2d start 2
+  V4 remove OK seq=3 dev=true apps=0
+  V4 mode OK seq=3 dev=false apps=0
+cycles serial-sha256 4056540116ba7dc30c60c2442a536b98b05cc20532328ed5a2a2fcfbef36dea4
+  volume V4.1-1229bcb66d65eed331e77e38c0f0c5bc00246fe939ec769e5fd3f4d13c4c2db0 start 0
+  cycle 1 cancel install update clear remove reinstall remove PASS seq 5
+  cycle 2 cancel install update clear remove reinstall remove PASS seq 10
+  cycle 3 cancel install update clear remove reinstall remove PASS seq 15
+  cycle 4 cancel install update clear remove reinstall remove PASS seq 20
+  cycle 5 cancel install update clear remove reinstall remove PASS seq 25
+  cycle 6 cancel install update clear remove reinstall remove PASS seq 30
+  cycle 7 cancel install update clear remove reinstall remove PASS seq 35
+  cycle 8 cancel install update clear remove reinstall remove PASS seq 40
+  cycle 9 cancel install update clear remove reinstall remove PASS seq 45
+  cycle 10 cancel install update clear remove reinstall remove PASS seq 50
+03-04 PASS

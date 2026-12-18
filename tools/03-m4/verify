@@ -1,0 +1,23 @@
+#!/bin/bash
+# One clean run after build. Existing test disks must never be reset.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+builder=${BUILDER:-velox034}
+run() { docker exec "$builder" bash /src/tools/03-m4/boot "$@"; }
+for name in ui2 loops recovery;do tools/03-m4/disk "$name";done
+docker exec "$builder" python3 -B -u /src/tools/03-m4/crash.py recovery e >out/03m4/e.log
+run install2 ui2 install
+run ro1 ui2 readonly
+docker exec "$builder" bash /src/tools/03-m4/conditions ui2
+run update1 ui2 update
+run full1 full full
+run missing1 missing missing
+run damaged1 damaged damaged
+run incompatible1 incompatible incompatible
+run restore1 ui2 restore
+run reject1 ui2 reject
+run disable1 ui2 disable
+run remove1 ui2 remove
+run loops1 loops cycles
+out/03m3/venv/bin/python -B tools/03-m4/report.py install2 ro1 update1 full1 missing1 damaged1 incompatible1 restore1 reject1 disable1 remove1 loops1 >out/03m4/report.txt
+tail -1 out/03m4/report.txt

@@ -146,7 +146,9 @@ impl Canvas {
         text(
             &mut p,
             &self.regular,
-            if w < 980 && scale > 1. {
+            if d.packages.dev() {
+                "DEV · Offline"
+            } else if w < 980 && scale > 1. {
                 "Net / BAT N/A"
             } else {
                 "Network N/A    Battery N/A"
@@ -267,6 +269,25 @@ impl Canvas {
                 ink,
             );
         }
+        if d.overlay >= 8 {
+            let lines = d.packages.lines(d.overlay);
+            let cols = if w > h { 2 } else { 1 };
+            let gap = ((top - 180) / ((lines.len() as i32 + cols - 1) / cols).max(1)).clamp(28, 72);
+            for (i, line) in lines.iter().enumerate() {
+                let size = (25. * scale)
+                    .min((w / cols - 70) as f32 / (line.chars().count().max(1) as f32 * 0.66))
+                    .min(gap as f32 * 0.8);
+                text(
+                    &mut p,
+                    &self.regular,
+                    line,
+                    w / cols * (i as i32 % cols) + w / cols / 2,
+                    177 + gap * (i as i32 / cols + 1) - 8,
+                    size,
+                    ink,
+                );
+            }
+        }
         for (index, item) in items.iter().enumerate() {
             let super::shell::Item {
                 id,
@@ -276,6 +297,11 @@ impl Canvas {
                 h: height,
                 label,
             } = *item;
+            let label = if home && id == 29 {
+                d.packages.app()["name"].as_str().unwrap_or(label)
+            } else {
+                label
+            };
             let selected = d.focus == Some(index)
                 || d.pressed == Some(id)
                 || d.feedback.is_some_and(|(n, _)| n == id);
@@ -356,7 +382,7 @@ impl Canvas {
             }
             if height > 150 {
                 let icon = [
-                    0x005bb8, 0x644798, 0x11776c, 0x934433, 0x475569, 0x644798, 0x11776c,
+                    0x005bb8, 0x644798, 0x11776c, 0x934433, 0x475569, 0x644798, 0x11776c, 0x005bb8,
                 ][index];
                 panel(
                     &mut p,
@@ -371,7 +397,7 @@ impl Canvas {
                     &mut p,
                     &self.bold,
                     if velox_session::multi() {
-                        ["+", "D", "≡", "⚙", "L", "◐", "W"][index]
+                        ["+", "D", "≡", "⚙", "L", "◐", "A", "W"][index]
                     } else {
                         ["+", "◐", "⚙", "L"][index]
                     },
@@ -380,6 +406,25 @@ impl Canvas {
                     50.,
                     0xffffff,
                 );
+            }
+            if id == 29 && home && height > 150 {
+                if let Some(icon) = &d.packages.icon {
+                    p.draw_pixmap(
+                        0,
+                        0,
+                        icon.as_ref(),
+                        &PixmapPaint::default(),
+                        Transform::from_row(
+                            92. / 512.,
+                            0.,
+                            0.,
+                            92. / 512.,
+                            (cx - 46) as f32,
+                            (y + 18) as f32,
+                        ),
+                        None,
+                    );
+                }
             }
             if !home && !locked && width >= 500 && scale <= 1.5 {
                 let glyph = match id {

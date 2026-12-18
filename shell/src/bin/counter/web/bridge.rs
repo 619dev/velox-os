@@ -139,7 +139,7 @@ impl Bridge {
 }
 impl Pipe {
     pub(super) fn pump(&mut self, s: &Scene) -> Result<()> {
-        let (epoch, front) = identity()?;
+        let (epoch, front) = if self.trial { (0, false) } else { identity()? };
         let b = &mut self.bridge;
         let mut frames = Vec::new();
         let next = snapshot(s, front, b.seq);

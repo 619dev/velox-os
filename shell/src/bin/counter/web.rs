@@ -1,4 +1,6 @@
-//! The only renderer input is the signed, built-in M0 document. Bridge authority is bound to a verified Chromium execution context.
+//! Bind bridge authority to one verified Chromium document.
+mod package;
+pub(super) use package::trial;
 mod bridge;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -14,7 +16,10 @@ const ORIGIN: &str = "https://fixture.velox.invalid";
 const OTHER: &str = "https://second.velox.invalid";
 
 struct Pipe {
-    origin: &'static str,
+    origin: String,
+    package: Option<package::Package>,
+    trial: bool,
+    broken: bool,
     url: String,
     tx: ChildStdin,
     rx: BufReader<ChildStdout>,
@@ -25,6 +30,7 @@ struct Pipe {
     bridge: bridge::Bridge,
     served: bool,
     loaded: bool,
+    click: u32,
 }
 impl Pipe {
     fn send(&mut self, method: &str, params: Value) -> Result<u64> {
@@ -65,7 +71,23 @@ impl Pipe {
             }
             "Fetch.requestPaused" => {
                 let id = &p["requestId"];
-                if !self.served
+                if let Some(bundle) = &self.package {
+                    if let Some(response) = bundle.serve(p, &self.root, self.served)? {
+                        self.served = true;
+                        self.send("Fetch.fulfillRequest", response)?;
+                    } else {
+                        if matches!(
+                            p["resourceType"].as_str(),
+                            Some("Stylesheet" | "Script" | "Document")
+                        ) {
+                            self.broken = true;
+                        }
+                        self.send(
+                            "Fetch.failRequest",
+                            json!({"requestId":id,"errorReason":"BlockedByClient"}),
+                        )?;
+                    }
+                } else if !self.served
                     && p["frameId"] == self.root
                     && p["resourceType"] == "Document"
                     && p["request"]["url"] == self.url
@@ -84,6 +106,7 @@ impl Pipe {
                     )?;
                 }
             }
+            "Runtime.exceptionThrown" if self.package.is_some() => self.broken = true,
             "Page.loadEventFired" if self.served => self.loaded = true,
             "Page.frameNavigated" if self.served => {
                 if p["frame"]["url"] != self.url || p["frame"]["id"] != self.root {
@@ -178,11 +201,18 @@ impl Pipe {
             || f["id"] != self.root
             || f["securityOrigin"] != self.origin
             || f.get("parentId").is_some()
-            || self.eval("document.querySelectorAll('li').length")? != 100
+            || self.package.is_none() && self.eval("document.querySelectorAll('li').length")? != 100
         {
             return Err("invalid document".into());
         }
-        eprintln!("W1 verified top-level notes=100");
+        if let Some(v) = &self.package {
+            eprintln!(
+                "V4 verified installed id={} version={}",
+                v.manifest["appId"], v.manifest["versionCode"]
+            );
+        } else {
+            eprintln!("W1 verified top-level notes=100");
+        }
         Ok(())
     }
     fn render(&mut self, s: &Scene) -> Result<Vec<u8>> {
@@ -190,8 +220,21 @@ impl Pipe {
             "Emulation.setDeviceMetricsOverride",
             json!({"width":s.w/2,"height":s.h/2,"mobile":true,"deviceScaleFactor":1}),
         )?;
-        let state = json!([s.body, s.pre, s.start, s.end, s.dark, s.offset, s.font]);
-        let ok=self.eval(&format!(r#"(()=>{{
+        if self.package.is_some() {
+            if self.broken {
+                return Err("package entry failed".into());
+            }
+            if s.click.0 > 0 && s.click.0 != self.click {
+                self.click = s.click.0;
+                for ty in ["mousePressed", "mouseReleased"] {
+                    self.call("Input.dispatchMouseEvent",json!({"type":ty,"button":"left","buttons":u8::from(ty=="mousePressed"),"clickCount":1,"x":s.click.1,"y":s.click.2}))?;
+                }
+                eprintln!("V4 input delivered");
+            }
+            let _ = self.eval(&format!("window.scrollTo(0,{});true", s.offset))?;
+        } else {
+            let state = json!([s.body, s.pre, s.start, s.end, s.dark, s.offset, s.font]);
+            let ok=self.eval(&format!(r#"(()=>{{
         const [value,pre,a,b,dark,y,size]={state};
         const el=document.querySelector('textarea');
         document.body.style.cssText='margin:6px 12px;font-size:'+size+'px;background:'+(dark?'#101418;color:#f2f5f8':'#e6f1fa;color:#15202b');
@@ -207,8 +250,9 @@ impl Pipe {
         window.scrollTo(0,y);
         return el.value===value && el.selectionStart===a && el.selectionEnd===b && window.scrollY===y;
         }})()"#))?;
-        if ok != true {
-            return Err("DOM state mismatch".into());
+            if ok != true {
+                return Err("DOM state mismatch".into());
+            }
         }
         let m = self.call(
             "Page.captureScreenshot",
@@ -241,6 +285,7 @@ impl Pipe {
 #[derive(Clone, PartialEq)]
 struct Scene {
     layout: Layout,
+    click: (u32, i32, i32),
     focused: bool,
     shown: bool,
     w: i32,
@@ -263,6 +308,7 @@ impl Scene {
         let utf = |i| f.body[..i].encode_utf16().count();
         Self {
             layout: app.layout,
+            click: app.page_click,
             focused: app.web_focus,
             shown: app.editor.shown,
             w,
@@ -294,7 +340,10 @@ enum Update {
     Pulse,
     Paint(Scene, Vec<u8>),
 }
-fn browser(origin: &'static str) -> Result<(std::process::Child, Pipe)> {
+fn browser(
+    origin: &'static str,
+    package: Option<package::Package>,
+) -> Result<(std::process::Child, Pipe)> {
     // The child receives only two private CDP descriptors. No listener or Wayland socket.
     let mut child=Command::new("/usr/bin/bwrap")
         .env_clear().env("HOME","/tmp").env("LANG","C.UTF-8").env("PATH","/usr/bin")
@@ -302,8 +351,16 @@ fn browser(origin: &'static str) -> Result<(std::process::Child, Pipe)> {
         "/bin/sh","-c","exec /usr/lib/chromium/chromium --headless --disable-gpu --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --password-store=basic --user-data-dir=/tmp/profile --remote-debugging-pipe about:blank 3<&0 4>&1 </dev/null >/dev/null"])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let mut pipe = Pipe {
-        origin,
-        url: format!("{origin}/index.html?3"),
+        origin: package
+            .as_ref()
+            .map_or_else(|| origin.to_owned(), package::Package::origin),
+        url: package
+            .as_ref()
+            .map_or_else(|| format!("{origin}/index.html?3"), package::Package::entry),
+        package,
+        trial: false,
+        broken: false,
+        click: 0,
         tx: child.stdin.take().unwrap(),
         rx: BufReader::new(child.stdout.take().unwrap()),
         seq: 0,
@@ -319,7 +376,14 @@ fn browser(origin: &'static str) -> Result<(std::process::Child, Pipe)> {
 }
 
 fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
-    let (mut child, mut pipe) = browser(ORIGIN)?;
+    let package = if std::path::Path::new("/etc/velox-vapp").exists() {
+        Some(package::Package::open(
+            std::fs::read_to_string("/run/vapp/active")?.into(),
+        )?)
+    } else {
+        None
+    };
+    let (mut child, mut pipe) = browser(ORIGIN, package)?;
     let mut current = None;
     #[cfg(feature = "web-test")]
     let mut probe = bridge::Probe::new()?;
@@ -344,6 +408,9 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                 pipe.pump(&s)?;
                 current = Some(s.clone());
                 let pixels = pipe.render(&s)?;
+                if pipe.package.is_some() {
+                    eprintln!("V4 application frame");
+                }
                 output.send(Update::Paint(s, pixels))?;
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
@@ -440,7 +507,17 @@ impl Counter {
             .web
             .as_ref()
             .and_then(|w| w.painted.as_ref())
-            .filter(|(s, _)| *s == scene)
+            .filter(|(s, _)| {
+                // Keep the previous frame while Chromium handles a tap in this viewport.
+                *s == scene
+                    || (self.installed
+                        && s.layout == scene.layout
+                        && s.w == scene.w
+                        && s.h == scene.h
+                        && s.focused == scene.focused
+                        && s.dark == scene.dark
+                        && s.shown == scene.shown)
+            })
         {
             let start = 196 * s.w as usize * 4;
             pixels[start..start + p.len()].copy_from_slice(p);
@@ -472,7 +549,7 @@ pub(super) fn audit() -> Result<()> {
     {
         return Err("cross-uid read".into());
     }
-    let (mut child, mut pipe) = browser(origin)?;
+    let (mut child, mut pipe) = browser(origin, None)?;
     let check=pipe.call("Runtime.evaluate",json!({"awaitPromise":true,"returnByValue":true,"expression":format!(r#"(async()=>{{
         if(location.origin!=={origin:?} || localStorage.getItem('audit')!==null || document.cookie || (await caches.keys()).length) return false;
         localStorage.setItem('audit','own');

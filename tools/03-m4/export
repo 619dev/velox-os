@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd /proof
+mkdir system
+cd system
+cp --sparse=always "/work/${SYSTEM_DISK:-base.raw}" root.raw
+cp /work/media.raw import.raw
+cp /src/out/03m2/{Image,initrd.img} .
+sha256sum Image initrd.img root.raw import.raw >SHA256SUMS

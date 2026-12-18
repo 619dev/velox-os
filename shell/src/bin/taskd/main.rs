@@ -378,6 +378,14 @@ impl Registry {
         {
             return Ok("ERR UID".into());
         }
+        if *op == "revoke-web" && root {
+            if let Some(t) = self.tasks.get_mut(&3) {
+                t.retire("close")?;
+                fs::remove_dir(&t.cg)?;
+                self.tasks.remove(&3);
+            }
+            return Ok("OK".into());
+        }
         if *op == "clear" {
             for t in self.tasks.values_mut() {
                 t.retire("clear")?;
@@ -405,6 +413,12 @@ impl Registry {
             return Ok(format!("OK counter={}", entry.map_or(0, |t| t.pid())));
         }
         if *op == "launch" {
+            if id == 3
+                && std::path::Path::new("/etc/velox-vapp").exists()
+                && !std::path::Path::new("/run/vapp/active").is_file()
+            {
+                return Ok("ERR TASK".into());
+            }
             let dark = rest.get(1) == Some(&"dark");
             if let Some(t) = entry.filter(|t| t.phase != Reclaimed) {
                 t.dark = dark;

@@ -18,6 +18,8 @@ pub const OPEN: u32 = 320;
 #[derive(Default)]
 pub struct Editor {
     pub web: bool,
+    pub installed: bool,
+    pub developer: bool,
     pub manager: Option<Manager>,
     pub seat: Option<wl_seat::WlSeat>,
     pub text: Option<ti::ZwpTextInputV3>,
@@ -295,7 +297,7 @@ impl Dispatch<ti::ZwpTextInputV3, ()> for Counter {
         match e {
             ti::Event::Enter { surface } => {
                 d.entered = s.surface.as_ref() == Some(&surface);
-                if d.open && d.entered {
+                if d.open && d.entered && !s.installed {
                     d.enable(s.layout);
                 }
             }

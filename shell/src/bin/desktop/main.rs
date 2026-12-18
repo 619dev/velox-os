@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod packages;
 mod paint;
 mod recent;
 mod shell;
@@ -25,6 +26,7 @@ enum Page {
 }
 #[derive(Default)]
 struct Desktop {
+    packages: packages::Packages,
     cards: Vec<recent::Card>,
     layout: Layout,
     channel: Option<LayoutProxy>,
@@ -108,6 +110,13 @@ impl Desktop {
         eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
     }
     fn action(&mut self, n: usize) -> Result<()> {
+        if self.page != Page::Locked
+            && self.packages.enabled
+            && (self.overlay >= 8 || (20..=30).contains(&n))
+        {
+            self.package_action(n);
+            return Ok(());
+        }
         if velox_session::multi() && (100..=113).contains(&n) {
             if n < 110 || self.overlay == 2 {
                 self.choose(n);
@@ -441,6 +450,10 @@ fn main() -> Result<()> {
     queue.roundtrip(&mut desktop)?;
     queue.roundtrip(&mut desktop)?;
     desktop.lock()?;
+    if std::path::Path::new("/etc/velox-vapp").exists() {
+        desktop.packages.enabled = true;
+        desktop.packages.send("status".into());
+    }
     let mut canvas = paint::Canvas::new()?;
     #[cfg(feature = "touch-test")]
     canvas.verify();
@@ -456,6 +469,7 @@ fn main() -> Result<()> {
             }
         }
         queue.dispatch_pending(&mut desktop)?;
+        desktop.package_poll();
         if check.elapsed() >= Duration::from_secs(1) {
             check = Instant::now();
             desktop.refresh();
