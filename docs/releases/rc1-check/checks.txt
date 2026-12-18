@@ -1,0 +1,186 @@
+v0.3.0-rc.1 GitHub assets (bytes, SHA256)
+developer.tar.gz 25769503 7a78b91a431f5f0fa5e1983d8029c43e786f0201f39a38cf34621b50c02c33be
+evidence.tar.gz 1508008 432720c2e8e02e03180c28f5b811ddb1b9cce4cc73162a890f5609531ef6bb90
+review.tar.gz 55884 063e13f9b8d8b1d9cce326700f11cf362dff3caa85c5dc2cdbb09cd1117d8a49
+SHA256SUMS 325 eac5d319c39793dc88f9b4236f0c2ca9424b7c3cb392bb70c58ecb8559e16040
+system.tar.gz 746510699 8773831d11ad994d4366e7065044cec14820070a4aabc1368bc5fb1969a10277
+docs 11 OK
+developer 2953 OK
+evidence 71 OK
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+2c079823083b29990c036d1a26252329aa71c95298891672e64177d169cbfe09  root.raw
+
+ gtk 7d89fce97cc6fa0223c70b5173da515181da422cc07f2acaf4701879a1409e26
+[   37.204039] compositor[411]: Error: "missing portrait mode"
+[   37.552035] compositor[416]: Error: "missing portrait mode"
+[   39.477993] compositor[427]: Error: "missing portrait mode"
+[   39.791948] compositor[430]: Error: "missing portrait mode"
+[   41.693687] compositor[440]: Error: "missing portrait mode"
+[   42.007142] compositor[445]: Error: "missing portrait mode"
+velox-display.service: Start request repeated too quickly.
+velox-display.service: Start request repeated too quickly.
+[  132.746775] compositor[465]: Error: "missing portrait mode"
+[  133.145022] compositor[471]: Error: "missing portrait mode"
+[  135.010499] compositor[481]: Error: "missing portrait mode"
+[  135.323047] compositor[485]: Error: "missing portrait mode"
+[  137.342088] compositor[494]: Error: "missing portrait mode"
+[  137.713601] compositor[498]: Error: "missing portrait mode"
+velox-display.service: Start request repeated too quickly.
+velox-display.service: Start request repeated too quickly.
+[  221.741997] reboot: Restarting system
+
+ resize 9f283090e5d87430c4304fbc080289c60f30b108887ee4a257491ed69c965612
+Geometry: 640x505
+Geometry: 720x1465
+Warning: skipping journal recovery because doing a read-only filesystem check.
+Feature orphan_present is set but orphan file is clean.
+[   36.603478] desktop[410]: desktop page=Locked night=false probe=false
+[   36.802397] desktop[410]: desktop page=Home night=false probe=false
+[   79.678638] desktop[410]: desktop page=Home night=false probe=false
+
+ resize2 37e064c08fc899144204b1b2fbba18a5193aa4b1232fa3723b71c563b16e676f
+Geometry: 640x505
+Geometry: 720x1465
+[   36.091523] desktop[409]: desktop page=Locked night=false probe=false
+[   36.429060] desktop[409]: desktop page=Home night=false probe=false
+[   54.440588] reboot: Power down
+
+SDK
+{"code":"OK","sha256":"e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499","stage":"verify"}
+{"code":"OK","sha256":"03cfd39fea35232d7153b5bce72e5cf00f3d35ee0158f6b36c51746bbad51a69","stage":"verify"}
+{"code":"OK","sha256":"26a62e2ffd234d02420d101d82197724013fcc0bc47c4566ab09e7d296265a60","stage":"verify"}
+{"code":"OK","sha256":"1cd0924e75de8e4e4548d1190628014987b86810da34ac16fe5a80cdefcbe21e","stage":"verify"}
+{"code":"OK","stage":"init"}
+{"code":"OK","stage":"build"}
+{"code":"OK","stage":"init"}
+{"code":"OK","stage":"build"}
+{"code":"OK","stage":"init"}
+{"code":"OK","stage":"build"}
+K1 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0
+verify {"code":"OK","sha256":"68f64a7e0add089d27c1901bbffa8391e7da1d4e044804d58a59edd034b46fe1","stage":"verify"}
+verify {"code":"OK","sha256":"680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79","stage":"verify"}
+verify {"code":"OK","sha256":"7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0","stage":"verify"}
+K2 bbe56e33307a6656e7b38881def06d1283f33a8381891e727e51584034dbc94d
+verify {"code":"OK","sha256":"0ce441dfc3750a18d3a2eff48768d9d63931b4de8af623da7916a96afd722920","stage":"verify"}
+verify {"code":"UNTRUSTED_SIGNER","stage":"verify"}
+verify {"code":"UNTRUSTED_SIGNER","stage":"verify"}
+verify {"code":"UNTRUSTED_SIGNER","stage":"verify"}
+verify {"code":"UNTRUSTED_SIGNER","stage":"verify"}
+
+ journey PASS
+4e471f583b982f252cec7dc6591a30cf3e874fd1a0f1c42c11d31a543d4f3403  root.raw
+a718884fd47d3bbbea92fceecf940056cf7702a496fb9a268004465577a8e6e8  /public/base.json
+68f64a7e0add089d27c1901bbffa8391e7da1d4e044804d58a59edd034b46fe1  media/1.vapp
+680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79  media/2.vapp
+7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0  media/3.vapp
+5ca8735a577a9e0fb9beb48452c8dfb7dfe9fc9084d1e51765479dc0eca6d0a9  data.raw
+state 51bddfb3d78406a8fea5e959c8e49336fae0c6e1a0bc9944b8ef07e136b5cdd2 3 True
+dev-org.example.review 2 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79
+dev-org.example.reviewvue 1 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0
+f4bbf858efa4f1698d9ba280a1fc49413519bc31b09f9bbd2ba6fbb0bef1250d  data.raw
+106010caee138725f1b26ad86388a1f5b168d017da8e1037cad1c0ff5fb656c9  /proof/journey/host.log
+06475763ffb2d4d59bfe1e4aba14d437bbbe8c24f6fd808511524da0826286d8  /proof/journey/serial.log
+[   40.717557] vappd[400]: V4 preview OK seq=0 dev=true apps=0
+[   62.373752] vappd[434]: V4 verified installed id="org.example.review" version=1
+[   62.712150] vappd[434]: W2 handshake epoch=0
+[   63.621873] vappd[434]: V4 trial verified document bridge frame
+[   63.925471] vappd[400]: V4 confirm OK seq=1 dev=true apps=1
+[   68.443924] compositor[413]: M6 foreground slot=3 epoch=1
+[   79.050409] taskd[553]: V4 verified installed id="org.example.review" version=1
+[   79.571979] taskd[553]: V4 application frame
+[   79.683656] taskd[553]: W2 handshake epoch=1
+[   80.415152] taskd[553]: V4 application frame
+[   91.894620] vappd[400]: V4 preview OK seq=1 dev=true apps=1
+[  109.919726] vappd[685]: V4 verified installed id="org.example.review" version=2
+[  110.047397] vappd[685]: W2 handshake epoch=0
+[  110.923550] vappd[685]: V4 trial verified document bridge frame
+[  111.327716] vappd[400]: V4 confirm OK seq=2 dev=true apps=1
+[  115.885044] compositor[413]: M6 foreground slot=3 epoch=2
+[  126.265204] taskd[807]: V4 verified installed id="org.example.review" version=2
+[  127.429059] taskd[807]: V4 application frame
+[  127.590241] taskd[807]: W2 handshake epoch=2
+[  128.226021] taskd[807]: V4 application frame
+[  139.710812] vappd[400]: V4 preview OK seq=2 dev=true apps=1
+[  152.539567] vappd[938]: V4 verified installed id="org.example.reviewvue" version=1
+[  152.929441] vappd[938]: W2 handshake epoch=0
+[  153.736152] vappd[938]: V4 trial verified document bridge frame
+[  153.946605] vappd[400]: V4 confirm OK seq=3 dev=true apps=2
+[  163.079065] compositor[413]: M6 foreground slot=3 epoch=3
+[  174.253818] taskd[1066]: V4 verified installed id="org.example.reviewvue" version=1
+[  175.062708] taskd[1066]: V4 application frame
+[  175.372636] taskd[1066]: W2 handshake epoch=3
+[  176.138612] taskd[1066]: V4 application frame
+[  190.832562] compositor[413]: M6 foreground slot=3 epoch=4
+[  201.679012] taskd[1193]: V4 verified installed id="org.example.review" version=2
+[  202.298189] taskd[1193]: V4 application frame
+[  202.650928] taskd[1193]: W2 handshake epoch=4
+[  203.467305] taskd[1193]: V4 application frame
+[  215.916793] reboot: Power down
+
+ restore PASS
+113b7f4b064167264562af41dc1d22ca68bedec445e165c1fc91e1cb0a19b831  root.raw
+a718884fd47d3bbbea92fceecf940056cf7702a496fb9a268004465577a8e6e8  /public/base.json
+68f64a7e0add089d27c1901bbffa8391e7da1d4e044804d58a59edd034b46fe1  media/1.vapp
+680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79  media/2.vapp
+7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0  media/3.vapp
+f4bbf858efa4f1698d9ba280a1fc49413519bc31b09f9bbd2ba6fbb0bef1250d  data.raw
+state 51bddfb3d78406a8fea5e959c8e49336fae0c6e1a0bc9944b8ef07e136b5cdd2 3 True
+dev-org.example.review 2 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79
+dev-org.example.reviewvue 1 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0
+bd00d765310b5ffc2d2a63288569b0c694f9383d0eb696372d78694971c86640  data.raw
+1fe4a6053ba8aa2321e52f9a72274723d07f53106dab43329ef8a88b41a4fa5c  /proof/restore/host.log
+a3da3c6e191e900852c7a698f0501e852e9019fb943d6031341e614c0c48bf4f  /proof/restore/serial.log
+[   52.245520] compositor[410]: M6 foreground slot=3 epoch=1
+[   74.363299] taskd[421]: V4 verified installed id="org.example.review" version=2
+[   75.641887] taskd[421]: V4 application frame
+[   76.137051] taskd[421]: W2 handshake epoch=1
+[   76.840917] taskd[421]: V4 application frame
+[   85.179358] taskd[421]: V4 application frame
+[   86.082357] compositor[410]: M6 foreground slot=1 epoch=2
+[   88.934349] compositor[410]: M6 foreground slot=3 epoch=1
+[   89.651306] taskd[421]: V4 application frame
+[   90.162476] taskd[421]: V4 application frame
+[   99.405478] compositor[410]: M6 foreground slot=3 epoch=3
+[  109.443826] taskd[550]: V4 verified installed id="org.example.reviewvue" version=1
+[  110.093239] taskd[550]: V4 application frame
+[  110.404668] taskd[550]: W2 handshake epoch=3
+[  110.896000] taskd[550]: V4 application frame
+[  119.388714] compositor[410]: M6 foreground slot=1 epoch=2
+[  119.687736] taskd[550]: V4 application frame
+[  122.160781] compositor[410]: M6 foreground slot=3 epoch=3
+[  122.608342] taskd[550]: V4 application frame
+[  122.992483] taskd[550]: V4 application frame
+[  131.444532] reboot: Power down
+
+ reject PASS
+dc281b0a66671cb5715924272231d7b2b4444b2eb64d2754268275d83dd07002  root.raw
+a718884fd47d3bbbea92fceecf940056cf7702a496fb9a268004465577a8e6e8  /public/base.json
+68f64a7e0add089d27c1901bbffa8391e7da1d4e044804d58a59edd034b46fe1  media/1.vapp
+680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79  media/2.vapp
+7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0  media/3.vapp
+bd00d765310b5ffc2d2a63288569b0c694f9383d0eb696372d78694971c86640  data.raw
+state 51bddfb3d78406a8fea5e959c8e49336fae0c6e1a0bc9944b8ef07e136b5cdd2 3 True
+dev-org.example.review 2 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 680b6af5accb704cf4ccb4f19237b9b4b89f022a76cfe7febb61e28c8d141e79
+dev-org.example.reviewvue 1 fbbafeb46431bc2f9096049f14b32f2295de5a087f404d8847e3a7358006bfa0 7b34e1d7815a37e03a5d3650858304e60982ce669e6248cb9e02fba003f521d0
+aa9244c54d33dc84cf78b449513d05992350c45c9e96e084f8931dd55c537f3d  data.raw
+2ed6dddbddc24b25a90276576f374bb9f1dbf5e393be618756dd9155fdfd60dd  /proof/reject/host.log
+0efcfefb3b3f7b92fa5e9f36195002645a21fa54fc13a4beaee6098bd874f0b4  /proof/reject/serial.log
+[   50.926626] vappd[397]: V4 preview VERSION_CONFLICT
+[   54.570476] vappd[397]: V4 preview VERSION_CONFLICT
+[   60.622120] compositor[409]: M6 foreground slot=3 epoch=1
+[   84.359048] taskd[427]: V4 verified installed id="org.example.review" version=2
+[   85.439400] taskd[427]: V4 application frame
+[   85.922437] taskd[427]: W2 handshake epoch=1
+[   86.663662] taskd[427]: V4 application frame
+[   98.720052] reboot: Power down
+d0c8b8f2f4246483578ef0756fb3cf58c84d568f5e4a9754ede2308b3e3c82ef gtk/test
+971ec92b68ef6ec30037a137c59ce982732d9e26122250a86b2a7e0f8668285b resize/test
+6207ce72c72d972b0dd9e2eec8d16f4cb37db29fc90469d936e62f83479a6f80 resize2/test
+a3c9396655de9d193035244566f77fa7a896a6a6007379c97502f9a74ba168d5 sdk-test
+19f07c533a611ce489efac1dd2c5eb85f3bac40b26abd09ec4ac314bb1a9da93 sign.py
+d01cd92c66f013fe8ff8656d4915204dd71f42e96212bfbadbab637d86a0ad8f sdk.log
+3c66a8c12b9ed5578e1abdab02b83396b96a04f4b4e6622098f610006f88b2ab kit/boot
+f565263569ea06a14690dc5ca751aa19d8c03a8e2d75461f007d6e4d933c2354 kit/qemu
+b0ced3e46a2dd486fa03707aebefa8d094dcafe156b4557fc023e7f745a7d2e1 kit/run.py
+8fa2e3e89681de7044dcf70525fc2ecab52c0968e0340d6eeea34d989fb67c71 kit/driver.py

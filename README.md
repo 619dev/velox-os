@@ -16,6 +16,8 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 
 [候选版说明与启动指南](docs/releases/v0.3.0-rc.1.md) · [独立启动包](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/system.tar.gz) · [开发者 SDK](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/developer.tar.gz) · [复验材料](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/review.tar.gz) · [验收证据](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/evidence.tar.gz) · [SHA-256](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/SHA256SUMS)
 
+**已知启动问题**：在 QEMU 10.0.13 的默认 GTK 窗口下复现了竖屏模式缺失。请先查看[回下载验收报告及临时操作](docs/releases/rc1-check/)。
+
 仅供 QEMU ARM64 开发复验，不能刷机。请先校验归档，使用独立数据盘。普通系统未登记测试公钥，开发者需在副本中按复验手册登记。稳定版用户请继续使用 v0.2.0。
 
 ## v0.2.0 下载与启动
