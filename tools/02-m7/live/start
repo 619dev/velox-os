@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+id=${1:?fresh id}
+[[ $id =~ ^[a-zA-Z0-9_-]+$ ]]
+dir="$PWD/out/02m1/$id"
+mkdir "$dir"
+grep 'out/m6/A/velox' tools/02-m0/inputs.lock | shasum -a 256 -c -
+python3 - "$dir" <<'PY'
+import pathlib,sys,secrets
+d=pathlib.Path(sys.argv[1])
+(d/'token').write_text(secrets.token_hex(24))
+s=pathlib.Path('tools/02-m1/boot.sh').read_text()
+s=s.replace('chmod 755 /work/check-display','sed -i \'/^echo .M1 driver ready/a /src-placeholder \' /work/check-display\nchmod 755 /work/check-display')
+s=s.replace('/src-placeholder','( while true; do if test -s /var/lib/velox-draft/document; then sha256sum /var/lib/velox-draft/document; fi; sleep 1; done ) | uniq > /dev/ttyAMA0 &')
+s=s.replace('timeout 2100 python3 -u /test.py','timeout 4800 python3 -u /live/server.py').replace('timeout 2200','timeout 4900').replace('chmod 755 /work/check-display', "sed -i 's/seq 1 2100/seq 1 4800/' /work/check-display\nchmod 755 /work/check-display")
+(d/'boot.sh').write_text(s)
+PY
+docker run --rm --name "velox-$id" -e M1_CASE=multi -e PYTHONPATH=/ -p 127.0.0.1:18762:18762  -v "$PWD:/src:ro" -v velox-m3-target:/primary:ro -v "$dir:/proof"  -v "$PWD/tools/m3/display.py:/display.py:ro" -v "$PWD/tools/02-m7/live:/live:ro"  -i "$(cat tools/m6/builder.id)" bash -s <"$dir/boot.sh" >"$dir/host.log" 2>&1
+cmp "$dir/binaries.sha256" out/02m1/m7-a2-11/binaries.sha256

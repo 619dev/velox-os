@@ -65,8 +65,13 @@ impl Desktop {
         if self.page == Page::Locked {
             return;
         }
-        if action == 40 {
-            self.notice = "Memory low";
+        if matches!(action, 40 | 41) {
+            self.notice = if action == 40 {
+                "Memory low"
+            } else {
+                eprintln!("desktop launch failed: unavailable");
+                "Unavailable"
+            };
             self.dirty = true;
             return;
         }

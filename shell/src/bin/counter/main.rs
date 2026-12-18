@@ -313,6 +313,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
             ..
         } = e
         {
+            #[cfg(feature = "touch-test")]
             if std::fs::read_to_string("/proc/cmdline")
                 .unwrap_or_default()
                 .split_whitespace()

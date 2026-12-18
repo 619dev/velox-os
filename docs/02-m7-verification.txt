@@ -1,0 +1,218 @@
+velox-0.2-rc-arm64.tar.gz: OK
+velox-0.2-rc-arm64.tar.gz: OK
+inputs.sha256 80 entries 0 differences
+SHA256SUMS 16 entries 3 differences
+files.sha256 db3d1dcec6dcc6664f11dda3c78ea4ac98adf955cfeecb9f5b7ce71f58b46e73 aa947c1c037249748e1554ba4c6d1a25507c284b6bb779143d258fbc0a5fd9eb
+initrd.img ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899 cce9376046d694020b35827bb0e47ea80f1beae5cc3f94773938b0ba8c02cf0d
+velox-0.2-arm64.raw 232ebcb0b02d02b458ed419adc6351698f8c23c5557083c41c9090457d570376 4b84cd289ffc402cca7be587e45bc3b6f8ff6fe8823af43a4c891fd23d9a1894
+files.sha256 11620 entries 3 differences
+./boot/initrd.img-6.12.122+deb13-arm64 ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899 cce9376046d694020b35827bb0e47ea80f1beae5cc3f94773938b0ba8c02cf0d
+./var/cache/ldconfig/aux-cache db49ef1c8387f5f8d38033e2a79a6ece67c84ecdfad7782307bdf57b9b824c9c 0630777b860fc9af9dd5abbd78050d0d986d6ef892799ec976ce91b6bd882d24
+./var/log/dpkg.log 98a69979309b79af750d6fa0c576f619b73b2446a65c0a45136ad24b7b25b019 9e6eef230b343891dab3a8e568de01abc276d2dfa0365da3963c2acb8b14c64f
+PASS equivalent input and runtime manifests
+out/02m7/A2 68f969e395980edbe62d9383f0826f3d85a045e9733042a381ac4586f90487dc  velox-0.2-rc-arm64.tar.gz
+out/02m7/B2 0ce7491953eeb647ff2aaf899a0c0c9b1a2fecc96cb66fa750a9ee4b335ca8a5  velox-0.2-rc-arm64.tar.gz
+serial.sha256 host.sha256
+01 fe1575c203e6ddf33c2fd9be1b081250258e1cce50224a29d1548b2dbc1661e8 033928556c80fdaafcd6f69f6a9ba08c70f2aa4180d68394ae267d7bd26ea00c
+1 {'kernel': 6.841, 'root': 15.369, 'protected': 38.265, 'lock': 43.742, 'interactive': 45.271, 'B5': 17.641, 'shutdown': 68.044}
+02 52a156729d1061d568e9140a0ae7ade32e602a2a258c050444e7c010cea912e6 d1c310d6dac411ef9d62ffbee12ca81ab5edfde2b033433e82f53e9a6b819a1a
+2 {'kernel': 6.305, 'root': 16.419, 'protected': 43.047, 'lock': 46.595, 'interactive': 47.695, 'B5': 17.413, 'shutdown': 68.797}
+03 7faeb83c8944373f02e5fbd9499e7008ca7c4234ef8c19a5f7692de2d992254c d7793850db3d73e08726a2ce79aafb10314248ab9b77ab51f1a9c73a02789655
+3 {'kernel': 8.259, 'root': 19.689, 'protected': 45.866, 'lock': 49.999, 'interactive': 52.354, 'B5': 17.044, 'shutdown': 74.029}
+04 e6e4f885bd042edd0529574089526d501650373c0d36286724500ace0acb3967 a17f581408ce1bd5e329d1c3db234dd0cbc0600421ae5f56fe051e9a73a158ad
+4 {'kernel': 8.869, 'root': 23.956, 'protected': 61.232, 'lock': 65.928, 'interactive': 67.881, 'B5': 18.696, 'shutdown': 94.517}
+05 557021a575303abcca2619d07b52c1b26fe465652394542d6400b914bb4be19d 4a6f15af2e50ea69149263ced28b6b686d1263068451afc9992ab60d50440ff1
+5 {'kernel': 6.77, 'root': 18.186, 'protected': 50.957, 'lock': 54.886, 'interactive': 56.446, 'B5': 15.08, 'shutdown': 75.354}
+06 137db58e1d79d620546c501936ca6c270c35a6e78cc062f915de8538c54e934c 85568daf442c34d27ebe0d87256bd41250d1688c1714fe4ec3a9afee738ccf71
+6 {'kernel': 6.917, 'root': 15.796, 'protected': 44.348, 'lock': 49.392, 'interactive': 50.926, 'B5': 15.485, 'shutdown': 69.879}
+07 894bbc1e0d7f6482b129f0c0942a5bd1924d02bf052f1daf1b8779735eaaa009 c30d8d25d9fb2d4699179a0d50be8a5dc384ed34bd75e30848af6b4b778a3a7e
+7 {'kernel': 7.025, 'root': 16.435, 'protected': 41.803, 'lock': 45.627, 'interactive': 47.133, 'B5': 15.412, 'shutdown': 71.027}
+08 3a4560fffe101b16b3e3e7de26324301ee829162fe56812453f02fce74cfe3b3 c74a739b928b512212e6d7d4513a66852244611257ebc6cbfca2b276c481ff8b
+8 {'kernel': 8.251, 'root': 20.555, 'protected': 51.272, 'lock': 56.065, 'interactive': 57.581, 'B5': 16.17, 'shutdown': 78.198}
+09 eb37cf8f5175ba0c35e4f3cd4361510497f37dc6c9670d86b718a68057129771 e04d7b8a53c672982f806a1493827fbff5d7304fb734a65d38488ff0800331e6
+9 {'kernel': 7.934, 'root': 16.956, 'protected': 41.82, 'lock': 47.613, 'interactive': 49.131, 'B5': 16.561, 'shutdown': 71.2}
+10 89cb942cfa9b9b7534756c97419df6b4bc29ac3b5d460742fafc244729c719ee 72e42f0e8cc4ba2643027987130b0b2be9916b652c794fe66d39499c0e47f70b
+10 {'kernel': 7.524, 'root': 16.991, 'protected': 41.254, 'lock': 45.218, 'interactive': 46.726, 'B5': 15.004, 'shutdown': 65.875}
+11 4545db624cf2cea39005566c070c491b3663ab86f8b1eb8a7f18a51dcd33753b 647d7abb21ec6b506047f0e37fd8b12d9b03ad6c1fb3e4f1b92bdf45fcdf2029
+11 {'kernel': 6.733, 'root': 16.851, 'protected': 43.415, 'lock': 47.44, 'interactive': 48.958, 'B5': 16.121, 'shutdown': 70.17}
+12 ca5acecc82274d422b6df1dfebe5f4220c9c0e954b2874a9cff225562f6b0e8e b7e92a139aa6eee68f909ee9850ed1b642ba85c53750e984f1f5c3cb6d601eec
+12 {'kernel': 6.898, 'root': 16.735, 'protected': 52.829, 'lock': 57.118, 'interactive': 58.643, 'B5': 17.278, 'shutdown': 82.449}
+13 e5a9d7d8cb1c448084d97a33043049374a5951005a71b3413500443a3c7b5c5b 63c4073e05bbc178c46de68ce089e8aea0dc6f08f068f179457434d0a9da21d9
+13 {'kernel': 8.291, 'root': 18.523, 'protected': 46.841, 'lock': 50.843, 'interactive': 52.363, 'B5': 16.214, 'shutdown': 73.017}
+14 031516814a3b7327802e4a548ac839cfbc5b836188351de68bb803ff95fdfad0 6c5b354f1b532ec0c3cc35ae0456b321a5f7b7d9f19150ead61d2b999361f670
+14 {'kernel': 7.885, 'root': 17.442, 'protected': 48.563, 'lock': 53.305, 'interactive': 54.826, 'B5': 17.159, 'shutdown': 76.986}
+15 345f379832bd39a83e3208c7667233c6de26c6d593343d4ef706ac500ef551a4 3ccf13c2c40e27dfeb7f6cd6497edfe8bf31a07d0db56051e0c10286db6b47d3
+15 {'kernel': 7.408, 'root': 16.509, 'protected': 47.989, 'lock': 51.966, 'interactive': 53.489, 'B5': 14.873, 'shutdown': 72.363}
+16 8caa4d382cd18665aa04b91730bc4e35c042ca9d1628e71297eb664dfc343a92 644cdae06308efebf1ac24c9d2f7b7ed7a66e4204269f9c8d89ddedf8df713c7
+16 {'kernel': 8.695, 'root': 17.28, 'protected': 47.439, 'lock': 51.36, 'interactive': 52.46, 'B5': 14.728, 'shutdown': 72.205}
+17 bb55e0a5108eff529faf1551486d148330053acb1ae8618100650d26ba848547 3a625943c7600fafca037878c1ae4802abba70b8633c8e4ac1150f4071b9d1b7
+17 {'kernel': 8.463, 'root': 16.565, 'protected': 37.705, 'lock': 41.117, 'interactive': 42.214, 'B5': 13.942, 'shutdown': 60.44}
+18 84d27a664c1b781144b1983fe41696f3411919b0424c13c294981f317a5edcf5 585278b0d02426776abfcca2e7eaac38b5821f41d958983375f100a6512afb2e
+18 {'kernel': 7.074, 'root': 16.578, 'protected': 42.9, 'lock': 46.824, 'interactive': 48.348, 'B5': 20.163, 'shutdown': 75.557}
+19 541cc9bb8d1b6c2c487199ce4e38181a9fb50e76bcdf840ec79de5be73a6a690 6b741cbbd585cd6ef4c4a5318741d12b246fa33b423b86bda6e6180135bf72c9
+19 {'kernel': 7.622, 'root': 19.146, 'protected': 55.594, 'lock': 59.962, 'interactive': 61.947, 'B5': 22.898, 'shutdown': 95.607}
+20 d70d9d8030c959db36fe5ff4c737cf0774a57f3f7425d28bfdb4602a428978f3 e27681766a2ae04023749519b82d6ab69057a75ed5d2c8cdf92274894db4c06a
+20 {'kernel': 7.473, 'root': 22.168, 'protected': 52.698, 'lock': 57.245, 'interactive': 58.786, 'B5': 17.575, 'shutdown': 81.698}
+21 57c4baf8212bd21ec859531de11daa8dc969a94bb7cd379dc1b1044c345c6249 bf478997f1db4ad1e81a86920dac6b7946fb544f14e05911060f401aaf6bc626
+21 {'kernel': 7.539, 'root': 18.315, 'protected': 44.904, 'lock': 50.291, 'interactive': 51.824, 'B5': 14.833, 'shutdown': 70.226}
+22 bec691b7694c1c85a61af1527cbca92291254e2953a28a7fb714402f127f6f2f aeb57ef97a45b55ca202a25935f1895cddc54116d040bdb81ddc3e273e7148e9
+22 {'kernel': 6.049, 'root': 15.854, 'protected': 39.804, 'lock': 43.71, 'interactive': 45.225, 'B5': 14.99, 'shutdown': 64.076}
+23 22dcf882aafeb9c35898e8d8bd146bbb28df29cfa31767482627f68c09ae8633 5adcc962b2bfc8e818d05ef538eb3a384b68b79b714d444d236b6ee97101f135
+23 {'kernel': 8.211, 'root': 16.851, 'protected': 40.117, 'lock': 43.708, 'interactive': 45.218, 'B5': 14.636, 'shutdown': 63.557}
+24 379f7af9ea9f77d534cdb99cb587ed0797ecef2257f70a15bf2a4b4c7e500dfd bbf690fc07c0b86507529fee3c4ee728cec196ec74923e58302752e3456a291a
+24 {'kernel': 8.111, 'root': 16.714, 'protected': 40.083, 'lock': 43.711, 'interactive': 44.81, 'B5': 14.253, 'shutdown': 63.281}
+25 f1e495f1f024a83f0f40d2d5b1e162c7f1b0ee678cf2595e2ca8b86d20b4039f 3d1ab5304f64911ee983dc475b6d8b0265cdd7bb7a79e9b8aa1e8d4f3a6b2d13
+25 {'kernel': 8.394, 'root': 17.311, 'protected': 41.49, 'lock': 46.364, 'interactive': 47.874, 'B5': 14.238, 'shutdown': 65.237}
+26 b6fa9bd1938acc17ba4a77aae8a73aef0cf1d76d251b2d44713524ea3fff52de 157aeb53178640f95f3029b2e9acc8cdc04707a5c68d6be85f4a562e99776b7a
+26 {'kernel': 6.266, 'root': 14.121, 'protected': 43.578, 'lock': 47.239, 'interactive': 48.748, 'B5': 15.659, 'shutdown': 68.561}
+27 d041eceb17cce21842835799ec1633e278ea59087ec8a1d1d37712955bf91db7 2869a2871843d67c6c9e05a9bed1f4a7d7c5abc05c76f6c2145f6574571ddfa6
+27 {'kernel': 8.526, 'root': 16.69, 'protected': 38.274, 'lock': 41.788, 'interactive': 42.89, 'B5': 13.782, 'shutdown': 60.4}
+28 382637decb7229243b472e7f1b5140d8223e57ec79c82028823aa4a59fe3b0af 6c28d0e4f278cf2255380bfe733c04d3cd91149e9eb806b73cf5ef0ab6bae03a
+28 {'kernel': 7.903, 'root': 16.295, 'protected': 39.131, 'lock': 42.954, 'interactive': 44.054, 'B5': 14.179, 'shutdown': 62.108}
+29 a17fad6d409ada1be0612f8a7eff15995083b491633a10219535117f7ac30aaa bf7187c16618cb06a779f976bb42d046b1db1118083a4da294e3b10f0730623b
+29 {'kernel': 7.717, 'root': 15.994, 'protected': 38.678, 'lock': 42.265, 'interactive': 43.365, 'B5': 16.312, 'shutdown': 63.382}
+30 773ddf085ab2c411b9a5898bc4237042489eefbe96fed3af2221a24f6d44c687 cf3d50b7eefbccceb912c65b741232572551989a226ed8a7bba8d1f4b58d91be
+30 {'kernel': 7.878, 'root': 15.552, 'protected': 35.542, 'lock': 38.984, 'interactive': 40.082, 'B5': 13.488, 'shutdown': 57.402}
+protected n=30 failures=0 median=43.231 p95=55.594 max=61.232 seconds
+lock n=30 failures=0 median=47.340 p95=59.962 max=65.928 seconds
+interactive n=30 failures=0 median=48.853 p95=61.947 max=67.881 seconds
+B5 n=30 failures=0 median=15.572 p95=20.163 max=22.898 seconds
+shutdown n=30 failures=0 median=70.198 p95=94.517 max=95.607 seconds
+m7-a2-02 b310cf49b97ac4bf8551f0d991e478bbfb71d848864d5ee6787c46e934ab0687 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+test binaries {'desktop': 'ae5c915f2b6a28d78b231a44613cdfa1cbd09c3599f3eb4377ad63d65a47ba62', 'compositor': '73adb0c43d269a54c52b9a71c35d93c3b3b71fb9b641ad8dcafbe796defda6d4', 'counter': 'd9ff6c307a44ba341076c659abffac79adafa040f89f48c8785b87ef7f9ba339', 'ime': '79b502689fb740010006dc07a69e0d9c81fadaa5fa76c6fe4a858491a368e90e', 'taskd': 'a2e6b66843684231a1f26993e173802a48533a817e9a8e5af1eccaa79975df0b', 'velox-sessiond': '95733d0dabeae9b1624d2acc24f1da5a7fd48cb35abcbc0f58db6f76f56d709b', 'taskcheck': 'cd23c5f66d33f72a72eef4a2fbf3569394252bf3099980a3bb516a172fcc12a3'}
+m7-a2-03 3a94931cdbedb8d1fb1ddce5106d8450e831038ce1e5b6841104089709c9e8ef 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-04 cf50567f49e2d1caddfb1f06aba451f30daa825aa9fe4b7b3698efddd82ab9c1 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-05 1b5129a9d0374e80d1f7ed46be3a3efe933edd6970e2a2e3d64dbd41698dcc8c 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-06 1541b158f6ca204de647b6fa602c91bc1f114ebd6ba7388c9442325a40cbf177 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-07 b668a291c0348cd090712a8536152e3a98340b92d5e4a3a59fdfaef30f7d8771 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-08 60f24d982c813ff69c76df5fb6a1f297625bb257567e889221525ad29c27c164 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-09 3cd25821b5ac6ed1bee1e95b7389c43db9526f0ad66e4d9583792391c26100a7 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-10 8c0fd6ae59da685afe02d6a6fc8f0005ce31fa033a7da6a2105c1880fd9749a5 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-a2-11 02aee5fb66fa8c21271ff9244eb6c7f481b151e4c7a6dd235b13bfd3e9ed46a0 405e9ca1fb2d5922ead163edcfd18a4c8f2c2ee1665f7b007c43e7a1d79599a6
+M6 journey PASS
+cancels 2 foreground 4 freezes 1
+m7-b1-1 d4d12e9d480cee7ccd84473d048080a7820410b6dcb88ea49fa3323008105848 1e15c61db979f94d2ed03ad95ecf325d4e7a6a728f882469800d097719770d42
+M7 faults PASS
+cancels 0 foreground 5 freezes 0
+M7 stalled Home 0.494284000999869 M7 limited seconds=26
+display guest last_app 60.506121 first_observed_protection ('61.916135', 'M3 protected output') lock ('66.904312', 'M6 presented plane=locked')
+session guest last_app 77.285468 first_observed_protection ('83.771601', 'M6 presented plane=locked') lock ('83.771601', 'M6 presented plane=locked')
+desktop guest last_app 93.863864 first_observed_protection ('99.266672', 'M6 presented plane=locked') lock ('99.266672', 'M6 presented plane=locked')
+m7-b1-2 4c7ec578915fdaf8d0a0f7785bf4484b34ff40d631b20736f130f6969be37a4b 382ea8c3926f9e7903212031dfb9ea31cc0225b5b396b0c5f587159da260f774
+M7 faults PASS
+cancels 0 foreground 5 freezes 0
+M7 stalled Home 0.3718422509996344 M7 limited seconds=26
+display guest last_app 64.179878 first_observed_protection ('66.269819', 'M3 protected output') lock ('70.545958', 'M6 presented plane=locked')
+session guest last_app 82.108199 first_observed_protection ('88.728448', 'M6 presented plane=locked') lock ('88.728448', 'M6 presented plane=locked')
+desktop guest last_app 98.963868 first_observed_protection ('105.106862', 'M6 presented plane=locked') lock ('105.106862', 'M6 presented plane=locked')
+m7-b1-3 eb20d866d69fa48ae66c132c43f055322d670c2ddf30cdc6d9ba7db776f64cbc ea76667b99a62d6436926c5bab7f10058a99fd70c753b095cb317a97438ea256
+M7 faults PASS
+cancels 0 foreground 5 freezes 0
+M7 stalled Home 0.45658141700005217 M7 limited seconds=26
+display guest last_app 83.674201 first_observed_protection ('86.142329', 'M3 protected output') lock ('92.241537', 'M6 presented plane=locked')
+session guest last_app 103.654958 first_observed_protection ('112.488908', 'M6 presented plane=locked') lock ('112.488908', 'M6 presented plane=locked')
+desktop guest last_app 124.459386 first_observed_protection ('131.762409', 'M6 presented plane=locked') lock ('131.762409', 'M6 presented plane=locked')
+m7-c2-keyboard 4eea9b34f043510f0c166e095ff501d9812d75ca77f13b82a241fed13369a70d ddb7a0d4dbe8f31367ac517bd18bd83be47f4ab61e6af1c698b587f2cf262766
+M7 PASS keyboard
+cancels 0 foreground 40 freezes 15
+m7-c2-gesture f973b8a4cf6fbf19b1eff97eb8d1dd6e7e38dedd5bda3ab7047929be9878037b 733c5cf2cf359c60e91ac4b5dfbd5d892e0d77f1335912b5a46a1c84d8b1f33d
+M7 PASS gesture
+cancels 80 foreground 40 freezes 20
+m7-c3-buttons ea72616ac2526cbbc3abf067f5db7708b93089997401cfc132235b692a41e0c5 521ed56fe1be4a30cd03cbfde1183c60c492b987c71398fc0d3997e1e6707724
+M7 PASS buttons
+cancels 0 foreground 40 freezes 21
+m7-c4-pointer 41141fa3045b5b816bdca200d8b6e16abaa4a2a9d7564a8706fd54f817d83e94 535c8224dbf6c43215d1a626d3c7ec1d4f3ead1ef74212b67d88211ab9c8b7c8
+M7 PASS pointer
+cancels 0 foreground 40 freezes 20
+m7-c3-timing 06a2ccd1ac9b33b9a89dfe4ce3bdd035cb737cb326ddc2a8841f26214bc29786 4a0ac1419bb690ef923f3d63e1d899689ddd0bcc0bdc403be689ce7df0e2ffbe
+M7 PASS timing
+cancels 0 foreground 61 freezes 30
+switch n=30 failures=0 median=0.984 p95=1.357 max=2.334 seconds
+thaw n=30 failures=0 median=0.781 p95=0.953 max=1.128 seconds
+m7-r2-tasks 0a21ed469dff23a484ccde6812a4fe9f8a28a963f834164a5a1e0c700d718ad3 116dc20586bc89fda3dd0343ca7f3f805affafe75f60894d28abe9645497ed7f
+Back Freezing 34
+Back Starting 10
+Freezing Frozen 34
+Front Back 44
+Frozen Reclaimed 11
+Frozen Thawing 11
+Starting Front 52
+Thawing Starting 11
+02-05 PASS
+cancels 0 foreground 0 freezes 34
+m7-r2-multi 2468472e24d1df18c654530acb95da6274b07972a2564be0e19d4ea1f1938cc4 ebb5b5cbda24d81d87bde17c6334ceba7e568348982c4f01e08c51c236dd13fc
+M6 switch PASS
+cancels 1 foreground 110 freezes 8
+m7-r2-privacy 10bf4130b8ff4ce205ae46c9c980d9d6fd81bbf6d9b6390b76b261323b1819a1 889eae9320eb9492e5f8aef2d01d2a900d2c882a1a61d5d3d9a40e6b49dafe30
+M6 privacy PASS
+cancels 0 foreground 25 freezes 10
+m7-pressure cb3d6d8c314d55a2390938b837d8a625ee03594affa4ea8bea2931f160c29926 f552bff41aca20759aa4066a33d6c41e0d1696eaa8f98021f400c90f8ff78a6f
+matrix 1 1 2048 MiB []
+matrix 1 2 2048 MiB []
+matrix 1 3 2048 MiB []
+matrix 3 1 1600 MiB ['1']
+matrix 3 2 1600 MiB ['1']
+matrix 3 3 1600 MiB ['1']
+matrix 5 1 1600 MiB ['1']
+matrix 5 2 1568 MiB ['1']
+matrix 5 3 1600 MiB ['1']
+M6 pressure PASS
+cancels 0 foreground 0 freezes 18
+m7-r2-shell c552900d9b1588c229808a88d30a5ce1956cc4c6d6be69b76596490b3dacfce8 2ac44f1174bd97958c3df2c8c4aab0d3348c2e0c513e4dfba1d9833a5c6887e9
+PASS layouts=1080 panels=7 cycles=10 lock_interruptions=70
+PASS launch=1 settings restart=1 failed_save=1 rollback=1
+Render + present us n=1050 median=208449.0 p95=439277 max=910065
+PASS 12 color pairs minimum=5.414:1
+cancels 0 foreground 0 freezes 0
+m7-pjd110 2d9fd318670cae21c123187b61440ec5239125c54da12163a73e2e6fef4c1f8e 3517776689367154e1350e98fa4974e5d00f95a2be4e34924d66df776e7af632
+PASS PJD110 angle=0 events=1324 max_error=0.01482
+PASS PJD110 angle=90 events=1324 max_error=0.01482
+PASS PJD110 angle=180 events=1324 max_error=0.01507
+PASS PJD110 angle=270 events=1324 max_error=0.01507
+cancels 0 foreground 0 freezes 0
+QEMU synthetic batch ends. See separate ADB live verification.
+PASS bad-root {'kernel': 6.349}
+PASS missing {'kernel': 6.198, 'root': 14.514, 'protected': 41.949, 'lock': 46.147, 'interactive': 47.666, 'shutdown': 57.424}
+PASS smoke {'kernel': 7.637, 'root': 18.08, 'protected': 50.905, 'lock': 55.056, 'interactive': 56.576, 'B5': 16.311, 'shutdown': 78.151}
+segment 1 saved [1] matching [1]
+segment 2 saved [2] matching [2]
+segment 3 saved [] matching []
+segment 4 saved [3] matching [3]
+segment 5 saved [4, 5] matching [4, 5]
+segment 6 saved [6, 7] matching [6, 7]
+segment 7 saved [8, 9] matching [8, 9]
+segment 8 saved [10, 11] matching [10, 11]
+segment 9 saved [12, 13] matching [12, 13]
+segment 10 saved [14, 15] matching [14, 15]
+segment 11 saved [16, 17] matching [16, 17]
+segment 12 saved [18, 19] matching [18, 19]
+segment 13 saved [20, 21, 22, 23] matching [22, 23]
+segment 14 saved [24, 25] matching [24, 25]
+segment 19 saved [] matching []
+segment 20 saved [] matching []
+02-A complete 10
+touch releases 660 rotation controls 108
+lock intervals checked 20
+02-B Home to shell ms [98.26, 107.19, 127.26]
+serial SHA256 28da37acd80a6c3e818b33adafaaade95c937a66af066ba0c87409d592f50c32
+host SHA256 36772c65970bcf6df54a942f6859f8674924b10e25af9955e2e7555c6dc91f71
+pressure recovery 32 -> 33 revision 25
+6e8a9cdd5175ce8dcae9abc44a23f8d8df2dd9bb02417c51ca9c3bf5f5fbbe40  velox-0.2-evidence.tar.gz

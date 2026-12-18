@@ -2,22 +2,34 @@
 start=step((360,1020),"M6 select slot=0")
 foreground(0,start)
 wait("shown=true",start)
-for word in ("jintian","qu","gongyuan"):
+def compose(word):
     for letter in word:
         n="qwertyuiopasdfghjklzxcvbnm".index(letter)
         step((80+n%6*112,720+n//6*112),"Draft batch active=true")
     step((132,316),"Draft batch active=false")
-time.sleep(.5)
-# QEMU has no accelerometer. Shift extends the selection with the soft arrows.
-key("shift")
-time.sleep(.35)
-for _ in range(2):
-    step((640,1168),"Draft frame")
-    time.sleep(.4)
+    time.sleep(.5)
+
+def select_pair():
+    key("shift")
+    time.sleep(.35)
+    for _ in range(2):
+        step((640,1168),"Draft frame")
+        time.sleep(.4)
+
+for word in ("jintian","qu"):
+    compose(word)
+if os.environ.get("M7_REPLACE") == "yes":
+    compose("beijing")
+    select_pair()
+    snap("before-replacement")
+    print("M7 replacing selection")
+compose("gongyuan")
+select_pair()
 step((525,136),"Draft saved=true rev=1")
 snap("selected")
 for turn in (1,2,3,0):
-    step("f6",f"Draft frame turn={turn}")
+    mark=step("f6",f"Draft frame turn={turn}")
+    wait(f"M1 ready rev={turn+1 if turn else 5} app=true",mark,15)
     time.sleep(.85)
     if turn==1:
         snap("landscape")

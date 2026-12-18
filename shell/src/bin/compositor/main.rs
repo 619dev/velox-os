@@ -601,6 +601,12 @@ fn main() -> Result<()> {
                             );
                             pointer.frame(&mut state);
                         }
+                        EventSummary::Key(_, KeyCode::KEY_ESC, v) if velox_session::multi() => {
+                            if v == 1 {
+                                mt.cancel(&mut state);
+                                state.navigate(Action::Back);
+                            }
+                        }
                         EventSummary::Key(_, key, v) if (59..=63).contains(&key.0) => {
                             if v == 1 {
                                 mt.cancel(&mut state);

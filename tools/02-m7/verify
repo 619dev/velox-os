@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+build=${1:?build ID}
+mode=${2:?smoke, bad-root, missing, thirty or ten}
+series=${3:?new evidence ID}
+[[ $build =~ ^[a-zA-Z0-9_-]+$ && $series =~ ^[a-zA-Z0-9_-]+$ ]]
+dir="$PWD/out/02m7/$build"
+builder=$(cat tools/m6/builder.id)
+proof="$dir/$series"
+mkdir "$proof"
+(cd "$dir" && shasum -a 256 -c archive.sha256)
+cp "$dir/archive.sha256" "$proof/"
+shasum -a 256 tools/02-m7/{verify,run.py} tools/m3/display.py >"$proof/harness.sha256"
+run() {
+    local name=$1 kind=$2 dest="$proof/$1"
+    local script='tar -xzf /archive.tar.gz; cd bundle; timeout 400 python3 -u /run.py'
+    mkdir "$dest"
+    echo "BEGIN $build $series $name $kind"
+    docker run --rm --network none -e CASE="$kind" \
+        -v "$dir/velox-0.2-rc-arm64.tar.gz:/archive.tar.gz:ro" \
+        -v "$dest:/proof" -v "$PWD/tools/02-m7/run.py:/run.py:ro" \
+        -v "$PWD/tools/m3/display.py:/display.py:ro" \
+        "$builder" bash -ec "$script" >"$dest/host.log" 2>&1 || { tail -24 "$dest/host.log"; return 1; }
+    grep -E '^(VELOX-M5 )?PASS ' "$dest/host.log"
+}
+case "$mode" in
+    smoke|bad-root|missing) run "$mode" "$mode" ;;
+    ten|thirty)
+        total=10
+        if [[ $mode == thirty ]]; then total=30; fi
+        for i in $(seq -w 1 "$total"); do run "$i" cold; done ;;
+    *) exit 2 ;;
+esac
+shasum -a 256 -c "$proof/harness.sha256"
+(cd "$dir" && shasum -a 256 -c "$proof/archive.sha256")

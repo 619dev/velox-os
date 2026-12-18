@@ -141,7 +141,8 @@ impl State {
             }
             _ => {
                 self.switcher.started = None;
-                self.notify(false, 40, 0);
+                let action = if response == "ERR PRESSURE" { 40 } else { 41 };
+                self.notify(false, action, 0);
             }
         }
         self.dirty = true;

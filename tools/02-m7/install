@@ -1,0 +1,29 @@
+set -euo pipefail
+lib=root/usr/lib/velox
+units=root/etc/systemd/system
+sed -i 's/0.1 M6/0.2 RC/g;s/VERSION_ID=0.1/VERSION_ID=0.2/' root/etc/velox-release
+dpkg-deb -x /src/out/02m0/debs/fonts-wqy*.deb /work/font
+install -m644 font/usr/share/fonts/truetype/wqy/wqy-microhei.ttc "$lib/wqy.ttc"
+install -m644 font/usr/share/doc/fonts-wqy-microhei/copyright "$lib/wqy-copyright"
+install -m755 target/release/{ime,taskd} "$lib/"
+install -m644 /src/tools/02-m5/velox-tasks.service "$units/"
+sed 's/Requires=velox-probe.socket/Requires=velox-probe.socket velox-tasks.service/' /guest/m2/velox-session.service >"$units/velox-session.service"
+touch root/etc/velox-multi
+mkdir root/var/lib/velox-{draft,test{1..5}}
+rm "$lib"/check-{faults,session}
+sed -i '/^if grep .*velox.fault=/,/^fi$/d;s/0.1 M6/0.2 RC/g;s/for unit in velox-session/for unit in velox-tasks velox-session/' "$lib/check-root"
+cat >"$lib/check-display" <<'CHECK'
+#!/bin/sh
+set -eu
+systemctl start velox-desktop
+for i in $(seq 1 300); do
+    if test -f /run/velox-ui/finish; then
+        for u in velox-tasks velox-session velox-display velox-desktop; do
+            systemctl is-active --quiet "$u"
+        done
+        exit 0
+    fi
+    sleep 1
+done
+exit 1
+CHECK

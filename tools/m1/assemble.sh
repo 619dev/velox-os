@@ -43,6 +43,11 @@ if [ "$STAGE" = m3 ] || [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m
     if [ "$STAGE" = m4 ] || [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then bash /guest/m4/install.sh; fi
     if [ "$STAGE" = m5 ] || [ "$STAGE" = m6 ]; then bash /guest/m5/install.sh; fi
 fi
+if [[ ${MOBILE_RC:-} == 1 ]]; then
+    version=0.2-rc
+    archive=velox-0.2-rc-arm64.tar.gz
+    bash /src/tools/02-m7/install
+fi
 python3 - "$abi" <<'PY'
 from pathlib import Path
 import gzip, sys
@@ -60,6 +65,7 @@ lsinitramfs bundle/initrd.img > modules
 for mod in ext4 virtio_blk; do grep -E "/$mod[.]ko([.]|$)" modules; done
 grep -E "/fsck[.]ext4$" modules
 disk=bundle/velox-0.1-arm64.raw
+if [[ ${MOBILE_RC:-} == 1 ]]; then disk=bundle/velox-0.2-arm64.raw; fi
 truncate -s 8G "$disk"
 mkfs.ext4 -q -m 1 -L VELOX_ROOT -d root "$disk"
 e2fsck -fn "$disk"
@@ -86,6 +92,12 @@ if [ "$STAGE" = m6 ]; then
 for p in sorted(json.load(sys.stdin)["packages"], key=lambda p:p["id"]):
     print(p["name"], p["version"], p["license"] or p["license_file"], p["repository"] or "local")' >bundle/crates.txt
     cp /src/Cargo.lock bundle/
+fi
+if [[ ${MOBILE_RC:-} == 1 ]]; then
+    install -m755 /src/tools/02-m7/boot bundle/boot
+    cp /src/tools/02-m7/guide.md bundle/boot-profile.md
+    cp /work/font/usr/share/doc/fonts-wqy-microhei/copyright bundle/font-copyright
+    sha256sum /src/tools/02-m7/{build,install,boot,guide.md} /src/tools/02-m5/velox-tasks.service /src/out/02m0/debs/fonts-wqy*.deb /src/shell/src/bin/*.rs >>bundle/inputs.sha256
 fi
 (cd bundle && sha256sum * > SHA256SUMS)
 tar -Scf - bundle | gzip -1 > /output/$archive.tmp

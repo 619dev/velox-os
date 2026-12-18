@@ -16,6 +16,11 @@ if [[ $M1_CASE =~ ^(tasks|pressure|multi|privacy|journey)$ ]]; then
  if [[ $M1_CASE == journey ]]; then cat /src/tools/02-m6/document >>/work/check-display; fi
  sed 's/Requires=velox-probe.socket/Requires=velox-probe.socket velox-tasks.service/' /src/images/debian/m2/velox-session.service >/work/session
 fi
+if [[ ${M7_PATH:-} == faults ]]; then
+    cp /src/tools/02-m7/faults /work/check-display
+    sed '/^    for unit in velox-session/,/^    done$/c\    echo "M7 fault test shutdown"' /src/images/debian/check-root >/work/check-root
+    chmod 755 /work/check-root
+fi
 chmod 755 /work/check-display
 (cd /src && grep fonts-wqy tools/02-m0/inputs.lock | sha256sum -c -)
 dpkg-deb -x /src/out/02m0/debs/fonts-wqy-microhei_0.2.0-beta-4_all.deb /work/font
@@ -28,6 +33,10 @@ sed 's/WatchdogSec=20s/WatchdogSec=8s/' /src/images/debian/m4/velox-counter@.ser
  echo 'write /primary/release/ime /usr/lib/velox/ime'
  echo 'write /work/font/usr/share/fonts/truetype/wqy/wqy-microhei.ttc /usr/lib/velox/wqy.ttc'
  echo 'write /work/font/usr/share/doc/fonts-wqy-microhei/copyright /usr/lib/velox/wqy-copyright'
+ if [[ ${M7_PATH:-} == faults ]]; then
+    echo 'rm /usr/lib/velox/check-root'
+    echo 'write /work/check-root /usr/lib/velox/check-root'
+ fi
  echo 'rm /usr/lib/velox/check-display'
  echo 'write /work/check-display /usr/lib/velox/check-display'
  for exe in desktop compositor counter; do

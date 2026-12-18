@@ -45,6 +45,12 @@ def finish():
 
 wait("Shell frame Velox",seconds=18)
 snap("home")
+if os.environ.get("M7_PATH")=="faults":
+    runpy.run_path("/src/tools/02-m7/faults.py",init_globals=globals())
+    raise SystemExit
+if os.environ.get("M7_PATH"):
+    runpy.run_path("/src/tools/02-m7/paths.py",init_globals=globals())
+    raise SystemExit
 if os.environ["M1_CASE"]=="journey":
     runpy.run_path("/src/tools/02-m6/journey.py",init_globals=globals())
     raise SystemExit

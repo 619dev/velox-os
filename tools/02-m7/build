@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+dest="$PWD/out/02m7/${1:?specify a new build ID}"
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+mkdir -p out/02m7
+mkdir "$dest"
+builder=$(cat tools/m6/builder.id)
+docker image inspect "$builder" >/dev/null
+shasum -a 256 -c tools/02-m7/inputs.lock
+grep fonts-wqy tools/02-m0/inputs.lock | shasum -a 256 -c -
+git status --porcelain=v1 >"$dest/status.txt"
+# Export only build inputs, without .git, old target trees or disk images.
+COPYFILE_DISABLE=1 tar -cf "$dest/source.tar" Cargo.toml Cargo.lock LICENSE shell services tests images platform tools/m{1,2,3,4,5} tools/02-m7/{build,inputs.lock,install,boot,guide.md} tools/02-m5/velox-tasks.service tools/m6/{build,inputs.lock,builder.id}
+docker run --rm --network none -e MOBILE_RC=1 -e STAGE=m6 -e SOURCE="$(git rev-parse HEAD)" \
+    -v "$dest:/output" -v "$PWD/out/m1/root.tar:/input/root.tar:ro" \
+    -v "$PWD/out/m1/root.sha256:/input/root.sha256:ro" -v "$PWD/out/m1/indices.txt:/input/indices.txt:ro" \
+    -v "$PWD/out/02m0/debs:/src/out/02m0/debs:ro" -v "$PWD/out/m0/debs:/src/out/m0/debs:ro" -v "$PWD/out/m3/vendor:/src/out/m3/vendor:ro" \
+    "$builder" bash -ec '
+      test ! -e /work/target
+      tar -xf /output/source.tar -C /src
+      ln -s /src/images/debian /guest
+      ln -s /src/platform/qemu-arm64 /platform
+      ln -s /src/tools/m1 /tools
+      bash /tools/assemble.sh
+      cp bundle/{build-info.json,SHA256SUMS,inputs.sha256,packages.txt,files.sha256} /output/
+    ' >"$dest/build.log" 2>&1
+(cd "$dest" && shasum -a 256 velox-0.2-rc-arm64.tar.gz >archive.sha256)

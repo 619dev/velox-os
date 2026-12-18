@@ -1,0 +1,52 @@
+#!/bin/sh
+set -eu
+systemctl start velox-desktop
+echo 'M1 driver ready'
+pid() { systemctl show -p MainPID --value "velox-$1.service"; }
+locked() {
+    setpriv --reuid=vcontrol --regid=vcontrol --clear-groups veloxctl status | grep '^OK state=locked .* pid=0 '
+    ! grep -qsx counter /proc/[0-9]*/comm || exit 1
+}
+for service in app display session desktop; do
+    echo "M7 armed $service"
+    for i in $(seq 1 200); do
+        app=$(grep -lsx counter /proc/[0-9]*/comm | cut -d/ -f3 || true)
+        if test -n "$app" && journalctl -b "_PID=$app" -o cat --no-pager | grep -q "M4 count=1 pid=$app"; then break; fi
+        sleep .3
+    done
+    test "$i" -lt 200
+    sleep 1
+    echo "M7 inject $service"
+    if test "$service" = app; then
+        kill -KILL "$app"
+        sleep 2
+        test ! -d "/proc/$app"
+    else
+        previous=$(pid "$service")
+        test "$previous" -gt 1
+        kill -KILL "$previous"
+        sleep 9
+        locked
+        test "$(pid "$service")" -gt 1
+        test "$(pid "$service")" != "$previous"
+    fi
+    echo "M7 recovered $service"
+done
+systemctl reset-failed velox-desktop
+start=$(cut -d. -f1 /proc/uptime)
+# Count a fresh start and two automatic retries in the same window.
+systemctl restart velox-desktop
+for i in 1 2 3; do
+    sleep 6
+    victim=$(pid desktop)
+    test "$victim" -gt 1
+    kill -KILL "$victim"
+done
+sleep 6
+locked
+test "$(pid desktop)" = 0
+systemctl is-failed --quiet velox-desktop.service
+journalctl -b -u velox-desktop -o cat --no-pager | grep -F 'Start request repeated too quickly'
+elapsed=$(( $(cut -d. -f1 /proc/uptime) - start ))
+test "$elapsed" -lt 60
+echo "M7 limited seconds=$elapsed"

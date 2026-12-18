@@ -9,7 +9,7 @@ proof="$PWD/out/02m1/$id"
 mkdir -p out/02m1
 mkdir "$proof"
 grep 'out/m6/A/velox' tools/02-m0/inputs.lock | shasum -a 256 -c -
-docker run -e M1_CASE="$mode" --rm -i --network none -v "$PWD:/src:ro" \
+docker run -e M7_PATH="${M7_PATH:-}" -e M7_REPLACE="${M7_REPLACE:-no}" -e M1_CASE="$mode" --rm -i --network none -v "$PWD:/src:ro" \
  -v velox-m3-target:/primary:ro -v "$proof:/proof" \
  -v "$PWD/tools/m3/display.py:/display.py:ro" \
  -v "$PWD/tools/02-m1/test.py:/test.py:ro" \
@@ -21,4 +21,5 @@ if [[ $mode == pjd110 ]]; then audit=02-m1/replay.py; fi
 if [[ $mode == navigation ]]; then audit=02-m2/audit.py; fi
 if [[ $mode == shell ]]; then audit=02-m3/audit.py; fi
 if [[ $mode == draft ]]; then audit=02-m4/audit.py; fi
+if [[ -n ${M7_PATH:-} ]]; then audit=02-m7/audit.py; fi
 python3 "tools/$audit" "$proof" | tee "$proof/audit.log"

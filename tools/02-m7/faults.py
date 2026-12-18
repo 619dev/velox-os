@@ -1,0 +1,27 @@
+start=step("f8","M6 select slot=1")
+foreground(1,start)
+step("scroll_lock","M6 stalled")
+before=time.monotonic()
+start=step("f2","M6 presented plane=shell")
+delta=time.monotonic()-before
+print("M7 stalled Home",delta)
+require(delta<1,"blocked Home")
+wait("reason=ui-timeout",start)
+for service in ("app","display","session","desktop"):
+    wait("M7 armed "+service,seconds=25)
+    start=step("f8","M6 select slot=1")
+    foreground(1,start)
+    step("ret","M4 count=1 pid=")
+    wait("M7 inject "+service,start,25)
+    wait("M7 recovered "+service,start,25)
+    if service!="app":
+        capture(service,175,1250,"005bb8")
+        offset=len(log())
+        tap(360,1050)
+        time.sleep(.55)
+        require("M4 count=" not in log()[offset:],"input leak")
+        if service!="desktop":
+            step("ret","Shell frame Velox")
+            time.sleep(1)
+wait("M7 limited seconds=",seconds=60)
+print("M7 faults PASS")

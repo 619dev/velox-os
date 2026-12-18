@@ -1,0 +1,37 @@
+{
+  "version": "0.2",
+  "status": "frozen",
+  "target": "qemu-arm64",
+  "date": "2026-12-18",
+  "build": {
+    "version": "0.2-rc",
+    "arch": "arm64",
+    "kernel": "6.12.122+deb13-arm64",
+    "baseCommit": "631862a1b0852df1448bacd081767f356558dc354084807f4f0b2e1598ebde8a",
+    "qemu": "10.0.13",
+    "rootTarSha256": "1df35ebf5dd6695f45cf984fe6eab0f5c4fdaf54fe1cb84ccd888529c441964b"
+  },
+  "artifact": {
+    "name": "velox-0.2-rc-arm64.tar.gz",
+    "sha256": "68f969e395980edbe62d9383f0826f3d85a045e9733042a381ac4586f90487dc",
+    "bytes": 283326249
+  },
+  "independentBuild": {
+    "name": "velox-0.2-rc-arm64.tar.gz",
+    "sha256": "0ce7491953eeb647ff2aaf899a0c0c9b1a2fecc96cb66fa750a9ee4b335ca8a5",
+    "bytes": 283325633
+  },
+  "evidence": {
+    "name": "velox-0.2-evidence.tar.gz",
+    "sha256": "6e8a9cdd5175ce8dcae9abc44a23f8d8df2dd9bb02417c51ca9c3bf5f5fbbe40",
+    "bytes": 20777432
+  },
+  "builder": "sha256:0a2b352445a621e15eea05788704fabcd523217e5d77e4d3606a3564cd89acc2",
+  "checksums": {
+    "Cargo.lock": "7f600272ed4fe13387e2e701e6167a4600241b37c154744aa4e6cde94df4b29f",
+    "docs/02-m7-verification.txt": "86c1feb18248f8c51201aefa13b761e398122008d93e52230e8b95450bf85c20",
+    "out/02m7/A2/inputs.sha256": "47bb5fb4e5df9b18a8c86d3f06c7384471e333e28e08235b36b733dd4b869028",
+    "out/02m7/A2/source.tar": "a239c931c48eaa3688eb5f65095040061c1965cbd3c00bc58562aa169b929fe3",
+    "out/02m7/drivers.sha256": "c710e6a0e07eb1746e66ea03e08c3eac39ee7e81af425537060133860619d04a"
+  }
+}

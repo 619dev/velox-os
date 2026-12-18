@@ -1,0 +1,24 @@
+m7-a2-02 M6 journey PASS
+m7-a2-03 M6 journey PASS
+m7-a2-04 M6 journey PASS
+m7-a2-05 M6 journey PASS
+m7-a2-06 M6 journey PASS
+m7-a2-07 M6 journey PASS
+m7-a2-08 M6 journey PASS
+m7-a2-09 M6 journey PASS
+m7-a2-10 M6 journey PASS
+m7-a2-11 M6 journey PASS
+m7-b1-1 M7 faults PASS
+m7-b1-2 M7 faults PASS
+m7-b1-3 M7 faults PASS
+m7-c2-keyboard M7 PASS keyboard
+m7-c2-gesture M7 PASS gesture
+m7-c3-buttons M7 PASS buttons
+m7-c4-pointer M7 PASS pointer
+m7-c3-timing M7 PASS timing
+m7-r2-tasks 02-05 PASS
+m7-r2-multi M6 switch PASS
+m7-r2-privacy M6 privacy PASS
+m7-pressure M6 pressure PASS
+m7-r2-shell PASS layouts=1080
+m7-pjd110 PASS PJD110 angle=270
