@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+file=${MEDIA:-media.raw}
+test ! -e "$file"
+truncate -s 32M "$file"
+mkfs.ext4 -q -m0 -d "/proof/${SOURCE:-checks}" "$file"

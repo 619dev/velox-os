@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp -R /src/shell .
+cargo clippy --release --workspace --all-targets --features velox-shell/web-test --frozen -- -D warnings
+cargo test --workspace --features velox-shell/web-test --frozen
+cargo build --release --features velox-shell/web-test --frozen -p velox-shell
+cd verifier
+cargo build --release --features diagnostic --frozen

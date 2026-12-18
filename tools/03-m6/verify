@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+for name in notes r v sets fresh;do tools/03-m6/disk "$name";done
+boot() {
+ docker exec -e SYSTEM_DISK="${4:-final}.raw" -e MEDIA="${5:-checks}.raw" velox036 bash /src/tools/03-m6/boot "$1" "$2" "$3"
+}
+boot create notes create normal public
+mkdir out/03m6/snapshot
+cp out/03m6/notes/data.raw out/03m6/snapshot/data.raw
+boot edits fresh typing
+boot upgrade notes upgrade
+boot removed notes removed
+boot suite sets suite
+boot react r react
+boot reactcold r cold
+boot vue v vue
+boot vuecold v cold
+for name in notes r v sets fresh;do tools/03-m6/check-volume "$name" >"out/03m6/$name/volume.txt";done
+python3 -B tools/03-m6/report.py

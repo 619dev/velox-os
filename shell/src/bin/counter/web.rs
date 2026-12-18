@@ -1,4 +1,5 @@
 //! Bind bridge authority to one verified Chromium document.
+mod input;
 mod package;
 pub(super) use package::trial;
 mod access;
@@ -31,6 +32,9 @@ struct Pipe {
     bridge: bridge::Bridge,
     served: bool,
     loaded: bool,
+    editing: bool,
+    scroll: i32,
+    field: Option<draft::Field>,
     click: u32,
 }
 impl Pipe {
@@ -235,9 +239,23 @@ impl Pipe {
                 self.bridge.activate();
                 self.pump(s)?;
                 self.bridge.deactivate();
+                self.import_field()?;
                 eprintln!("V4 input delivered");
             }
-            let _ = self.eval(&format!("window.scrollTo(0,{});true", s.offset))?;
+            self.write_field(s)?;
+            if self.scroll != s.offset {
+                let delta = s.offset - self.scroll;
+                self.scroll = s.offset;
+                self.eval(&format!(
+                    r#"(()=>{{
+                  const e=document.activeElement;
+                  const dy={delta};
+                  const before=e?.scrollTop||0;
+                  if(e instanceof HTMLTextAreaElement)e.scrollBy(0,dy);
+                  window.scrollBy(0,dy-((e?.scrollTop||0)-before));
+                  return true}})()"#
+                ))?;
+            }
         } else {
             let state = json!([s.body, s.pre, s.start, s.end, s.dark, s.offset, s.font]);
             let ok=self.eval(&format!(r#"(()=>{{
@@ -345,6 +363,7 @@ impl Scene {
     }
 }
 enum Update {
+    Field(draft::Field),
     Panel(Option<(String, String)>),
     Pulse,
     Paint(Scene, Vec<u8>),
@@ -369,6 +388,9 @@ fn browser(
         package,
         trial: false,
         broken: false,
+        editing: false,
+        scroll: 0,
+        field: None,
         click: 0,
         tx: child.stdin.take().unwrap(),
         rx: BufReader::new(child.stdout.take().unwrap()),
@@ -381,6 +403,9 @@ fn browser(
         loaded: false,
     };
     pipe.connect()?;
+    if pipe.package.is_some() {
+        pipe.eval("(()=>{let dirty=true;new MutationObserver(()=>dirty=true).observe(document.documentElement,{childList:true,subtree:true,attributes:true,characterData:true});window.__veloxPaint=()=>{const v=dirty;dirty=false;return v};return true})()")?;
+    }
     Ok((child, pipe))
 }
 
@@ -418,6 +443,9 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                 pipe.pump(&s)?;
                 current = Some(s.clone());
                 let pixels = pipe.render(&s)?;
+                if let Some(f) = pipe.field.take() {
+                    output.send(Update::Field(f))?;
+                }
                 if pipe.package.is_some() {
                     eprintln!("V4 application frame");
                 }
@@ -427,10 +455,29 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
             Err(_) => {
                 if let Some(s) = &current {
                     pipe.pump(s)?;
-                    if pipe.bridge.repaint {
+                    #[cfg(feature = "web-test")]
+                    if pipe.package.is_some()
+                        && std::path::Path::new("/etc/velox-notes-test").exists()
+                    {
+                        let status = pipe.eval("document.documentElement.dataset.test||''")?;
+                        if let Some(t) = status.as_str().filter(|t| {
+                            !t.is_empty()
+                                && t.len() < 96
+                                && t.bytes()
+                                    .all(|c| c.is_ascii_alphanumeric() || b" ._-".contains(&c))
+                        }) {
+                            eprintln!("N6 test {t}");
+                        }
+                    }
+                    if pipe.bridge.repaint
+                        || (pipe.package.is_some()
+                            && pipe.eval("window.__veloxPaint?.()===true")? == true)
+                    {
                         pipe.bridge.repaint = false;
                         let img = pipe.render(s)?;
-                        output.send(Update::Paint(s.clone(), img))?;
+                        if output.send(Update::Paint(s.clone(), img)).is_err() {
+                            return Ok(());
+                        }
                     }
                     #[cfg(feature = "web-test")]
                     probe.step(&mut pipe, s)?;
@@ -438,7 +485,9 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                 if pipe.eval("document.readyState==='complete' && window===top")? != true {
                     return Err("document lost".into());
                 }
-                output.send(Update::Pulse)?;
+                if output.send(Update::Pulse).is_err() {
+                    return Ok(());
+                }
             }
         }
     }
@@ -477,6 +526,13 @@ impl Counter {
         let mut pulse = false;
         loop {
             match web.rx.try_recv() {
+                Ok(Update::Field(f)) => {
+                    self.editor.draft.current = 0;
+                    self.editor.draft.fields[0] = f;
+                    self.editor.start(self.layout);
+                    self.dirty = true;
+                    eprintln!("N6 input focused");
+                }
                 Ok(Update::Panel(p)) => {
                     self.prompt = p;
                     self.dirty = true;

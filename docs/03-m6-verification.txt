@@ -1,0 +1,61 @@
+Velox OS 0.3 M6 / 03-06 / QEMU ARM64 virt-9.2 TCG 2 vCPU 3072 MiB no NIC
+
+create PASS serial.sha256 877b01b1c5fea8446ef9fb5f4b90f962a309fe214ca952d713630210c070d496
+host.sha256 f571548ba413edfc3efb6e178341c2eb38e3f6190179d13b81aa04c270ea5a18
+
+edits PASS serial.sha256 6d60550ccf3759658b65dd27d2905575c7a069ebb42b62582bbbc207009f7d3a
+host.sha256 89c0fc7e95fbf8341f9fb6bda790baff9e18d2e0b2e0f9fd300ebf57265abff2
+selection=true 40
+preedit=true 40
+utf16=1 emoji=false 40
+utf16=3 emoji=true 40
+utf16=4 emoji=true 40
+N6 test EDIT SAVED 40
+20 portrait / 20 landscape / 40 rotations
+
+suite PASS serial.sha256 f8f5dec88384d6ac2547859d88b138616ecbec3e7b62a51a34cb5cc8184b4aee
+host.sha256 0d1fbb044665d54d66bb8ac64beb39e9129ee940477fad1b35841e84e50b5e71
+CRUD search reopen: 0/1/100. DOM: (320 360 390 430) x 2 orientations x 2 themes x 3 scales PASS
+
+react PASS serial.sha256 48d4867ad548dec6e7dfbeff1403b06bd364c1fa1bc93835307a337c20ff4d3b
+host.sha256 755caf963cae139b8be0a67fe675924cdc8cb4888aeaba1a7f6c861f27c63945
+decision DENIED 10
+decision OK 10
+storage.status OK 10
+storage.commit OK 20
+storage.commit EXPIRED 10
+storage.commit CONFLICT 10
+files.read OK 10
+
+reactcold PASS serial.sha256 791f5ce7ec6e1fab1526e974d72f1d5c956e711119377a31b960374d3aa3b07b
+host.sha256 19e250cacfa49931ea11aa9e42e533fd0035b66d392d814301348d7a6afcdea0
+10 cold reopen body selection attachment count and digest PASS
+
+vue PASS serial.sha256 f1ffc4ec7d1b6fd9b0423590cf57f50ae5b99dc48af1378fedccee9cdfd98fe6
+host.sha256 273154ee4c8de5afa8cf48b6f4627133f6158ecb2fd226813c40d9697e6febcf
+decision DENIED 10
+decision OK 10
+storage.status OK 10
+storage.commit OK 20
+storage.commit EXPIRED 10
+storage.commit CONFLICT 10
+files.read OK 10
+
+vuecold PASS serial.sha256 20b1bda9f15f825471a7a1fc441aee296fed979b759839711ec695d61a1cd1ca
+host.sha256 97e4442e3917d47568d5d9a52ae6a57b7ebd06a4e97cb2420f38a0376fd40d07
+10 cold reopen body selection attachment count and digest PASS
+
+upgrade PASS serial.sha256 965ca11d99a99451e83f6866a497f9e6346ea5c930c8fa3d2ad2b9856928f074
+host.sha256 744a8e16062952be45316fb3b923e42343a31b8ddab9d83bb662fde60e4595ee
+v1 -> v2 prompts, attach two, preview and remove PASS
+
+removed PASS serial.sha256 8238b0157a28f57e10bf062d7427fd5b841aee93fe48ef5e8b69f1b3e18cbb76
+host.sha256 2b07107674ed5eb2c516ef7e266cf6b7b026b064d35eee1f8802cfb4950a75da
+v2 -> v3 frozen instance closed, new camera request NOT_DECLARED
+upgrade preserved note sha256 7823f7ea3429f39ec2fdb8646e646b56e23b82811b32dd8fc321cbefacaf3744
+notes offline PASS records 1 revision 4 blobs 1 index c63ee645a9636456f061e1fc5c41e7390a91ccc794d9349fdbf7cd8b479507e2
+sets offline PASS records 100 revision 14 blobs 0 index 8fe1422e2702fa511fdf9cccc57796b60475198727ef38f7b6b2e6415a389dd3
+r offline PASS records 10 revision 20 blobs 10 index 04c30eff73e4818261165ca26b6c0032e3812c7488eb599978eb06566dd76d94
+v offline PASS records 10 revision 20 blobs 10 index 101a3a96d8c7502a034fa20249ec78e27e16b4bc62bd161b9bf5306db6561f9d
+fresh offline PASS records 1 revision 101 blobs 0 index ec89122acda107eb250928993a22bce9c045b9332f1042c3ea6e5c610d1432ad
+03-06 PASS

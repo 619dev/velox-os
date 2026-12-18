@@ -35,7 +35,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt)
+**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt) · [M6 离线笔记](docs/03-m6.md) · [React 与 Vue 验收](docs/03-m6-verification.txt)
 
 **0.2** · [开发计划](docs/plan-0.2.md) · [版本集成与冻结](docs/02-m7.md)
 

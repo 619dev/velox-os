@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
+    "build:notes": "tsc --noEmit && node notes/build.mjs",
     "build:react": "tsc --noEmit && vite build react --base=./",
     "build:vue": "tsc --noEmit && vite build vue --base=./"
   },

@@ -112,7 +112,12 @@ impl Editor {
         }
     }
     fn apply(&mut self, s: &str, del: u32) {
-        if !self.current().replace(s, del) {
+        let accepted = if self.installed {
+            self.current().replace_until(s, del, 32768)
+        } else {
+            self.current().replace(s, del)
+        };
+        if !accepted {
             self.status = "Edit rejected";
         } else if !self.password {
             self.status = "Unsaved";

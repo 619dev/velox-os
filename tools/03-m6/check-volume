@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+docker exec -i velox036 python3 -B - "$1" <<'PY'
+from pathlib import Path
+import hashlib,json,subprocess,sys
+base=Path("/proof")/sys.argv[1]
+disk=base/"data.raw"
+def read(name):
+    return subprocess.check_output(["debugfs","-R","cat "+name,disk],stderr=subprocess.DEVNULL)
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+def checked(name):
+    checksum,data=read(name).split(b"\n",1)
+    assert digest(data)==checksum.decode()
+    return json.loads(data)
+state=checked("/state")
+case=sys.argv[1]
+app=state["apps"]["dev-org.example.notes"+("vue" if case=="v" else "")]
+path="/g"+str(app["generation"])+"/private/"
+index=checked(path+"index")
+records=index["records"]
+rows=records["catalog"]["value"]["rows"]
+assert len(records)==len(rows)+1
+assert len(rows)=={"fresh":1,"notes":1,"sets":100,"r":10,"v":10}[case]
+objects=set()
+for i,row in enumerate(rows):
+    rec=records["n."+row["id"]]
+    note=rec["value"]
+    assert note["id"]==row["id"] and note["title"]==row["title"]
+    assert len(rec["attachments"])==row["photos"]
+    if case=="sets":
+        assert note["body"]=="样本记录" and not rec["attachments"]
+        continue
+    if case=="fresh":
+        assert note["body"]=="你🙂\n" and note["start"]==note["end"]==4
+        assert not rec["attachments"]
+        continue
+    if case=="notes":
+        current=disk
+        disk=Path("/proof/snapshot/data.raw")
+        old=checked("/g1/private/index")
+        disk=current
+        assert note==old["records"]["n."+row["id"]]["value"] and note["body"]
+        assert app["version"]==3
+        print("upgrade preserved note sha256",digest(json.dumps(note,sort_keys=True).encode()))
+    else:
+        assert note["body"]=="你好🙂\n"+str(10-i) and (note["start"],note["end"])==(2,4)
+        assert index["seq"]==20 and rec["revision"]==str(2*(10-i))
+    item,=rec["attachments"]
+    objects.add(item["attachmentId"])
+    blob=read(path+"blob-"+item["attachmentId"])
+    assert len(blob)==item["size"] and digest(blob)==item["sha256"]==digest(Path("/proof/velox-test.jpg").read_bytes())
+assert subprocess.check_output(["debugfs","-R","ls -p "+path,disk],stderr=subprocess.DEVNULL).count(b"/blob-")==len(objects)
+print(case,"offline PASS records",len(rows),"revision",index["seq"],"blobs",len(objects),"index",digest(read(path+"index")))
+PY

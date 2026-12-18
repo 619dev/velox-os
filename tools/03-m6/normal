@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cargo clippy --release --workspace --all-targets --frozen -- -D warnings
+cargo build --release --frozen -p velox-shell
+(cd verifier && cargo build --release --frozen)
+SYSTEM_DISK=normal.raw bash /src/tools/03-m6/image
+MEDIA=public.raw SOURCE=public bash /src/tools/03-m6/media

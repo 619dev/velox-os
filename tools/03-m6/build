@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p out/03m6
+(cd out/03m2 && shasum -a 256 -c SHA256SUMS)
+tools/03-m6/check-model
+(cd sdk && npm run build:notes)
+out/03m3/venv/bin/python -B tools/03-m6/pack.py
+docker run -d --name velox036 --network none -v "$PWD:/src:ro" -v "$PWD/out/03m6:/proof" "$(cat tools/m6/builder.id)" sleep 25000
+docker exec velox036 bash -ec '
+cd /work
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m1/compile
+bash /src/tools/03-m6/compile
+DIAGNOSTIC=1 SYSTEM_DISK=final.raw bash /src/tools/03-m6/image
+MEDIA=checks.raw bash /src/tools/03-m6/media
+bash /src/tools/03-m6/normal
+'

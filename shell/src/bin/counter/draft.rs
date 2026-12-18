@@ -47,6 +47,9 @@ impl Field {
         }
     }
     pub fn replace(&mut self, s: &str, delete: u32) -> bool {
+        self.replace_until(s, delete, LIMIT)
+    }
+    pub fn replace_until(&mut self, s: &str, delete: u32, limit: usize) -> bool {
         let mut range = self.range();
         if delete > 0 {
             if self.before() != delete {
@@ -56,7 +59,7 @@ impl Field {
                 range.start = self.prev();
             }
         }
-        if self.body.len() - range.len() + s.len() > LIMIT {
+        if self.body.len() - range.len() + s.len() > limit {
             return false;
         }
         let end = range.start + s.len();
