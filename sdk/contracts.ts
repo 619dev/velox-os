@@ -1,6 +1,9 @@
-// Future capabilities are type contracts only. No transport or permission grants.
 type Attachment = { handle: string } | { attachmentId: string };
-type RecordValue = { value: unknown; revision: string };
+type RecordValue = {
+  value: unknown;
+  revision: string;
+  attachments: { attachmentId: string; size: number; mime: string; sha256: string }[];
+};
 type FileRef = {
   handle: string;
   name: string;
@@ -8,32 +11,32 @@ type FileRef = {
   size: number;
   expiresInMs: number;
 };
-type Mutation = {
+type Mutation = { key: string; delete: true; expectedRevision: string } | {
   key: string;
   value: unknown;
   expectedRevision: string | null;
   attachments?: Attachment[];
 };
-export interface Future {
+export interface DataOperations {
   "storage.get": [{ key: string }, RecordValue | null];
   "storage.list": [
     { prefix: string; cursor?: string; limit: number },
-    { keys: string[]; cursor: string | null }
+    { items: { key: string; revision: string }[]; cursor: string | null }
   ];
   "storage.commit": [
     { transactionId: string; changes: Mutation[] },
-    { revisions: (string | null)[] }
+    { transactionId: string; revisions: (string | null)[] }
   ];
   "storage.status": [
     { transactionId: string },
     {
       status: "pending" | "committed" | "aborted" | "unknown";
-      result?: { revisions: (string | null)[] };
+      result?: { transactionId: string; revisions: (string | null)[] };
     }
   ];
   "files.pick": [{ types: string[] }, FileRef];
   "camera.capture": [Record<string, never>, FileRef];
-  "files.read": [Attachment & { offset: number; length: number }, Uint8Array];
+  "files.read": [Attachment & { offset: number; length: number }, { bytes: number[]; eof: boolean }];
   "files.release": [{ handle: string }, null];
 }
 export const examples = {
@@ -48,4 +51,4 @@ export const examples = {
   "camera.capture": {},
   "files.read": { handle: "opaque", offset: 0, length: 1024 },
   "files.release": { handle: "opaque" },
-} satisfies { [K in keyof Future]: Future[K][0] };
+} satisfies { [K in keyof DataOperations]: DataOperations[K][0] };

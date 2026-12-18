@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+for name in power1 rpc1 ui; do tools/03-m5/disk "$name";done
+docker exec velox035 python3 -Bu /src/tools/03-m5/crash.py power1 proof >out/03m5/p1.log
+docker exec velox035 python3 -Bu /src/tools/03-m5/crash.py rpc1 services >out/03m5/rpc1.log
+boot() { docker exec -e SYSTEM_DISK="$1.raw" velox035 bash /src/tools/03-m5/boot "$2" "$3" "$4"; }
+boot test install ui install
+boot normal restore ui restore
+boot test rounds ui rounds
+boot normal after10 ui restore
+tools/03-m5/check-volume ui >out/03m5/volume.txt
+python3 -B tools/03-m5/report.py rpc1 install restore rounds after10 >out/03m5/report.txt
+tail -1 out/03m5/report.txt

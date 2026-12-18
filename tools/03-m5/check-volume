@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+docker exec -i velox035 python3 -B - "$1" <<'PY'
+from pathlib import Path
+import hashlib,json,subprocess,sys
+base=Path("/proof")/sys.argv[1]
+disk=base/"data.raw"
+def read(name):
+    return subprocess.check_output(["debugfs","-R","cat "+name,disk],stderr=subprocess.DEVNULL)
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+def checked(name):
+    checksum,data=read(name).split(b"\n",1)
+    assert digest(data)==checksum.decode()
+    return json.loads(data)
+state=checked("/state")
+app=state["apps"]["dev-org.example.notes"]
+path="/g"+str(app["generation"])+"/private/"
+index=checked(path+"index")
+record=index["records"]["note"]
+item,=record["attachments"]
+blob=read(path+"blob-"+item["attachmentId"])
+assert record["value"]=="今天去公园"
+assert index["seq"]==11 and record["revision"]=="11" and len(index["receipts"])==11
+assert len(blob)==item["size"] and digest(blob)==item["sha256"]==digest(Path("/proof/velox-test.jpg").read_bytes())
+assert subprocess.check_output(["debugfs","-R","ls -p "+path,disk],stderr=subprocess.DEVNULL).count(b"/blob-")==1
+print("offline index and object PASS",state["volume"],"revision",index["seq"],"receipts",len(index["receipts"]),"blobs 1 sha256",digest(blob))
+PY

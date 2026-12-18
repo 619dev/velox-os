@@ -1,4 +1,4 @@
-//! Document-scoped, read-only broker. No renderer-supplied identity is trusted.
+//! Document-scoped broker. No renderer-supplied identity is trusted.
 use super::*;
 use std::{collections::HashSet, os::unix::net::UnixStream, time::Instant};
 
@@ -77,6 +77,14 @@ fn snapshot(s: &Scene, front: bool, seq: u64) -> Value {
 }
 #[derive(Default)]
 pub(super) struct Bridge {
+    pub(super) panels: Option<SyncSender<Update>>,
+    pub(super) repaint: bool,
+    pending: Option<(Value, Instant)>,
+    choice: u64,
+    enabled: bool,
+    grants: std::collections::BTreeMap<String, String>,
+    requested: String,
+    activation: Option<Instant>,
     exchange: String,
     sid: String,
     epoch: u64,
@@ -85,9 +93,132 @@ pub(super) struct Bridge {
     last: u128,
 }
 impl Bridge {
+    pub(super) fn activate(&mut self) {
+        self.activation = Some(Instant::now());
+    }
+    pub(super) fn deactivate(&mut self) {
+        self.activation = None;
+    }
+    fn caps(&self) -> Value {
+        let mut c = capabilities();
+        if self.enabled {
+            for op in access::OPS {
+                if matches!(op, "camera.capture" | "files.pick")
+                    && !std::path::Path::new("/etc/velox-test.jpg").exists()
+                {
+                    continue;
+                }
+                c["operations"].as_array_mut().unwrap().push(json!(op))
+            }
+        }
+        c
+    }
+    fn result(&mut self, mut response: Value, r: Value) -> Value {
+        self.repaint = true;
+        if let Some(code) = r["error"].as_str() {
+            response["status"] = json!("error");
+            response["error"] = json!({"code":code,"retryable":matches!(code,"BUSY"|"TIMEOUT")});
+        } else {
+            response["status"] = json!("ok");
+            response["result"] = r["ok"].clone();
+            if response.to_string().len() > 65536 {
+                return self.result(json!({"kind":"response","protocol":"1.0","sessionId":self.sid,"requestId":response["requestId"]}),json!({"error":"LIMIT_EXCEEDED"}));
+            }
+        }
+        response
+    }
+    fn sync(&mut self, s: &Scene, front: bool, frames: &mut Vec<Value>) {
+        let fresh = s.decision.0 != self.choice;
+        self.choice = s.decision.0;
+        if !front || !s.focused {
+            self.activation = None;
+        }
+        if self.pending.is_none() && self.grants.is_empty() {
+            return;
+        }
+        let check = access::rpc(self.epoch, &self.sid, "check", &Value::Null, false);
+        let lost = !front || !s.focused || check["error"].is_string();
+        let valid = check["ok"]["handles"].as_array();
+        for (handle, capability) in self.grants.clone() {
+            if !lost && valid.is_some_and(|list| list.iter().any(|id| id == &handle)) {
+                continue;
+            }
+            self.grants.remove(&handle);
+            self.seq += 1;
+            self.state["sequence"] = json!(self.seq);
+            let reason = if !s.focused || !front {
+                "background"
+            } else if lost {
+                "disconnected"
+            } else {
+                "expired_or_revoked"
+            };
+            frames.push(json!({"kind":"event","name":"capabilityRevoked","capability":capability,"reason":reason,"sessionId":self.sid,"sequence":self.seq,"protocol":"1.0","payload":self.state}));
+        }
+        if lost {
+            access::rpc(self.epoch, &self.sid, "cancelSession", &Value::Null, false);
+        }
+        if let Some((_, deadline)) = &self.pending {
+            let expired = Instant::now() >= *deadline;
+            let gone = lost || check["ok"]["pending"] != true;
+            if gone || expired || fresh {
+                let (base, _) = self.pending.take().unwrap();
+                let r = if gone {
+                    json!({"error":"CANCELLED"})
+                } else {
+                    let choice = if expired {
+                        "cancel"
+                    } else {
+                        ["allow", "deny", "cancel"][s.decision.1]
+                    };
+                    let r = access::rpc(
+                        self.epoch,
+                        &self.sid,
+                        "decision",
+                        &json!({"choice":choice}),
+                        false,
+                    );
+                    if expired {
+                        json!({"error":"TIMEOUT"})
+                    } else {
+                        r
+                    }
+                };
+                if let Some(h) = r["ok"]["handle"].as_str() {
+                    self.grants.insert(h.into(), self.requested.clone());
+                }
+                frames.push(self.result(base, r));
+                if let Some(tx) = &self.panels {
+                    let _ = tx.send(Update::Panel(None));
+                }
+            }
+        }
+    }
+
     fn reply(&mut self, frame: &str, index: usize, start: Instant) -> Option<Value> {
         let m = decode(frame.as_bytes())?;
         let id = m["requestId"].as_str()?;
+        if m["kind"] == "cancel"
+            && m["sessionId"] == self.sid
+            && m["protocol"] == "1.0"
+            && self
+                .pending
+                .as_ref()
+                .is_some_and(|(r, _)| r["requestId"] == id)
+        {
+            self.pending = None;
+            access::rpc(
+                self.epoch,
+                &self.sid,
+                "decision",
+                &json!({"choice":"cancel"}),
+                false,
+            );
+            if let Some(tx) = &self.panels {
+                let _ = tx.send(Update::Panel(None));
+            }
+            return None;
+        }
         if id.len() != 32
             || !id
                 .bytes()
@@ -105,6 +236,56 @@ impl Bridge {
         let mut response =
             json!({"kind":"response","protocol":"1.0","sessionId":self.sid,"requestId":id});
         let budget = m["deadlineMs"].as_u64().unwrap_or_default();
+        let op = m["operation"].as_str()?;
+        if self.enabled
+            && access::OPS.contains(&op)
+            && m["protocol"] == "1.0"
+            && index < 32
+            && m.as_object()?.len() == 7
+            && m["params"].is_object()
+        {
+            let interactive = matches!(op, "camera.capture" | "files.pick");
+            let max = if interactive {
+                120000
+            } else if op == "storage.commit" {
+                15000
+            } else {
+                5000
+            };
+            if !(1..=max).contains(&budget) {
+                return Some(self.result(response, json!({"error":"INVALID_ARGUMENT"})));
+            }
+            let active = interactive
+                && self
+                    .activation
+                    .take()
+                    .is_some_and(|t| t.elapsed() < Duration::from_secs(2));
+            let r = if interactive && self.pending.is_some() {
+                json!({"error":"BUSY"})
+            } else if self.state["focused"] != true {
+                json!({"error":"NOT_FOREGROUND"})
+            } else {
+                access::rpc(self.epoch, &self.sid, op, &m["params"], active)
+            };
+            if let Some(prompt) = r["ok"]["prompt"].as_str() {
+                self.requested = op.to_owned();
+                self.pending = Some((response, start + Duration::from_millis(budget)));
+                if let Some(tx) = &self.panels {
+                    let _ = tx.send(Update::Panel(Some((
+                        r["ok"]["app"].as_str()?.into(),
+                        prompt.into(),
+                    ))));
+                }
+                eprintln!("V5 native prompt {prompt}");
+                return None;
+            }
+            if op == "files.release" && r["error"].is_null() {
+                if let Some(h) = m["params"]["handle"].as_str() {
+                    self.grants.remove(h);
+                }
+            }
+            return Some(self.result(response, r));
+        }
         let result = if m["protocol"] != "1.0" {
             Err("UNSUPPORTED")
         } else if index >= 32 {
@@ -119,7 +300,7 @@ impl Bridge {
         } else {
             match m["operation"].as_str() {
                 Some("app.getState") => Ok(self.state.clone()),
-                Some("app.getCapabilities") => Ok(capabilities()),
+                Some("app.getCapabilities") => Ok(self.caps()),
                 _ => Err("UNSUPPORTED"),
             }
         };
@@ -141,6 +322,9 @@ impl Pipe {
     pub(super) fn pump(&mut self, s: &Scene) -> Result<()> {
         let (epoch, front) = if self.trial { (0, false) } else { identity()? };
         let b = &mut self.bridge;
+        if self.package.is_some() && !self.trial && b.sid.is_empty() && (!front || !s.focused) {
+            return Ok(());
+        }
         let mut frames = Vec::new();
         let next = snapshot(s, front, b.seq);
         if b.sid.is_empty() {
@@ -149,7 +333,11 @@ impl Pipe {
             b.sid = format!("{:032x}", u128::from_be_bytes(nonce));
             b.epoch = epoch;
             b.state = next;
-            let hello = json!({"protocol":"1.0","sessionId":b.sid,"capabilities":capabilities(),"state":b.state});
+            b.enabled = self.package.is_some()
+                && !self.trial
+                && std::path::Path::new("/etc/velox-data").exists();
+            let hello =
+                json!({"protocol":"1.0","sessionId":b.sid,"capabilities":b.caps(),"state":b.state});
             let expression = format!("{}({hello})", include_str!("transport.js").trim());
             let binding = self.call(
                 "Runtime.evaluate",
@@ -178,7 +366,8 @@ impl Pipe {
             frames.push(json!({"kind":"event","name":name,"sessionId":b.sid,"sequence":b.seq,"protocol":"1.0","payload":b.state}));
             eprintln!("W2 event {name} seq={}", b.seq);
         }
-        for _ in 0..4 {
+        self.bridge.sync(s, front, &mut frames);
+        for _ in 0..16 {
             // Keep the exchange function in a CDP remote object. No public
             // page API can impersonate the host by submitting a response.
             let result=self.call("Runtime.callFunctionOn",json!({
@@ -191,7 +380,22 @@ impl Pipe {
                     "Runtime.releaseObject",
                     json!({"objectId":self.bridge.exchange}),
                 )?;
-                self.bridge = Bridge::default();
+                if self.bridge.enabled {
+                    access::rpc(
+                        self.bridge.epoch,
+                        &self.bridge.sid,
+                        "cancelSession",
+                        &Value::Null,
+                        false,
+                    );
+                    if let Some(tx) = &self.bridge.panels {
+                        let _ = tx.send(Update::Panel(None));
+                    }
+                }
+                self.bridge = Bridge {
+                    panels: self.bridge.panels.take(),
+                    ..Bridge::default()
+                };
                 eprintln!("W2 revoked");
                 return Ok(());
             }

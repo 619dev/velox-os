@@ -15,6 +15,7 @@ use std::{
     time::Duration,
 };
 
+mod data;
 #[cfg(feature = "fault-lab")]
 mod lab;
 const ROOT: &str = "/srv";
@@ -436,6 +437,9 @@ pub(super) fn run(args: &[String]) -> Check<()> {
     fs::create_dir_all(RUN).disk()?;
     #[cfg(feature = "fault-lab")]
     if args[1] == "--lab" {
+        if args[2].starts_with("v5-") {
+            return data::checks::run(&args[2], args[3].parse().map_err(|_| BAD)?);
+        }
         return lab::run(args);
     }
     ensure(args[1] == "--service", "INPUT_ERROR")?;
@@ -491,11 +495,30 @@ fn media() -> Vec<String> {
     names
 }
 fn summary(s: &State) -> Value {
-    let apps: Vec<_> = s.apps.values().filter(|a| a.dev == s.dev).collect();
+    let apps: Vec<_> = s
+        .apps
+        .values()
+        .filter(|a| a.dev == s.dev)
+        .map(data::details)
+        .collect();
     json!({"dev":s.dev,"seq":s.seq,"apps":apps,"media":media()})
 }
 fn handle(line: &str) -> Check<Value> {
-    let _lock = Lock::acquire()?;
+    let _lock = if line.starts_with("revoke ") {
+        data::interrupt();
+        let start = std::time::Instant::now();
+        loop {
+            match Lock::acquire() {
+                Ok(lock) => break lock,
+                Err(_) if start.elapsed() < Duration::from_secs(4) => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    } else {
+        Lock::acquire()?
+    };
     let mut s = recover()?;
     let args: Vec<_> = line.split_ascii_whitespace().collect();
     match args.as_slice() {
@@ -543,6 +566,7 @@ fn handle(line: &str) -> Check<Value> {
                         replace(Path::new(ACTIVE), p.as_os_str().as_encoded_bytes(), 0o644)?;
                     }
                 }
+                "revoke" => data::revoke(a)?,
                 "clear" => {
                     stop()?;
                     clear(a)?;
@@ -561,7 +585,7 @@ fn handle(line: &str) -> Check<Value> {
 fn service() -> Check<()> {
     use std::io::BufRead;
     chmod(Path::new(RUN), 0o755)?;
-    for p in [ACTIVE, "/run/vapp/lock", "/run/vapp/control"] {
+    for p in ["/run/vapp/lock", "/run/vapp/control"] {
         erase(Path::new(p))?;
     }
     match recover() {
@@ -573,6 +597,7 @@ fn service() -> Check<()> {
         ),
         Err(_) => eprintln!("V4 limited storage"),
     }
+    data::start()?;
     let path = "/run/vapp/control";
     let listener = UnixListener::bind(path).disk()?;
     // Only the trusted native desktop can connect. The containing directory

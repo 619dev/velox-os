@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../../sdk"
+node_modules/.bin/tsc --noEmit
+node_modules/.bin/tsc --target ES2022 --module commonjs --strict --outDir ../out/03m5/sdk core.ts
+node ../tools/03-m5/sdk-test.cjs

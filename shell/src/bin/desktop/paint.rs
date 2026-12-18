@@ -221,6 +221,7 @@ impl Canvas {
                     "Shell ready",
                 ],
                 6 => &["Camera N/A", "Mic N/A", "Lock hides alerts"],
+                7 if d.packages.enabled => &["Velox OS 0.3 dev", "Linux ARM64", "Smithay · Pixman"],
                 7 => &["Velox OS 0.2 dev", "Linux ARM64", "Smithay · Pixman"],
                 _ => &[],
             };

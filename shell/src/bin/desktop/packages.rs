@@ -55,6 +55,7 @@ impl Packages {
             return vec![(0, "Back")];
         }
         match overlay {
+            12 => vec![(0, "Back"), (32, "Revoke access")],
             9 => vec![(0, "Cancel"), (25, "Confirm")],
             10 => vec![(0, "Cancel"), (26, "Erase app and data")],
             11 => vec![(0, "Cancel"), (27, "Enable developer mode")],
@@ -77,6 +78,9 @@ impl Packages {
                     rows.push((23, "Next package"))
                 }
                 if !self.app().is_null() {
+                    if std::path::Path::new("/etc/velox-data").exists() {
+                        rows.push((31, "Permissions"));
+                    }
                     rows.extend([(24, "Clear cache"), (28, "Uninstall"), (29, "Open app")]);
                     if self.status["apps"].as_array().is_some_and(|v| v.len() > 1) {
                         rows.push((30, "Next app"))
@@ -89,6 +93,23 @@ impl Packages {
     pub fn lines(&self, overlay: u32) -> Vec<String> {
         if self.loading() || self.status.is_null() {
             return vec![self.message.to_string()];
+        }
+        if overlay == 12 {
+            let a = self.app();
+            let mut lines = vec![a["id"].as_str().unwrap_or("").into()];
+            for x in a["permissions"].as_array().into_iter().flatten() {
+                lines.push(x.as_str().unwrap_or("").into());
+            }
+            lines.push(format!("Last: {}", a["last"].as_str().unwrap_or("None")));
+            lines.push(
+                if a["active"] == true {
+                    "Temporary access"
+                } else {
+                    "No active access"
+                }
+                .into(),
+            );
+            return lines;
         }
         if overlay == 11 {
             return vec![
@@ -194,6 +215,7 @@ impl Desktop {
                 match op {
                     "confirm" => "Installed",
                     "remove" => "Removed",
+                    "revoke" => "Access revoked",
                     "clear" => "Cache cleared",
                     _ => "",
                 }
@@ -255,6 +277,8 @@ impl Desktop {
                 }
             }
             23 => p.media = (p.media + 1) % p.status["media"].as_array().unwrap().len(),
+            31 => self.overlay = 12,
+            32 if self.overlay == 12 => p.send(format!("revoke {current}")),
             24 => p.send(format!("clear {current}")),
             25 if self.overlay == 9 => p.send(format!(
                 "confirm {} {} {}",

@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp -R /src/shell .
+cargo build --release --frozen -p velox-shell
+cd verifier
+cp -R /src/tools/03-m3/verifier/{src,Cargo.toml} .
+cargo clippy --release --all-features --all-targets --frozen -- -D warnings
+cargo build --release --frozen --features diagnostic
+DIAGNOSTIC=1 SYSTEM_DISK=${TEST_DISK:-test.raw} bash /src/tools/03-m5/image
+cargo build --release --frozen
+SYSTEM_DISK=${NORMAL_DISK:-normal.raw} bash /src/tools/03-m5/image

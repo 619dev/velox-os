@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p out/03m5
+(cd out/03m2 && shasum -a 256 -c SHA256SUMS)
+if ! test -d out/03m5/media;then
+    out/03m3/venv/bin/python -B tools/03-m5/samples.py
+fi
+docker run -d --name velox035 --network none -v "$PWD:/src:ro" -v "$PWD/out/03m5:/proof" "$(cat tools/m6/builder.id)" sleep 25000
+docker exec velox035 bash -ec '
+cd /work
+mkdir /mini
+unmkinitramfs /src/out/03m2/initrd.img /mini
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m1/compile
+bash /src/tools/03-m5/lab
+bash /src/tools/03-m5/compile
+cargo clippy --release --workspace --all-targets --frozen -- -D warnings
+cargo test --workspace --features velox-shell/web-test --frozen
+'

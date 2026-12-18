@@ -25,6 +25,8 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Counter {
     web: Option<web::Web>,
     web_font: u32,
+    prompt: Option<(String, String)>,
+    decision: (u64, usize),
     installed: bool,
     page_click: (u32, i32, i32),
     web_focus: bool,
@@ -94,6 +96,12 @@ impl Counter {
         self.hit_at(self.pos)
     }
     fn hit_at(&self, (px, py): (i32, i32)) -> Option<usize> {
+        if self.prompt.is_some() {
+            let (w, h) = self.layout.size();
+            let y = py - h + 460;
+            return ((32..w - 32).contains(&px) && (0..360).contains(&y) && y % 120 < 104)
+                .then_some(8000 + (y.max(0) / 120) as usize);
+        }
         if self.installed && py >= 196 && py < self.layout.size().1 - 206 && !self.editor.shown {
             return Some(10000 + ((py - 196) / 2 * 4096 + px / 2) as usize);
         }
@@ -121,6 +129,13 @@ impl Counter {
         }
     }
     fn activate(&mut self, n: usize) {
+        if self.prompt.is_some() {
+            if (8000..8003).contains(&n) {
+                self.decision = (self.decision.0.wrapping_add(1), n - 8000);
+                self.dirty = true;
+            }
+            return;
+        }
         if self.installed && n >= 10000 {
             self.page_click = (
                 self.page_click.0.wrapping_add(1),
@@ -382,6 +397,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
                 std::thread::sleep(Duration::from_secs(7));
                 return;
             }
+            if s.prompt.is_some() {
+                return;
+            }
             if s.slot == Some(2) && matches!(key, 103 | 108) {
                 s.activate(if key == 103 { 402 } else { 401 });
                 return;
@@ -429,6 +447,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Counter {
 
 impl Counter {
     fn draw(&self, font: &Font, dark: bool) -> Vec<u8> {
+        if self.prompt.is_some() {
+            return self.permission_view(font, dark);
+        }
         if self.editor.open {
             let p = self.editor.draw(self.layout, font, dark);
             return if self.web.is_some() {

@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+disk=${SYSTEM_DISK:-base.raw}
+cp --sparse=always /src/out/03m2/root.raw "$disk"
+put(){
+    debugfs -w -R "rm $2" "$disk" 2>/dev/null || true
+    debugfs -w -R "write $1 $2" "$disk"
+    debugfs -R "dump $2 /work/check" "$disk"
+    cmp "$1" /work/check
+}
+lib=/usr/lib/velox
+put target/release/desktop "$lib/desktop"
+put target/release/taskd "$lib/taskd"
+put target/release/counter "$lib/web-host"
+put verifier/target/release/vapp-verify "$lib/vappd"
+put /src/tools/03-m4/mount-apps "$lib/mount-apps"
+put /proof/developer.json /etc/developer.json
+put /proof/release.json /etc/release.json
+echo 'VAPP 1' >marker
+put marker /etc/velox-vapp
+put marker /etc/velox-data
+if [[ ${DIAGNOSTIC:-0} == 1 ]];then put /proof/velox-test.jpg /etc/velox-test.jpg;fi
+unit=/etc/systemd/system/velox-packages.service
+put /src/tools/03-m5/velox-packages.service "$unit"
+debugfs -w -R "symlink /etc/systemd/system/multi-user.target.wants/velox-packages.service $unit" "$disk"
+e2fsck -fn "$disk"

@@ -21,3 +21,4 @@ regex-lite = "=0.1.9"
 
 [features]
 fault-lab = []
+diagnostic = []

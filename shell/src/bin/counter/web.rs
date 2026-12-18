@@ -1,6 +1,7 @@
 //! Bind bridge authority to one verified Chromium document.
 mod package;
 pub(super) use package::trial;
+mod access;
 mod bridge;
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -229,6 +230,11 @@ impl Pipe {
                 for ty in ["mousePressed", "mouseReleased"] {
                     self.call("Input.dispatchMouseEvent",json!({"type":ty,"button":"left","buttons":u8::from(ty=="mousePressed"),"clickCount":1,"x":s.click.1,"y":s.click.2}))?;
                 }
+                // Drain the trusted click before the expensive screenshot. Activation
+                // belongs only to this turn and never survives a later idle tick.
+                self.bridge.activate();
+                self.pump(s)?;
+                self.bridge.deactivate();
                 eprintln!("V4 input delivered");
             }
             let _ = self.eval(&format!("window.scrollTo(0,{});true", s.offset))?;
@@ -285,6 +291,7 @@ impl Pipe {
 #[derive(Clone, PartialEq)]
 struct Scene {
     layout: Layout,
+    decision: (u64, usize),
     click: (u32, i32, i32),
     focused: bool,
     shown: bool,
@@ -308,6 +315,7 @@ impl Scene {
         let utf = |i| f.body[..i].encode_utf16().count();
         Self {
             layout: app.layout,
+            decision: app.decision,
             click: app.page_click,
             focused: app.web_focus,
             shown: app.editor.shown,
@@ -337,6 +345,7 @@ impl Scene {
     }
 }
 enum Update {
+    Panel(Option<(String, String)>),
     Pulse,
     Paint(Scene, Vec<u8>),
 }
@@ -384,6 +393,7 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
         None
     };
     let (mut child, mut pipe) = browser(ORIGIN, package)?;
+    pipe.bridge.panels = Some(output.clone());
     let mut current = None;
     #[cfg(feature = "web-test")]
     let mut probe = bridge::Probe::new()?;
@@ -417,6 +427,11 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
             Err(_) => {
                 if let Some(s) = &current {
                     pipe.pump(s)?;
+                    if pipe.bridge.repaint {
+                        pipe.bridge.repaint = false;
+                        let img = pipe.render(s)?;
+                        output.send(Update::Paint(s.clone(), img))?;
+                    }
                     #[cfg(feature = "web-test")]
                     probe.step(&mut pipe, s)?;
                 }
@@ -462,6 +477,11 @@ impl Counter {
         let mut pulse = false;
         loop {
             match web.rx.try_recv() {
+                Ok(Update::Panel(p)) => {
+                    self.prompt = p;
+                    self.dirty = true;
+                    pulse = true;
+                }
                 Ok(Update::Pulse) => pulse = true,
                 Ok(Update::Paint(s, img)) => {
                     eprintln!(

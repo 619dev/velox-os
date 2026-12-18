@@ -23,7 +23,7 @@
         throw Error("invalid frame")
       const msg = JSON.parse(frame)
       if (msg.kind === "cancel") {
-        queue.delete(msg.requestId)
+        if (!queue.delete(msg.requestId) && queue.size < 32) queue.set(msg.requestId, frame)
         return
       } else if (queue.size >= 32) throw Error("busy")
       queue.set(msg.requestId, frame)

@@ -1,4 +1,13 @@
+import type { DataOperations } from "./contracts";
 export type Code =
+  | "NOT_DECLARED"
+  | "NOT_FOREGROUND"
+  | "DENIED"
+  | "EXPIRED"
+  | "CONFLICT"
+  | "NO_SPACE"
+  | "QUOTA_EXCEEDED"
+  | "STORAGE_OFFLINE"
   | "INVALID_ARGUMENT"
   | "LIMIT_EXCEEDED"
   | "UNSUPPORTED"
@@ -143,7 +152,20 @@ const eventFields = {
   appearanceChanged: ["dark", "fontScale", "reducedMotion"],
 } as const;
 export type EventName = keyof typeof eventFields;
+function deadline(operation: string) {
+  if (operation === "camera.capture" || operation === "files.pick") return 120000;
+  return operation === "storage.commit" ? 15000 : 5000;
+}
+
+type RevocationListener = (name: string, reason: string) => void;
+
 export class Session {
+  private revoked = new Set<RevocationListener>();
+  onRevoked(fn: RevocationListener) {
+    if (this.closed) throw new BridgeError("DISCONNECTED");
+    this.revoked.add(fn);
+    return () => { this.revoked.delete(fn); };
+  }
   private pending = new Map<string, Pending>();
   private listeners = new Set<() => void>();
   private sid: string;
@@ -218,6 +240,19 @@ export class Session {
         if (m.sequence !== next.sequence || typeof m.name !== "string")
           invalid();
         if (next.sequence <= this.current.sequence) return;
+        if (
+          m.name === "capabilityRevoked" &&
+          typeof m.capability === "string" &&
+          typeof m.reason === "string"
+        ) {
+          for (const fn of this.revoked) {
+            try {
+              fn(m.capability, m.reason);
+            } catch (e) {
+              console.error(e);
+            }
+          }
+        }
         this.target = Math.max(next.sequence, this.target);
         if (this.syncing) return;
         if (next.sequence > this.current.sequence + 1) {
@@ -238,13 +273,21 @@ export class Session {
       if (m.status === "ok" && !("error" in m)) {
         p.finish(
           undefined,
-          p.op === "app.getState" ? state(m.result) : capabilities(m.result)
+          p.op === "app.getState" ? state(m.result) : p.op === "app.getCapabilities" ? capabilities(m.result) : m.result
         );
       } else if (m.status === "error" && !("result" in m)) {
         object(m.error);
         if (
           typeof m.error.code !== "string" ||
           ![
+            "NOT_DECLARED",
+            "NOT_FOREGROUND",
+            "DENIED",
+            "EXPIRED",
+            "CONFLICT",
+            "NO_SPACE",
+            "QUOTA_EXCEEDED",
+            "STORAGE_OFFLINE",
             "INVALID_ARGUMENT",
             "LIMIT_EXCEEDED",
             "UNSUPPORTED",
@@ -269,17 +312,19 @@ export class Session {
     this.generation++;
     this.detach();
     this.listeners.clear();
+    this.revoked.clear();
     for (const p of this.pending.values())
       p.finish(new BridgeError("DISCONNECTED"));
   };
   private call<T>(
     operation: string,
-    { signal, deadlineMs = 5000 }: Options = {}
+    { signal, deadlineMs = deadline(operation) }: Options = {},
+    params: unknown = {}
   ): Promise<T> {
     return new Promise((resolve, reject) => {
       if (this.closed) throw new BridgeError("DISCONNECTED");
       if (signal?.aborted) throw new BridgeError("CANCELLED");
-      if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 5000)
+      if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > deadline(operation))
         invalid();
       if (this.pending.size >= 32) throw new BridgeError("BUSY", true);
       const requestId = (++this.serial).toString(16).padStart(32, "0");
@@ -311,7 +356,7 @@ export class Session {
             kind: "request",
             operation,
             deadlineMs,
-            params: {},
+            params,
           })
         );
       } catch {
@@ -334,6 +379,33 @@ export class Session {
       if (changed) listener(next);
     });
   };
+  request<K extends keyof DataOperations>(
+    op: K,
+    params: DataOperations[K][0],
+    options?: Options
+  ): Promise<DataOperations[K][1]> {
+    if (!this.capabilities.operations.includes(op))
+      return Promise.reject(new BridgeError("UNAVAILABLE"));
+    return this.call(op, options, params);
+  }
+  async readFile(params: DataOperations["files.read"][0], options?: Options) {
+    if (!Number.isSafeInteger(params.length) || params.length < 1 || params.length > 1048576)
+      invalid();
+    const bytes = new Uint8Array(params.length);
+    let used = 0, eof = false;
+    while (used < params.length && !eof) {
+      const part = await this.request("files.read", {
+        ...params,
+        offset: params.offset + used,
+        length: Math.min(12288, params.length - used),
+      }, options);
+      if (!part.eof && !part.bytes.length) invalid();
+      bytes.set(part.bytes, used);
+      used += part.bytes.length;
+      eof = part.eof;
+    }
+    return { bytes: bytes.slice(0, used), eof };
+  }
   getState = (o?: Options) => this.call<State>("app.getState", o);
   getCapabilities = (o?: Options) =>
     this.call<Capabilities>("app.getCapabilities", o);

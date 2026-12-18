@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd /work/verifier
+cp -R /src/tools/03-m3/verifier/src .
+cp /src/tools/03-m3/verifier/Cargo.toml .
+cargo build --release --frozen --features fault-lab
+d=/work/initfs
+mkdir -p "$d"/{dev,sys,proc,run,srv,mnt,bin,etc,lib/aarch64-linux-gnu}
+cp target/release/vapp-verify "$d/bin/store"
+cp /proof/{release,developer}.json /proof/velox-test.jpg "$d/etc/"
+cp /mini/bin/busybox "$d/bin/"
+cp -L /lib/ld-linux-aarch64.so.1 "$d/lib/"
+cp -L /lib/aarch64-linux-gnu/{libresolv,libc,libgcc_s}.so.* "$d/lib/aarch64-linux-gnu/"
+cd "$d"
+for mod in virtio_mmio virtio_blk ext4; do modprobe -S 6.12.122+deb13-arm64 -d /mini --show-depends "$mod"; done |while read -r op module; do xz -dc "$module" >"$(basename "$module" .xz)"; done
+cp /src/tools/03-m5/init init
+find .|cpio -o -H newc > /work/init.cpio
+cd /work
+if [[ ! -f media.raw ]];then
+truncate -s 32M media.raw
+mkfs.ext4 -q -m0 -d /proof/media media.raw
+fi

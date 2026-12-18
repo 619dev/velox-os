@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+disk="$PWD/out/03m5/$1/data.raw"
+test -f "$disk"
+cd out/03m5/system
+exec qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial stdio \
+-drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-drive "if=none,id=data,file=$disk,format=raw" -device virtio-blk-pci,drive=data,serial=velox-data \
+-drive if=none,id=media,format=raw,file=import.raw,readonly=on -device virtio-blk-pci,drive=media,serial=velox-import \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+-kernel Image -initrd initrd.img -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.unit=multi-user.target"
