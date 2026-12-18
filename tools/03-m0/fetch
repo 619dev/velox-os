@@ -1,0 +1,27 @@
+#!/bin/bash
+# Online staging only. Never overwrite the frozen manifests.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+cache=$PWD/out/03m0
+mkdir -p "$cache/debs" "$cache/web"
+tar -xOf out/m1/root.tar ./var/lib/dpkg/status >"$cache/status"
+docker run --rm -v "$cache:/cache" -v "$PWD/tools/03-m0:/src:ro" \
+  "$(cat tools/m6/builder.id)" bash -ec '
+apt-get update
+apt-get -o Dir::State::status=/cache/status -o Dir::Cache::archives=/cache/debs \
+    -y --download-only --no-install-recommends install cog chromium chromium-sandbox \
+    weston seatd libgl1-mesa-dri libegl-mesa0 bubblewrap xdg-dbus-proxy dbus-daemon \
+    fonts-wqy-microhei python3 python3-evdev acl libpam-systemd libinput-tools \
+    libwayland-bin iproute2 procps
+cd /cache/debs
+sha256sum -c /src/debs.lock'
+cp tools/03-m0/web.json "$cache/web/package.json"
+cp tools/03-m0/pnpm-lock.yaml "$cache/web/"
+cd "$cache/web"
+npm pack --ignore-scripts pnpm@10.28.2
+expected=$(grep -A1 '^  pnpm@10.28.2:' pnpm-lock.yaml | sed -n 's/.*sha512-\([^}]*\)}.*/\1/p')
+[[ $(openssl dgst -sha512 -binary pnpm-10.28.2.tgz | openssl base64 -A) == "$expected" ]]
+mkdir -p node_modules/{pnpm,.bin}
+tar xzf pnpm-10.28.2.tgz -C node_modules/pnpm --strip-components=1
+ln -sfn ../pnpm/bin/pnpm.cjs node_modules/.bin/pnpm
+node_modules/.bin/pnpm fetch --ignore-scripts --store-dir ../store

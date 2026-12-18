@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $(node -v) == v26.15.0 && $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+[[ $(shasum -a 256 "$(command -v node)" | cut -d" " -f1) == d43ee9b814f9cfa96b87fb42325cedeecd7f16d4e3883f823dcf3f4073241cc9 ]]
+shasum -a 256 -c tools/03-m0/host.lock
+dir=out/03m0/$1
+mkdir "$dir"
+cp tools/03-m0/web.json "$dir/package.json"
+cp tools/03-m0/pnpm-lock.yaml "$dir/"
+cd "$dir"
+export npm_config_offline=true
+../web/node_modules/.bin/pnpm install --offline --frozen-lockfile --ignore-scripts --store-dir ../store
+export PATH="$PWD/node_modules/.bin:$PATH"
+tsc -v
+vite --version
+echo '<main></main><script type="module" src="./probe.ts"></script>' >index.html
+echo 'import {version} from "vue"; import {version as react} from "react"; document.title = react + version;' >probe.ts
+tsc --noEmit --module esnext --moduleResolution bundler --target es2022 probe.ts
+vite build
+shasum -a 256 dist/index.html dist/assets/*

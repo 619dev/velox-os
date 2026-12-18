@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=$PWD/out/02m7/A2
+proof=$PWD/out/03m0/$1
+mkdir "$proof"
+(cd "$dir" && shasum -a 256 -c archive.sha256)
+# Record the emulator's idle footprint without changing the release guest.
+sed '/times\["interactive"\] = elapsed()/a\
+    time.sleep(3)\
+    qemu, = [p for p in Path("/proc").glob("[0-9]*") if (p/"comm").read_text().startswith("qemu-system")]\
+    times["idle_vm_pss_kib"] = int(re.search(r"Pss: +([0-9]+)", (qemu/"smaps_rollup").read_text())[1])
+' tools/02-m7/run.py >"$proof/run.py"
+docker run --rm --network none -e CASE=smoke \
+  -v "$dir/velox-0.2-rc-arm64.tar.gz:/archive.tar.gz:ro" \
+  -v "$proof:/proof" -v "$proof/run.py:/run.py:ro" \
+  -v "$PWD/tools/m3/display.py:/display.py:ro" \
+  "$(cat tools/m6/builder.id)" bash -ec 'tar -xzf /archive.tar.gz; cd bundle; timeout 400 python3 -u /run.py' >"$proof/host.log" 2>&1
+grep PASS "$proof/host.log"

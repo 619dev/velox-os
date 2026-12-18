@@ -1,0 +1,19 @@
+set -euo pipefail
+cd /run/lab
+chmod 755 .
+engine=$(sed -E 's/.* bench=([^ ]+).*/\1/' /proc/cmdline)
+count=$(sed -E 's/.* count=([135]).*/\1/' /proc/cmdline)
+echo "M0 ENV $(uname -m) $(uname -r) $engine $count"
+trap 'tail -30 /run/weston.log; journalctl -b -o cat -u "web*.service" --no-pager |tail -40' EXIT
+export XDG_RUNTIME_DIR=/run/display
+mkdir -m 700 "$XDG_RUNTIME_DIR"
+export LIBSEAT_BACKEND=seatd
+seatd >/run/seat.log 2>&1 &
+sleep 1
+weston --no-config --backend=drm --renderer=pixman --shell=kiosk-shell.so --idle-time=0 --socket=bench --log=/run/weston.log &
+for i in {1..80}; do test ! -S /run/display/bench || break; sleep .25; done
+test -S /run/display/bench
+chmod 711 /run/display
+chmod 666 /run/display/bench
+echo "M0 COMPOSITOR"
+python3 -u bench.py "$engine" "$count"

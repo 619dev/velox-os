@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Velox · 本地笔记</title>
+<style>
+body{background:#eaf2fc;color:#142744;margin:7%;font:24px sans-serif}
+header{font:600 18px sans-serif;color:#005bb8;letter-spacing:.12em}
+textarea{font:32px sans-serif;border:2px solid #005bb8;padding:16px;border-radius:16px;width:100%;box-sizing:border-box;height:220px}
+aside{color:#005bb8;height:56px}li{padding:16px;border-bottom:1px solid #bccddd}
+</style>
+<header>VELOX　/　离线笔记</header>
+<h2>公园日记</h2>
+<textarea autofocus aria-label="正文"></textarea><aside></aside>
+<ol></ol>
+<script>
+'use strict';
+const editor=document.querySelector('textarea'), tip=document.querySelector('aside');
+const send=stage=>fetch('/event/'+stage,{method:'POST'});
+const owner=location.search.slice(1);
+const notes=Array.from({length:100},(_,i)=>'第 '+(i+1)+' 篇 · 今天去公园');
+for(const text of notes){
+ const row=document.createElement('li'); row.textContent=text;
+ document.querySelector('ol').append(row);
+}
+if(localStorage.owner && localStorage.owner!==owner) send('leak');
+localStorage.owner=owner;
+let sequence='';
+document.addEventListener('keydown',e=>{ editor.focus();
+ if(e.key.length===1 && /[a-z]/.test(e.key)){
+  e.preventDefault(); sequence+=e.key;
+  tip.textContent=sequence==='nihao'?'你好　拟好':sequence;
+ }else if(e.key===' ' && sequence==='nihao'){
+  e.preventDefault(); editor.setRangeText('你好',editor.selectionStart,editor.selectionEnd,'end');
+  sequence='';tip.textContent='已选词';
+ }else if(e.key==='Enter' && editor.value==='你好'){
+  e.preventDefault();editor.setSelectionRange(1,2); editor.setRangeText('们',1,2,'preserve');
+  localStorage.note=editor.value;
+  if(localStorage.note==='你们' && document.activeElement===editor)send('edited');
+ }
+});
+editor.addEventListener('pointerdown',()=>send('pointer'));
+editor.focus();
+let last=0,gaps=0,n=0;function sample(t){ if(last && t-last>33.34)gaps++; last=t; if(++n===2)send('frame'); if(n<21)requestAnimationFrame(sample);else send('gaps'+gaps);}requestAnimationFrame(sample);
+</script></html>

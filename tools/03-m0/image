@@ -1,0 +1,41 @@
+set -euo pipefail
+(cd /input && sha256sum -c root.sha256)
+(cd /debs && sha256sum -c /src/debs.lock)
+tar xzf /base.tar.gz -C /output --strip-components=1 bundle/Image bundle/initrd.img
+mkdir root root/pool
+tar xf /input/root.tar -C root
+while read -r hash name; do cp "/debs/$name" root/pool/; done </src/debs.lock
+echo '#!/bin/sh
+exit 101' >root/usr/sbin/policy-rc.d
+chmod +x root/usr/sbin/policy-rc.d
+chroot root sh -ec 'DEBIAN_FRONTEND=noninteractive apt-get --no-install-recommends -y install /pool/*.deb'
+rm -r root/pool
+chroot root dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' | LC_ALL=C sort >/output/packages.txt
+for i in {1..5}; do chroot root useradd -m -u $((20100+i)) -s /bin/false web$i; done
+echo velox > root/etc/hostname
+echo '127.0.0.1 localhost velox' >root/etc/hosts
+echo '/dev/vda / ext4 defaults 0 1' >root/etc/fstab
+: >root/etc/machine-id
+echo 'virtio_gpu
+virtio_input
+evdev
+uinput' >root/etc/modules-load.d/bench.conf
+cat >root/etc/systemd/system/bench.service <<'UNIT'
+[Unit]
+After=systemd-udev-trigger.service dbus.service
+Wants=dbus.service
+[Service]
+ExecStart=/bin/bash -ec "udevadm settle; mkdir -p /run/lab; tar -xf /dev/vdb -C /run/lab; bash /run/lab/guest"
+ExecStopPost=/bin/systemctl poweroff --no-block
+StandardOutput=tty
+StandardError=inherit
+TTYPath=/dev/ttyAMA0
+[Install]
+WantedBy=multi-user.target
+UNIT
+ln -s ../bench.service root/etc/systemd/system/multi-user.target.wants/
+ln -sfn /usr/lib/systemd/system/multi-user.target root/etc/systemd/system/default.target
+truncate -s 8G /output/root.raw
+mkfs.ext4 -q -m 1 -d root /output/root.raw
+e2fsck -fn /output/root.raw
+(cd /output && sha256sum Image initrd.img root.raw >SHA256SUMS)

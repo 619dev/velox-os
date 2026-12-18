@@ -1,0 +1,28 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ && $2 =~ ^[a-zA-Z0-9_-]+$ && $3 =~ ^(cog|chromium)$ && $4 =~ ^(1|3|5)$ ]]
+openssl pkeyutl -verify -pubin -inkey tools/03-m0/fixture.pub -rawin -in tools/03-m0/page.html -sigfile tools/03-m0/page.sig
+base=$PWD/out/03m0/$1
+dir=$PWD/out/03m0/$2
+mkdir "$dir"
+extra=()
+if [[ ${5:-} == inspect ]]; then
+    [[ $4 == 1 || $3 == cog ]]
+    extra+=(origin.py)
+fi
+(cd tools/03-m0 && COPYFILE_DISABLE=1 tar -cf "$dir/driver.tar" guest bench.py page.html app.py ${extra[@]+"${extra[@]}"})
+shasum -a 256 "$dir/driver.tar" >"$dir/driver.sha256"
+docker run --rm -i --network none -v "$base:/image:ro" -v "$dir:/proof" -v "$PWD/tools/03-m0:/src:ro" -e ENGINE="$3" -e COUNT="$4" "$(cat tools/m6/builder.id)" bash -es <<'BOOT' >"$dir/host.log" 2>&1
+cd /image
+timeout 1800 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial file:/proof/serial.log -display none -qmp unix:/work/qmp,server=on,wait=off \
+-drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-drive if=none,id=fixture,file=/proof/driver.tar,format=raw,readonly=on -device virtio-blk-pci,drive=fixture \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci \
+-kernel Image -initrd initrd.img -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service bench=$ENGINE count=$COUNT" &
+pid=$!
+python3 -u /src/monitor.py "$pid"
+wait "$pid"
+grep -q 'M0 COMPLETE' /proof/serial.log
+grep -q 'reboot: Power down' /proof/serial.log
+BOOT

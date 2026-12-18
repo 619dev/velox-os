@@ -2,7 +2,7 @@
 
 [首页](../README.md) · [0.2 冻结基线](release-0.2.json) · [架构](architecture.md) · [技术选型](technology.md) · [UI](ui.md) · [SDK](sdk.md) · [VAPP](vapp.md) · [开发规范](development.md) · [验证计划](validation.md)
 
-**状态为规划，尚未开始实现。** 本文规定实施顺序和验收方法。下文的时间、次数和门槛是计划值。引擎、依赖版本和资源预算在 M0 实测后记录，未验证的能力不得写入支持清单。
+**M0 已完成[引擎对照与依赖冻结](03-m0.md)。** M1 采用 Chromium 受控窗口开展系统集成，后续阶段仍为计划。
 
 ## 1. 交付目标
 

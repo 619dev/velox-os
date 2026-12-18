@@ -1,0 +1,157 @@
+tools/m6/builder.id: OK
+Cargo.lock: OK
+out/m1/root.tar: OK
+out/02m7/A2/velox-0.2-rc-arm64.tar.gz: OK
+tools/03-m0/debs.lock: OK
+tools/03-m0/repos.lock: OK
+tools/03-m0/packages.txt: OK
+tools/03-m0/web.json: OK
+tools/03-m0/pnpm-lock.yaml: OK
+tools/03-m0/page.html: OK
+tools/03-m0/fixture.pub: OK
+tools/03-m0/page.sig: OK
+tools/03-m0/web-licenses.txt: OK
+tools/03-m0/host.lock: OK
+PASS Ed25519 fixture and one-bit negative control
+A1 334 deb hashes OK, ext4 checked, packages f938e4820e44ebe71c4587460ad89203fb7b2f94b311f3558f68b93bf600da8f
+Image: OK
+initrd.img: OK
+root.raw: OK
+A1 e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+cc2e2d4de5786eb4f19f390d304dfe33a227c721293a275609a83305dd337ebb  root.raw
+B1 334 deb hashes OK, ext4 checked, packages f938e4820e44ebe71c4587460ad89203fb7b2f94b311f3558f68b93bf600da8f
+Image: OK
+initrd.img: OK
+root.raw: OK
+B1 e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+34020ad80c8e813586442baa44ed07e93c066fd6aea13ae78c2be47bd418731e  root.raw
+v0.2.0 1 {'kernel': 8.029, 'root': 17.73, 'protected': 41.095, 'lock': 44.676, 'interactive': 45.78, 'idle_vm_pss_kib': 675527, 'B5': 17.777, 'shutdown': 67.263} event durations s [1.711, 0.251, 0.252, 0.455, 0.251, 1.911, 0.251, 0.251, 0.413, 0.252]
+v0.2.0 2 {'kernel': 6.709, 'root': 15.528, 'protected': 42.481, 'lock': 46.901, 'interactive': 48.428, 'idle_vm_pss_kib': 685634, 'B5': 19.71, 'shutdown': 73.158} event durations s [2.169, 0.415, 0.253, 0.737, 0.25, 2.168, 0.251, 0.251, 0.534, 0.251]
+v0.2.0 3 {'kernel': 8.033, 'root': 18.211, 'protected': 46.987, 'lock': 51.141, 'interactive': 52.656, 'idle_vm_pss_kib': 683751, 'B5': 20.097, 'shutdown': 77.398} event durations s [1.991, 0.332, 0.254, 0.656, 0.335, 2.573, 0.337, 0.251, 0.741, 0.292]
+frontend dist/assets/index-yRGsmwXS.js d5558893409a24269fff859fdacaa53e8255d1a7b9d30e702cf2ae79432f1e4f
+frontend dist/index.html 46244aa821e3cb581bd4fd97db1508cafb94acd14ebfb4322e9fbb093af59b8c
+r1c serial f56945073bedb1b62b4e7f4c8f6dafc32a418a637c009a63098f65e02ae9547a fixture disk 9ec23553980f0205186310249cc88ae430e05b18b011e5848260928f08e38739
+base available KiB 2888484
+slot 1 frame_s 18.734 edit_s 24.201 gaps 3
+KiB group_pss available per_slot 371181 2723992 [371181]
+slot 2 frame_s 12.585 edit_s 18.224 gaps 4
+slot 3 frame_s 12.997 edit_s 18.331 gaps 3
+KiB group_pss available per_slot 647339 2425172 [221209, 209053, 217077]
+slot 4 frame_s 12.128 edit_s 17.563 gaps 4
+slot 5 frame_s 11.037 edit_s 16.489 gaps 5
+KiB group_pss available per_slot 913226 2131796 [190655, 177353, 179140, 179692, 186386]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 2 seccomp=2 pid:[4026532388] net:[4026532333]
+uid 20102 browser pid:[4026531836] net:[4026532391] renderers 2 seccomp=2 pid:[4026532505] net:[4026532450]
+uid 20103 browser pid:[4026531836] net:[4026532508] renderers 2 seccomp=2 pid:[4026532622] net:[4026532565]
+uid 20104 browser pid:[4026531836] net:[4026532625] renderers 2 seccomp=2 pid:[4026532739] net:[4026532684]
+uid 20105 browser pid:[4026531836] net:[4026532742] renderers 2 seccomp=2 pid:[4026532856] net:[4026532801]
+r2c serial 2b71854df768af6a6cc69885ea23a9be46160e946277533fa9d0fc705c7d56c1 fixture disk b4d992d183806d613d94cb40fdc6c5a739c12e55ccfd99910bb3cff4d6c2d373
+base available KiB 2894488
+slot 1 frame_s 24.047 edit_s 29.616 gaps 5
+KiB group_pss available per_slot 368942 2731924 [368942]
+slot 2 frame_s 15.047 edit_s 20.54 gaps 5
+slot 3 frame_s 13.982 edit_s 19.543 gaps 4
+KiB group_pss available per_slot 639986 2432264 [211416, 209137, 219433]
+slot 4 frame_s 12.837 edit_s 18.175 gaps 4
+slot 5 frame_s 12.67 edit_s 18.07 gaps 3
+KiB group_pss available per_slot 906703 2131852 [181036, 177456, 178484, 179046, 190681]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 2 seccomp=2 pid:[4026532388] net:[4026532333]
+uid 20102 browser pid:[4026531836] net:[4026532391] renderers 2 seccomp=2 pid:[4026532505] net:[4026532447]
+uid 20103 browser pid:[4026531836] net:[4026532508] renderers 2 seccomp=2 pid:[4026532622] net:[4026532567]
+uid 20104 browser pid:[4026531836] net:[4026532625] renderers 2 seccomp=2 pid:[4026532739] net:[4026532681]
+uid 20105 browser pid:[4026531836] net:[4026532742] renderers 2 seccomp=2 pid:[4026532856] net:[4026532801]
+r3c serial b53bc0923146a066d43848fae0ce2c486a7d263580f1d6f322e6f3aab87521c4 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+base available KiB 2893260
+slot 1 frame_s 22.431 edit_s 27.959 gaps 3
+KiB group_pss available per_slot 368482 2736524 [368482]
+slot 2 frame_s 13.26 edit_s 18.763 gaps 6
+slot 3 frame_s 11.171 edit_s 16.583 gaps 3
+KiB group_pss available per_slot 645303 2423188 [211053, 213654, 220596]
+slot 4 frame_s 11.763 edit_s 17.162 gaps 4
+slot 5 frame_s 10.156 edit_s 15.422 gaps 4
+KiB group_pss available per_slot 907880 2129452 [180657, 179659, 178768, 178126, 190670]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 2 seccomp=2 pid:[4026532388] net:[4026532331]
+uid 20102 browser pid:[4026531836] net:[4026532391] renderers 2 seccomp=2 pid:[4026532505] net:[4026532450]
+uid 20103 browser pid:[4026531836] net:[4026532508] renderers 2 seccomp=2 pid:[4026532622] net:[4026532564]
+uid 20104 browser pid:[4026531836] net:[4026532625] renderers 2 seccomp=2 pid:[4026532739] net:[4026532682]
+uid 20105 browser pid:[4026531836] net:[4026532742] renderers 2 seccomp=2 pid:[4026532856] net:[4026532801]
+chromium 1 median frame_s edit_s PSS_MiB available_MiB 22.431 27.959 360.29 2667.89
+chromium 3 median frame_s edit_s PSS_MiB available_MiB 12.997 18.331 630.18 2368.33
+chromium 5 median frame_s edit_s PSS_MiB available_MiB 11.037 16.489 886.6 2081.83
+r1w serial 9fbdffa68cd30df99b0840da77f27f5a3f1092ea95c1a444d10de4cef8fdca32 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+base available KiB 2887700
+slot 1 frame_s 24.798 edit_s 30.395 gaps NA
+KiB group_pss available per_slot 325819 2702028 [325819]
+slot 2 frame_s 17.589 edit_s 22.912 gaps NA
+slot 3 frame_s 16.585 edit_s 21.959 gaps NA
+KiB group_pss available per_slot 674280 2332192 [223885, 225428, 224967]
+slot 4 frame_s 15.43 edit_s 20.761 gaps NA
+slot 5 frame_s 15.135 edit_s 20.521 gaps NA
+KiB group_pss available per_slot 1018785 1945504 [203233, 204378, 203838, 203614, 203722]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 1 seccomp=2 pid:[4026532338] net:[4026532339]
+uid 20102 browser pid:[4026531836] net:[4026532396] renderers 1 seccomp=2 pid:[4026532460] net:[4026532461]
+uid 20103 browser pid:[4026531836] net:[4026532518] renderers 1 seccomp=2 pid:[4026532582] net:[4026532583]
+uid 20104 browser pid:[4026531836] net:[4026532640] renderers 1 seccomp=2 pid:[4026532704] net:[4026532705]
+uid 20105 browser pid:[4026531836] net:[4026532762] renderers 1 seccomp=2 pid:[4026532826] net:[4026532827]
+r2w serial 868f35b884bae9543920d9c8ec989b43d1f4a35562ee5cdf1e2d48d2d1b494c2 fixture disk b4d992d183806d613d94cb40fdc6c5a739c12e55ccfd99910bb3cff4d6c2d373
+base available KiB 2880676
+slot 1 frame_s 26.266 edit_s 31.788 gaps NA
+KiB group_pss available per_slot 326087 2702856 [326087]
+slot 2 frame_s 20.374 edit_s 26.004 gaps NA
+slot 3 frame_s 17.642 edit_s 23.082 gaps NA
+KiB group_pss available per_slot 674462 2321316 [224320, 224616, 225526]
+slot 4 frame_s 18.132 edit_s 23.686 gaps NA
+slot 5 frame_s 15.089 edit_s 20.493 gaps NA
+KiB group_pss available per_slot 1019921 1944768 [203671, 203449, 204380, 204286, 204135]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 1 seccomp=2 pid:[4026532338] net:[4026532339]
+uid 20102 browser pid:[4026531836] net:[4026532396] renderers 1 seccomp=2 pid:[4026532460] net:[4026532461]
+uid 20103 browser pid:[4026531836] net:[4026532518] renderers 1 seccomp=2 pid:[4026532582] net:[4026532583]
+uid 20104 browser pid:[4026531836] net:[4026532640] renderers 1 seccomp=2 pid:[4026532704] net:[4026532705]
+uid 20105 browser pid:[4026531836] net:[4026532762] renderers 1 seccomp=2 pid:[4026532826] net:[4026532827]
+r3w serial 4457b83827273812f90db5e6980dc544b73e28e5da039d5c70a5a2abf342da8b fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+base available KiB 2895856
+slot 1 frame_s 21.185 edit_s 26.692 gaps NA
+KiB group_pss available per_slot 326875 2702312 [326875]
+slot 2 frame_s 14.575 edit_s 19.992 gaps NA
+slot 3 frame_s 14.783 edit_s 20.229 gaps NA
+KiB group_pss available per_slot 675066 2327724 [224961, 225160, 224945]
+slot 4 frame_s 15.591 edit_s 20.967 gaps NA
+slot 5 frame_s 14.449 edit_s 20.005 gaps NA
+KiB group_pss available per_slot 1019706 1944216 [204286, 204028, 203934, 203832, 203626]
+uid 20101 browser pid:[4026531836] net:[4026532274] renderers 1 seccomp=2 pid:[4026532338] net:[4026532339]
+uid 20102 browser pid:[4026531836] net:[4026532396] renderers 1 seccomp=2 pid:[4026532460] net:[4026532461]
+uid 20103 browser pid:[4026531836] net:[4026532518] renderers 1 seccomp=2 pid:[4026532582] net:[4026532583]
+uid 20104 browser pid:[4026531836] net:[4026532640] renderers 1 seccomp=2 pid:[4026532704] net:[4026532705]
+uid 20105 browser pid:[4026531836] net:[4026532762] renderers 1 seccomp=2 pid:[4026532826] net:[4026532827]
+cog 1 median frame_s edit_s PSS_MiB available_MiB 24.798 30.395 318.44 2638.98
+cog 3 median frame_s edit_s PSS_MiB available_MiB 16.585 21.959 658.65 2273.17
+cog 5 median frame_s edit_s PSS_MiB available_MiB 15.089 20.493 995.81 1899.19
+source serial 5e2b474c642b4cca1f95b4f2f6bde7c5f0c8e283d804022a00a6cf46b1f1bcd3 fixture disk ac3b7c6356e3680d78120628e8b268b96cc0ef26ef8b8ca749c252a7a1a2f25a
+base available KiB 2885368
+slot 1 frame_s 30.247 edit_s 35.814 gaps 6
+KiB group_pss available per_slot 382171 2715860 [382171]
+uid 20101 browser pid:[4026531836] net:[4026532273] renderers 2 seccomp=2 pid:[4026532388] net:[4026532331]
+top frame and five negative controls PASS
+cadence serial 59253c0ef51230876b76990bd0d37bd974c1a652d4161f726ca4b7c23d6b6715 fixture disk 54bca2fd585901a8297ad1a2164939097742750c8b6e48ef9005a29c3fc4dab1
+base available KiB 2893084
+slot 1 frame_s 24.165 edit_s 29.493 gaps 14
+KiB group_pss available per_slot 326084 2708384 [326084]
+uid 20101 browser pid:[4026531836] net:[4026532273] renderers 1 seccomp=2 pid:[4026532338] net:[4026532339]
+extended serial a10bec5a3873636d23b5543a28f617e8812ae4b71df22df14fd149d43997358e fixture disk 54bca2fd585901a8297ad1a2164939097742750c8b6e48ef9005a29c3fc4dab1
+base available KiB 2887304
+slot 1 frame_s 21.959 edit_s 27.303 gaps 13
+KiB group_pss available per_slot 326472 2692112 [326472]
+slot 2 frame_s 17.027 edit_s 22.499 gaps 13
+slot 3 frame_s 19.409 edit_s 24.886 gaps 12
+KiB group_pss available per_slot 673966 2317200 [224644, 224735, 224587]
+slot 4 frame_s 17.27 edit_s 22.622 gaps 13
+slot 5 frame_s 16.089 edit_s 21.381 gaps 12
+KiB group_pss available per_slot 1019205 1939132 [204076, 203574, 203557, 203772, 204226]
+uid 20101 browser pid:[4026531836] net:[4026532273] renderers 1 seccomp=2 pid:[4026532338] net:[4026532339]
+uid 20102 browser pid:[4026531836] net:[4026532396] renderers 1 seccomp=2 pid:[4026532460] net:[4026532461]
+uid 20103 browser pid:[4026531836] net:[4026532518] renderers 1 seccomp=2 pid:[4026532582] net:[4026532583]
+uid 20104 browser pid:[4026531836] net:[4026532640] renderers 1 seccomp=2 pid:[4026532704] net:[4026532705]
+uid 20105 browser pid:[4026531836] net:[4026532762] renderers 1 seccomp=2 pid:[4026532826] net:[4026532827]
+03-00 controlled lab PASS

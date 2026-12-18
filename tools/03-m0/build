@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+id=${1:?fresh directory}
+[[ $id =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=$PWD/out/03m0/$id
+shasum -a 256 -c tools/03-m0/inputs.lock
+mkdir "$dir"
+(cd out/02m7/A2 && shasum -a 256 -c archive.sha256)
+docker run --rm --network none -v "$PWD/out/03m0/debs:/debs:ro" -v "$PWD/tools/03-m0:/src:ro" -v "$PWD/out/m1:/input:ro" -v "$PWD/out/02m7/A2/velox-0.2-rc-arm64.tar.gz:/base.tar.gz:ro" -v "$dir:/output" "$(cat tools/m6/builder.id)" bash /src/image >"$dir/build.log" 2>&1
+cmp tools/03-m0/packages.txt "$dir/packages.txt"

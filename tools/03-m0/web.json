@@ -1,0 +1,14 @@
+{
+  "name": "velox-m0-web-probe",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "dependencies": {
+    "pnpm": "10.28.2",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.1",
+    "vue": "3.5.27"
+  }
+}

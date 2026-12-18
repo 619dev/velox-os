@@ -35,7 +35,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md)
+**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt)
 
 **0.2** · [开发计划](docs/plan-0.2.md) · [版本集成与冻结](docs/02-m7.md)
 
@@ -109,7 +109,7 @@ sha256sum -c SHA256SUMS &&
 | 方向 | 候选方案 | 重点验证 |
 | --- | --- | --- |
 | 图形与输入 | Wayland、Smithay、Mesa、libinput | 硬件加速、触摸延迟、动画帧时间和中文输入 |
-| 应用运行时 | 优先评估 WPE WebKit，以 Chromium 作对照 | 网页兼容性、冷启动、多应用内存、视频功耗和安全更新 |
+| 应用运行时 | 0.3 M1 采用 Chromium 受控窗口，WPE WebKit 备选 | 网页兼容性、冷启动、多应用内存、视频功耗和安全更新 |
 | 应用隔离 | Linux namespaces、seccomp、cgroups v2 | 跨应用访问限制、资源配额、冻结与恢复 |
 | 硬件服务 | PipeWire、libcamera、ModemManager | 音频路由、相机成像、蜂窝数据和通话 |
 | 系统更新 | RAUC 等镜像更新方案 | 更新中断、启动失败、回滚和数据完整性 |
