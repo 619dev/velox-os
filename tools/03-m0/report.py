@@ -22,7 +22,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def trial(name, engine, count=5):
+def trial(name, engine, count=5, *, inspect_origin=None):
     directory = out / name
     serial = directory / "serial.log"
     log = serial.read_text(errors="replace")
@@ -32,7 +32,7 @@ def trial(name, engine, count=5):
             name,
         )
         require(
-            ("origin.py" in disk.getnames()) == (count == 1 or name == "extended"), name
+            ("origin.py" in disk.getnames()) == ((count == 1 or name == "extended") if inspect_origin is None else inspect_origin), name
         )
     require(f"M0 ENV aarch64 6.12.122+deb13-arm64 {engine} {count}" in log, name)
     for token in ["M0 COMPLETE", "reboot: Power down"]:

@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+base=$PWD
+dest=$PWD/out/03m7/${1:?new media}
+mkdir "$dest"
+mkdir -p "$dest"/{sdk/notes,out,tools/03-m6,tools/03-m3,media}
+cp -R sdk/notes/. "$dest/sdk/notes/"
+cp sdk/{core,contracts}.ts sdk/style.css "$dest/sdk/"
+ln -s "$base/out/03m7/frontend-a/sdk/node_modules" "$dest/sdk/node_modules"
+cp "tools/03-m7/${2:-pair}.ts" "$dest/sdk/notes/audit.ts"
+cp tools/03-m6/pack.py "$dest/tools/03-m6/"
+cp tools/03-m3/vapp.py "$dest/tools/03-m3/"
+ln -s "$base/out/03m7/frontend-a/out/.notes-signing.local" "$dest/out/.notes-signing.local"
+sed -i '' '/^  await build/i\
+  if (id !== "5" \&\& id !== "6") continue;
+' "$dest/sdk/notes/build.mjs"
+cd "$dest/sdk"
+node notes/build.mjs
+"$base/out/03m3/venv/bin/python" -B ../tools/03-m6/pack.py
+cp ../out/03m6/checks/5.vapp ../media/1.vapp
+cp ../out/03m6/checks/6.vapp ../media/2.vapp
+cmp ../out/03m6/developer.json "$base/out/03m7/fixlab/developer.json"
+shasum -a 256 ../media/*

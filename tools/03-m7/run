@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+name=${1:?batch}
+disk=${2:?image}
+mode=${3:?case}
+count=${4:?rounds}
+[[ $name =~ ^[A-Za-z0-9_-]+$ && $disk =~ ^[A-Za-z0-9_-]+$ && $count =~ ^[1-9][0-9]*$ ]]
+base=$PWD/out/03m7
+dir=$base/$name
+mkdir "$dir"
+mkdir "$dir/kit"
+cp tools/m3/display.py tools/03-m7/{boot,run.py,volume.py,stress.py} "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+extra=(--network none)
+if [[ $mode == live ]]; then
+    extra=(-p 127.0.0.1:18763:18763)
+    cp tools/03-m7/live/* "$dir/kit/"
+    python3 -c 'import secrets;print(secrets.token_hex(24))' >"$dir/token"
+fi
+media=$base/frontend-a/out/03m6/public
+if [[ $mode == pair || $mode == revoke ]];then
+    [[ ${5:?media} =~ ^[a-zA-Z0-9_-]+$ ]]
+    media=$base/$5/media
+    if [[ $mode == pair ]];then
+        cp tools/03-m7/{observer,dual}.py "$dir/kit/"
+    else
+        cp tools/03-m7/revoke.py "$dir/kit/observer.py"
+        cp "$base/$5/fault-service" "$dir/kit/"
+    fi
+fi
+if [[ $mode == perf ]];then media=$base/frontend-a/out/03m6/checks;fi
+if [[ $mode == cold ]];then mkdir "$dir/blank";media=$dir/blank;fi
+docker run --rm "${extra[@]}" --name "velox037-$name" -e CASE="$mode" -e COUNT="$count" -v "$base/$disk:/bundle:ro" -v "$dir:/proof" -v "$media:/apps:ro" "$(cat tools/m6/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

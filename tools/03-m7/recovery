@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tools/03-m7/disk recovery
+cp -R out/03m4/{media,developer.json,release.json} out/03m7/recovery/
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/03m7/recovery:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+mkdir /mini
+unmkinitramfs /src/out/03m2/initrd.img /mini
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m4/lab
+python3 -Bu /src/tools/03-m4/crash.py . rounds'

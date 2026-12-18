@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=$PWD/out/03m7/$1
+mkdir -p out/03m7
+mkdir "$dir"
+shasum -a 256 -c tools/03-m1/inputs.lock
+cp out/03m1/fonts-noto-color-emoji_*.deb "$dir/"
+if [[ ${2:-normal} == lab ]];then cp out/03m7/frontend-a/out/03m6/{developer.json,velox-test.jpg} "$dir/";fi
+docker run --rm --network none -v "$PWD:/src:ro" -v "$dir:/proof" -e MODE="${2:-normal}" "$(cat tools/m6/builder.id)" bash /src/tools/03-m7/root

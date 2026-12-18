@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+bash /src/tools/03-m3/compile
+for part in compile prepare install;do bash /src/tools/03-m1/$part;done
+lib=root/usr/lib/velox
+units=root/etc/systemd/system
+install -m755 verifier/target/release/vapp-verify "$lib/vappd"
+install -m755 /src/tools/03-m4/mount-apps "$lib/"
+install -m644 /src/tools/03-m5/velox-packages.service "$units/"
+ln -s ../velox-packages.service "$units/multi-user.target.wants/"
+ln -s ../velox-desktop.service "$units/multi-user.target.wants/"
+unlink "$units/multi-user.target.wants/velox-m1.service"
+sed -i 's/0.3 M1/0.3 M7 candidate/g' root/etc/velox-release
+for marker in vapp data; do echo 'VAPP 1' >root/etc/velox-$marker;done
+for policy in release developer; do echo '{"keys":[],"installed":{}}' >root/etc/$policy.json;done
+if [[ ${MODE:-normal} == lab ]]; then
+    (cd verifier && cargo build --frozen --release --features diagnostic)
+    install -m755 verifier/target/release/vapp-verify "$lib/vappd"
+    install -m644 /proof/{developer.json,velox-test.jpg} root/etc/
+    cargo build --frozen --release -p velox-shell --features web-test,touch-test
+    mkdir /proof/release
+    cp target/release/{taskd,desktop,compositor,ime,counter,velox-sessiond,taskcheck} /proof/release/
+    touch root/etc/velox-notes-test
+    install -m644 /src/tools/03-m7/pressure.py "$lib/"
+    cat >"$units/velox-pressure.service" <<'UNIT'
+[Unit]
+After=velox-tasks.service
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/velox/pressure.py
+StandardOutput=journal+console
+UNIT
+    ln -s ../velox-pressure.service "$units/multi-user.target.wants/"
+fi
+chroot root dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' | LC_ALL=C sort > /proof/packages.txt
+# Assemble ext4 on the builder's native filesystem before exporting sparse extents.
+sed 's|/proof/new.raw|/work/new.raw|g;s|mv /work/new.raw|cp --sparse=always /work/new.raw|' /src/tools/03-m1/disk | bash -e
+(cd root && find usr/lib/velox usr/bin/veloxctl usr/lib/chromium -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) >/proof/components.sha256
+(cd /proof && sha256sum Image initrd.img root.raw > SHA256SUMS)

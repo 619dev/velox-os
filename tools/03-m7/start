@@ -1,0 +1,26 @@
+#!/bin/bash
+# Run in the extracted bundle on a Linux host with e2fsprogs and QEMU.
+set -euo pipefail
+cd "$(dirname "$0")"
+sha256sum -c SHA256SUMS
+exec 9>data.lock
+flock -n 9
+if [[ ! -e data.raw ]];then
+    work=$(mktemp -d ./seed.XXXXXX)
+    mkdir "$work/seed"
+    (cd "$work";python3 -B ../volume.py init)
+    truncate -s 256M "$work/data.raw"
+    mkfs.ext4 -q -L VELOX_DATA -m0 -d "$work/seed" "$work/data.raw"
+    mv "$work/data.raw" data.raw
+fi
+test "$(blkid -p -s LABEL -o value data.raw)" = VELOX_DATA
+e2fsck -fn data.raw
+extra=()
+if [[ -e import.raw ]];then
+    extra=(-drive if=none,id=media,format=raw,file=import.raw,readonly=on -device virtio-blk-pci,drive=media,serial=velox-import)
+fi
+exec qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial stdio -display gtk \
+-drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-drive if=none,id=data,file=data.raw,format=raw -device virtio-blk-pci,drive=data,serial=velox-data "${extra[@]}" \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+-kernel Image -initrd initrd.img -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target"

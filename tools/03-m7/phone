@@ -1,0 +1,15 @@
+#!/bin/bash
+# Forward only the test page. No getevent, no screen capture and no device settings changes.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+adb=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
+[[ ${1:?batch} =~ ^[a-zA-Z0-9_-]+$ ]]
+dir=out/03m7/$1
+if [[ ${2:-open} == close ]]; then
+    "$adb" reverse --remove tcp:18763
+    exit
+fi
+test "$("$adb" shell getprop ro.product.model | tr -d '\r')" = PJD110
+grep -q 'PHONE READY' "$dir"/*/host.log
+"$adb" reverse tcp:18763 tcp:18763
+"$adb" shell am start -a android.intent.action.VIEW -d "http://127.0.0.1:18763/$(cat "$dir/token")/" >/dev/null

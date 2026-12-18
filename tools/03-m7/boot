@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+export PYTHONPATH=/proof/kit VELOX_QMP=/work/control
+cp --sparse=always /bundle/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+if [[ $CASE == pair || $CASE == revoke ]];then
+    script=/usr/lib/velox/pressure.py
+    debugfs -R "stat $script" root.raw 2>&1 | grep "Inode:"
+    debugfs -w -R "rm $script" root.raw
+    debugfs -w -R "write /proof/kit/observer.py $script" root.raw
+    debugfs -R "cat $script" root.raw | cmp - /proof/kit/observer.py
+    if [[ $CASE == revoke ]];then
+        exe=/usr/lib/velox/vappd
+        debugfs -w -R "rm $exe" root.raw
+        debugfs -w -R "write /proof/kit/fault-service $exe" root.raw
+        debugfs -R "cat $exe" root.raw | cmp - /proof/kit/fault-service
+    fi
+    sha256sum root.raw
+fi
+qemu-system-aarch64 --version
+truncate -s 32M import.raw
+mkfs.ext4 -q -m0 -d /apps import.raw
+mkdir seed
+python3 -B /proof/kit/volume.py init
+truncate -s 256M initial.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed initial.raw
+sha256sum import.raw initial.raw /proof/kit/*
+for n in $(seq 1 "$COUNT");do
+    export ROUND=$n VELOX_PROOF=/proof/$n
+    mkdir "$VELOX_PROOF"
+    if [[ $CASE == cold || $n == 1 ]];then cp --sparse=always initial.raw data.raw;fi
+    ln -sfn "$VELOX_PROOF/serial.log" serial.log
+    date -u
+    echo "start $CASE $n"
+timeout 3600 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial file:"/work/serial.log" -display none -qmp unix:"$VELOX_QMP",server=on,wait=off \
+-drive if=none,id=root,file=/work/root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-drive if=none,id=data,file=data.raw,format=raw -device virtio-blk-pci,drive=data,serial=velox-data -drive if=none,id=media,format=raw,file=import.raw,readonly=on -device virtio-blk-pci,drive=media,serial=velox-import \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+-kernel "/work/Image" -initrd "/work/initrd.img" -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target" &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+    python3 -Bu /proof/kit/run.py >"$VELOX_PROOF/host.log" 2>&1
+    wait "$pid"
+    trap - EXIT
+    grep -q 'reboot: Power down' serial.log
+    if [[ $CASE == pair ]];then
+        test "$(grep -c 'V4 ready volume=' serial.log)" -eq 22
+        if grep -E 'velox-.*: Scheduled restart job' serial.log | grep -vF 'velox-packages.service:';then exit 1;fi
+    elif grep -E 'velox-.*: Scheduled restart job' serial.log;then exit 1;fi
+    if grep -E 'Kernel panic|W1 engine failure|reason=ui-timeout|layout timed out|EXT4-fs error|Out of memory:' serial.log;then exit 1;fi
+    e2fsck -fn data.raw
+    python3 -B /proof/kit/volume.py check
+    sha256sum "$VELOX_PROOF/"*.log data.raw
+    echo "PASS $CASE $n exit=0"
+done
+cp --sparse=always data.raw /proof/data.raw

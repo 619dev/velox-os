@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD/out/03m7
+for f in components.sha256 packages.txt Image initrd.img;do cmp "$base/a/$f" "$base/b/$f";done
+docker run --rm --network none -v "$base:/p:ro" "$(cat tools/m6/builder.id)" bash -euc '
+for name in a b lab;do
+    echo "$name"
+    image=/p/$name/root.raw
+    for policy in release developer;do
+        if [[ $name == lab && $policy == developer ]];then continue;fi
+        test "$(debugfs -R "cat /etc/$policy.json" "$image" 2>/dev/null)" = "{\"keys\":[],\"installed\":{}}"
+    done
+    for path in /etc/velox-test.jpg /etc/velox-notes-test /usr/lib/velox/pressure.py /etc/systemd/system/velox-pressure.service;do
+        result=$(debugfs -R "stat $path" "$image" 2>&1)
+        if [[ $name == lab ]];then grep -q "Inode:" <<<"$result";else grep -q "File not found" <<<"$result";fi
+    done
+    echo "PASS policy and diagnostic paths"
+done
+'

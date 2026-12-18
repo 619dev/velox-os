@@ -453,6 +453,7 @@ def init(project, app, framework):
     sdk = ROOT / "sdk"
     for f in (
         "core.ts",
+        "contracts.ts",
         "style.css",
         "package.json",
         "pnpm-lock.yaml",

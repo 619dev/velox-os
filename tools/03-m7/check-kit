@@ -1,0 +1,18 @@
+#!/bin/bash
+# Author-side check. Independent developer sign-off remains a separate step.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD/out/03m7
+testdir=$(mktemp -d "$base/check-kit.XXXXXX")
+cd "$testdir"
+tar xzf ../developer.tar.gz
+cd developer
+shasum -a 256 -c SHA256SUMS >../integrity.log
+UV_PROJECT_ENVIRONMENT="$PWD/out/03m3/venv" uv sync --project tools/03-m3 --python 3.13.13 --frozen --offline
+v=tools/03-m3/vapp
+for f in examples/public/*.vapp;do "$v" verify "$f" examples/developer.json;done
+for fw in react vue; do
+    "$v" init "$fw" "org.example.review$fw" --framework "$fw"
+    "$v" build "$fw"
+done
+echo "kit author check PASS"

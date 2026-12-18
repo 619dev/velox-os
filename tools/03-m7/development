@@ -1,0 +1,23 @@
+#!/bin/bash
+# Register only a public test policy on an isolated copy of the normal image.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD/out/03m7
+source_image=${1:-a}
+copy=${2:-development}
+[[ $source_image =~ ^[a-zA-Z0-9_-]+$ && $copy =~ ^[a-zA-Z0-9_-]+$ ]]
+mkdir "$base/$copy"
+docker run --rm --network none -v "$base/$source_image:/image:ro" -v "$base/$copy:/copy" -v "$base/frontend-a/out/03m6/developer.json:/policy:ro" "$(cat tools/m6/builder.id)" bash -ec '
+cd /image
+sha256sum -c SHA256SUMS
+cp --sparse=always root.raw /work/
+cp Image initrd.img /copy/
+cd /work
+debugfs -w -R "rm /etc/developer.json" root.raw
+debugfs -w -R "write /policy /etc/developer.json" root.raw
+debugfs -R "cat /etc/developer.json" root.raw | cmp - /policy
+e2fsck -fn root.raw
+cp --sparse=always root.raw /copy/
+cd /copy
+sha256sum Image initrd.img root.raw >SHA256SUMS
+'

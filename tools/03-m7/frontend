@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD
+[[ $(node -v) == v26.15.0 ]]
+shasum -a 256 -c tools/03-m0/host.lock
+for tag in a b; do
+    dir=$base/out/03m7/frontend-$tag
+    mkdir "$dir"
+    mkdir -p "$dir"/{sdk,tools/03-m6,tools/03-m3,out}
+    cp -R sdk/{*.ts,*.tsx,*.json,*.yaml,*.css,react,vue,notes} "$dir/sdk/"
+    cp tools/03-m6/pack.py "$dir/tools/03-m6/"
+    cp tools/03-m3/vapp.py "$dir/tools/03-m3/"
+    cp shell/src/bin/counter/web/vectors.json "$dir/sdk/"
+    sed -i.bak 's|../shell/src/bin/counter/web/vectors.json|./vectors.json|' "$dir/sdk/probe.tsx"
+    if [[ $tag == b ]]; then cp -p "$base/out/03m7/frontend-a/out/.notes-signing.local" "$dir/out/";fi
+    (
+        cd "$dir/sdk"
+        export npm_config_offline=true
+        "$base/out/03m0/web/node_modules/.bin/pnpm" install --offline --frozen-lockfile --ignore-scripts --store-dir "$base/out/03m0/store"
+        npm run build:notes
+        npm run build:react
+        npm run build:vue
+        "$base/out/03m3/venv/bin/python" -B ../tools/03-m6/pack.py
+        cd ..
+        find sdk/{vue,react}/dist out/03m6/{public,checks,dist} -type f | LC_ALL=C sort | xargs shasum -a 256 >frontend.sha256
+    )
+done
+cmp out/03m7/frontend-{a,b}/frontend.sha256

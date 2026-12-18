@@ -1,0 +1,48 @@
+#!/bin/bash
+# Replay unchanged 0.2 fault sequence and M2 bridge checks with rebuilt M7 binaries.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tag=${1:?series}
+lab=${2:?diagnostic build}
+[[ $tag =~ ^[a-zA-Z0-9_-]+$ && $lab =~ ^[a-zA-Z0-9_-]+$ ]]
+base=$PWD/out/03m7/$lab
+dir=$PWD/out/03m7/$tag
+mkdir "$dir"
+export M7_PATH=faults
+builder=$(cat tools/m6/builder.id)
+faults() {
+    mkdir "$dir/$1"
+    docker run --rm -i --network none -e M7_PATH -e M1_CASE=multi -e M7_REPLACE=no \
+      -v "$PWD:/src:ro" -v "$base:/primary:ro" -v "$dir/$1:/proof" \
+      -v "$PWD/tools/m3/display.py:/display.py:ro" -v "$PWD/tools/02-m1/test.py:/test.py:ro" \
+      "$builder" bash -s <tools/02-m1/boot.sh >"$dir/$1/host.log" 2>&1 || return 1
+    python3 tools/02-m7/audit.py "$dir/$1"
+}
+failed=0
+for i in 1 2 3;do
+    faults "fault-$i" || { echo "FAIL fault $i";failed=1; }
+done
+mkdir "$dir/image"
+docker run --rm --network none -v "$PWD/out/03m2:/old:ro" -v "$dir/image:/new" -v "$base/release:/binfix:ro" "$builder" bash -ec '
+cd /old
+sha256sum -c SHA256SUMS
+cp Image initrd.img /new
+cp --sparse=always root.raw /work
+cd /work
+for exe in taskd desktop;do
+    path=/usr/lib/velox/$exe
+    debugfs -w -R "rm $path" root.raw
+    debugfs -w -R "write /binfix/$exe $path" root.raw
+    debugfs -R "cat $path" root.raw | cmp - /binfix/$exe
+done
+e2fsck -fn root.raw
+cp --sparse=always root.raw /new
+cd /new
+sha256sum Image initrd.img root.raw >SHA256SUMS'
+sed -e '3s|^cd .*|cd "$REPO"|' -e 's|^dir=.*|dir=$SERIES/$1|' -e 's|$PWD/out/03m2:/image|$SERIES/image:/image|' tools/03-m2/run >"$dir/bridge"
+export REPO=$PWD SERIES=$dir
+for i in {1..10};do
+    if bash "$dir/bridge" "bridge-$i";then echo "PASS bridge $i"
+    else echo "FAIL bridge $i";failed=1;fi
+done
+exit "$failed"

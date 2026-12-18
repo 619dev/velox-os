@@ -1,0 +1,31 @@
+#!/bin/bash
+# Serialize guests to keep TCG contention out of the watchdog and latency tests.
+set -eu
+cd "$(dirname "$0")/../.."
+tag=${1:?fresh series prefix}
+[[ $tag =~ ^[a-zA-Z0-9_-]+$ ]]
+base=out/03m7
+mkdir "$base/$tag"
+failed=0
+testcase() {
+    label=$1
+    shift
+    if "$@" >"$base/$tag/$label.log" 2>&1;then echo "PASS $label"
+    else echo "FAIL $label";failed=1;fi
+}
+for mode in journey mixed permission locks perf;do
+    count=1
+    case "$mode" in
+        journey) count=11;;
+        perf) count=31;;
+    esac
+    testcase "$mode" tools/03-m7/run "$tag-$mode" lab "$mode" "$count"
+done
+testcase baseline tools/03-m0/baseline "$tag-base"
+testcase smoke tools/02-m7/verify A2 smoke "$tag-smoke"
+for round in 1 2 3;do
+    for size in 1 3 5;do
+        testcase "$round-$size" tools/03-m0/run A1 "$tag-$round-$size" chromium "$size"
+    done
+done
+exit "$failed"

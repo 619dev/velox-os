@@ -1,0 +1,16 @@
+#!/bin/bash
+# Controls use earlier milestone fixtures. Report them separately.
+set -eu
+cd "$(dirname "$0")/../.."
+tag=${1:?series}
+[[ $tag =~ ^[a-zA-Z0-9_-]+$ ]]
+failed=0
+for mode in journey faults;do
+    if [[ $mode == faults ]];then
+        M7_PATH=faults tools/02-m1/qemu "$tag-$mode" multi || { echo "FAIL $mode"; failed=1; }
+    else
+        tools/02-m1/qemu "$tag-$mode" journey || { echo "FAIL $mode"; failed=1; }
+    fi
+done
+tools/03-m1/run "$tag-audit" audit
+exit "$failed"

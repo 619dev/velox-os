@@ -1,0 +1,338 @@
+e979318a31629ea09862140e99b62edb3b583dcdd47382c5e679c602e13f99ab  system.tar.gz
+a93757d16bf2dbc95358d4a61b7dbb33c79d37d6f73bd7e3dd483a5390ddd956  developer.tar.gz
+a
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+438ff594e4ee21e18a0cdf8a610a3f38c8ad6a0df425a93a3867b2c1b92b73f6  root.raw
+4871bcae084ba1c7288c13311fbee3809987616129f6225ecdb1290130270ea1  out/03m7/a/components.sha256
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/03m7/a/packages.txt
+b
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+6c25c40819902e671dc8c30422c9a81d5e4df00bc8abd990470f76d1b5b9325a  root.raw
+4871bcae084ba1c7288c13311fbee3809987616129f6225ecdb1290130270ea1  out/03m7/b/components.sha256
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/03m7/b/packages.txt
+c
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+cfe7bc490a5b7a80391a5a73fc18d235e0712ae60bcc48adb33fa179daac7ad7  root.raw
+4871bcae084ba1c7288c13311fbee3809987616129f6225ecdb1290130270ea1  out/03m7/c/components.sha256
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/03m7/c/packages.txt
+lab
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+9e03ad77f8bd785482ad14bf90170ad8ee4135f993c036180728dc838c74722e  root.raw
+b1b30f0252fa3fb7e4f16a1ab56fb7d9e628b14ef4157721f0e122e924220b06  out/03m7/lab/components.sha256
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/03m7/lab/packages.txt
+serial1-1-1 serial 057eb00dd61e378954ac92d416ee1061ac2fec4d403879ef28690b4e30965c48 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-2-1 serial 0da7660abc7e4c5dc14603a7cba08a581d11878f360a11521a63495b68d60630 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-3-1 serial ae0e592c94b2a45b431245b63909f8bc17b04448fd1a2b8f316f27d64abbeb69 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+1 median last instance frame/edit seconds, total PSS and available MiB 13.566 19.224 367.7 2660.04
+serial1-1-3 serial 5d79f2fba61847080d26a2fdc89d477ecb5fd059cae4d13e219ab5d71f4dd1f7 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-2-3 serial e7af28c1debfbe5268101816615b23fd9cf7b3b4ede9ad3802a23f2e196883b6 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-3-3 serial 0e5362aa835c03d44fefb7312c8f881f5025c791b8809466b4e1740d239cba81 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+3 median last instance frame/edit seconds, total PSS and available MiB 8.396 13.911 622.89 2374.87
+serial1-1-5 serial c1152c1adc98ee366cb3b8f878257ef8189a3f077fb998e0d1929b6ab4788c70 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-2-5 serial 6c387279fb1ad0fcdb1d0fef0a50f6f3e6b2f0729d4494129790e9bdf0518bd1 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+serial1-3-5 serial a530ef0f68d8f6f9ea525facfe0167f4144edac919612ff46c63f463f0ab21b5 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+5 median last instance frame/edit seconds, total PSS and available MiB 8.555 14.093 878.85 2089.34
+cold seconds 30 missing or failed 0 median 34.844 P95 39.135 max 39.992
+resume seconds 30 missing or failed 0 median 3.844 P95 4.808 max 5.079
+switch seconds 30 missing or failed 0 median 4.218 P95 4.973 max 5.130
+cold3
+0445ce04249bf826a7fa27fa16b1c9769b001d82213da222a31e2ce3cb3269dc  /proof/1/host.log
+508d7e9f7539f2bec4494fd6d463e735b800c8b0d19199f50fb989f2ae38880e  /proof/1/serial.log
+PASS cold 1 exit=0
+77604da020e4bc679572efff634c518c9d33fa28698937986519513c7fc2c4b2  /proof/2/host.log
+cd309d564eba468a9f18c1f40aae8fe5caf2d897b5b6c645857a956ffb823411  /proof/2/serial.log
+PASS cold 2 exit=0
+53c0d06f25294dd9208e3b46dd26d8df6edb6647ceb07467e08563a6ced9bdbb  /proof/3/host.log
+ec3724dbb2f3964a290db63771fdd2d84c6ce69b87fdf20bfaeffb886aa3292a  /proof/3/serial.log
+PASS cold 3 exit=0
+704ef6b39f27ce771e9b4573e276855e48a9528aa6319f76fa764e27c008b367  /proof/4/host.log
+061de2805f5468b720342849ff0326093548c72681d555572743c7e05518bf53  /proof/4/serial.log
+PASS cold 4 exit=0
+a85ff2cb686418d5514176f396094c9a90958b3190780186b4015a14a973a2cb  /proof/5/host.log
+095e60362f99ecca80fe6be43454f3fa3d7033850d3b1af6f36b9d5e6a726348  /proof/5/serial.log
+PASS cold 5 exit=0
+d9c3c885dded40f87e82108da4ecfeb71238234e401188788ff5c573a77bb213  /proof/6/host.log
+d9648ac68f2d0b47055caa961aa8b206b223640d85053253892ca951955fe7ef  /proof/6/serial.log
+PASS cold 6 exit=0
+efa2b9ea0951249192801eb89c2a578dd475e56a36fb3affc70fbadfb2797e6f  /proof/7/host.log
+7b4543c9df0f0adda41fbb4d874c12ace6b484f61bb5bb55ecdee96b2ec8e6f2  /proof/7/serial.log
+PASS cold 7 exit=0
+ed59757c9446a7b90c0f80d6950d943a72e93eeade7b233e3bebb8c6ce6d4943  /proof/8/host.log
+e1d80d69da4a99a7f83de6df443cea827d82617f36b2441acfaadaf0e21438af  /proof/8/serial.log
+PASS cold 8 exit=0
+f0a24924c911b33519f611c55d4c4d17b4a66154149b1c4976f7a505256089dc  /proof/9/host.log
+ebc660f92f9d9e41bf131474c065d775cb1f608e46944988317f15e64b310935  /proof/9/serial.log
+PASS cold 9 exit=0
+a410974d1bafe161e3d9272a7021c94d89184eb1051aebb9bb95b9901abc055a  /proof/10/host.log
+0c4b4a26e5ed15e2567d92487603eb2dad0db9039dfca6557dbe2620686e60d6  /proof/10/serial.log
+PASS cold 10 exit=0
+fc9bacb2fb68db4790bae35b2ae584697ae3530599e12661fdd37404419c8d12  /proof/11/host.log
+52003e6e2a3f4a010cf8df2de05ed7c41b76e500725b66a31bf0bcbda13400e2  /proof/11/serial.log
+PASS cold 11 exit=0
+7a245a1d1250480a3ba30bd4338ce5015f6edb5950dcfbfebc427f901e47f7c6  /proof/12/host.log
+232d8f0375cdcd87660617e68d0d47cc88e3c7fb9189fd1c591498028bbe9b2f  /proof/12/serial.log
+PASS cold 12 exit=0
+2b9e0226f35bc870788b5e6a11d8411d5cc577402f910fcc304de892747c38e9  /proof/13/host.log
+8578fea8ff55572f4d953cf8d676eeeb7ce75e4f809936336afccf29a8868efd  /proof/13/serial.log
+PASS cold 13 exit=0
+783afdd59d493b504ab12589bdcf22f695fca353151290bf981875b90b3d0096  /proof/14/host.log
+ff310476a8c55f4e057937d52f1ba8fbdd2654c31296a6b7bfa920a4381b5657  /proof/14/serial.log
+PASS cold 14 exit=0
+1863ba7e97bef10b134c5662483fe88042ffa2d1088a01e45a8d68371b9dbfd7  /proof/15/host.log
+404a57dcddd75f88b569cb8c7441b21cd1e3a63723a817340db7881185077845  /proof/15/serial.log
+PASS cold 15 exit=0
+91cb4625d480f53d635149ea4e1954fa240db08b6d00adc5553230d2417e23f1  /proof/16/host.log
+2a092a99d52c8de9a6f45e41661c7958a3d7b5f52deb3b09e2f2d53b4a10cab2  /proof/16/serial.log
+PASS cold 16 exit=0
+ec322213046222e87f1a1178bb573e7fa87d8929d437c607032d60c52e2ba94a  /proof/17/host.log
+7b6fc5e695bd741b2a80aef20d727b7ac602752f964c7944bf3e195a5a5e718a  /proof/17/serial.log
+PASS cold 17 exit=0
+eb48322ff2581ad4b9db2fcbb7763a8d330fbe3f0dbf4b8281eb0548585fa9a5  /proof/18/host.log
+511d0e4ad55cdc1101c445e966b1959840628e4273bc1e3581dc3e51c072cc80  /proof/18/serial.log
+PASS cold 18 exit=0
+3efa44e79db1baf6c1e294b07cf567cefd233abd6ea8fefd9e008179a7623c1f  /proof/19/host.log
+2c341da3ff1587f36feb1326ff8b2f14306b5af03a611afe44f53d1d803ddf9b  /proof/19/serial.log
+PASS cold 19 exit=0
+b4feec4c9856d31358b9e6e7a75fe16eed8c66ffa0fa7acebf354f952aee8d3f  /proof/20/host.log
+6e1dffc95a5d39d5c08aa4c43d657366cb62cd7f4062fd2536fa53fdc4fc0481  /proof/20/serial.log
+PASS cold 20 exit=0
+b73bac76fe16f9077cc0cd0a6ac00b270c25e2fc4aa162c2ba995d48cf1f0fa0  /proof/21/host.log
+c764f11c518465767710c01d98e09d0476bfe7cde554777b06ca1c146f5a6d14  /proof/21/serial.log
+PASS cold 21 exit=0
+2f79f9eaea919b82b37533e45158104e3e66e5466a050c5a0df2813fab2ad4b8  /proof/22/host.log
+7fa9c2573b378b813bae5348b658ef5946dc1f20941f1559cfae2f7c0fbd09d4  /proof/22/serial.log
+PASS cold 22 exit=0
+1a60478fd20694e972a30bbd9f4a2be74e0695f22914e64fd82174551fa83eaa  /proof/23/host.log
+7221f1dd849b332bbc48b74e490fda9463a4e6265e6feab6d6f450df482eaa85  /proof/23/serial.log
+PASS cold 23 exit=0
+09ee4d9c7fa561b92f8a3716810797ff455aa0a7441f3ae15d9a84aafebb6e21  /proof/24/host.log
+63237bca9c0bc33e0adedd950a5187b03917ea736f640fcc391b34d95a4eefe9  /proof/24/serial.log
+PASS cold 24 exit=0
+a1d35e212c4253f9a342bf0fd14d681766fe225a543b9106bbdc7990ac0c5eb9  /proof/25/host.log
+e4af5c8aeb8eb6de73135573bbe861938d49e8c7a81b2097140e7f9db3e8cc92  /proof/25/serial.log
+PASS cold 25 exit=0
+9a65a1e37aaf8c1aa49158f81c717016797db5e131e87c69a24fcbbf09ada302  /proof/26/host.log
+e1e534c0bdb4bc4c16ecb1831c659ce730980e464eb7fce6fde77e4597a1287b  /proof/26/serial.log
+PASS cold 26 exit=0
+87ac8a8e86f887967027f75d8c0a5fff5dfc81b65636a4bca45266b2b756aa09  /proof/27/host.log
+94f48fc14f75a2a1acfc011d2f00203ec9308ac02d2396bf3a24bd7c7c6eb270  /proof/27/serial.log
+PASS cold 27 exit=0
+b9ee404fad70910ee465925a6e19a503bd191afda62fb739c642099250f2749f  /proof/28/host.log
+b0a89bfde26488df14ba1e88718e4dc5abb61afa35e01226b844ec7889212a88  /proof/28/serial.log
+PASS cold 28 exit=0
+74b251ad252338babdca9b05150ae5d8ef4a967ec1db2c0b5a8aaf8a193a667f  /proof/29/host.log
+97d0bc6f6a306409d4e201c9b87c9027271ef880a5c23099019a907f1dab8047  /proof/29/serial.log
+PASS cold 29 exit=0
+22b96c92211d96bca1444e37e008963c6153845cb9460e4cfe717f7b50154875  /proof/30/host.log
+9bcda451d89b47efff41abfc23624abd5d5c5b22b00a15c7d773f0936e157cca  /proof/30/serial.log
+PASS cold 30 exit=0
+live3
+verified bodies and JPEG 1 21f30d27be93377a9e1274a9b7e9ee73be6657cab298012cd8c776e9401b2f59
+d9ef52df185d47d6fe22b4b29b857a608a12df2b3befaae8b7bf59517bf51618  /proof/1/host.log
+34aed084892be43613bb2c8d6ed01779e00d1b8104d78b8099b42279f9960a93  /proof/1/serial.log
+PASS live 1 exit=0
+verified bodies and JPEG 2 1d89f0b0af503be13a6939cc43a6ce9805f84142f02e6c5d2704fdc21fc6695a
+97588e8ed9d171dfa26a0afd9f030b4661dcd5c4815bb986eb7f097880af4785  /proof/2/host.log
+b8403cd91ee2c2af928b1434305d79b8ba0db07693271fe53c2b866d0d876f52  /proof/2/serial.log
+PASS live 2 exit=0
+verified bodies and JPEG 3 23df6a4b82ce00dae1eaf728eafc1357c2a5e1dc4af132e95accfd842170074e
+1dac9ad61c4f4981f810ce3ecebe2277982e5e53d9c13b53dcbd924997913354  /proof/3/host.log
+963799fb5e8db720e891a937d51664eb59694efb90f33e1b25855a35c5002049  /proof/3/serial.log
+PASS live 3 exit=0
+serial1-journey
+verified bodies and JPEG 1 4da7453619e08a019f9e78ced9fee139bdb1ff68cf209814e8a53047ddc90189
+7c07be332c7021ad990e93454d60caba97704b5607313db43c4582c5991ff962  /proof/1/host.log
+205ee4eccd574b4bd1354c217d7886b0870987680180a07448726610b82d4eae  /proof/1/serial.log
+PASS journey 1 exit=0
+verified bodies and JPEG 2 dd9ccc4cdb178ac06a88b5eb82ccb52cb7a83463659b2fc38e05905fa3b0eeed
+4640342ad70cc77f2355a0ebb980f0e0cbb3caa07da86bdf86d08b1b81a7547a  /proof/2/host.log
+2f45b74bda4d4f95645a7a1e3b328233d6aa9bbc8c9d227423eb198adca3af34  /proof/2/serial.log
+PASS journey 2 exit=0
+verified bodies and JPEG 3 6b9f6f3ca331c3baf99a9a4ce4eea9f3c78ec89700fbf36b84a6620fcd634b74
+35622575b9a5d03470ef60f84bccc8472867ef3906c6c097f1659c8898f2e79d  /proof/3/host.log
+f2613314564ed3a637c3254781fbcbbddbb0e307231e6c000981f2465fbc2d1f  /proof/3/serial.log
+PASS journey 3 exit=0
+verified bodies and JPEG 4 ea9aec27553343e091389b4440d5eae4793736d65824aab629c3049a04dcc398
+4e2b5aa64c28e5078c00c73f444497ee631c20c6ed9759068d84d606ecc1c04c  /proof/4/host.log
+17499a8a399a4e33a37a9cfca96937ca38a798a011e54965dee88dda6e5d04a7  /proof/4/serial.log
+PASS journey 4 exit=0
+verified bodies and JPEG 5 2822eed7bae2873b2dcacb765aa5b9d7c7c78ff4104fe85492522b4f9501425d
+46959583efcc33eb10d145acf83ee15b4bd9ff4d941ea30fb516f4209286464f  /proof/5/host.log
+c62cd1479feb18c9f0ee91ad7e582f523c46cad0c4bc8817f1f2fe5a9b4d7a02  /proof/5/serial.log
+PASS journey 5 exit=0
+verified bodies and JPEG 6 ab54b75afab72a9916e04c3e53cc6f4b510c4609f9584f7c8adbf21a64e80736
+79c9a233e3e88dc3a1aa1480e3e487142631d976d9d924232f617880b4b27187  /proof/6/host.log
+35d94f00892924c0aa50d45fded8b8a8c0914d274db23d1e167914596287e293  /proof/6/serial.log
+PASS journey 6 exit=0
+verified bodies and JPEG 7 774f535d376fa78cbdbd29d03da91bb6ad0d83348e96d0e032c6cfaefb830d3d
+d0d29178cac1e544b0e5c44ff389838971a5e2cbb8ecbdfef11072619b362ae7  /proof/7/host.log
+75bbba7312e42ec8f878828777f754d772efff62ede3b3026ac24503fbac695b  /proof/7/serial.log
+PASS journey 7 exit=0
+verified bodies and JPEG 8 1f36feab59b7a1d8b1056a54a3ddba3cd5962d5e30216d3f6b72d984e56206b9
+d0d59980877e49be2953c5e6e6ee8f0dfc56cd26df82ec8bccafe4c9e872f0be  /proof/8/host.log
+2543d098ce5fe3ec61ddd1fcf1a88c21dc9bebe955fde1b765037edefdc301ea  /proof/8/serial.log
+PASS journey 8 exit=0
+verified bodies and JPEG 9 a10258b22518d228fe6f0ecb14bfe55951c70c8ec2bac0880a6da70facabd1ee
+e64457c8d19d12a3f2f4c820687a7cfa36fdb408e7db612071257fec365f4210  /proof/9/host.log
+a515aae5d93c2cd91eec5c0103d0720d9eb07233304c596afa353afa41155970  /proof/9/serial.log
+PASS journey 9 exit=0
+verified bodies and JPEG 10 dc6c065bd2e92e38f362021ba7b031c3f0f94de33d544220a92361cf8edb8c16
+e20368db884e427a966954eec4ca5bc07df08c95034483d8777eacf9579afb53  /proof/10/host.log
+360f75df9e50f69b79c1e7c6a59c33b50608e4af13ebf5d526f9147a06a6f915  /proof/10/serial.log
+PASS journey 10 exit=0
+verified bodies and JPEG 10 dc6c065bd2e92e38f362021ba7b031c3f0f94de33d544220a92361cf8edb8c16
+20bde9cf0049e7f747720a00fa218e540c85cdfe6e8e49998303609da6e42b78  /proof/11/host.log
+d631d70b056e80971d8eae14b1970de242c98c2b57762c5f9e782fc532f4ce30  /proof/11/serial.log
+PASS journey 11 exit=0
+serial1-mixed
+892d09a5b3dc85c3480cb6ab944aec7385a7fe8c31edf7c3ea451e8250bcb657  /proof/1/host.log
+36113e41f0aebbfea4e74caaa8c8459e8c65adaec94d1b78969d030d56b61b8e  /proof/1/serial.log
+PASS mixed 1 exit=0
+serial1-permission
+d826dcdc8a7db8d114ab0f8ed7959415ed2f9812546c2364bd51673e94e12063  /proof/1/host.log
+769fa986454978bb46b3c5911f18f5bbd278633ba02b96d412a8d9900b365500  /proof/1/serial.log
+PASS permission 1 exit=0
+serial1-locks
+b89e2df9d255dcaaf0f6bc2e95a63c68197b79c91ae8b4f463fa45f2c800cf31  /proof/1/host.log
+d5174cbcdb4b6cb923d5f7a6301b4f34b7bd2f132724886c7d545412354e1509  /proof/1/serial.log
+PASS locks 1 exit=0
+serial1-perf
+3225866c1d79393564a177b5897e53783a37f5c0937b127109348ee86f761c9d  /proof/1/host.log
+4d5c118d6cceea78b0971baa30d614f7adca60d0e829915efe19ac75dd90b21d  /proof/1/serial.log
+PASS perf 1 exit=0
+be60a09e90ed033dc055d1f47971e0473d47378e4259074cc5ae9c5fb0159ac0  /proof/2/host.log
+27591b65deec4b92580e1507eddf2ec3a5e1d54b8bcbec4d36e5667cda2b42b4  /proof/2/serial.log
+PASS perf 2 exit=0
+77092934c5e40f463b8814028274c30ed75d55c4d9afdbe93b06f98265842ea9  /proof/3/host.log
+c17f712ca61bef23f8494dbef4e739be16048eb2f35ca250410c275d72722385  /proof/3/serial.log
+PASS perf 3 exit=0
+bb70b1ce001c9f0f4c0243703f00372a83f9d2b6dda7e3fefae423b42f9d4091  /proof/4/host.log
+d5aa4fa2a7c383ade979b1f135a027b156afd481b06854ffd199295ce3966f36  /proof/4/serial.log
+PASS perf 4 exit=0
+ee46c7e969320d7ed49eca8fe4807315ce403e66471b73459af00e28a4370091  /proof/5/host.log
+db982cd6d1e6c8809ca0502decade4405db6125820f0b6774ff8a9d04cdc876c  /proof/5/serial.log
+PASS perf 5 exit=0
+e1e5e37afaba8723ea1f96f52776c920c8706933c7aadf7a85a277587a633272  /proof/6/host.log
+86adf672908ecc955778a6763036253a16c933ab67d3cc4f5bce5229cee13044  /proof/6/serial.log
+PASS perf 6 exit=0
+5171257a7997e09ece3918ee914c128e4d8b38fcbca8294c4c7cf906d6883660  /proof/7/host.log
+c29245cdd3d4a80a13104f270fdb8a28deecac2266733cf9988c97032cbf48af  /proof/7/serial.log
+PASS perf 7 exit=0
+58463533c01d8091f422cff80fd5a8a8908dc5b9a40c6c54b3685e7e27147192  /proof/8/host.log
+a0e6d1ba77f171a987845105f48802649cfc6affc3119297d594e288da629103  /proof/8/serial.log
+PASS perf 8 exit=0
+ac58f9e504443afd0f1de601ce20c3dbb2f433f774e198913114c5adc5bf5f7e  /proof/9/host.log
+fe062024612a4b22d8dacf9298ede551c4bc798bcb240012050c02540ca95db2  /proof/9/serial.log
+PASS perf 9 exit=0
+c30f9ed737fce8c35c1187f0b119d5bf5edf668eb0436f89c2450d94cd390cc7  /proof/10/host.log
+c8401546ff0f0f56cacf848b156d4c3ce58892b43d32fb1c31c1ae6a465ae26f  /proof/10/serial.log
+PASS perf 10 exit=0
+c1eaddf84afc1a6288802bd014caa262d5b0c1758b507a0897027f64f265c909  /proof/11/host.log
+8b341caf92339a4d58601ec86df5ac2a0e9211ae45f8b5106b81e6cbc7a7e61f  /proof/11/serial.log
+PASS perf 11 exit=0
+e721cf544b93ab18c5acbf46c0c8f8fef78e484f9bc8102e952e58a944c3f7e0  /proof/12/host.log
+683c5ae8019f50ab19fa0d7f1e013a96da2bc7416222de87c8a7d66f654c8578  /proof/12/serial.log
+PASS perf 12 exit=0
+2d42b438a82af5d62b07b1f717f81a70e885447e286bc8f6fce72d548ccf24b0  /proof/13/host.log
+6eb5db78fb2e36a2772cef43a2ed5899e2314e4c1bc8662393ae8bbff436217f  /proof/13/serial.log
+PASS perf 13 exit=0
+c18c32c2f15c4c0fc663490d47613bc6ea60c6253aaadadd4714831c15bb80a5  /proof/14/host.log
+be51ea50da7d5f1faa3b545eeba1f8c31ee2e35a4164d8612810fab4ad28de5c  /proof/14/serial.log
+PASS perf 14 exit=0
+f36171788d90a9615b68366e686bcc60498085fb8cf69c66e4a72c3cfc14c891  /proof/15/host.log
+79c069a23d01fb1d080132a97d17b0cd0cdf8cf657c24c987b09effea750fb5f  /proof/15/serial.log
+PASS perf 15 exit=0
+5e6c5f92a16db219fd3cf656ea49e6f95dbca1d5eed8c6e54300866dde9f455a  /proof/16/host.log
+c5165e5781aa84cda3bf01f58a8dc44892b5de375f3269602a4e3871d0b886e2  /proof/16/serial.log
+PASS perf 16 exit=0
+482a86f5eef1e48c5228b5332552c5b6907d38a88613b60f760813d646d96cb1  /proof/17/host.log
+3abe66870adf3f99f8d5608b57dc28cbdfef4a8315f9c701c97f0d26658f7d17  /proof/17/serial.log
+PASS perf 17 exit=0
+8a6a2fbe0547af7ae6980dafd9c4dfe6a09dc12b14331ee0bbefc6a52291b492  /proof/18/host.log
+809b0b7f1b5dee095a90e319f493fccf3cc13f153013fb9fcac240e630a82a18  /proof/18/serial.log
+PASS perf 18 exit=0
+0520c0c731c7eb6d7d90953b7c9f220973999f121c5b20eaf03d0a9ea19060cc  /proof/19/host.log
+cd8bb24d3f6e494a541ff9ccfd87c8a32a1562f1c66cd568db8dd2e88254489b  /proof/19/serial.log
+PASS perf 19 exit=0
+3d66ae20dc1cde46b79f258c9db9da1ca3835d8c48133f5001334b313c5eeff7  /proof/20/host.log
+829fe0c03089cfee6eadfd5d46e12a9cd1d63d42516350867c38c34877c749de  /proof/20/serial.log
+PASS perf 20 exit=0
+10bbf4b376fa9df0060fd720db0c731be051b7638d53b147696fb9e7212f6b7d  /proof/21/host.log
+21b63a1d7d25ae14ae2b063e21aa4e60bbead8cb3a38444f2189376004a9dc01  /proof/21/serial.log
+PASS perf 21 exit=0
+87d322a57845002bb648b486719287b6d07692c02ee6fb36b58e7224e2233331  /proof/22/host.log
+73d54ee679bab9a80595f0c14fb78fd520126beaa974ba1795fc96d62baba0e8  /proof/22/serial.log
+PASS perf 22 exit=0
+cb2e56c3890c5f0cbead5462a9094cf6764926b2cc4052a04498c7b7bc223fc3  /proof/23/host.log
+292ecb7df3f7cb6653a003a8bd05e3560804f96772f35fbee48b2c330a62a95b  /proof/23/serial.log
+PASS perf 23 exit=0
+d21c4a3ec6359f1509951459ba55a355dd6274702bd8adf7b578e2487131d260  /proof/24/host.log
+0c207e3be4b046eec785f48c15f77174f802c15255221c21a07bc2b8ef527e4c  /proof/24/serial.log
+PASS perf 24 exit=0
+bb3c14aa2e79327360d6a3eef56be088f779eda7ef9cde70355d0690c45978ae  /proof/25/host.log
+3ad92892440232fffb6a7761a814775663f1feed77487b7d9411a7133798df80  /proof/25/serial.log
+PASS perf 25 exit=0
+1c832091a37d458827e36a7cd9da8764a3240ab07ed8aea22036ec01b1a4ded9  /proof/26/host.log
+6187e8f1cb6d3f9ca67375aebf67de1048cb21148d19745f02f937cbcfc9ad1c  /proof/26/serial.log
+PASS perf 26 exit=0
+7629e6cbe19d00adf34c2a06b77987404435ac37e3dd2e73aa4e18f1870b6c88  /proof/27/host.log
+efe40739d31ae4dd5d9a7c3136add89232fb2175e8391f11fddd54fc9591095f  /proof/27/serial.log
+PASS perf 27 exit=0
+b951ac70713d98530740c3f04cecbddde3bc6f81aa83e781889cd66fe11f1c69  /proof/28/host.log
+c6e6600d26f44a5e0afd331ceaf0bf4e5c5893831b4cf1118cf2ee8ba056c8f8  /proof/28/serial.log
+PASS perf 28 exit=0
+22d9a87221d39dc831edc48c484b84ad00a39ff960a0d43175257d9713cfc482  /proof/29/host.log
+a4ac4a461cd1cf5830283a4d260e50a5b164471c2b3afd54c35ea8dbb574e37f  /proof/29/serial.log
+PASS perf 29 exit=0
+eb771fbec2b8e17c5cfba4606f70e0f4a14134390c63cc6148799e2a09ee6fcd  /proof/30/host.log
+135d3905ebc8259ddaa209f66d0c64306b98174b3c31784799de427e32a55f3c  /proof/30/serial.log
+PASS perf 30 exit=0
+f744a0bf28ca2e42dea4c746434a0aeafcd5fdf3ae1002073730cf3b4c1f37d3  /proof/31/host.log
+5723fa2c727c78ee76c330f992324d0a08200e5ca89da59aea0982be67da4024  /proof/31/serial.log
+PASS perf 31 exit=0
+absent
+21710a341a0659d7cc9f3c3aa509b98309235c7e06ae3bf9e8eed834483c75b1  /proof/1/host.log
+f4ac9ec071a5fbf583c18d2a7e060e12a3ecb51dcc64afd49e2446384650a107  /proof/1/serial.log
+PASS absent 1 exit=0
+FAIL journey 1 native ui-timeout
+FAIL m703-faults desktop did not restart
+FAIL bridge 4 protocol on close
+Image: OK
+initrd.img: OK
+root.raw: OK
+PASS bridge 1
+PASS bridge 2
+PASS bridge 3
+Image: OK
+initrd.img: OK
+root.raw: OK
+PASS bridge 5
+PASS bridge 6
+PASS bridge 7
+PASS bridge 8
+PASS bridge 9
+PASS bridge 10
+M7 faults PASS
+53389c28c2725883c49bd7a608f6d43baa1435dd638d866b8ea56cf54a3a1fbf  out/03m7/runs.jsonl
+231ed823f061dfdb1d863efb3c4d37ec5939aa01514e91018df3a4f31c19c022  out/03m7/corpus/results.txt
+866fe6c5742c4abd1a24ee56a43fecd48c6d6705c834b06bce81d76938ddba94  out/03m7/permissions.log
+a06eaf4ad4871043f0d8bf0b5d842a233d83c88315d964121be9456b2da58112  out/03m7/recovery.log
+2eb6cd30bdd4026a97ba8e5e166c0e37b3c8813ac99dfe72f45fbcbb60eed579  out/03m7/unpack/1.log
+60df636d2db33255a08e54843af46d0fa784b7c03455e39f88cfcaf9962fbba1  out/03m7/unpack/2.log
+bac243f056a21fe336bf33154486a4896c18f17f7dd3c67110a8c47df0b680cb  out/03m2/m703-1/serial.log
+64d16e0f138a1709da0ab6ca2f9ce70f8535de4bad588baaf841922f4330428f  out/03m2/m703-10/serial.log
+ca9719ca5e134c1da64e51c0132002a4548e3e684f77588cfd94d0cd1254c352  out/03m2/m703-2/serial.log
+c6b89f70f4ce6fc620064f4171bec9d2878a3cc42f589c8546159d98d02f55d9  out/03m2/m703-3/serial.log
+a018689d53d36ed958ee64bfe37b4eb92dad65fc8264949ba36cc63d6efd4efc  out/03m2/m703-4/serial.log
+6918a93af670c819099597a0477dcbbb586ce7e31b662998249da0f9a63c8365  out/03m2/m703-5/serial.log
+85771eca4e048e2f36905288fe0f47e85e865dfc9aa0474b1535475d578f58da  out/03m2/m703-6/serial.log
+7c26d7609e4d6a0c0ef6931bcc58a118bea66403afe94268bda214e161324b1d  out/03m2/m703-7/serial.log
+7f9b19f39afe3d50189ffff025de627e5fdc1ea733a886cf3fafa1bd1d00760b  out/03m2/m703-8/serial.log
+471459ba8303950380d45822157b86cb2bd1a7d331532f6a7a9d8c6da4895144  out/03m2/m703-9/serial.log
+a198f01775e49434cbdc68427dc5181252c699aad304868eb87ed56ab441558a  out/02m1/m703-faults/serial.log
+eb898da460ecafa84de1266807ae7daf64205549ca210433ea5a28a3eb229161  out/02m1/m703-journey/serial.log
+b942819efd2c91c11bb99b8d250f5ae2897cd0abddc176c87a932cfb63cb7d18  out/02m1/m703-split/serial.log

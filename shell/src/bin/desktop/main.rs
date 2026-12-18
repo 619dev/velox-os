@@ -427,7 +427,35 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Desktop {
         }
     }
 }
+fn disconnected(error: &(dyn std::error::Error + 'static)) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+    matches!(error.downcast_ref::<wayland_client::backend::WaylandError>(),
+        Some(wayland_client::backend::WaylandError::Io(e))
+        if matches!(e.kind(), BrokenPipe | ConnectionReset | UnexpectedEof))
+}
+
 fn main() -> Result<()> {
+    // Do not charge losses of the display socket to the desktop crash budget.
+    // Drop all Wayland objects and transient UI state before locking a new connection.
+    let mut retries = 0;
+    loop {
+        let start = Instant::now();
+        let result = serve();
+        if start.elapsed() >= Duration::from_secs(60) {
+            retries = 0;
+        }
+        match result {
+            Err(e) if retries < 2 && disconnected(e.as_ref()) => {
+                retries += 1;
+                eprintln!("desktop display disconnected, reconnect={retries}");
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            other => return other,
+        }
+    }
+}
+
+fn serve() -> Result<()> {
     let start = Instant::now();
     let socket = loop {
         match UnixStream::connect(SOCKET) {

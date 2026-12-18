@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$PWD/out/03m7
+mkdir "$base/$1"
+docker run --rm --network none -v "$base/system.tar.gz:/system.tar.gz:ro" -v "$base/$1:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+cd /work
+tar xzf /system.tar.gz
+sed "s/-display gtk/-display none -qmp unix:control,server=on,wait=off/" start >headless
+for i in 1 2;do
+    timeout 200 bash headless >"/proof/$i.log" 2>&1 &
+    pid=$!
+    for j in $(seq 1 160);do
+        kill -0 "$pid"
+        if grep -q "desktop keyboard focus acquired" "/proof/$i.log";then break;fi
+        sleep 1
+    done
+    grep -q "desktop keyboard focus acquired" "/proof/$i.log"
+    python3 - <<"PY"
+import json,socket
+s=socket.socket(socket.AF_UNIX)
+s.connect("control")
+f=s.makefile("rb")
+assert "QMP" in json.loads(f.readline())
+for op in ("qmp_capabilities","system_powerdown"):
+    s.sendall(json.dumps(dict(execute=op)).encode()+b"\n")
+    while True:
+        response=json.loads(f.readline())
+        assert "error" not in response
+        if "return" in response:break
+PY
+    wait "$pid"
+    grep -q "reboot: Power down" "/proof/$i.log"
+    debugfs -R "cat /volume" data.raw 2>/dev/null | sha256sum >"/proof/$i.sha256"
+    echo "PASS boot $i"
+done
+cmp /proof/{1,2}.sha256
+'

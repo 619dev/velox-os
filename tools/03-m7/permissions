@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tools/03-m7/disk rpc
+cp -R out/03m5/{media,developer.json,release.json,velox-test.jpg} out/03m7/rpc/
+docker run --rm --cpus=2 --network none -v "$PWD:/src:ro" -v "$PWD/out/03m7/rpc:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+mkdir /mini
+unmkinitramfs /src/out/03m2/initrd.img /mini
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m5/lab
+python3 -Bu /src/tools/03-m5/crash.py . services
+test "$(grep -c "bidirectional restart PASS" /proof/services/services.log)" = 10
+'

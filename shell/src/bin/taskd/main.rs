@@ -103,6 +103,7 @@ struct Task {
     beats: u64,
     tick: u64,
     waiting: bool,
+    disconnected: Option<Instant>,
     reply: Heartbeat,
     cache: Vec<u8>,
     dark: bool,
@@ -174,6 +175,7 @@ impl Task {
             beats: 0,
             tick: 0,
             waiting: false,
+            disconnected: None,
             reply: Heartbeat::default(),
             cache: vec![],
             closed: false,
@@ -239,12 +241,28 @@ impl Task {
         }
         Ok(())
     }
+    fn channel_error(&mut self, error: io::Error) -> io::Result<()> {
+        use io::ErrorKind::{BrokenPipe, ConnectionReset, UnexpectedEof};
+        if !matches!(error.kind(), UnexpectedEof | BrokenPipe | ConnectionReset) {
+            return self.retire("protocol");
+        }
+        // Socket teardown can precede waitpid readiness. Never block the other
+        // slots or infer a successful exit from EOF alone.
+        self.disconnected = Some(Instant::now());
+        Ok(())
+    }
     fn poll(&mut self) -> io::Result<()> {
         let Some(child) = self.child.as_mut() else {
             return Ok(());
         };
         if let Some(status) = child.try_wait()? {
             return self.retire(if status.success() { "closed" } else { "exit" });
+        }
+        if let Some(since) = self.disconnected {
+            if since.elapsed() >= Duration::from_millis(500) {
+                return self.retire("protocol");
+            }
+            return Ok(());
         }
         let age = self.since.elapsed();
         match self.phase {
@@ -287,7 +305,9 @@ impl Task {
             _ => {}
         }
         if !self.waiting && self.sent.elapsed() >= Duration::from_millis(250) {
-            self.channel.write_all(b"ping\n")?;
+            if let Err(error) = self.channel.write_all(b"ping\n") {
+                return self.channel_error(error);
+            }
             self.sent = Instant::now();
             self.waiting = true;
         }
@@ -308,7 +328,7 @@ impl Task {
                     }
                 }
                 Ok(None) => {}
-                Err(_) => return self.retire("protocol"),
+                Err(error) => return self.channel_error(error),
             }
         }
         if self.heartbeat.elapsed() >= Duration::from_secs(8) {

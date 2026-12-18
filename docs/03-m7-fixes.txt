@@ -1,0 +1,124 @@
+fixlab
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+5002ba8a9c42a5e7dd0050ca00361cc987e7bc5a4319cd009594760a165c5b48  root.raw
+fixnormal
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+6882ec51c064211ba75472a0380e9b788146e09f04514106ab11734bd3427942  root.raw
+fixdev
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+bb07b703684f538b0fc8c0e10c1d45593cf2cb51d0b1a1f4b43faf1a18ecd9a1  root.raw
+fix1/image
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+46a6b9aebf848632a69d4ea87d549223f4e21b41937734682e4355ee5f2a27f8  root.raw
+6ebb646316503ea490f401fd05d26c9cca77b336a6e46c33cf506bae31608980 out/03m7/fixlab/release/desktop
+1d418b7f9573750b58d307af5e4a279337c03ae0e82dba905ad8c1c14078b5fc out/03m7/fixlab/release/taskd
+71d28f874fbf1a9b7985fd4e8a8a1c58ff62d8d2e45e79fe4375b83ab99adf62 out/03m7/pair2/media/1.vapp
+9b7eab0f0537939ee83df996e5e034fa5cff1ce3a702890dcfc7f4fe68bfdcc8 out/03m7/pair2/media/2.vapp
+8f8ed144aa4dcbed5762b147ce8e04edcbd8c0947d8f367d309c7e9299cdc189 out/03m7/cleanfix-cut/media/1.vapp
+78a021231e5dd890dac24d1ae59c78e27b2946b45fe49f7fcfc762380cca405d out/03m7/cleanfix-cut/fault-service
+c5b19befd4f79bc57058ba7d3f968330a6b78efd3fc18aaaa9e52731926bb71c out/03m7/fix1/fault-1/host.log
+7712996a570994aa21e3311a40e7c35f1676b50951bdf93ef4dfc3669c599986 out/03m7/fix1/fault-1/serial.log
+PASS faults 1 reconnect=2 recovered=4 limited_seconds= 26
+4042cea60d06a0c973940c7eb9635bc5ba163b810d696f82984213352cbd49f8 out/03m7/fix1/fault-2/host.log
+48eb71e3c6466a7f6e7f10b69c8e156afa4c7d63f8b7b797c40f03202272e6ef out/03m7/fix1/fault-2/serial.log
+PASS faults 2 reconnect=2 recovered=4 limited_seconds= 26
+04591cd3481a67f81c6073ce8fe52e80be7d2a65426c487d397be29a54596e66 out/03m7/fix1/fault-3/host.log
+85b7c27eb2211cf5e51377d5fd17e101677170b6d8fc44385900ada1ef72015f out/03m7/fix1/fault-3/serial.log
+PASS faults 3 reconnect=2 recovered=4 limited_seconds= 25
+bc011fc491ed9a3879b3edb1dd0cf77fa57ef57ff938924c6524a7f7dd0506bf out/03m7/fix1/cleanfix-1/host.log
+3c3179ef887676c68d81ae75a0b82c70a8722abff505a8ee8c734421887fda9a out/03m7/fix1/cleanfix-1/serial.log
+PASS bridge 1 rounds=20 contexts=denied exit=closed
+03f1ca584263b0ff1e50317cb117aef1d22afbd28ff6f7f5578e08a26df5a3ce out/03m7/fix1/cleanfix-2/host.log
+7c34580f379e43bec5a234660fec1e05ad1aa395b98df2c4109d9f02e6e59a40 out/03m7/fix1/cleanfix-2/serial.log
+PASS bridge 2 rounds=20 contexts=denied exit=closed
+5a37ba1eef4517b8489a25588da344af4da09ff7f49c56a09355031b0e9ca1fb out/03m7/fix1/cleanfix-3/host.log
+138e51e22fe1e4f97414ecb53bf1f15cecba5ffc7dfbee7808563bcc71ed9206 out/03m7/fix1/cleanfix-3/serial.log
+PASS bridge 3 rounds=20 contexts=denied exit=closed
+b389fea31f0b05bf234ce2bf7412b5df2df04a8e7a658dd7e1b9ec9eba133708 out/03m7/fix1/cleanfix-4/host.log
+1c5f70139433c994c16661f54bab14cd08bc6a084302e2a8ff4f163db8744f15 out/03m7/fix1/cleanfix-4/serial.log
+PASS bridge 4 rounds=20 contexts=denied exit=closed
+79ce04adde513095db9e20a1c96dffbd1abc976b6708845294f97cbd42c7ebfd out/03m7/fix1/cleanfix-5/host.log
+66d004b47c0ebfe08a619e6f7111704fc049c47587ec1f4ec8ca1ac8bd087799 out/03m7/fix1/cleanfix-5/serial.log
+PASS bridge 5 rounds=20 contexts=denied exit=closed
+d73efe373b7fb2a17bce56cdaa70c058936c7e46930ef203cae5c3ff3162884a out/03m7/fix1/cleanfix-6/host.log
+639a784faed0256b229f3bb4d6e2a8f8f9b245d85184813d7c561c8c91520bf2 out/03m7/fix1/cleanfix-6/serial.log
+PASS bridge 6 rounds=20 contexts=denied exit=closed
+db8e358c6a558c319b10ef152822be475ac57bb9ccdf90a2e4517916973fa13e out/03m7/fix1/cleanfix-7/host.log
+7b31a4f53e94ef4b6ef9998df1289488e71db38d158f88683463564d01592931 out/03m7/fix1/cleanfix-7/serial.log
+PASS bridge 7 rounds=20 contexts=denied exit=closed
+1d040ed7efa4efce1cc72d573c68a1995f8c5bbba84c2783b5ba1678ed10660c out/03m7/fix1/cleanfix-8/host.log
+c3b1e38c63ad61aca062ca6d51ba3a1a30f6a630f05ccdbb1e24e4a11f403e62 out/03m7/fix1/cleanfix-8/serial.log
+PASS bridge 8 rounds=20 contexts=denied exit=closed
+cf7a0ef02ae94e5327f2d9dbf0ead66c0e2310d3da6a979a833a53aaec1f3dc3 out/03m7/fix1/cleanfix-9/host.log
+e9353d2f6145e649682e6bbbc06ad80c63dc0366828cfa26b04fa8f542d5f7b6 out/03m7/fix1/cleanfix-9/serial.log
+PASS bridge 9 rounds=20 contexts=denied exit=closed
+07031c5e6d33a86232d4122829915ef52d536295ad04680870d99a6f891650f3 out/03m7/fix1/cleanfix-10/host.log
+bfc4ad10cede1e54fda9c398f1dfaba76754b2b89b3fadbd83ea350aa73896e2 out/03m7/fix1/cleanfix-10/serial.log
+PASS bridge 10 rounds=20 contexts=denied exit=closed
+90c4673d0dda9e7c69c0e3a25ee6b97415bc7416c491ee75750cc7744100f91a out/03m7/cleanfix-dual/batch.log
+3d6e727b4eab87ceca152fdba20dae9edc3b2a940aea7440290f6721dd53daa8 out/03m7/cleanfix-dual/1/host.log
+0c483c7bfd9668e488dc527cee5f7016888df32a335c7f3e78a325ecbc5a8807 out/03m7/cleanfix-dual/1/serial.log
+PASS seed 0 A 1 CSP fetch/worker, private record, restart, stale handle, JPEG baseline
+PASS switch 1 B 1 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 2 A 2 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 3 B 2 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 4 A 3 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 5 B 3 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 6 A 4 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 7 B 4 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 8 A 5 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 9 B 5 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 10 A 6 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 11 B 6 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 12 A 7 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 13 B 7 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 14 A 8 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 15 B 8 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 16 A 9 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 17 B 9 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 18 A 10 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 19 B 10 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 20 A 11 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+e828a7a17343b858ff3b266a5c620243d854039daf78daaf55f384228699ac78 out/03m7/cleanfix-revoke/batch.log
+fc956a340e8437eae702da089ee2eae6956b97e7dc2ac643611ad904f9c9b8e8 out/03m7/cleanfix-revoke/1/host.log
+1525d5591219f62126c1ef81bbd85ad45a4a9fb1e13f721f4d5d0fddfae621e9 out/03m7/cleanfix-revoke/1/serial.log
+PASS revoke 1 EXPIRED
+PASS revoke 2 EXPIRED
+PASS revoke 3 EXPIRED
+PASS revoke 4 EXPIRED
+PASS revoke 5 EXPIRED
+PASS revoke 6 EXPIRED
+PASS revoke 7 EXPIRED
+PASS revoke 8 EXPIRED
+PASS revoke 9 EXPIRED
+PASS revoke 10 EXPIRED
+PASS grant again, read and release
+6b89c4c9cb7cb51fd1eb44331e791db6e734e9b38fd63a9d0a7cd818a87a116b out/03m7/cleanfix-permission/batch.log
+fa05a2afb09caa817127aff982eb299a43ded5bcc363557c5aeccaf53472ffa4 out/03m7/cleanfix-permission/1/host.log
+8a266f581089798718cd45a47d6cf0286090293aa24323c9d9f02e7a99c2f3c2 out/03m7/cleanfix-permission/1/serial.log
+PASS deny=10 background=10 lock=10 grants=0
+ca84ba19fdae06e81b297b3907167d91c5d11609c839a4b571be810453458a4b out/03m7/cleanfix-locks/batch.log
+8df150b3a6d69b076c10b2f4b5fca80e55186fc98c9271b25862eac4a1e554d1 out/03m7/cleanfix-locks/1/host.log
+245779bea5fba89790abe1ce92aee7b1c6479da16347dc9f283c8fd322824b85 out/03m7/cleanfix-locks/1/serial.log
+PASS switch lock=10 resume lock=10
+1d82ec9e724571b091a6acc66a49c6b15aac523064008f80141dad39e4576b48 out/03m7/fixstart/batch.log
+764092be0e76edbe8aa7a315f1ce918a63af95d058ab6abacb548c93af149a80 out/03m7/fixstart/1/host.log
+4e59ad47cb0992d826ea2eee560ad670970a41e1208c534e9bd1f3dd18b5f618 out/03m7/fixstart/1/serial.log
+ad6854f6c8c48b3cd16e20052c09baac4a98b622501875b08a9d4f4e942b322f out/03m7/fixabsent/batch.log
+40acd544cbc33071b9d2bec4cd489a894b751bb42fad40d2bf68edf55d4ac825 out/03m7/fixabsent/1/host.log
+1c93be1520a3e62ad55446d48b440f8873aaef7dc6c787e14757eb561f039d5c out/03m7/fixabsent/1/serial.log
+1841ac36d08445bd26013a058573a47af8494c289ed226af7c7c1b5a625582fa out/03m7/fixabsent/1/absent0.png
+1841ac36d08445bd26013a058573a47af8494c289ed226af7c7c1b5a625582fa out/03m7/fixabsent/1/absent1.png
+1841ac36d08445bd26013a058573a47af8494c289ed226af7c7c1b5a625582fa out/03m7/fixabsent/1/absent2.png
+1841ac36d08445bd26013a058573a47af8494c289ed226af7c7c1b5a625582fa out/03m7/fixabsent/1/absent3.png
+1841ac36d08445bd26013a058573a47af8494c289ed226af7c7c1b5a625582fa out/03m7/fixabsent/1/absent4.png
+d1d32c21c6cad1f6e372b9295c16e7be834e8cb7ccbff096bd99dfbaed1cb36c out/03m7/fixabsent/1/absent5.png
+d1d32c21c6cad1f6e372b9295c16e7be834e8cb7ccbff096bd99dfbaed1cb36c out/03m7/fixabsent/1/absent6.png
+d1d32c21c6cad1f6e372b9295c16e7be834e8cb7ccbff096bd99dfbaed1cb36c out/03m7/fixabsent/1/absent7.png
+d1d32c21c6cad1f6e372b9295c16e7be834e8cb7ccbff096bd99dfbaed1cb36c out/03m7/fixabsent/1/absent8.png
+d1d32c21c6cad1f6e372b9295c16e7be834e8cb7ccbff096bd99dfbaed1cb36c out/03m7/fixabsent/1/absent9.png
+PASS normal cold boot, absent camera requests=10 grants=0
