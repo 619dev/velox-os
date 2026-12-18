@@ -13,7 +13,7 @@ if [[ ${5:-} == inspect ]]; then
 fi
 (cd tools/03-m0 && COPYFILE_DISABLE=1 tar -cf "$dir/driver.tar" guest bench.py page.html app.py ${extra[@]+"${extra[@]}"})
 shasum -a 256 "$dir/driver.tar" >"$dir/driver.sha256"
-docker run --rm -i --network none -v "$base:/image:ro" -v "$dir:/proof" -v "$PWD/tools/03-m0:/src:ro" -e ENGINE="$3" -e COUNT="$4" "$(cat tools/m6/builder.id)" bash -es <<'BOOT' >"$dir/host.log" 2>&1
+docker run --rm -i --network none -v "$base:/image:ro" -v "$dir:/proof" -v "$PWD/tools/03-m0:/src:ro" -e ENGINE="$3" -e COUNT="$4" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -es <<'BOOT' >"$dir/host.log" 2>&1
 cd /image
 timeout 1800 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial file:/proof/serial.log -display none -qmp unix:/work/qmp,server=on,wait=off \
 -drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \

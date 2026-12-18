@@ -2,7 +2,8 @@
 # SDK subset for a second developer. No checkout, signing key or test logs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-stage=$(mktemp -d "$PWD/out/03m7/sdk.XXXXXX")
+source tools/03-m7/paths
+stage=$(mktemp -d "$PWD/out/$M7_OUT/sdk.XXXXXX")
 dest=$stage/developer
 mkdir "$dest"
 mkdir -p "$dest"/{sdk,tools/03-m3,out/03m0/web/node_modules/.bin,docs,examples}
@@ -12,10 +13,10 @@ cp -R tools/03-m3/vectors "$dest/tools/03-m3/"
 cp -R out/03m0/store "$dest/out/03m0/"
 cp -R out/03m0/web/node_modules/pnpm "$dest/out/03m0/web/node_modules/"
 ln -s ../pnpm/bin/pnpm.cjs "$dest/out/03m0/web/node_modules/.bin/pnpm"
-cp -R out/03m7/frontend-a/out/03m6/public "$dest/examples/"
-cp out/03m7/frontend-a/out/03m6/developer.json "$dest/examples/"
+cp -R out/$M7_OUT/frontend-a/out/03m6/public "$dest/examples/"
+cp out/$M7_OUT/frontend-a/out/03m6/developer.json "$dest/examples/"
 cp docs/{03-m3,sdk,03-m7-review}.md "$dest/docs/"
 cp LICENSE "$dest/"
 (cd "$dest";find . -type f |LC_ALL=C sort |while IFS= read -r file;do printf '%s\0' "$file";done |xargs -0 shasum -a 256 >../sdk.sha256;mv ../sdk.sha256 SHA256SUMS)
-(cd "$stage";COPYFILE_DISABLE=1 tar czf developer.tar.gz developer;shasum -a 256 developer.tar.gz)
-mv "$stage/developer.tar.gz" out/03m7/developer.tar.gz
+(cd "$stage";COPYFILE_DISABLE=1 tar --no-xattrs -czf developer.tar.gz developer;shasum -a 256 developer.tar.gz)
+mv "$stage/developer.tar.gz" out/$M7_OUT/developer.tar.gz

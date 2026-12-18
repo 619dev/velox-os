@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-base=$PWD/out/03m7
+source tools/03-m7/paths
+base=$PWD/out/$M7_OUT
 mkdir "$base/$1"
-docker run --rm --network none -v "$base/system.tar.gz:/system.tar.gz:ro" -v "$base/$1:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+docker run --rm --network none -v "$base/system.tar.gz:/system.tar.gz:ro" -v "$base/$1:/proof" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
 cd /work
 tar xzf /system.tar.gz
 sed "s/-display gtk/-display none -qmp unix:control,server=on,wait=off/" start >headless

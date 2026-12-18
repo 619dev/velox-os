@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 tools/03-m7/disk rpc
-cp -R out/03m5/{media,developer.json,release.json,velox-test.jpg} out/03m7/rpc/
-docker run --rm --cpus=2 --network none -v "$PWD:/src:ro" -v "$PWD/out/03m7/rpc:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+cp -R out/03m5/{media,developer.json,release.json,velox-test.jpg} out/$M7_OUT/rpc/
+docker run --rm --cpus=2 --network none -v "$PWD:/src:ro" -v "$PWD/out/$M7_OUT/rpc:/proof" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
 mkdir /mini
 unmkinitramfs /src/out/03m2/initrd.img /mini
 bash /src/tools/03-m3/compile

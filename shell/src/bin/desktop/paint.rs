@@ -100,6 +100,65 @@ fn landscape(night: bool) -> Pixmap {
     p
 }
 
+// The opaque wallpaper fills the viewport. At the reference resolution
+// quarter-turns double the width and halve the height. Sample pixel centres
+// without filtering and avoid a full-screen alpha blend on every repaint.
+fn wallpaper_frame(src: &Pixmap, w: i32, h: i32) -> Pixmap {
+    let (w, h) = (w as u32, h as u32);
+    if src.width() == w && src.height() == h {
+        return src.clone();
+    }
+    let mut dst = Pixmap::new(w, h).unwrap();
+    if w == 2 * src.width() && src.height() == 2 * h {
+        let stride = w as usize;
+        for (row, pair) in dst
+            .pixels_mut()
+            .chunks_exact_mut(stride)
+            .zip(src.pixels().chunks_exact(stride))
+        {
+            for (out, pixel) in row.chunks_exact_mut(2).zip(&pair[stride / 2..]) {
+                out.fill(*pixel);
+            }
+        }
+    } else {
+        dst.draw_pixmap(
+            0,
+            0,
+            src.as_ref(),
+            &PixmapPaint::default(),
+            Transform::from_scale(
+                w as f32 / src.width() as f32,
+                h as f32 / src.height() as f32,
+            ),
+            None,
+        );
+    }
+    dst
+}
+
+#[test]
+fn wallpaper_matches_nearest_sampler() {
+    let mut src = Pixmap::new(12, 24).unwrap();
+    for (i, pixel) in src.data_mut().chunks_exact_mut(4).enumerate() {
+        pixel.copy_from_slice(&[i as u8, (i / 12) as u8, 17, 255]);
+    }
+    for (w, h) in [(12, 24), (24, 12), (16, 16)] {
+        let mut expected = Pixmap::new(w, h).unwrap();
+        expected.draw_pixmap(
+            0,
+            0,
+            src.as_ref(),
+            &PixmapPaint::default(),
+            Transform::from_scale(w as f32 / 12., h as f32 / 24.),
+            None,
+        );
+        assert_eq!(
+            wallpaper_frame(&src, w as i32, h as i32).data(),
+            expected.data()
+        );
+    }
+}
+
 impl Canvas {
     pub fn new() -> Result<Self> {
         let font = |name: &str| -> Result<Font> {
@@ -125,21 +184,16 @@ impl Canvas {
         let scale = 1. + f32::from(d.settings.font) * 0.5;
         let home = d.overlay == 0 && d.page == Page::Home;
         let locked = d.page == Page::Locked;
-        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
-        p.fill(color(bg));
-        if home || locked {
+        let mut p = if home || locked {
             if self.wallpaper.as_ref().map(|v| v.0) != Some(night) {
                 self.wallpaper = Some((night, landscape(night)));
             }
-            p.draw_pixmap(
-                0,
-                0,
-                self.wallpaper.as_ref().unwrap().1.as_ref(),
-                &PixmapPaint::default(),
-                Transform::from_scale(w as f32 / 720., h as f32 / 1440.),
-                None,
-            );
-        }
+            wallpaper_frame(&self.wallpaper.as_ref().unwrap().1, w, h)
+        } else {
+            let mut p = Pixmap::new(w as u32, h as u32).unwrap();
+            p.fill(color(bg));
+            p
+        };
         let clock = format!("{:02}:{:02}", now / 60 % 24, now % 60);
         panel(&mut p, 0., 0., w as f32, 80., 0., surface);
         text(&mut p, &self.bold, &clock, 114, 53, 26. * scale, ink);

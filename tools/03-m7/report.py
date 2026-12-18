@@ -2,7 +2,8 @@
 import hashlib,json,re,sys
 from pathlib import Path
 
-base=Path("out/03m7")
+import os
+base=Path("out") / os.environ.get("M7_OUT","03m7")
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 for batch in sorted(base.iterdir()):

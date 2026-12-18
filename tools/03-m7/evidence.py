@@ -7,7 +7,8 @@ import sys
 if not __debug__:
     raise RuntimeError("verification requires assertions")
 root = Path(__file__).resolve().parents[2]
-base = root / "out/03m7"
+import os
+base = root / "out" / os.environ.get("M7_OUT", "03m7")
 lab, tests, series, media, normal, dev, cold, absent = sys.argv[1:]
 
 

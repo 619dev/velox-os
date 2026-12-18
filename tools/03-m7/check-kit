@@ -2,7 +2,8 @@
 # Author-side check. Independent developer sign-off remains a separate step.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-base=$PWD/out/03m7
+source tools/03-m7/paths
+base=$PWD/out/$M7_OUT
 testdir=$(mktemp -d "$base/check-kit.XXXXXX")
 cd "$testdir"
 tar xzf ../developer.tar.gz

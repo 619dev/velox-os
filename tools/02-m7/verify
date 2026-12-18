@@ -6,7 +6,7 @@ mode=${2:?smoke, bad-root, missing, thirty or ten}
 series=${3:?new evidence ID}
 [[ $build =~ ^[a-zA-Z0-9_-]+$ && $series =~ ^[a-zA-Z0-9_-]+$ ]]
 dir="$PWD/out/02m7/$build"
-builder=$(cat tools/m6/builder.id)
+builder=${M7_BUILDER:-$(cat tools/m6/builder.id)}
 proof="$dir/$series"
 mkdir "$proof"
 (cd "$dir" && shasum -a 256 -c archive.sha256)

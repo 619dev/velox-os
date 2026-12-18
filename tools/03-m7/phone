@@ -2,9 +2,10 @@
 # Forward only the test page. No getevent, no screen capture and no device settings changes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 adb=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
 [[ ${1:?batch} =~ ^[a-zA-Z0-9_-]+$ ]]
-dir=out/03m7/$1
+dir=out/$M7_OUT/$1
 if [[ ${2:-open} == close ]]; then
     "$adb" reverse --remove tcp:18763
     exit

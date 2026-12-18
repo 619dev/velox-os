@@ -4,7 +4,7 @@ cd "$(dirname "$0")/../.."
 [[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
 dir=$PWD/out/03m2/$1
 mkdir "$dir"
-docker run --rm --network none -v "$PWD/out/03m2:/image:ro" -v "$dir:/proof" -v "$PWD/tools:/tools:ro" -e CASE=bridge "$(cat tools/m6/builder.id)" bash -ec '
+docker run --rm --network none -v "$PWD/out/03m2:/image:ro" -v "$dir:/proof" -v "$PWD/tools:/tools:ro" -e CASE=bridge "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
 export VELOX_QMP=/work/control.sock PYTHONPATH=/tools/m3
 cd /image
 extra=velox.bridge=1

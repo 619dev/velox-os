@@ -2,7 +2,14 @@
 set -euo pipefail
 cd /work
 export PYTHONPATH=/proof/kit VELOX_QMP=/work/control
-cp --sparse=always /bundle/{Image,initrd.img,root.raw,SHA256SUMS} .
+if [[ -f /bundle ]];then
+    sha256sum /bundle
+    # Restore sparse extents in the private container workspace.
+    tar xzf /bundle Image initrd.img SHA256SUMS
+    tar xOzf /bundle root.raw | dd bs=1M conv=sparse status=none of=root.raw
+else
+    cp --sparse=always /bundle/{Image,initrd.img,root.raw,SHA256SUMS} .
+fi
 sha256sum -c SHA256SUMS
 if [[ $CASE == pair || $CASE == revoke ]];then
     script=/usr/lib/velox/pressure.py

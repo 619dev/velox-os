@@ -15,5 +15,5 @@ docker run --rm -i --network none -e M7_PATH -e M1_CASE=multi -e M7_REPLACE=no \
 -v "$PWD:/src:ro" -v velox-m3-target:/primary:ro -v "$dir:/proof" \
 -v "$dir/faults:/src/tools/02-m7/faults:ro" -v "$dir/faults.py:/src/tools/02-m7/faults.py:ro" \
 -v "$PWD/tools/m3/display.py:/display.py:ro" -v "$PWD/tools/02-m1/test.py:/test.py:ro" \
-"$(cat tools/m6/builder.id)" bash -s <tools/02-m1/boot.sh >"$dir/host.log" 2>&1
+"${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -s <tools/02-m1/boot.sh >"$dir/host.log" 2>&1
 python3 tools/02-m7/audit.py "$dir"

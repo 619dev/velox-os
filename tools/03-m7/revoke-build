@@ -1,8 +1,9 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 tools/03-m7/pair-media "$1" revoke
-docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/03m7/$1:/proof" "$(cat tools/m6/builder.id)" bash -ec '
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/$M7_OUT/$1:/proof" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
 bash /src/tools/03-m3/compile
 cd /work/verifier
 cargo build --release --frozen --features fault-lab

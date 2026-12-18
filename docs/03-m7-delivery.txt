@@ -1,0 +1,547 @@
+8773831d11ad994d4366e7065044cec14820070a4aabc1368bc5fb1969a10277  system.tar.gz
+7a78b91a431f5f0fa5e1983d8029c43e786f0201f39a38cf34621b50c02c33be  developer.tar.gz
+sha256:e27c71a04f4c6d3eecc292f0eccaff104af7cb142ff63e9a5de2e7f4ee62e7c5
+Fri Dec 18 22:19:43 CST 2026
+START a
+PASS a
+Fri Dec 18 22:22:30 CST 2026
+START b
+PASS b
+Fri Dec 18 22:25:24 CST 2026
+START audit
+PASS audit
+Fri Dec 18 22:25:25 CST 2026
+START pair
+PASS pair
+Fri Dec 18 22:25:27 CST 2026
+START kit
+FAIL kit
+Fri Dec 18 22:25:39 CST 2026
+START kit
+PASS kit
+Fri Dec 18 22:25:46 CST 2026
+START kitcheck
+PASS kitcheck
+Fri Dec 18 22:26:02 CST 2026
+START package
+PASS package
+Fri Dec 18 22:27:27 CST 2026
+START unpack
+PASS unpack
+Fri Dec 18 22:29:29 CST 2026
+START check
+PASS check
+Fri Dec 18 22:36:50 CST 2026
+START load
+PASS load
+Fri Dec 18 23:11:37 CST 2026
+START layout
+PASS layout
+Fri Dec 18 23:11:37 CST 2026
+START cold
+PASS cold
+Fri Dec 18 23:36:24 CST 2026
+START regress
+PASS regress
+Sat Dec 19 01:28:23 CST 2026
+START serial
+Sat Dec 19 02:25:12 CST 2026
+START dev
+PASS dev
+Sat Dec 19 02:25:44 CST 2026
+START absent
+PASS absent
+Sat Dec 19 02:28:25 CST 2026
+START corpus
+PASS corpus
+Sat Dec 19 02:29:34 CST 2026
+START recovery
+PASS recovery
+Sat Dec 19 02:34:58 CST 2026
+START permissions
+PASS permissions
+PASS journey
+PASS mixed
+PASS permission
+PASS locks
+PASS perf
+PASS baseline
+PASS smoke
+PASS 1-1
+PASS 1-3
+PASS 1-5
+PASS 2-1
+PASS 2-3
+PASS 2-5
+PASS 3-1
+PASS 3-3
+PASS 3-5
+PASS cold 30
+PASS live 3
+PASS absent 1
+PASS serial-dual 1
+PASS burst-pair-1 1
+PASS burst-pair-2 1
+PASS serial-revoke 1
+PASS serial-locks 1
+PASS serial-permission 1
+PASS m7delivery-journey 11
+PASS m7delivery-mixed 1
+PASS m7delivery-permission 1
+PASS m7delivery-locks 1
+PASS m7delivery-perf 31
+1 revision 2 us 209129 companion 1 serial 8ecd55a6e30acf28a20cc7342e05ff545e9d4312f150fd48c4019287188f8583
+2 revision 2 us 227611 companion 1 serial 4e28f3c5b74dbea7e34b994b46517856702d53a72d3ced440d4977853964d40f
+3 revision 2 us 187820 companion 1 serial 84f91e5b77b63d43045a72307a20ee5dd98da44a548fbdeb39c833787b6bb6e6
+4 revision 2 us 201386 companion 1 serial e68e7b6e44bc16f3ee1fde265efcf700c0b9a42a1e308dc4c71839ba6817f20b
+5 revision 2 us 226566 companion 1 serial c857b815015c30341a46f75e84110ac4da4331548f94a759212377c7d61b7aeb
+6 revision 2 us 240811 companion 2 serial 3dbe6ad66e68b748e54c19cf2726cd10e5a20dbe30bcfbc5dc34c777714fd0d5
+7 revision 2 us 188288 companion 2 serial 150893c488bb15910bea349b28876d7a4a2c9cc4c0da70bfc0902db12594344f
+8 revision 2 us 219903 companion 2 serial 602f86d35622f0ff92e4dfe1a697a584c3e1383c7f423421ca0b5a0417e7d570
+9 revision 2 us 255580 companion 2 serial 4bebf1632ccd54c7393b0cc7e64ee976a11474bd1bde3173c3610abb0fa24a10
+10 revision 2 us 173893 companion 2 serial c46dbeb29b6b22a0834216c5e9c437c3cc230bdc0a641e2348989099f7a5c74e
+PASS rounds 10 median_us 214516.0 max_us 255580
+cold seconds 30 missing or failed 0 median 33.473 P95 34.599 max 35.196
+resume seconds 30 missing or failed 0 median 3.053 P95 3.331 max 3.368
+switch seconds 30 missing or failed 0 median 4.081 P95 4.697 max 4.718
+m7delivery-1-1 serial e3657551984e0dd0f0d3494ab0f0819f77f97e3f9cbb557f8d72bd5c858ffb56 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-2-1 serial be0f35d727dd5b3df2cc83040b4dcaf766d0eb1754f9e461758781b1f7c3e1de fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-3-1 serial c06e747f1fbccf770ee606c41c6e5764bc17519e9ea96247f88fb44330faa924 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+1 median last instance frame/edit seconds, total PSS and available MiB 14.268 19.788 362.17 2653.53
+m7delivery-1-3 serial f65f9ae8f7d0a4cc8e4c42c956c00f5f25b3850f91e72723780402c61b87e394 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-2-3 serial 17ed9904f8708e04a7e6b0fef78d810998f78329695fe45a4d96c83c7bd19c8d fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-3-3 serial bd9ec99ddbe17f0db0733aa0be43cf0c47af4a58b68bf5318496d54265f95ea7 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+3 median last instance frame/edit seconds, total PSS and available MiB 8.915 14.39 624.22 2375.18
+m7delivery-1-5 serial 329cd70868c42a160c5181e3a1f93ada98c89b5eab10ac27820fe097ebdaa28a fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-2-5 serial 905d248c13b50031e7c39975c48e65d212160dcf5f6cc6786969b85853dbe85e fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+m7delivery-3-5 serial 032060fb3ef70011f47b53800bcae87811f373560c6eeb4656efb95a13e51ea9 fixture disk aef48eebae698a2a1a6d6593bd886bca0397f19819f7b4ffebb617c560046463
+5 median last instance frame/edit seconds, total PSS and available MiB 8.636 13.967 882.1 2080.31
+Filesystem UUID:          cb18b76e-4637-47e5-b6d2-a14bf86a0234
+Filesystem created:       Fri Dec 18 14:22:05 2026
+Directory Hash Seed:      7149d55c-4065-43c2-b5ea-c00d932a8a09
+Filesystem UUID:          8160806f-6e07-49f6-9967-b1cb55d0d206
+Filesystem created:       Fri Dec 18 14:24:59 2026
+Directory Hash Seed:      ccd2bc4b-024b-456a-b46c-6be5ff93efa6
+notes OK 307c7803d85e3450fef2cde1160cbe262c6c31d726b0c2ac9de3637571fec8a0
+newline BAD_SIGNATURE f6b7339f6d15685ae1c0547a86ef3c6479f01eb4562a76ec7414808962d595dc
+script RESOURCE_MISMATCH 9884bfbee60e5e0da45eae603d8a6b45266fdab6b8decdcf7797953521fd05bb
+react OK 81820d8c6912722eb28d2b435f884664e5338a5e67518c509484591e44f91e56
+vue OK 41023e3ab40bf8908e54ef3e13c363bf49709740848d8fee77aefd242135014c
+flags BAD_CONTAINER 4fae35157cf88905395cf8ca26ced8debcae500a2c02fb7c5072ca1208723ba3
+method BAD_CONTAINER 183af7cbe31c1f4e110b57e66e7d24a08204fc313de7efe4345ff6f0e398fd78
+localname BAD_CONTAINER 73d5632342aa9cf3ece5d9c47087d19715ea028fda6fdc776b4bd66e586bb616
+crc BAD_CONTAINER c420d2f4ebd61c974134dc1de8320c6cd0907359d86e8ad495f1b89ea7ca17cc
+link BAD_CONTAINER 4f1c2480efbc0f55405c813f8cbfd5f255aebf41652e412b7b3261559b8cb3d6
+overlap BAD_CONTAINER a044b41d80cc7fc6400bf5b5d46cd69aa3dc41c0661231a8b9d1c6ab3cd5882d
+extra BAD_CONTAINER 3f891f592c0477b9db43d5e5c0e5f53ea34360ab5b86e3a3721a36b12ac45635
+zip64 BAD_CONTAINER e074d9d3d29dc4ec1ea51d7a2c097d4c2d3c54b51dd720da8399e9e7200bfab4
+trailer BAD_CONTAINER f15b2caff356a43cdb284ffffa5e65993f72f891018882adbb5b8500222216aa
+prefix BAD_CONTAINER b81b1a90b8c95af8bf9ff0a4565a754f325fff080f972c7ee0f7fdcfb1a52d19
+traversal BAD_CONTAINER 91858db604e4e9536ad19892dfa2067248821c644ca8a1aad67070b41cf4b3b6
+collision BAD_CONTAINER 3cd13cc41f9b27757a1a9413ce3dbb859d0ce35bd74391ebbc429415c886f6d8
+absolute BAD_CONTAINER 0084fa249c4073fae895a629b2cfad45a93dcfc6ba87046d54f4043b9f685ea7
+native BAD_MANIFEST 2a668a67ee17ab036d5222195542fef69fa7f2f1737923b99ef60b54fad8ccfa
+directory BAD_CONTAINER 119353ea216bda59e6c6f67e1bd6cbcca652b334502caeedda6af44162852ecc
+backslash BAD_CONTAINER e58247cf6ef078a34dcf2ff49222d0a62813f034658dc3c8f8a37f1c120e1865
+percent BAD_CONTAINER cf11c0459fa35817b371ec93cae4163dfcac331a6bfe8fd6edee12fbb3d9bddb
+duplicate BAD_MANIFEST 5c6f4fd3e996c1c147aff642c1a8300ef4ea2019f306636de528153ec03926bd
+nested BAD_MANIFEST 344d9b428bfe063145e006d5a542e9acd05e009bed5d66d88313b146822d3f79
+bom BAD_MANIFEST 9236bb4e073b69204a77f59aa59d97143a4f0a80b6bd3bd4e06a8fc528e178ab
+encoding BAD_MANIFEST 3c23ff8b8ba59795ba749e19701f7fd9cdf5b43c20ca32087eab4c25cdf3a6dc
+number BAD_MANIFEST a5c34f0a5fb217fcbdb3d4e48889d57855ffdf4c81831005578ff6caf729dcb2
+origin BAD_MANIFEST 877f6765caa8654f3d353e0a6454115e2164f998a37475c8c83e3c365e51d737
+null BAD_MANIFEST aa786a217c4f62c1cd5827d32be45ba291be2378261ae3e74a24a22cae1c9c23
+permission BAD_MANIFEST af3d9bf9d50e8d26792028ceac1953856939befa2acb0197294a40a2a0bd2629
+unknown BAD_MANIFEST c79abf7d8d21c3696e45b16428be5ba819713c32bb44ef93318055bf9ff1439b
+bidi BAD_MANIFEST ba4ab1430741bca46032676847757c874e7aa8cf3389c7f704df1e3278ddb69f
+order BAD_MANIFEST 05a82342b2f5376c95306272eb639c295c28bce59acadf7b50cb5169d094ce29
+type BAD_MANIFEST 778233d6e3f343b944e7e1fe43f3bb2b3ccdbd56a8f86f3793535209a10a9080
+wrong_icon RESOURCE_MISMATCH c434271ff68f9f9fd4e757a284168f4dd3dc38a41cf725f55e36eabc4d9eb7de
+remote RESOURCE_MISMATCH 760c7a4324bd46a6e8bdce4c93620be83d070ee1d83bd338064ed3d7d0509fa6
+index_missing RESOURCE_MISMATCH d30e25fcc5cb5f0878046f533b3c34c0f0865531f049aac783cf3ff1f0bde206
+api UNSUPPORTED_API eccc6bf42f249a3e29618aab972f184f594e2f6d77503fd36228dfb77778c59b
+unknown_key UNTRUSTED_SIGNER bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+revoked UNTRUSTED_SIGNER bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+scope UNTRUSTED_SIGNER bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+purpose UNTRUSTED_SIGNER bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+same VERSION_CONFLICT bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+upgrade OK e669a6e1bfb63c4fccdfe0bb56ad4858b07d53250856aa5f8c803822cdbc3f70
+downgrade VERSION_CONFLICT bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+swap SIGNER_MISMATCH bc60539ff16d0157441c367f904392af608d614c475b5dcd20e6d00f32c4114f
+manifest_max OK 0989989acb81f08d72c6f1b9418860b060051366c959d726bdf379ddd53b2d06
+entries_max OK f057678bbd6ab43f51043aae49c01c86e09ec66cc7d4ad0ff25dee20ef38af32
+single_max OK f9d4d28de4b0839a78110cdf1e2c591293e9a7546694d765d148dba4302d36ad
+total_max OK 4f513ce6329334aa8dc8ebe92c6c5038b692ba99bfb512769abd752fd9a1e562
+archive_max OK 5740aef93469abbd94cc6ef5a5c3435e2d26744ab2170950309c1865821ed50d
+manifest_plus LIMIT_EXCEEDED 0c3ae27eca260d48c4d58c5571e4acf8799e22427d6fe7729dbf8866ae65c65e
+entries_plus LIMIT_EXCEEDED 11a840fc987aafc4f9db87df665615cf772a0ce6cad46519e575bd6e65a4adb7
+single_plus LIMIT_EXCEEDED b13fa145ba6b9f65d683aa531ed3dfb5994d8c72c0d11433ff58dc20418e6b37
+single_lie LIMIT_EXCEEDED 78635bdcfe82b604597d22aae901a496cb37709affeff17a0f166da6f15202f1
+total_plus LIMIT_EXCEEDED 99b31b5c7bfb822e6d6a95e3cd0dac9ff9e0d32d88c05dc71533d7019b3dc826
+total_lie LIMIT_EXCEEDED b8bf68b51513b15401449fb84739730b5545b278f6d20d84a39fcf467b08281a
+archive_plus LIMIT_EXCEEDED f93aabf045715852cde13fc99c223f5b5e377b38c697c50df56574af53775ebf
+03-C validator PASS 58 x3
+lab
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+4cf45c776182c81bd58bffeff79606adc39422fdebdb1d64a869cbcaf1423553  root.raw
+a
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+2c079823083b29990c036d1a26252329aa71c95298891672e64177d169cbfe09  root.raw
+dev
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+219ddb0e685cf5e462e39d5dafce311ecce2e1a3c6723001baa584915bfd08eb  root.raw
+check/image
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+78aaeeba01770432238d3aed5d8eb4074ac3beffac1537cbc23daa3718d4a205  root.raw
+d2189dfbc0f46dfa95a7a97befe1707033330a5168381f308b165d9e5304350d out/m7final/lab/release/desktop
+1d418b7f9573750b58d307af5e4a279337c03ae0e82dba905ad8c1c14078b5fc out/m7final/lab/release/taskd
+34108d0d8a395d29649b36da2cf09b8f10f3c255c53b7ba66f606113b753a6e6 out/m7final/pair/media/1.vapp
+0b180af518153a41886983b31582c9f0ddd76f3aaf54dfa3b17dd55d3b17484b out/m7final/pair/media/2.vapp
+740c1d2cc0f99ec75a8c77c465200995b09e045e49ec63baf4c336a9d26548e2 out/m7final/serial-cut/media/1.vapp
+78a021231e5dd890dac24d1ae59c78e27b2946b45fe49f7fcfc762380cca405d out/m7final/serial-cut/fault-service
+53383f0ca981b8ddc80aa08159c85b7abf4a7cd20cfaf79aee3e87c37ac86899 out/m7final/check/fault-1/host.log
+a97cc136cf743e0f68097d7927f0c6143c2cf9899b408e41944bfcd4771cef53 out/m7final/check/fault-1/serial.log
+PASS faults 1 reconnect=2 recovered=4 limited_seconds= 25
+5bbae94cfcb0ed12fb479d6584d3417d64472aff9111839ecc154ed90d883ccf out/m7final/check/fault-2/host.log
+9c39c6f146b8e74fda47c23801fc2f561c1372d1b5fde88c5f08b16609db4e1e out/m7final/check/fault-2/serial.log
+PASS faults 2 reconnect=2 recovered=4 limited_seconds= 26
+b84c90118b41738676818a477e2a8428ff02d5726ba588ae9f3c50178a945f5a out/m7final/check/fault-3/host.log
+b77c491dfaab92df97658ac545661fe03daf27cf248d1aa245f0209b7458cbfc out/m7final/check/fault-3/serial.log
+PASS faults 3 reconnect=2 recovered=4 limited_seconds= 26
+a95c86c2c9a1574b8b3b9ba31587c6a1a0074edad0cccefcb77addaf76007e12 out/m7final/check/serial-1/host.log
+0029080055e0545d143adf7da564202110ebbb5c33854092adc44192433d0ed3 out/m7final/check/serial-1/serial.log
+PASS bridge 1 rounds=20 contexts=denied exit=closed
+0ad0d6d1d94b0e109c91523786aac78c5717be5f8485015ab44e90ed63e16677 out/m7final/check/serial-2/host.log
+3385ace7636611a3e5acedf9c87755798ac1d92e6c1ed070a80419227e4ad1f3 out/m7final/check/serial-2/serial.log
+PASS bridge 2 rounds=20 contexts=denied exit=closed
+937f8bc8cf633c8f8b04f7cc20afb9500e82a1f226626f66f09ba7ef9c380a10 out/m7final/check/serial-3/host.log
+d26f6ea363b7c7a4c9df79c888d70aef75d3c27abd8a8e482136373a437bff5f out/m7final/check/serial-3/serial.log
+PASS bridge 3 rounds=20 contexts=denied exit=closed
+51d4dc5f1ecbfb0ef1fade695fba1e8a8b915e67c1584833ac7a1f28aaf0ef83 out/m7final/check/serial-4/host.log
+32ecdaaa0f9121efe39b2d90228a4ba4c93565485d481858a419c21cdb5843ae out/m7final/check/serial-4/serial.log
+PASS bridge 4 rounds=20 contexts=denied exit=closed
+43cd454f1e32f7af27f2280e966e184faa1ca43193ad6594ecfa94771a85821f out/m7final/check/serial-5/host.log
+17c35db14fce61844d684bdec59d22bb6226a92dacec59f314946d07e172f6b4 out/m7final/check/serial-5/serial.log
+PASS bridge 5 rounds=20 contexts=denied exit=closed
+69b0f62e462edfe9d2a7c2313dadcf95aec4112813d0dda114c4586723e04f12 out/m7final/check/serial-6/host.log
+1e352b700b6bd07d32d764beb2c26176c0645054d00f15c6c9447557bf01dd4e out/m7final/check/serial-6/serial.log
+PASS bridge 6 rounds=20 contexts=denied exit=closed
+3217754d36dee949e19d82cfeb1a7c8ecf9fa1a11abc421211af8e7c98d905fa out/m7final/check/serial-7/host.log
+664d2afe45c3e5ef63753175ea67570ed287f1755e516f070ff7d5b13177896f out/m7final/check/serial-7/serial.log
+PASS bridge 7 rounds=20 contexts=denied exit=closed
+e27e2db62ae4fca83f0cae7af26d09b6e1a1c8aef251a8c9626e9f9d4b25adbf out/m7final/check/serial-8/host.log
+ce83c15202b41563d77b70c0401d373da4b6bc150e16984e63cd5730547a006a out/m7final/check/serial-8/serial.log
+PASS bridge 8 rounds=20 contexts=denied exit=closed
+5d0a8b3ff3f73e8f79808a60fd6e3f1ea7946f3c909a4390fa90146bd4f11cd7 out/m7final/check/serial-9/host.log
+d20a3c904f532a8ab203849db40b2bc58d0dbaa848232bd19fabab03938128b2 out/m7final/check/serial-9/serial.log
+PASS bridge 9 rounds=20 contexts=denied exit=closed
+9d6b364b27cc80be3017f77a968c3effaaad68fd1e18dc19e8516eda240d894a out/m7final/check/serial-10/host.log
+3f616f1265d07f8d7429e3d3824075abd1d06045cc19f77cce1065b23023b065 out/m7final/check/serial-10/serial.log
+PASS bridge 10 rounds=20 contexts=denied exit=closed
+9a361a2a74161d2c7883717ab88f7502429aec6e69bbcb6729b03bcdce9f5e41 out/m7final/serial-dual/batch.log
+d287bdace57dfde43ddea77a942ba808f0b51ef16f26c0b76da2d603c1c1e56a out/m7final/serial-dual/1/host.log
+12cedfc5e6e9f087ea1897ef48cfefff3fdad5fb4b1f249fce8ffebefdcba764 out/m7final/serial-dual/1/serial.log
+PASS seed 0 A 1 CSP fetch/worker, private record, restart, stale handle, JPEG baseline
+PASS switch 1 B 1 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 2 A 2 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 3 B 2 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 4 A 3 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 5 B 3 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 6 A 4 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 7 B 4 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 8 A 5 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 9 B 5 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 10 A 6 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 11 B 6 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 12 A 7 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 13 B 7 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 14 A 8 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 15 B 8 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 16 A 9 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 17 B 9 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 18 A 10 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 19 B 10 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+PASS switch 20 A 11 CSP fetch/worker, private record, restart, stale handle, JPEG foreign blob/epoch denied
+115a38ee36d4bf6178b4c9fe3055f23f058037be898e67314d1cd72a5785ff92 out/m7final/serial-revoke/batch.log
+cff95a34480d02f0bfb84e41e199b306b8dc7ed825ade6e4c15a1864d66f53b9 out/m7final/serial-revoke/1/host.log
+5a8dd42f9229d68aad7fd40efac08f56d4c22f234f299738c25a4c057e2a8c0d out/m7final/serial-revoke/1/serial.log
+PASS revoke 1 EXPIRED
+PASS revoke 2 EXPIRED
+PASS revoke 3 EXPIRED
+PASS revoke 4 EXPIRED
+PASS revoke 5 EXPIRED
+PASS revoke 6 EXPIRED
+PASS revoke 7 EXPIRED
+PASS revoke 8 EXPIRED
+PASS revoke 9 EXPIRED
+PASS revoke 10 EXPIRED
+PASS grant again, read and release
+9da63ce81174058dda820f3444e4b29b1a1c9250e4f816fccca674ce67709a66 out/m7final/serial-permission/batch.log
+731f41f9a8a5b96e3d3be395a58bf7d378e8556a592476e230f34ad93fd44139 out/m7final/serial-permission/1/host.log
+4e19f97f117edde2474c17cf6a7fbb5ab73c6782d4dc07473e9285381c525fd8 out/m7final/serial-permission/1/serial.log
+PASS deny=10 background=10 lock=10 grants=0
+8508ac2c9bbfc66edff72f5b3324449a040ba7df3e83d12ef2b0caf043225e53 out/m7final/serial-locks/batch.log
+a5cfa38b567c54d5e09bd849502e927914531d9bb6c9a6b93b7bd0369cb11a62 out/m7final/serial-locks/1/host.log
+67083f8e19c8e641c6a450f31f5024db4d98176ab592dd2f605ffab48cc5d30f out/m7final/serial-locks/1/serial.log
+PASS switch lock=10 resume lock=10
+c313c99220c15b795c97f20e818e78b6a978a31278c87e6450500a8c7c12e866 out/m7final/cold/batch.log
+140c570f785ac1b7cb0b6a33882997ced65e76fb9b81ce6121d99cec35d5b7f3 out/m7final/cold/1/host.log
+f3062b00f34c251d9c418bee9f93abf8d57a37ed9f4fcb904f78a05843c9ea0d out/m7final/cold/1/serial.log
+a9c33d1e8f0265f38340856971c7e31c8c4d9dcdd01334c4c243864aacb9083d out/m7final/absent/batch.log
+77eb22bb3c4189682cad3bff7d10ec4d73f0382032517e000678fd639b86a5f2 out/m7final/absent/1/host.log
+45ec8af9bfbd06c2528e4c16bdd4bb9cba03f0e99739036e3956015b44a01be6 out/m7final/absent/1/serial.log
+f9b2203c15e3e285327dca74e0524fa478a51b870408f5806628baf41f9f557b out/m7final/absent/1/absent0.png
+f9b2203c15e3e285327dca74e0524fa478a51b870408f5806628baf41f9f557b out/m7final/absent/1/absent1.png
+f9b2203c15e3e285327dca74e0524fa478a51b870408f5806628baf41f9f557b out/m7final/absent/1/absent2.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent3.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent4.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent5.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent6.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent7.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent8.png
+b198e0f3a1cc3a8178498fa7f119156b3245159f64dc6ea16f0cbb3077cd80cc out/m7final/absent/1/absent9.png
+PASS normal cold boot, absent camera requests=10 grants=0
+unpack-1-recover V4 CHECK seq=54 version=1 PASS
+unpack-1-again V4 CHECK seq=54 version=1 PASS
+unpack-2-recover V4 CHECK seq=56 version=1 PASS
+unpack-2-again V4 CHECK seq=56 version=1 PASS
+unpack-3-recover V4 CHECK seq=58 version=1 PASS
+unpack-3-again V4 CHECK seq=58 version=1 PASS
+unpack-4-recover V4 CHECK seq=60 version=1 PASS
+unpack-4-again V4 CHECK seq=60 version=1 PASS
+unpack-5-recover V4 CHECK seq=62 version=1 PASS
+unpack-5-again V4 CHECK seq=62 version=1 PASS
+before-pointer-1-recover V4 CHECK seq=64 version=1 PASS
+before-pointer-1-again V4 CHECK seq=64 version=1 PASS
+before-pointer-2-recover V4 CHECK seq=66 version=1 PASS
+before-pointer-2-again V4 CHECK seq=66 version=1 PASS
+before-pointer-3-recover V4 CHECK seq=68 version=1 PASS
+before-pointer-3-again V4 CHECK seq=68 version=1 PASS
+before-pointer-4-recover V4 CHECK seq=70 version=1 PASS
+before-pointer-4-again V4 CHECK seq=70 version=1 PASS
+before-pointer-5-recover V4 CHECK seq=72 version=1 PASS
+before-pointer-5-again V4 CHECK seq=72 version=1 PASS
+after-pointer-1-recover V4 CHECK seq=74 version=1 PASS
+after-pointer-1-again V4 CHECK seq=74 version=1 PASS
+after-pointer-2-recover V4 CHECK seq=76 version=1 PASS
+after-pointer-2-again V4 CHECK seq=76 version=1 PASS
+after-pointer-3-recover V4 CHECK seq=78 version=1 PASS
+after-pointer-3-again V4 CHECK seq=78 version=1 PASS
+after-pointer-4-recover V4 CHECK seq=80 version=1 PASS
+after-pointer-4-again V4 CHECK seq=80 version=1 PASS
+after-pointer-5-recover V4 CHECK seq=82 version=1 PASS
+after-pointer-5-again V4 CHECK seq=82 version=1 PASS
+migration-1-recover V4 CHECK seq=84 version=1 PASS
+migration-1-again V4 CHECK seq=84 version=1 PASS
+migration-2-recover V4 CHECK seq=86 version=1 PASS
+migration-2-again V4 CHECK seq=86 version=1 PASS
+migration-3-recover V4 CHECK seq=88 version=1 PASS
+migration-3-again V4 CHECK seq=88 version=1 PASS
+migration-4-recover V4 CHECK seq=90 version=1 PASS
+migration-4-again V4 CHECK seq=90 version=1 PASS
+migration-5-recover V4 CHECK seq=92 version=1 PASS
+migration-5-again V4 CHECK seq=92 version=1 PASS
+before-commit-1-recover V4 CHECK seq=94 version=1 PASS
+before-commit-1-again V4 CHECK seq=94 version=1 PASS
+before-commit-2-recover V4 CHECK seq=96 version=1 PASS
+before-commit-2-again V4 CHECK seq=96 version=1 PASS
+before-commit-3-recover V4 CHECK seq=98 version=1 PASS
+before-commit-3-again V4 CHECK seq=98 version=1 PASS
+before-commit-4-recover V4 CHECK seq=100 version=1 PASS
+before-commit-4-again V4 CHECK seq=100 version=1 PASS
+before-commit-5-recover V4 CHECK seq=102 version=1 PASS
+before-commit-5-again V4 CHECK seq=102 version=1 PASS
+after-commit-1-recover V4 CHECK seq=105 version=2 PASS
+after-commit-1-again V4 CHECK seq=105 version=2 PASS
+after-commit-2-recover V4 CHECK seq=108 version=2 PASS
+after-commit-2-again V4 CHECK seq=108 version=2 PASS
+after-commit-3-recover V4 CHECK seq=111 version=2 PASS
+after-commit-3-again V4 CHECK seq=111 version=2 PASS
+after-commit-4-recover V4 CHECK seq=114 version=2 PASS
+after-commit-4-again V4 CHECK seq=114 version=2 PASS
+after-commit-5-recover V4 CHECK seq=117 version=2 PASS
+after-commit-5-again V4 CHECK seq=117 version=2 PASS
+cleanup-1-recover V4 CHECK seq=120 version=2 PASS
+cleanup-1-again V4 CHECK seq=120 version=2 PASS
+cleanup-2-recover V4 CHECK seq=123 version=2 PASS
+cleanup-2-again V4 CHECK seq=123 version=2 PASS
+cleanup-3-recover V4 CHECK seq=126 version=2 PASS
+cleanup-3-again V4 CHECK seq=126 version=2 PASS
+cleanup-4-recover V4 CHECK seq=129 version=2 PASS
+cleanup-4-again V4 CHECK seq=129 version=2 PASS
+cleanup-5-recover V4 CHECK seq=132 version=2 PASS
+cleanup-5-again V4 CHECK seq=132 version=2 PASS
+uninstall-1-recover V4 CHECK seq=135 version=0 PASS
+uninstall-1-again V4 CHECK seq=135 version=0 PASS
+uninstall-2-recover V4 CHECK seq=137 version=0 PASS
+uninstall-2-again V4 CHECK seq=137 version=0 PASS
+uninstall-3-recover V4 CHECK seq=139 version=0 PASS
+uninstall-3-again V4 CHECK seq=139 version=0 PASS
+uninstall-4-recover V4 CHECK seq=141 version=0 PASS
+uninstall-4-again V4 CHECK seq=141 version=0 PASS
+uninstall-5-recover V4 CHECK seq=143 version=0 PASS
+uninstall-5-again V4 CHECK seq=143 version=0 PASS
+V4 CRASH PASS
+V5 RPC 1 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 2 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 3 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 4 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 5 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 6 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 7 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 8 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 9 background lock revoke-before during after bidirectional restart PASS
+V5 RPC 10 background lock revoke-before during after bidirectional restart PASS
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/m7final/a/packages.txt
+8ab8c89b44fda06f754a118ef46e75ce3d2e4a466fe5bb9fac1ceffc943c6fa1  out/m7final/a/components.sha256
+e6eef87b1976e3fa503fae52054e5d6ac4f5aeb7282131618d96a6819898f86f  out/m7final/a/SHA256SUMS
+1557a7f350b62e9a0154d3393057bacd9bee844fd2ddc70b97b0461013ae7ac8  out/m7final/b/packages.txt
+8ab8c89b44fda06f754a118ef46e75ce3d2e4a466fe5bb9fac1ceffc943c6fa1  out/m7final/b/components.sha256
+8ede0cade4501efc0ce3b4736db290a030ee32d9b8e82165ae9110a997e48399  out/m7final/b/SHA256SUMS
+d4886105cf0cf1eb62b0cca2c8830a65c91e00b3b09b3a029ac1f8a0fcca5e3b  out/m7final/frontend-a/frontend.sha256
+d4886105cf0cf1eb62b0cca2c8830a65c91e00b3b09b3a029ac1f8a0fcca5e3b  out/m7final/frontend-b/frontend.sha256
+008385227875c3d6901442fa580b29614d64c9a29bdc20c368b051d132b803f7  out/m7final/builder.log
+b14252dcb61962bf13608ac3b11e69d23f49232e187744b374b69f13c4e36196  out/m7final/verify.log
+c648785ff11adb26538d5c581b734693d4bd50951e82a7cd7de23ac363ee6777  out/m7final/lab.log
+3317bc836ed60a8145b12b20dd99fb9c39f7232d405bad51aca642c7e6c7f98a  out/m7final/a.log
+3d01c50580e4c8ebae8a6210e10f507f1503ed48e9c2770a10fd7e8b69963c9a  out/m7final/b.log
+d71a71b62dc2759d486c4babce0f44dd6467471decd9ca2ceb9ec8d1d48ba0cb  out/m7final/kitcheck.log
+9a0792bc2f5ac306d2138e1fe3de356affa6aee560bcab766ed0d2e2bc3cf32f  out/m7final/serial.log
+0b4e6feede85f8e5a133ff0dd9ecda7a0690eaa6bb773ee35432c6b72e5b6333  out/m7final/permissions.log
+ece0b325d476eb2cb04e50a289e8c853e616b19bad8295e6ece502d00e369ff8  out/m7final/recovery.log
+5808af726e30c4335c9c617565fb150cd8852144c80fa0401074778f92ae833a  out/m7final/recovery/rounds/after-commit-1-again.log
+369a8d67a1cf9f3eefd331c1cc70e0b1b0391ebc40d42cd2b21924c7a8550304  out/m7final/recovery/rounds/after-commit-1-recover.log
+694ee93877035603fc7f7975f13a4e3273fd90dd17e1e3657615558622c3ff7c  out/m7final/recovery/rounds/after-commit-1.log
+a7e4b761888efb586fbeb07c9d0ae326a43586323649e8817dd9e25e6b12d488  out/m7final/recovery/rounds/after-commit-2-again.log
+de94067920b9a9b3d053f8f27cc99c01fb27d04c545c305ff0bc5a1091775cee  out/m7final/recovery/rounds/after-commit-2-recover.log
+694ee93877035603fc7f7975f13a4e3273fd90dd17e1e3657615558622c3ff7c  out/m7final/recovery/rounds/after-commit-2.log
+221925ad52e0eb9ea0e74ed0136d8b291733e568a52ec102d2ba3029e268a8f2  out/m7final/recovery/rounds/after-commit-3-again.log
+989b669afd2827ffedaee3bf5a4ccbf284462b7758c373d5eb036d8ec8ccde23  out/m7final/recovery/rounds/after-commit-3-recover.log
+694ee93877035603fc7f7975f13a4e3273fd90dd17e1e3657615558622c3ff7c  out/m7final/recovery/rounds/after-commit-3.log
+8ee6bf73d3cb9b5431f57dbef6836f50c49a7625ec6161a1a0f66ce1a5d4fb94  out/m7final/recovery/rounds/after-commit-4-again.log
+5284d4ae81e28d279bbad0d51a899c7915effe8f23e426e060f6057a8bd86b2c  out/m7final/recovery/rounds/after-commit-4-recover.log
+694ee93877035603fc7f7975f13a4e3273fd90dd17e1e3657615558622c3ff7c  out/m7final/recovery/rounds/after-commit-4.log
+4465ca66a98472f1f78fd5462f6e5b79b0054c8945cd343af0ebf7b42f48ebb0  out/m7final/recovery/rounds/after-commit-5-again.log
+a1753bd33a71ef39387a279194fa0edfdd84380e043cbd99d4d3a9879891f17f  out/m7final/recovery/rounds/after-commit-5-recover.log
+694ee93877035603fc7f7975f13a4e3273fd90dd17e1e3657615558622c3ff7c  out/m7final/recovery/rounds/after-commit-5.log
+822162f7277a4a6e4e8a47bc2327ea00da98fb93b7283d2bca2e3c7377bee49a  out/m7final/recovery/rounds/after-pointer-1-again.log
+f73b261cf4d29751b6907d0e0296509eec197c34ee1e520d7b019598cac031a2  out/m7final/recovery/rounds/after-pointer-1-recover.log
+3bdc47f565ae70355401757c85bc48babfc051b0af8325f34cc01a5db08943b1  out/m7final/recovery/rounds/after-pointer-1.log
+23157db8717773e66f383285cf342d561a59da83f1c947bf4f4d6365f5b23ac8  out/m7final/recovery/rounds/after-pointer-2-again.log
+9278963538f46d175d1f0f264a8c3fa90ab4b06b602691035704637afec3be3e  out/m7final/recovery/rounds/after-pointer-2-recover.log
+3bdc47f565ae70355401757c85bc48babfc051b0af8325f34cc01a5db08943b1  out/m7final/recovery/rounds/after-pointer-2.log
+63c14e569521018c5dc15e1feb19a97799106bfb02493e08ae0a67bff088eead  out/m7final/recovery/rounds/after-pointer-3-again.log
+79bb1cc0a6e48a2229d84c482166cd3fb459b4a758059c2273b728422a8a4ba7  out/m7final/recovery/rounds/after-pointer-3-recover.log
+3bdc47f565ae70355401757c85bc48babfc051b0af8325f34cc01a5db08943b1  out/m7final/recovery/rounds/after-pointer-3.log
+e1d9ef40dc050829fda94559ffcd62816cb1742d9239ed57b0c04a975bf39381  out/m7final/recovery/rounds/after-pointer-4-again.log
+26d860ae1532e68c74a42dbe723562b0cbe6194219411e15f02b1115c03c88d6  out/m7final/recovery/rounds/after-pointer-4-recover.log
+3bdc47f565ae70355401757c85bc48babfc051b0af8325f34cc01a5db08943b1  out/m7final/recovery/rounds/after-pointer-4.log
+d014ffe8717f7f13788b5571f01b091675ab481e7cfda2b64963887b62a47a73  out/m7final/recovery/rounds/after-pointer-5-again.log
+89d30e23c737a9963904a95519c94b3abbdd4c884ca6ddb15673c84110d61fa9  out/m7final/recovery/rounds/after-pointer-5-recover.log
+3bdc47f565ae70355401757c85bc48babfc051b0af8325f34cc01a5db08943b1  out/m7final/recovery/rounds/after-pointer-5.log
+38c8648da1cca151c13989f140ac78655d148afdff536bff14742b20ef2ccab6  out/m7final/recovery/rounds/before-commit-1-again.log
+b8e0c8bdd4ab9c76d6409c52581b199fa1241836370e4a1f04f266e4342f858d  out/m7final/recovery/rounds/before-commit-1-recover.log
+bb12b1073dd6cc4b6554db25150baeff8917425ed06e9ea44818d106b96b7409  out/m7final/recovery/rounds/before-commit-1.log
+5b2d18d7aea79f21774840ec103e00b32a3a9217e4a4fa896a87ebf804c3d774  out/m7final/recovery/rounds/before-commit-2-again.log
+fb8f7d493d42ed9c5108ac749cadd158e62b409f87b5c2890aed6dd56dc474f3  out/m7final/recovery/rounds/before-commit-2-recover.log
+bb12b1073dd6cc4b6554db25150baeff8917425ed06e9ea44818d106b96b7409  out/m7final/recovery/rounds/before-commit-2.log
+3f3ac586ca3d839afe8842c9e079cebcf5317406578f3fcc7fefec7cea5dfca8  out/m7final/recovery/rounds/before-commit-3-again.log
+f80247171828f42876da9b08edd0e79a181812ad5ba92c123d3d232e471b77e2  out/m7final/recovery/rounds/before-commit-3-recover.log
+bb12b1073dd6cc4b6554db25150baeff8917425ed06e9ea44818d106b96b7409  out/m7final/recovery/rounds/before-commit-3.log
+9d6845781be772b660c5e28846ce07c3823805c1e16e6f3b8a71153876e6091a  out/m7final/recovery/rounds/before-commit-4-again.log
+1b5b460e913d9dc48a80c6ca6329b8cbc13e50fcb02bb7a520a0f2cb3aa0ce2e  out/m7final/recovery/rounds/before-commit-4-recover.log
+bb12b1073dd6cc4b6554db25150baeff8917425ed06e9ea44818d106b96b7409  out/m7final/recovery/rounds/before-commit-4.log
+d8d305be3bb9982ef39f00d2606fa45efe86d527f836c145bb79c240f9704387  out/m7final/recovery/rounds/before-commit-5-again.log
+c89510db002ab16c237f1231afb4cb51127f72ac073bca7bc7049cb2d85d035c  out/m7final/recovery/rounds/before-commit-5-recover.log
+bb12b1073dd6cc4b6554db25150baeff8917425ed06e9ea44818d106b96b7409  out/m7final/recovery/rounds/before-commit-5.log
+f49a0b6751f9801f13728a7708db543f5d823e826d1b2b46edc612ec1437de9f  out/m7final/recovery/rounds/before-pointer-1-again.log
+4a2956a1321d817f10278f5455aa27779d1200ef1b809b785001ea3fae21152b  out/m7final/recovery/rounds/before-pointer-1-recover.log
+68525073268b5c11fada9190c5f921b62644d99caf86970dbce9ded8bb26d5ac  out/m7final/recovery/rounds/before-pointer-1.log
+13466cb028147829dfc1a2349fecd52f8b5585a791c287866a5e99cd05995546  out/m7final/recovery/rounds/before-pointer-2-again.log
+d1789a65fef1236e22a4ef965b13682a37a63815f318729754a40de4d6b78516  out/m7final/recovery/rounds/before-pointer-2-recover.log
+68525073268b5c11fada9190c5f921b62644d99caf86970dbce9ded8bb26d5ac  out/m7final/recovery/rounds/before-pointer-2.log
+6fcc2221d5f219447b80ecb95a91086c27b4b6467337134e0d47425856e54f51  out/m7final/recovery/rounds/before-pointer-3-again.log
+99fe76b7efc8691d7e068d5acc83b895a16b9827dff9f818580d46701ba9eae3  out/m7final/recovery/rounds/before-pointer-3-recover.log
+68525073268b5c11fada9190c5f921b62644d99caf86970dbce9ded8bb26d5ac  out/m7final/recovery/rounds/before-pointer-3.log
+7acef41e555934c87f4ac4c48a886f3055d0a0294848012ee84a8dc7cf6cfd94  out/m7final/recovery/rounds/before-pointer-4-again.log
+96762a8ef446f0f2c51be59a1bd0b9257c1f97de886457d4a12bda1d824f1885  out/m7final/recovery/rounds/before-pointer-4-recover.log
+68525073268b5c11fada9190c5f921b62644d99caf86970dbce9ded8bb26d5ac  out/m7final/recovery/rounds/before-pointer-4.log
+52bf04f061e97a6eb513c7a077e1726ed9192dffda128aa3b05bfc7cddff9a68  out/m7final/recovery/rounds/before-pointer-5-again.log
+87b5484b7b0d57120be947920481a294f78c0c2123058249041bf2027557e9da  out/m7final/recovery/rounds/before-pointer-5-recover.log
+68525073268b5c11fada9190c5f921b62644d99caf86970dbce9ded8bb26d5ac  out/m7final/recovery/rounds/before-pointer-5.log
+ba725851964cb327761f97b6f87cccabf38e7c2859765f0b6822b229a81ab4d4  out/m7final/recovery/rounds/cleanup-1-again.log
+81745a7fabc04e266b057dd97a40eb74f500319d41a594f2dbc75664fa5e7315  out/m7final/recovery/rounds/cleanup-1-recover.log
+777c35f1976416020d82a785fab4068bfd933473fe425a8d4b7b9828e0f2b6ff  out/m7final/recovery/rounds/cleanup-1.log
+3fe65ebe477d1f441b959756d83e8109801799e126236072f1c5284ee59dc55b  out/m7final/recovery/rounds/cleanup-2-again.log
+17fd8ddf525dda157041d45164f1c09c349b9469d8c0a877e96caf677ba7598a  out/m7final/recovery/rounds/cleanup-2-recover.log
+777c35f1976416020d82a785fab4068bfd933473fe425a8d4b7b9828e0f2b6ff  out/m7final/recovery/rounds/cleanup-2.log
+1a5e0264ec744f7a292997ab7bccdf443f710f509f8515a179b53f275404d8c8  out/m7final/recovery/rounds/cleanup-3-again.log
+a6ce8cdc2ce4fbc5387fecf9f07e58fdab45c4b0adeb5a9045a3801253790216  out/m7final/recovery/rounds/cleanup-3-recover.log
+777c35f1976416020d82a785fab4068bfd933473fe425a8d4b7b9828e0f2b6ff  out/m7final/recovery/rounds/cleanup-3.log
+fa1922d78df84c6c304dcc276606031b96a214f68733e9f704bd19559bd79bdd  out/m7final/recovery/rounds/cleanup-4-again.log
+adeb094eec533a895e991986f980658f48dd8e281f354ee99adf552ec7ea88a9  out/m7final/recovery/rounds/cleanup-4-recover.log
+777c35f1976416020d82a785fab4068bfd933473fe425a8d4b7b9828e0f2b6ff  out/m7final/recovery/rounds/cleanup-4.log
+dfca9b01f34eb852c823f115af2d83d1951c1f61667e7e670a49ab31869027a7  out/m7final/recovery/rounds/cleanup-5-again.log
+cb4bb44062067e7b3c98dc0a3b8441db0b29b8cf1bb0663b932a6a9c22a6ab73  out/m7final/recovery/rounds/cleanup-5-recover.log
+777c35f1976416020d82a785fab4068bfd933473fe425a8d4b7b9828e0f2b6ff  out/m7final/recovery/rounds/cleanup-5.log
+60a3e4aab9c576b3c6abd274ee055e4c2ea6a6d32f3e4f55546209ef4c31bea7  out/m7final/recovery/rounds/cycles.log
+b62c6973a2a09c5638326a287cfbb9e5d05202feb13ca9d3376995c4a17e4417  out/m7final/recovery/rounds/migration-1-again.log
+f7873dc78ce971e59d31517ecf37fc7c6ce0f9ce827077a5c6022dc1be085530  out/m7final/recovery/rounds/migration-1-recover.log
+346a6568d0febc861ea73b7064371e30be97cd60257abb952c7c4527122e6784  out/m7final/recovery/rounds/migration-1.log
+441c8e46a7fb2261f21aa9d85e6d17cef347e727c191e533effedbbb77ffcc4b  out/m7final/recovery/rounds/migration-2-again.log
+71619da6f80a9907d061e00ed97e76efd4e90c435a1b34397af28951c9d8baf0  out/m7final/recovery/rounds/migration-2-recover.log
+346a6568d0febc861ea73b7064371e30be97cd60257abb952c7c4527122e6784  out/m7final/recovery/rounds/migration-2.log
+92c77729be74c771974da735bb3c484785504c6d9f2c310b2c26703f22522a23  out/m7final/recovery/rounds/migration-3-again.log
+e80b222834ced34372d56b4eb551f03b2acac3dc2551ff11d144f374ef35d789  out/m7final/recovery/rounds/migration-3-recover.log
+346a6568d0febc861ea73b7064371e30be97cd60257abb952c7c4527122e6784  out/m7final/recovery/rounds/migration-3.log
+5f6fbcf942fa73192c714a35879a423f0c045831bd35894894dcb817782ab7a9  out/m7final/recovery/rounds/migration-4-again.log
+09cd53ebf2bb82883036a7d55eaa35935e16ec7eeb0271bc83ffae1d630c8629  out/m7final/recovery/rounds/migration-4-recover.log
+346a6568d0febc861ea73b7064371e30be97cd60257abb952c7c4527122e6784  out/m7final/recovery/rounds/migration-4.log
+72ae6e71fc159eef21efd32e895bc142a940ca9ca2ac0a231a3901ec8aaa8054  out/m7final/recovery/rounds/migration-5-again.log
+e17615956ebc0da18560b92b6017e8e83dda1dea88b04eaaff113026e4bf60e9  out/m7final/recovery/rounds/migration-5-recover.log
+346a6568d0febc861ea73b7064371e30be97cd60257abb952c7c4527122e6784  out/m7final/recovery/rounds/migration-5.log
+f694c1012f978dcf507f08fae9db3ffe942f746a93eb11329371fbbded84d80e  out/m7final/recovery/rounds/uninstall-1-again.log
+214a8b53c9cee4a5433223827888eca78f18b375bb086e0b3059fe742dca6205  out/m7final/recovery/rounds/uninstall-1-recover.log
+085c5cd508f2b4f1876b9a9571b8a25365f0408cfcc5ae6fe48a67c5446803aa  out/m7final/recovery/rounds/uninstall-1.log
+5c7485a464a38c7b8d1693059a883349f16eb9f1f3ea9e139c020cd5bcacac87  out/m7final/recovery/rounds/uninstall-2-again.log
+2328fc520dfe9aab4b434aeaf90eb60b01fb8fbd57bbf5cad5037e3937754a21  out/m7final/recovery/rounds/uninstall-2-recover.log
+085c5cd508f2b4f1876b9a9571b8a25365f0408cfcc5ae6fe48a67c5446803aa  out/m7final/recovery/rounds/uninstall-2.log
+b966f85ebe1b9e6d4fd20d65a7277716fac4294b3a422f1cf7122908659c106b  out/m7final/recovery/rounds/uninstall-3-again.log
+310ef61465426446267d21e347fde82f7a9cb76b8b5492a37e3863cfea491cc0  out/m7final/recovery/rounds/uninstall-3-recover.log
+085c5cd508f2b4f1876b9a9571b8a25365f0408cfcc5ae6fe48a67c5446803aa  out/m7final/recovery/rounds/uninstall-3.log
+bd9410d5aabe79f5cb80d76365f282a8057bcbd9c82c48045fece7a1270fdd54  out/m7final/recovery/rounds/uninstall-4-again.log
+ba79864db4de3c81391d5090b21393a3c835a74957e6cf9676bb888baea53593  out/m7final/recovery/rounds/uninstall-4-recover.log
+085c5cd508f2b4f1876b9a9571b8a25365f0408cfcc5ae6fe48a67c5446803aa  out/m7final/recovery/rounds/uninstall-4.log
+79ee5e5f71353637a45e6003163357b31db7dc5f566480e21d00a1e286db1b3d  out/m7final/recovery/rounds/uninstall-5-again.log
+423540007d70e9d19c1cf897b70a9b2181c6da2df55f2a89572e56aeedf5d610  out/m7final/recovery/rounds/uninstall-5-recover.log
+085c5cd508f2b4f1876b9a9571b8a25365f0408cfcc5ae6fe48a67c5446803aa  out/m7final/recovery/rounds/uninstall-5.log
+c492326a91a576c1e5dc6d7218ecaa055e413b22fe1b1e0519b5f2f08bb24c60  out/m7final/recovery/rounds/unpack-1-again.log
+8372f1d446c49f25d3241dbb164fa2be1e5b7277f61832589b929a54e19b5428  out/m7final/recovery/rounds/unpack-1-recover.log
+402034b8301a08d65173c5774bd0c1731f2408dcecf035f918264552fff2b796  out/m7final/recovery/rounds/unpack-1.log
+7c746324ed91ecfcf65083b27609d9699d451cbee6e2360104b09eb6d7011216  out/m7final/recovery/rounds/unpack-2-again.log
+b24276244ca739586472dfdb691694a6928891bbd031ff03eddc6ca2d68ccb1b  out/m7final/recovery/rounds/unpack-2-recover.log
+402034b8301a08d65173c5774bd0c1731f2408dcecf035f918264552fff2b796  out/m7final/recovery/rounds/unpack-2.log
+d484ac355fd93128f7de4d8b8d6150b8d6b2e8b1c658274e108ac213641b60d1  out/m7final/recovery/rounds/unpack-3-again.log
+6eac3a57d0991bac520c99d1461716c849bac4e5a8184ab147498fa10c1176a2  out/m7final/recovery/rounds/unpack-3-recover.log
+402034b8301a08d65173c5774bd0c1731f2408dcecf035f918264552fff2b796  out/m7final/recovery/rounds/unpack-3.log
+8971d751eb5e2e2b3b40fc95d4cdcb4e669ac9247b23a3d45d9684faa793f1ab  out/m7final/recovery/rounds/unpack-4-again.log
+8b572c843b92f91174c112ecc5f52927de5ec6d612857d77ce99d3dd8fea1d49  out/m7final/recovery/rounds/unpack-4-recover.log
+402034b8301a08d65173c5774bd0c1731f2408dcecf035f918264552fff2b796  out/m7final/recovery/rounds/unpack-4.log
+7fa3150b2d12005a58f9be1baf60877bb204ab325b338b12f03a82da9a9e6b39  out/m7final/recovery/rounds/unpack-5-again.log
+4b57f03f7d72dce1fcf76ff31290cb17c785b37625437dc5b3660094c9e9b40d  out/m7final/recovery/rounds/unpack-5-recover.log
+402034b8301a08d65173c5774bd0c1731f2408dcecf035f918264552fff2b796  out/m7final/recovery/rounds/unpack-5.log
+ac869377b369a3b2028198e130a7cfaa4401103fa81e28022fe6e930b9a7a65a  out/m7final/interrupted/serial-locks/1/host.log
+42e6a520c834197eb6389a16a2b38783ea09f4e5ccfa6dd1f2794dba04ea8b3a  out/m7final/interrupted/serial-locks/1/serial.log
+c313c99220c15b795c97f20e818e78b6a978a31278c87e6450500a8c7c12e866  out/m7final/cold/batch.log
+6cfa82c6b293c62888be257ca93ab538c01d9f0fcd35eb8f6b57bc7af40ba23f  out/m7final/live/batch.log
+be19c4e0bf8d4a9e7ecba46126b282eed081269131323c0fb15b36791eb13a26  out/m7final/m7delivery-journey/batch.log
+8701e6412e748ef24bdafa790855cbc8b5e1c034b4c28d92daf071f1afb1116b  out/m7final/m7delivery-locks/batch.log
+ac21712586103944f720d48d76e26f302fce1a835283bb9ddd10b068a82333e7  out/m7final/m7delivery-mixed/batch.log
+7743d7f9c4e33c553b389c3bb02d8deaca6974172abcdce4c1af82fddd44cff4  out/m7final/m7delivery-perf/batch.log
+7a46ab486832d502a97ab77ef67a95bc434fc507ccaf43795606c45b6989e32e  out/m7final/m7delivery-permission/batch.log
+5d6a02d38cb39864da15f50937c55a1d4d9ba28e661c510cef0001e9911b697a  out/m7final/rpc/services/services.log
+0b65b2383ef4e74c5231e7d72b74c1b1ac6ff66031f5da5b488589ce874e9304  docs/03-m7-delivery.jsonl

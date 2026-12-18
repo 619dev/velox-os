@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-base=$PWD/out/03m7
+source tools/03-m7/paths
+base=$PWD/out/$M7_OUT
 for f in components.sha256 packages.txt Image initrd.img;do cmp "$base/a/$f" "$base/b/$f";done
-docker run --rm --network none -v "$base:/p:ro" "$(cat tools/m6/builder.id)" bash -euc '
+docker run --rm --network none -v "$base:/p:ro" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -euc '
 for name in a b lab;do
     echo "$name"
     image=/p/$name/root.raw

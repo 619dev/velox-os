@@ -1,0 +1,4 @@
+# Each delivery run owns an output tree. Old snapshots remain addressable.
+: "${M7_OUT:=03m7}"
+[[ $M7_OUT =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+export M7_OUT

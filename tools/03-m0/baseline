@@ -16,5 +16,5 @@ docker run --rm --network none -e CASE=smoke \
   -v "$dir/velox-0.2-rc-arm64.tar.gz:/archive.tar.gz:ro" \
   -v "$proof:/proof" -v "$proof/run.py:/run.py:ro" \
   -v "$PWD/tools/m3/display.py:/display.py:ro" \
-  "$(cat tools/m6/builder.id)" bash -ec 'tar -xzf /archive.tar.gz; cd bundle; timeout 400 python3 -u /run.py' >"$proof/host.log" 2>&1
+  "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec 'tar -xzf /archive.tar.gz; cd bundle; timeout 400 python3 -u /run.py' >"$proof/host.log" 2>&1
 grep PASS "$proof/host.log"

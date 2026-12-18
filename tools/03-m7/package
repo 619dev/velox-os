@@ -1,12 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-dest=$PWD/out/03m7
+source tools/03-m7/paths
+dest=$PWD/out/$M7_OUT
 test ! -e "$dest/system.tar.gz"
 stage=$(mktemp -d "$dest/package.XXXXXX")
 cp tools/03-m7/{start,volume.py} LICENSE "$stage/"
 export COPYFILE_DISABLE=1
-tar czf "$stage/system.tar.gz" -C "$stage" start volume.py LICENSE -C "$dest/a" Image initrd.img root.raw SHA256SUMS packages.txt components.sha256
+tar --no-xattrs -czf "$stage/system.tar.gz" -C "$stage" start volume.py LICENSE -C "$dest/a" Image initrd.img root.raw SHA256SUMS packages.txt components.sha256
 cd "$dest"
 tar tzf "$stage/system.tar.gz"
 tar xOzf "$stage/system.tar.gz" root.raw | shasum -a 256 | grep -F "$(awk '/root.raw/{print $1}' a/SHA256SUMS)"

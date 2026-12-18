@@ -2,14 +2,15 @@
 # Replay unchanged 0.2 fault sequence and M2 bridge checks with rebuilt M7 binaries.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 tag=${1:?series}
 lab=${2:?diagnostic build}
 [[ $tag =~ ^[a-zA-Z0-9_-]+$ && $lab =~ ^[a-zA-Z0-9_-]+$ ]]
-base=$PWD/out/03m7/$lab
-dir=$PWD/out/03m7/$tag
+base=$PWD/out/$M7_OUT/$lab
+dir=$PWD/out/$M7_OUT/$tag
 mkdir "$dir"
 export M7_PATH=faults
-builder=$(cat tools/m6/builder.id)
+builder=${M7_BUILDER:-$(cat tools/m6/builder.id)}
 faults() {
     mkdir "$dir/$1"
     docker run --rm -i --network none -e M7_PATH -e M1_CASE=multi -e M7_REPLACE=no \
@@ -29,7 +30,7 @@ sha256sum -c SHA256SUMS
 cp Image initrd.img /new
 cp --sparse=always root.raw /work
 cd /work
-for exe in taskd desktop;do
+for exe in taskd desktop compositor;do
     path=/usr/lib/velox/$exe
     debugfs -w -R "rm $path" root.raw
     debugfs -w -R "write /binfix/$exe $path" root.raw
@@ -41,6 +42,7 @@ cd /new
 sha256sum Image initrd.img root.raw >SHA256SUMS'
 sed -e '3s|^cd .*|cd "$REPO"|' -e 's|^dir=.*|dir=$SERIES/$1|' -e 's|$PWD/out/03m2:/image|$SERIES/image:/image|' tools/03-m2/run >"$dir/bridge"
 export REPO=$PWD SERIES=$dir
+if [[ ${3:-} == prepare ]];then exit "$failed";fi
 for i in {1..10};do
     if bash "$dir/bridge" "bridge-$i";then echo "PASS bridge $i"
     else echo "FAIL bridge $i";failed=1;fi

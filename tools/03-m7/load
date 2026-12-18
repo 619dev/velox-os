@@ -1,0 +1,28 @@
+#!/bin/bash
+# Two TCG guests. Record overlap rather than assuming a companion kept running.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
+tag=${1:?fresh prefix}
+series=${2:?recheck series}
+lab=${3:?lab image}
+media=${4:?signed pair}
+for id in "$tag" "$series" "$lab" "$media";do [[ $id =~ ^[a-zA-Z0-9_-]+$ ]];done
+export REPO=$PWD SERIES=$PWD/out/$M7_OUT/$series
+(cd "$SERIES/image"; shasum -a 256 -c SHA256SUMS)
+failed=0
+for group in 1 2;do
+    tools/03-m7/run "$tag-pair-$group" "$lab" pair 1 "$media" &
+    other=$!
+    for idx in 1 2 3 4 5;do
+        n=$(( (group-1)*5+idx ))
+        if bash "$SERIES/bridge" "$tag-$n";then
+            echo "PASS bridge $n"
+        else
+            echo "FAIL bridge $n";failed=1
+        fi
+        if ! kill -0 "$other" 2>/dev/null;then echo "companion ended before bridge $n";failed=1;fi
+    done
+    wait "$other" || failed=1
+done
+exit "$failed"

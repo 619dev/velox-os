@@ -1,11 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 base=$PWD
 [[ $(node -v) == v26.15.0 ]]
 shasum -a 256 -c tools/03-m0/host.lock
 for tag in a b; do
-    dir=$base/out/03m7/frontend-$tag
+    dir=$base/out/$M7_OUT/frontend-$tag
     mkdir "$dir"
     mkdir -p "$dir"/{sdk,tools/03-m6,tools/03-m3,out}
     cp -R sdk/{*.ts,*.tsx,*.json,*.yaml,*.css,react,vue,notes} "$dir/sdk/"
@@ -13,7 +14,7 @@ for tag in a b; do
     cp tools/03-m3/vapp.py "$dir/tools/03-m3/"
     cp shell/src/bin/counter/web/vectors.json "$dir/sdk/"
     sed -i.bak 's|../shell/src/bin/counter/web/vectors.json|./vectors.json|' "$dir/sdk/probe.tsx"
-    if [[ $tag == b ]]; then cp -p "$base/out/03m7/frontend-a/out/.notes-signing.local" "$dir/out/";fi
+    if [[ $tag == b ]]; then cp -p "$base/out/$M7_OUT/frontend-a/out/.notes-signing.local" "$dir/out/";fi
     (
         cd "$dir/sdk"
         export npm_config_offline=true
@@ -26,4 +27,4 @@ for tag in a b; do
         find sdk/{vue,react}/dist out/03m6/{public,checks,dist} -type f | LC_ALL=C sort | xargs shasum -a 256 >frontend.sha256
     )
 done
-cmp out/03m7/frontend-{a,b}/frontend.sha256
+cmp out/$M7_OUT/frontend-{a,b}/frontend.sha256

@@ -438,7 +438,9 @@ fn main() -> Result<()> {
     let mut xy = [0., 0.];
     let mut raw_xy = [0., 0.];
     let mut visible = false;
-    let mut pending: Option<Instant> = None;
+    // A solid shield is orientation-independent. Keep it separate from
+    // content buffers and never sample an old surface while reconfiguring.
+    let shield = [26u8, 20, 15, 255].repeat((WIDTH * HEIGHT) as usize);
     loop {
         let (stream, _) = socket.accept()?;
         let watch = match watch_session() {
@@ -453,6 +455,7 @@ fn main() -> Result<()> {
         let peer = Arc::new(Peer::default());
         dh.insert_client(stream, peer.clone())?;
         let mut focused = None;
+        let mut pending: Option<Instant> = None;
         loop {
             state.input.supervise(&mut dh)?;
             display.dispatch_clients(&mut state)?;
@@ -650,7 +653,14 @@ fn main() -> Result<()> {
                             }
                             mt.cancel(&mut state);
                             state.rotate();
-                            pending = Some(Instant::now());
+                            let started = Instant::now();
+                            // Release configure events before KMS work. A second rotation
+                            // supersedes the revision, but the same shield remains valid.
+                            display.flush_clients()?;
+                            if pending.is_none() {
+                                output.present(&shield)?;
+                            }
+                            pending = Some(started);
                             xy = state.layout.local(raw_xy).into();
                             visible = false;
                         }
@@ -717,7 +727,13 @@ fn main() -> Result<()> {
                 }
             }
             if state.active().is_some() {
-                pending = None;
+                if let Some(started) = pending.take() {
+                    eprintln!(
+                        "M7 layout accepted rev={} elapsed_us={}",
+                        state.layout.revision,
+                        started.elapsed().as_micros()
+                    );
+                }
             }
             if pending.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) {
                 eprintln!(
@@ -730,7 +746,13 @@ fn main() -> Result<()> {
             // Deliver input before expensive software rendering. Keep the back
             // deadline responsive even on emulated hardware.
             display.flush_clients()?;
-            if state.dirty && state.nav.pending.is_none() {
+            // Invalidations from partially updated clients do not change the
+            // opaque frame. Keep dirty set until both surfaces are validated.
+            // A lock barrier must always run the normal privacy path.
+            if state.dirty
+                && state.nav.pending.is_none()
+                && (pending.is_none() || state.nav.locking || !state.nav.unlocked)
+            {
                 #[cfg(any(feature = "touch-test", feature = "mobile-probe"))]
                 let before = Instant::now();
                 let active = state.active().cloned();

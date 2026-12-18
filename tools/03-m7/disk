@@ -1,9 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 [[ $1 =~ ^[a-zA-Z0-9_-]+$ ]]
-mkdir -p out/03m7
-dir=$PWD/out/03m7/$1
+mkdir -p out/$M7_OUT
+dir=$PWD/out/$M7_OUT/$1
 mkdir "$dir"
 python3 - "$dir" <<'PY'
 import hashlib,json,secrets,sys
@@ -15,7 +16,7 @@ id='V4.1-'+secrets.token_hex(32)
 data=json.dumps(dict(volume=id,seq=0,dev=False,apps={})).encode()
 (p/'state').write_bytes(hashlib.sha256(data).hexdigest().encode()+b'\n'+data)
 PY
-docker run --rm --network none -v "$dir:/disk" "$(cat tools/m6/builder.id)" bash -ec '
+docker run --rm --network none -v "$dir:/disk" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
 truncate -s 256M /disk/data.raw
 mkfs.ext4 -q -L VELOX_DATA -m 0 -d /disk/seed /disk/data.raw
 blkid /disk/data.raw

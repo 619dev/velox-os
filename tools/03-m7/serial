@@ -1,18 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tools/03-m7/paths
 tag=${1:?series}
 lab=${2:?diagnostic build}
 series=${3:?recheck series}
 [[ $tag =~ ^[a-zA-Z0-9_-]+$ && $lab =~ ^[a-zA-Z0-9_-]+$ && $series =~ ^[a-zA-Z0-9_-]+$ ]]
-export REPO=$PWD SERIES=$PWD/out/03m7/$series
+export REPO=$PWD SERIES=$PWD/out/$M7_OUT/$series
 (cd "$SERIES/image";shasum -a 256 -c SHA256SUMS)
 failed=0
 for i in {1..10};do
     if bash "$SERIES/bridge" "$tag-$i";then echo "PASS bridge $i"
     else echo "FAIL bridge $i";failed=1;fi
 done
-tools/03-m7/revoke-build "$tag-cut" >"out/03m7/$tag-build.log" 2>&1
+tools/03-m7/revoke-build "$tag-cut" >"out/$M7_OUT/$tag-build.log" 2>&1
 tools/03-m7/run "$tag-revoke" "$lab" revoke 1 "$tag-cut" || failed=1
 tools/03-m7/run "$tag-dual" "$lab" pair 1 "${4:?pair media}" || failed=1
 tools/03-m7/run "$tag-permission" "$lab" permission 1 || failed=1

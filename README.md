@@ -4,11 +4,15 @@
 
 Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们希望前端开发者能用熟悉的 React 和 TypeScript 开发应用，离线安装到手机上，并通过统一的系统 API 使用相机、文件和通知等能力。
 
+> **Velox OS 0.3 M7 候选版本 · 未冻结、未发布**
+>
+> QEMU ARM64 连续冷启动 30 轮、高负载布局测试 10 轮和一加 12 实时触摸 3 轮均通过。**独立开发者复验及密钥管理评审待完成。** 详见[交付复验报告](docs/03-m7-delivery.md)和[逐轮证据](docs/03-m7-delivery.jsonl)。
+
 > **[Velox OS v0.2.0 已发布](https://github.com/619dev/velox-os/releases/tag/v0.2.0)** · QEMU ARM64 开发版。新增触摸手势、中文草稿和多任务。已通过 30 轮冷启动与一加 12 实时触摸验收。仅供模拟器运行，不能刷入手机。
 
 <img src="docs/02-m6/home.png" alt="自适应桌面" width="30%"> <img src="docs/02-m6/recent.png" alt="最近任务" width="30%"> <img src="docs/02-m6/list.png" alt="列表应用" width="30%">
 
-## 下载与启动
+## v0.2.0 下载与启动
 
 | 附件 | 用途 |
 | --- | --- |
@@ -35,7 +39,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt) · [M6 离线笔记](docs/03-m6.md) · [React 与 Vue 验收](docs/03-m6-verification.txt) · [M7 集成验收（未冻结）](docs/03-m7.md) · [故障恢复与隔离复验](docs/03-m7-fixes.md) · [独立复验手册](docs/03-m7-review.md)
+**0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt) · [M6 离线笔记](docs/03-m6.md) · [React 与 Vue 验收](docs/03-m6-verification.txt) · [M7 集成验收（未冻结）](docs/03-m7.md) · [故障恢复与隔离复验](docs/03-m7-fixes.md) · [独立复验手册](docs/03-m7-review.md) · [M7 候选版本交付复验](docs/03-m7-delivery.md)
 
 **0.2** · [开发计划](docs/plan-0.2.md) · [版本集成与冻结](docs/02-m7.md)
 
