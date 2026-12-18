@@ -6,7 +6,7 @@
 
 ## 开始前
 
-使用干净的 macOS ARM64 测试账户、Node.js 26.15.0、uv、CPython 3.13.13、OpenSSL 和支持 virt-9.2 的 QEMU ARM64。用 SDK 包附带的 pnpm 10.28.2 和离线缓存。Python 的 uv 缓存需提前按 uv.lock 准备，缺少依赖时记录阻塞，禁止跳过校验。另准备临时 Ed25519 开发身份和可丢弃的测试数据盘，勿使用生产凭据。
+按 [rc.2 离线交付指南](releases/rc2-offline.md)备料。开发侧使用干净的 macOS ARM64 测试账户、Node.js 26.15.0、uv、CPython 3.13.13 和支持 Ed25519 的 OpenSSL。系统启动侧另备 Linux QEMU 主机。用 SDK 包附带的 pnpm 10.28.2 和离线缓存。Python 的 uv 缓存需提前按 uv.lock 准备，缺少依赖时记录阻塞，禁止跳过校验。另准备临时 Ed25519 开发身份和可丢弃的测试数据盘，勿使用生产凭据。
 
 从独立渠道核对分发摘要。解压 developer.tar.gz，在 developer 目录执行以下步骤，记录开始时间。此包按 macOS ARM64 缓存构建。全程禁用网络。
 
@@ -45,7 +45,7 @@ for file in examples/public/*.vapp; do "$v" verify "$file" examples/developer.js
 
 ## 在 Linux QEMU 主机登记复验身份
 
-另备带 GTK 的 QEMU 9.2、Python 3、e2fsprogs、util-linux 以及至少 12 GiB 空间。核对系统包外部摘要，解压到空目录。保留原包，以下操作只针对可丢弃副本。复制经复核的 React 开发策略到 review.json，两份应用使用同一测试密钥。将依次签好的 React v1、React v2、Vue v1 放入独立目录 media，文件名依次是 1.vapp、2.vapp、3.vapp。逐包复验签名。示例笔记另开副本使用其专属策略。
+另备带 GTK 且支持 virt-9.2 的 QEMU、Python 3、e2fsprogs、util-linux 以及至少 12 GiB 空间。核对系统包外部摘要，解压到空目录。保留原包，以下操作只针对可丢弃副本。复制经复核的 React 开发策略到 review.json，两份应用使用同一测试密钥。将依次签好的 React v1、React v2、Vue v1 放入独立目录 media，文件名依次是 1.vapp、2.vapp、3.vapp。逐包复验签名。示例笔记另开副本使用其专属策略。
 
 ```bash
 set -eu
@@ -70,4 +70,4 @@ mkfs.ext4 -q -m0 -d media import.raw
 ./start
 ```
 
-回车解锁。进入 Apps，启用开发模式并确认，选择导入包、核对权限和版本再安装。从桌面启动，返回 Apps 后切换到下一个导入包。记录开发副本摘要，禁止将新生成的 SHA256SUMS 用作原包校验依据。关机后完整备份 data.raw 与 SHA-256。恢复时关停来宾，先备份现盘，校验备份和文件系统后在同版本独立目录用备份副本重新启动。若要回退 0.2，使用原 0.2 启动包和其独立数据盘。
+回车解锁。进入 Apps，启用开发模式并确认，选择导入包、核对权限和版本再安装。从桌面启动，返回 Apps 后切换到下一个导入包。记录开发副本摘要，禁止将新生成的 SHA256SUMS 用作原包校验依据。使用 Machine 菜单的 Power Down 正常关机，等进程退出后完整备份 data.raw 与 SHA-256。恢复时关停来宾，先备份现盘，校验备份和文件系统后在同版本独立目录用备份副本重新启动。若要回退 0.2，使用原 0.2 启动包和其独立数据盘。

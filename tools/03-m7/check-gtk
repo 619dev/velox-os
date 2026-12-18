@@ -1,0 +1,68 @@
+#!/bin/bash
+# Run inside a disposable Linux container with /system.tar.gz read-only.
+# xvfb-run -a -s "-screen 0 1280x1800x24" bash /check-gtk
+set -euo pipefail
+export LC_ALL=C
+cd "$(mktemp -d)"
+tar xzf /system.tar.gz
+for i in 1 2; do
+    log=/proof/gtk-$i.log
+    ./start >"$log" 2>&1 &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null || true' EXIT
+    for tick in {1..180}; do
+        kill -0 "$pid"
+        grep -q 'desktop page=Locked' "$log" && break
+        sleep 1
+    done
+    grep -q 'desktop page=Locked' "$log"
+    win=$(xdotool search --onlyvisible --name QEMU | head -1)
+    xdotool getwindowgeometry "$win"
+    xdotool windowfocus "$win"
+    xdotool key Return
+    for tick in {1..30}; do
+        grep -q 'desktop page=Home' "$log" && break
+        sleep 1
+    done
+    grep -q 'desktop page=Home' "$log"
+    sleep 3
+    # Capture the actual GTK window, without sending a resize event.
+    python3 - "$win" "/proof/gtk-$i.png" <<'PY'
+import ctypes as c
+import sys
+g = c.CDLL("libgdk-3.so.0")
+g.gdk_init(None, None)
+for name in ("gdk_display_get_default", "gdk_x11_window_foreign_new_for_display",
+             "gdk_pixbuf_get_from_window"):
+    getattr(g, name).restype = c.c_void_p
+display = c.c_void_p(g.gdk_display_get_default())
+win = c.c_void_p(g.gdk_x11_window_foreign_new_for_display(display, int(sys.argv[1])))
+assert win
+w, h = g.gdk_window_get_width(win), g.gdk_window_get_height(win)
+buf = g.gdk_pixbuf_get_from_window(win, 0, 0, w, h)
+assert buf and g.gdk_pixbuf_save(c.c_void_p(buf), sys.argv[2].encode(), b"png", None, None)
+PY
+    # Machine > Power Down in the reference Debian GTK theme.
+    xdotool mousemove --window "$win" 32 12 click 1
+    sleep 1
+    xdotool mousemove 75 88 click 1
+    wait "$pid"
+    trap - EXIT
+    grep -q 'reboot: Power down' "$log"
+    if grep -E 'missing portrait mode|Scheduled restart job|Kernel panic|EXT4-fs error|layout timed out' "$log"; then exit 1; fi
+    e2fsck -fn data.raw
+    debugfs -R 'cat /volume' data.raw 2>/dev/null >volume
+    test -s volume
+    sha256sum volume >"/proof/volume-$i.sha256"
+    if [[ $i == 1 ]]; then
+        # A host-written canary distinguishes persistence from reinitialization.
+        echo rc2-persistence >marker
+        debugfs -w -R 'write marker /rc2-check' data.raw
+        debugfs -R 'cat /rc2-check' data.raw | cmp - marker
+    else
+        debugfs -R 'cat /rc2-check' data.raw | cmp - marker
+        cmp /proof/volume-{1,2}.sha256
+        echo 'PASS persistent volume and marker'
+    fi
+    echo "PASS GTK boot $i"
+done

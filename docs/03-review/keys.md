@@ -1,6 +1,6 @@
 # 测试签名身份与密钥管理评审
 
-适用于候选 9b1c2f4。以下为本项目拟执行的操作规程。生命周期设计参考 [NIST SP 800-57 Part 1 Rev. 5](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final)，生成命令参考 [OpenSSL genpkey](https://docs.openssl.org/3.5/man1/openssl-genpkey/)。验包行为以候选 tools/03-m3/vapp.py 和 verifier/src/main.rs 为准。
+适用于 v0.3.0-rc.2，签名实现沿用 9b1c2f4。以下为本项目拟执行的操作规程。生命周期设计参考 [NIST SP 800-57 Part 1 Rev. 5](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final)，生成命令参考 [OpenSSL genpkey](https://docs.openssl.org/3.5/man1/openssl-genpkey/)。验包行为以候选 tools/03-m3/vapp.py 和 verifier/src/main.rs 为准。
 
 ## 身份边界
 

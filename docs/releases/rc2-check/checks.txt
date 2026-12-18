@@ -1,0 +1,72 @@
+gtk 1 serial SHA256 ed310b6391576c6e2cc9934f0330ca0d9d62c4ac9b280eb1adf5ee6adc78c9dc
+[    0.000000] Kernel command line: video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target
+[   40.595407] desktop[407]: desktop page=Locked night=false probe=false
+[   41.617221] desktop[407]: desktop page=Home night=false probe=false
+[   51.512057] reboot: Power down
+volume 816697317bf822f9fc942f3767826cd8e10a4a4120f4c878397561a982faf8c6
+gtk 2 serial SHA256 a9de18bceca8dc5e40547cfbed78bd10aac501fba056d56e935224d4b74fd762
+[    0.000000] Kernel command line: video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target
+[   40.387080] desktop[407]: desktop page=Locked night=false probe=false
+[   40.991230] desktop[407]: desktop page=Home night=false probe=false
+[   50.897135] reboot: Power down
+volume 816697317bf822f9fc942f3767826cd8e10a4a4120f4c878397561a982faf8c6
+Window 2097161
+  Position: 0,0 (screen: 0)
+  Geometry: 640x505
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_DATA: 14/65536 files (0.0% non-contiguous), 26793/262144 blocks
+debugfs 1.47.2 (1-Jan-2025)
+Allocated inode: 15
+debugfs 1.47.2 (1-Jan-2025)
+PASS GTK boot 1
+Window 2097161
+  Position: 0,0 (screen: 0)
+  Geometry: 640x505
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_DATA: 15/65536 files (0.0% non-contiguous), 26794/262144 blocks
+debugfs 1.47.2 (1-Jan-2025)
+PASS persistent volume and marker
+PASS GTK boot 2
+headless 1 serial SHA256 383cb20da8e6bde268f603eeff259004f23d4645e12d4e74e92b5c64b3c57da8
+[    0.000000] Kernel command line: video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target
+[   39.114382] desktop[408]: desktop page=Locked night=false probe=false
+[   40.095521] desktop[408]: desktop page=Home night=false probe=false
+[   44.866312] reboot: Power down
+volume cf770c48330c9f70df4d4841b379cd4ef24d9f1a45aca79946157d00dc20820d
+headless 2 serial SHA256 5cf6d86145032a87d55f91360666a2ce5f01428be3021b7031f562351f7f01d9
+[    0.000000] Kernel command line: video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target
+[   39.200211] desktop[407]: desktop page=Locked night=false probe=false
+[   39.869953] desktop[407]: desktop page=Home night=false probe=false
+[   44.744293] reboot: Power down
+volume cf770c48330c9f70df4d4841b379cd4ef24d9f1a45aca79946157d00dc20820d
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_DATA: 14/65536 files (0.0% non-contiguous), 26793/262144 blocks
+PASS boot 1
+e2fsck 1.47.2 (1-Jan-2025)
+Pass 1: Checking inodes, blocks, and sizes
+Pass 2: Checking directory structure
+Pass 3: Checking directory connectivity
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
+VELOX_DATA: 14/65536 files (0.0% non-contiguous), 26793/262144 blocks
+PASS boot 2
+0eda6a91310658262be8e387f552f4318c7dc070aa3a80dc6eab0df3b27e22d7  system.tar.gz
+7a78b91a431f5f0fa5e1983d8029c43e786f0201f39a38cf34621b50c02c33be  developer.tar.gz
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+2c079823083b29990c036d1a26252329aa71c95298891672e64177d169cbfe09  root.raw

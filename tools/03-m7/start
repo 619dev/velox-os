@@ -19,8 +19,9 @@ extra=()
 if [[ -e import.raw ]];then
     extra=(-drive if=none,id=media,format=raw,file=import.raw,readonly=on -device virtio-blk-pci,drive=media,serial=velox-import)
 fi
-exec qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial stdio -display gtk \
+# Keep the portrait DRM mode available even when GTK reports a smaller viewport.
+exec qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial stdio -display gtk,zoom-to-fit=on \
 -drive if=none,id=root,file=root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
 -drive if=none,id=data,file=data.raw,format=raw -device virtio-blk-pci,drive=data,serial=velox-data "${extra[@]}" \
 -device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
--kernel Image -initrd initrd.img -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target"
+-kernel Image -initrd initrd.img -append "video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target"

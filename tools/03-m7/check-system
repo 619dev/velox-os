@@ -4,10 +4,12 @@ cd "$(dirname "$0")/../.."
 source tools/03-m7/paths
 base=$PWD/out/$M7_OUT
 mkdir "$base/$1"
-docker run --rm --network none -v "$base/system.tar.gz:/system.tar.gz:ro" -v "$base/$1:/proof" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -ec '
+docker run --rm --network none -v "$base/system.tar.gz:/system.tar.gz:ro" -v "$base/$1:/proof" "${M7_BUILDER:-$(cat tools/m6/builder.id)}" bash -euc '
+set -o pipefail
 cd /work
 tar xzf /system.tar.gz
-sed "s/-display gtk/-display none -qmp unix:control,server=on,wait=off/" start >headless
+sed "s/-display gtk,zoom-to-fit=on/-display none -qmp unix:control,server=on,wait=off/" start >headless
+grep -q -- "-display none -qmp" headless
 for i in 1 2;do
     timeout 200 bash headless >"/proof/$i.log" 2>&1 &
     pid=$!
@@ -17,14 +19,22 @@ for i in 1 2;do
         sleep 1
     done
     grep -q "desktop keyboard focus acquired" "/proof/$i.log"
-    python3 - <<"PY"
+    ROUND=$i python3 - <<"PY"
 import json,socket
 s=socket.socket(socket.AF_UNIX)
 s.connect("control")
 f=s.makefile("rb")
 assert "QMP" in json.loads(f.readline())
-for op in ("qmp_capabilities","system_powerdown"):
-    s.sendall(json.dumps(dict(execute=op)).encode()+b"\n")
+import time,pathlib,os
+for op in ("qmp_capabilities","send-key","system_powerdown"):
+    if op=="system_powerdown":
+        log=pathlib.Path("/proof/"+os.environ["ROUND"]+".log")
+        for _ in range(60):
+            if "desktop page=Home" in log.read_text(errors="replace"):break
+            time.sleep(.5)
+        else:raise TimeoutError("no Home")
+    args={"keys":[{"type":"qcode","data":"ret"}]} if op=="send-key" else {}
+    s.sendall(json.dumps(dict(execute=op,arguments=args)).encode()+b"\n")
     while True:
         response=json.loads(f.readline())
         assert "error" not in response
@@ -32,6 +42,8 @@ for op in ("qmp_capabilities","system_powerdown"):
 PY
     wait "$pid"
     grep -q "reboot: Power down" "/proof/$i.log"
+    if grep -E "missing portrait mode|Scheduled restart job|Kernel panic|EXT4-fs error|layout timed out" "/proof/$i.log";then exit 1;fi
+    e2fsck -fn data.raw
     debugfs -R "cat /volume" data.raw 2>/dev/null | sha256sum >"/proof/$i.sha256"
     echo "PASS boot $i"
 done
