@@ -4,13 +4,19 @@
 
 Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们希望前端开发者能用熟悉的 React 和 TypeScript 开发应用，离线安装到手机上，并通过统一的系统 API 使用相机、文件和通知等能力。
 
-> **Velox OS 0.3 M7 候选版本 · 未冻结、未发布**
+> **[Velox OS v0.3.0-rc.1 预发行版](https://github.com/619dev/velox-os/releases/tag/v0.3.0-rc.1) · 0.3 M7 尚未正式冻结**
 >
 > QEMU ARM64 连续冷启动 30 轮、高负载布局测试 10 轮和一加 12 实时触摸 3 轮均通过。**独立开发者复验及密钥管理评审待完成。** 详见[交付复验报告](docs/03-m7-delivery.md)、[逐轮证据](docs/03-m7-delivery.jsonl)、[本地模拟复验（15 轮通过，非外部签署）](docs/03-review/simulation/)及[独立复验与密钥管理评审方案](docs/03-review/README.md)。
 
 > **[Velox OS v0.2.0 已发布](https://github.com/619dev/velox-os/releases/tag/v0.2.0)** · QEMU ARM64 开发版。新增触摸手势、中文草稿和多任务。已通过 30 轮冷启动与一加 12 实时触摸验收。仅供模拟器运行，不能刷入手机。
 
 <img src="docs/02-m6/home.png" alt="自适应桌面" width="30%"> <img src="docs/02-m6/recent.png" alt="最近任务" width="30%"> <img src="docs/02-m6/list.png" alt="列表应用" width="30%">
+
+## v0.3.0-rc.1 候选版下载
+
+[候选版说明与启动指南](docs/releases/v0.3.0-rc.1.md) · [独立启动包](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/system.tar.gz) · [开发者 SDK](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/developer.tar.gz) · [复验材料](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/review.tar.gz) · [验收证据](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/evidence.tar.gz) · [SHA-256](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.1/SHA256SUMS)
+
+仅供 QEMU ARM64 开发复验，不能刷机。请先校验归档，使用独立数据盘。普通系统未登记测试公钥，开发者需在副本中按复验手册登记。稳定版用户请继续使用 v0.2.0。
 
 ## v0.2.0 下载与启动
 
