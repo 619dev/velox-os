@@ -3,7 +3,6 @@ use std::{
     env, fs, io,
     os::linux::net::SocketAddrExt,
     os::unix::net::{SocketAddr, UnixDatagram},
-    path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc,
@@ -25,9 +24,14 @@ mod wire;
 mod transport {
     pub type Route = ();
 }
+mod hal;
+mod linux;
 #[cfg(feature = "diagnostic")]
 mod probe;
+mod runtime;
 mod shutdown;
+#[cfg(feature = "diagnostic")]
+use std::path::Path;
 const ADDRESS: &str = "unix:path=/run/velox-bus/control";
 const PATH: &str = "/org/velox/Device1";
 const API: &str = "org.velox.Device1";
@@ -81,13 +85,10 @@ fn epoch() -> Result<u32> {
     let id = env::var("INVOCATION_ID")?;
     Ok(u32::from_str_radix(id.get(..8).ok_or("missing epoch")?, 16)?.max(1))
 }
-fn fixture(d: Device) -> bool {
-    cfg!(feature = "diagnostic") && !Path::new(&format!("/run/missing-{}", d.key)).exists()
-}
 struct Service {
     d: Device,
     state: wire::State,
-    ready: bool,
+    rt: runtime::Runtime,
     conn: Connection,
 }
 impl Service {
@@ -102,6 +103,7 @@ impl Service {
         {
             let (name, _, next): (String, String, String) = m.body().deserialize()?;
             if next.is_empty() && self.state.sessions.contains_key(&name) {
+                self.rt.hub.release(&name);
                 self.state.gone(&name);
                 println!(
                     "V42 event=release service={} leases={}",
@@ -131,13 +133,14 @@ impl Service {
             deny("org.velox.Denied");
             return Ok(());
         }
+        self.rt.refresh();
         match h.member().map(|x| x.as_str()) {
             Some("Describe") => {
                 let _ = self.conn.reply(
                     &h,
                     &(
                         self.state.epoch,
-                        self.ready,
+                        self.rt.hub.device.is_some(),
                         self.state.sessions.len() as u32,
                     ),
                 );
@@ -159,25 +162,138 @@ impl Service {
                     raw[..raw.len().min(types::MAX + 1)].to_vec(),
                 );
                 let (_, r) = out.pop().ok_or("missing terminal")?;
-                #[cfg(feature = "diagnostic")]
                 let mut r = r;
+                if r[3] == 0 && r[2] == 6 {
+                    self.rt.hub.release(sender.as_str());
+                }
                 if r[3] == 0 && r[2] == 2 {
-                    if !self.ready {
-                        deny("org.velox.Unavailable");
-                        return Ok(());
-                    }
-                    #[cfg(feature = "diagnostic")]
                     if self.d.key == "sensor" {
-                        // Fixed x/y/z in mm/s². The M3 backend will own unit conversion.
+                        let Ok(v) = self.rt.acceleration() else {
+                            deny("org.velox.Unavailable");
+                            return Ok(());
+                        };
                         r.resize(44, 0);
                         wire::put(&mut r, 7, 44);
                         wire::put(&mut r, 6, 3);
-                        for (i, v) in [0, 0, 9807].into_iter().enumerate() {
-                            wire::put(&mut r, 8 + i, v)
+                        for (i, x) in v.into_iter().enumerate() {
+                            wire::put(&mut r, 8 + i, (x * 1000.).round() as i32 as u32)
                         }
+                    } else {
+                        let Ok(Some(v)) = self.rt.battery().map(|b| b.percent) else {
+                            deny("org.velox.Unavailable");
+                            return Ok(());
+                        };
+                        wire::put(&mut r, 6, v.into());
                     }
                 }
                 let _ = self.conn.reply(&h, &r);
+            }
+            Some(op @ ("Capabilities" | "Battery" | "Subscribe" | "Drain" | "Cancel")) => {
+                let Ok((b, id, rate)) = m.body().deserialize::<(Vec<u8>, u64, u32)>() else {
+                    deny("org.velox.Invalid");
+                    return Ok(());
+                };
+                let owner = sender.as_str();
+                if b.len() != 32 || b[2] != 2 {
+                    deny("org.velox.Invalid");
+                    return Ok(());
+                }
+                if b[0] != types::MAJOR {
+                    deny("org.velox.Unsupported");
+                    return Ok(());
+                }
+                if !self
+                    .state
+                    .sessions
+                    .get_mut(owner)
+                    .is_some_and(|s| s.check(&b, self.state.epoch) == 0)
+                {
+                    deny("org.velox.Denied");
+                    return Ok(());
+                }
+                let rt = &mut self.rt;
+                let err = |e: hal::Error| {
+                    use hal::Error::*;
+                    deny(match e {
+                        Absent => "org.velox.Absent",
+                        Denied => "org.velox.Denied",
+                        Invalid => "org.velox.Invalid",
+                        Stale => "org.velox.Stale",
+                        Unsupported => "org.velox.Unsupported",
+                        Limit => "org.velox.Limit",
+                        Offline => "org.velox.Offline",
+                    })
+                };
+                let sensor = self.d.key == "sensor";
+                match op {
+                    "Capabilities" => {
+                        let dev = rt.hub.device.as_ref();
+                        let source = dev.map(|d| format!("{:?}", d.source)).unwrap_or_default();
+                        let rates = dev.map(|d| d.rates.clone()).unwrap_or_default();
+                        let status = rt.error.map(|e| format!("{e:?}")).unwrap_or("Ready".into());
+                        let _ = self.conn.reply(
+                            &h,
+                            &(1u32, self.d.key, source, status, rt.hub.generation, rates),
+                        );
+                    }
+                    "Battery" if !sensor => match rt.battery() {
+                        Ok(v) => {
+                            let (age, expired) = v.age(rt.now()).expect("monotonic");
+                            let _ = self.conn.reply(
+                                &h,
+                                &(
+                                    rt.hub.generation,
+                                    v.percent.map(i32::from).unwrap_or(-1),
+                                    v.powered.map(i32::from).unwrap_or(-1),
+                                    format!("{:?}", v.charge),
+                                    v.at,
+                                    age,
+                                    expired,
+                                ),
+                            );
+                        }
+                        Err(e) => err(e),
+                    },
+                    "Subscribe" if sensor => {
+                        let now = rt.now();
+                        match rt.error.map_or_else(
+                            || rt.hub.subscribe(owner, uid - 60000, id, rate, now),
+                            Err,
+                        ) {
+                            Ok(token) => {
+                                let _ = self.conn.reply(&h, &(token, rate, rt.hub.generation));
+                            }
+                            Err(e) => err(e),
+                        }
+                    }
+                    "Cancel" if sensor => match rt.hub.cancel(owner, id) {
+                        Ok(()) => {
+                            let _ = self.conn.reply(&h, &true);
+                        }
+                        Err(e) => err(e),
+                    },
+                    "Drain" if sensor => match rt.hub.drain(owner, id) {
+                        Ok((lost, frames)) => {
+                            let data = frames
+                                .into_iter()
+                                .map(|f| {
+                                    (
+                                        f.generation,
+                                        f.seq,
+                                        f.at,
+                                        f.xyz[0],
+                                        f.xyz[1],
+                                        f.xyz[2],
+                                        f.accuracy.map(i32::from).unwrap_or(-1),
+                                    )
+                                })
+                                .collect::<Vec<_>>();
+                            let _ = self.conn.reply(&h, &(lost, data));
+                        }
+                        Err(e) => err(e),
+                    },
+                    _ => err(hal::Error::Unsupported),
+                }
             }
             #[cfg(feature = "diagnostic")]
             Some("Audit") => {
@@ -251,10 +367,14 @@ fn serve(d: Device) -> Result<()> {
     let mut svc = Service {
         d,
         state: wire::State::new(epoch),
-        ready: fixture(d),
+        rt: runtime::Runtime::new(d),
         conn,
     };
-    let phase = if svc.ready { "ready" } else { "degraded" };
+    let phase = if svc.rt.hub.device.is_some() {
+        "ready"
+    } else {
+        "degraded"
+    };
     manager(&format!("READY=1\nSTATUS={phase} epoch={epoch}"))?;
     println!("V42 event={phase} service={} epoch={epoch}", d.key);
     let mut beat = Instant::now();
@@ -266,7 +386,12 @@ fn serve(d: Device) -> Result<()> {
                 thread::park()
             }
         }
-        match rx.recv_timeout(Duration::from_millis(150)) {
+        svc.rt.tick();
+        match rx.recv_timeout(Duration::from_millis(if svc.rt.hub.active() {
+            3
+        } else {
+            150
+        })) {
             Ok(m) => svc.dispatch(m?)?,
             Err(mpsc::RecvTimeoutError::Timeout) => (),
             Err(_) => return Err("bus lost".into()),
@@ -347,6 +472,10 @@ mod tests {
     #[cfg(not(feature = "diagnostic"))]
     #[test]
     fn normal_build_does_not_inject_samples() {
-        assert!(!fixture(BAT) && !fixture(ACC));
+        for d in [BAT, ACC] {
+            if let Some(device) = runtime::Runtime::new(d).hub.device {
+                assert_eq!(device.source, hal::Source::Linux)
+            }
+        }
     }
 }

@@ -1,0 +1,13 @@
+test tests::channel_death_rejects_old_calls ... ok
+test tests::denied_requests_never_open_channels ... ok
+test tests::normal_build_does_not_inject_samples ... ok
+test tests::distinct_owners_and_closed_catalog ... ok
+test tests::bounded_session_table_reuses_capacity ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test tests::denied_requests_never_open_channels ... ok
+test tests::channel_death_rejects_old_calls ... ok
+test tests::bounded_session_table_reuses_capacity ... ok
+test tests::distinct_owners_and_closed_catalog ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+67ba0a9aae5f0fe4f03458b9e9fb5d2948bce36053b8f2916a72a6dc5f8baaa9  /out/normal
+a1d6652bebd85215a86c78096fd597b0dc8d3bbf22baa269c9f6ded603c64f14  /out/diag

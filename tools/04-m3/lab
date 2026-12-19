@@ -1,0 +1,55 @@
+set -euo pipefail
+start_services(){
+ systemctl start velox-devices.target
+ systemctl is-active velox-device@battery velox-device@sensor
+}
+attach(){
+ local i
+ /uhid "$1" &
+ pid=$!
+ for i in {1..100}; do
+  if grep -qsx "$1" /sys/class/power_supply/hid-*/capacity; then return; fi
+  sleep .1
+ done
+ exit 1
+}
+detach(){
+ local i
+ kill "$pid"
+ wait "$pid" || test "$?" = 143
+ for i in {1..100};do
+  if ! compgen -G '/sys/class/power_supply/hid-*' >/dev/null;then return;fi
+  sleep .1
+ done
+ exit 1
+}
+modprobe uhid
+modprobe hid_generic
+start_services
+/probe battery absent
+/probe sensor absent
+attach 61
+cat /sys/class/power_supply/hid-*/uevent
+/probe battery absent
+echo 'HAL normal absent and peripheral filter PASS'
+systemctl stop velox-device@battery velox-device@sensor
+mkdir -p /run/systemd/system/velox-device@.service.d
+printf '[Service]\nExecStart=\nExecStart=/probe %%i\n' >/run/systemd/system/velox-device@.service.d/test.conf
+systemctl daemon-reload
+touch /run/linux-battery /run/uhid-test
+systemctl start velox-device@battery velox-device@sensor
+/probe battery linux 61
+for i in {1..30};do
+ detach
+ /probe battery absent
+ attach "$i"
+ /probe battery linux "$i"
+ echo "HAL hotplug round=$i"
+done
+detach
+unlink /run/linux-battery
+/probe battery controlled
+/probe sensor stream
+echo 'HAL D-Bus PASS'
+/contract
+echo 'HAL kernel PASS'

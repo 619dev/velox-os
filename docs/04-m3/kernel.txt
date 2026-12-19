@@ -1,0 +1,270 @@
+[    0.000000] Linux version 6.12.122+deb13-arm64 (debian-kernel@lists.debian.org) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Debian 6.12.122-1 (2026-12-15)
+[   25.700687] bash[377]: HAL capability key=battery source= status=Absent generation=0 rates=[]
+[   25.927884] bash[383]: HAL capability key=sensor source= status=Absent generation=0 rates=[]
+[   26.310036] bash[397]: POWER_SUPPLY_NAME=hid-0003:FEED:0403.0001-battery
+[   26.330290] bash[397]: POWER_SUPPLY_TYPE=Battery
+[   26.341875] bash[397]: POWER_SUPPLY_PRESENT=1
+[   26.349935] bash[397]: POWER_SUPPLY_ONLINE=1
+[   26.359481] bash[397]: POWER_SUPPLY_CAPACITY=61
+[   26.368811] bash[397]: POWER_SUPPLY_MODEL_NAME=Velox Pad
+[   26.376190] bash[397]: POWER_SUPPLY_STATUS=Discharging
+[   26.380951] bash[397]: POWER_SUPPLY_SCOPE=Device
+[   26.480255] bash[398]: HAL capability key=battery source= status=Absent generation=0 rates=[]
+[   26.532328] bash[340]: HAL normal absent and peripheral filter PASS
+[   31.423832] probe[440]: V43 service=battery generation=1 source=Some(Linux)
+[   31.565982] probe[442]: V43 service=sensor generation=1 source=Some(Controlled)
+[   31.836474] bash[459]: HAL capability key=battery source=Linux status=Ready generation=1 rates=[]
+[   31.869571] bash[459]: HAL battery source=Linux generation=1 percent=61 powered=-1 state=Discharging at=447925376 age=12705168
+[   32.082044] probe[440]: V43 service=battery generation=2 source=None
+[   32.168336] bash[472]: HAL capability key=battery source= status=Absent generation=2 rates=[]
+[   32.505879] probe[440]: V43 service=battery generation=3 source=Some(Linux)
+[   32.879968] bash[503]: HAL capability key=battery source=Linux status=Ready generation=3 rates=[]
+[   32.907393] bash[503]: HAL battery source=Linux generation=3 percent=1 powered=-1 state=Discharging at=1492744752 age=8721616
+[   32.955306] bash[340]: HAL hotplug round=1
+[   33.083210] probe[440]: V43 service=battery generation=4 source=None
+[   33.147047] bash[513]: HAL capability key=battery source= status=Absent generation=4 rates=[]
+[   33.477801] probe[440]: V43 service=battery generation=5 source=Some(Linux)
+[   33.783589] bash[525]: HAL capability key=battery source=Linux status=Ready generation=5 rates=[]
+[   33.797045] bash[525]: HAL battery source=Linux generation=5 percent=2 powered=-1 state=Discharging at=2321098784 age=18254416
+[   33.828430] bash[340]: HAL hotplug round=2
+[   33.932551] probe[440]: V43 service=battery generation=6 source=None
+[   33.990782] bash[530]: HAL capability key=battery source= status=Absent generation=6 rates=[]
+[   34.303871] probe[440]: V43 service=battery generation=7 source=Some(Linux)
+[   34.393900] bash[541]: HAL capability key=battery source=Linux status=Ready generation=7 rates=[]
+[   34.457969] bash[541]: HAL battery source=Linux generation=7 percent=3 powered=-1 state=Discharging at=3013144288 age=28031920
+[   34.568433] bash[340]: HAL hotplug round=3
+[   34.725520] probe[440]: V43 service=battery generation=8 source=None
+[   34.811452] bash[549]: HAL capability key=battery source= status=Absent generation=8 rates=[]
+[   35.143485] probe[440]: V43 service=battery generation=9 source=Some(Linux)
+[   35.469186] bash[561]: HAL capability key=battery source=Linux status=Ready generation=9 rates=[]
+[   35.480695] bash[561]: HAL battery source=Linux generation=9 percent=4 powered=-1 state=Discharging at=4016632368 age=7199376
+[   35.521881] bash[340]: HAL hotplug round=4
+[   35.585670] probe[440]: V43 service=battery generation=10 source=None
+[   35.642446] bash[565]: HAL capability key=battery source= status=Absent generation=10 rates=[]
+[   35.996826] probe[440]: V43 service=battery generation=11 source=Some(Linux)
+[   36.130754] bash[578]: HAL capability key=battery source=Linux status=Ready generation=11 rates=[]
+[   36.151982] bash[578]: HAL battery source=Linux generation=11 percent=5 powered=-1 state=Discharging at=4736986672 age=7653824
+[   36.200602] bash[340]: HAL hotplug round=5
+[   36.304794] probe[440]: V43 service=battery generation=12 source=None
+[   36.370988] bash[582]: HAL capability key=battery source= status=Absent generation=12 rates=[]
+[   36.696845] probe[440]: V43 service=battery generation=13 source=Some(Linux)
+[   36.882817] bash[592]: HAL capability key=battery source=Linux status=Ready generation=13 rates=[]
+[   36.922891] bash[592]: HAL battery source=Linux generation=13 percent=6 powered=-1 state=Discharging at=5497273200 age=15704000
+[   36.970565] bash[340]: HAL hotplug round=6
+[   37.099733] probe[440]: V43 service=battery generation=14 source=None
+[   37.157675] bash[596]: HAL capability key=battery source= status=Absent generation=14 rates=[]
+[   37.479437] probe[440]: V43 service=battery generation=15 source=Some(Linux)
+[   37.661073] bash[606]: HAL capability key=battery source=Linux status=Ready generation=15 rates=[]
+[   37.690583] bash[606]: HAL battery source=Linux generation=15 percent=7 powered=-1 state=Discharging at=6274099040 age=10447744
+[   37.731131] bash[340]: HAL hotplug round=7
+[   37.841235] probe[440]: V43 service=battery generation=16 source=None
+[   37.911380] bash[610]: HAL capability key=battery source= status=Absent generation=16 rates=[]
+[   38.250274] probe[440]: V43 service=battery generation=17 source=Some(Linux)
+[   38.456691] bash[620]: HAL capability key=battery source=Linux status=Ready generation=17 rates=[]
+[   38.491316] bash[620]: HAL battery source=Linux generation=17 percent=8 powered=-1 state=Discharging at=7073778160 age=6488800
+[   38.524357] bash[340]: HAL hotplug round=8
+[   38.643401] probe[440]: V43 service=battery generation=18 source=None
+[   38.709896] bash[624]: HAL capability key=battery source= status=Absent generation=18 rates=[]
+[   39.046780] probe[440]: V43 service=battery generation=19 source=Some(Linux)
+[   39.206994] bash[634]: HAL capability key=battery source=Linux status=Ready generation=19 rates=[]
+[   39.229745] bash[634]: HAL battery source=Linux generation=19 percent=9 powered=-1 state=Discharging at=7817287424 age=7175280
+[   39.273162] bash[340]: HAL hotplug round=9
+[   39.366832] probe[440]: V43 service=battery generation=20 source=None
+[   39.414858] bash[638]: HAL capability key=battery source= status=Absent generation=20 rates=[]
+[   39.696034] probe[440]: V43 service=battery generation=21 source=Some(Linux)
+[   39.808188] bash[648]: HAL capability key=battery source=Linux status=Ready generation=21 rates=[]
+[   39.828559] bash[648]: HAL battery source=Linux generation=21 percent=10 powered=-1 state=Discharging at=8416423840 age=6470912
+[   39.856922] bash[340]: HAL hotplug round=10
+[   39.949505] probe[440]: V43 service=battery generation=22 source=None
+[   40.000839] bash[652]: HAL capability key=battery source= status=Absent generation=22 rates=[]
+[   40.292002] probe[440]: V43 service=battery generation=23 source=Some(Linux)
+[   40.360193] bash[662]: HAL capability key=battery source=Linux status=Ready generation=23 rates=[]
+[   40.379326] bash[662]: HAL battery source=Linux generation=23 percent=11 powered=-1 state=Discharging at=8968083504 age=6024576
+[   40.409969] bash[340]: HAL hotplug round=11
+[   40.537008] probe[440]: V43 service=battery generation=24 source=None
+[   40.585355] bash[666]: HAL capability key=battery source= status=Absent generation=24 rates=[]
+[   40.860355] probe[440]: V43 service=battery generation=25 source=Some(Linux)
+[   40.941773] bash[676]: HAL capability key=battery source=Linux status=Ready generation=25 rates=[]
+[   40.962715] bash[676]: HAL battery source=Linux generation=25 percent=12 powered=-1 state=Discharging at=9547784128 age=8999408
+[   40.987812] bash[340]: HAL hotplug round=12
+[   41.092250] probe[440]: V43 service=battery generation=26 source=None
+[   41.140643] bash[680]: HAL capability key=battery source= status=Absent generation=26 rates=[]
+[   41.435130] probe[440]: V43 service=battery generation=27 source=Some(Linux)
+[   41.514286] bash[690]: HAL capability key=battery source=Linux status=Ready generation=27 rates=[]
+[   41.529724] bash[690]: HAL battery source=Linux generation=27 percent=13 powered=-1 state=Discharging at=10111900000 age=12390160
+[   41.559818] bash[340]: HAL hotplug round=13
+[   41.680430] probe[440]: V43 service=battery generation=28 source=None
+[   41.730111] bash[694]: HAL capability key=battery source= status=Absent generation=28 rates=[]
+[   42.032311] probe[440]: V43 service=battery generation=29 source=Some(Linux)
+[   42.108607] bash[704]: HAL capability key=battery source=Linux status=Ready generation=29 rates=[]
+[   42.122788] bash[704]: HAL battery source=Linux generation=29 percent=14 powered=-1 state=Discharging at=10704785584 age=12230880
+[   42.149191] bash[340]: HAL hotplug round=14
+[   42.258948] probe[440]: V43 service=battery generation=30 source=None
+[   42.306454] bash[708]: HAL capability key=battery source= status=Absent generation=30 rates=[]
+[   42.618909] probe[440]: V43 service=battery generation=31 source=Some(Linux)
+[   42.695004] bash[718]: HAL capability key=battery source=Linux status=Ready generation=31 rates=[]
+[   42.713590] bash[718]: HAL battery source=Linux generation=31 percent=15 powered=-1 state=Discharging at=11302372128 age=6060288
+[   42.750627] bash[340]: HAL hotplug round=15
+[   42.867039] probe[440]: V43 service=battery generation=32 source=None
+[   42.917030] bash[722]: HAL capability key=battery source= status=Absent generation=32 rates=[]
+[   43.193153] probe[440]: V43 service=battery generation=33 source=Some(Linux)
+[   43.277428] bash[732]: HAL capability key=battery source=Linux status=Ready generation=33 rates=[]
+[   43.296254] bash[732]: HAL battery source=Linux generation=33 percent=16 powered=-1 state=Discharging at=11885002544 age=6287216
+[   43.326188] bash[340]: HAL hotplug round=16
+[   43.426406] probe[440]: V43 service=battery generation=34 source=None
+[   43.478196] bash[736]: HAL capability key=battery source= status=Absent generation=34 rates=[]
+[   43.781716] probe[440]: V43 service=battery generation=35 source=Some(Linux)
+[   43.847507] bash[746]: HAL capability key=battery source=Linux status=Ready generation=35 rates=[]
+[   43.866873] bash[746]: HAL battery source=Linux generation=35 percent=17 powered=-1 state=Discharging at=12453836496 age=6763472
+[   43.903924] bash[340]: HAL hotplug round=17
+[   43.998539] probe[440]: V43 service=battery generation=36 source=None
+[   44.047459] bash[750]: HAL capability key=battery source= status=Absent generation=36 rates=[]
+[   44.326223] probe[440]: V43 service=battery generation=37 source=Some(Linux)
+[   44.403006] bash[760]: HAL capability key=battery source=Linux status=Ready generation=37 rates=[]
+[   44.427651] bash[760]: HAL battery source=Linux generation=37 percent=18 powered=-1 state=Discharging at=13014572288 age=6677296
+[   44.453254] bash[340]: HAL hotplug round=18
+[   44.562592] probe[440]: V43 service=battery generation=38 source=None
+[   44.611825] bash[764]: HAL capability key=battery source= status=Absent generation=38 rates=[]
+[   44.913956] probe[440]: V43 service=battery generation=39 source=Some(Linux)
+[   44.991675] bash[774]: HAL capability key=battery source=Linux status=Ready generation=39 rates=[]
+[   45.011802] bash[774]: HAL battery source=Linux generation=39 percent=19 powered=-1 state=Discharging at=13600580176 age=6353488
+[   45.048052] bash[340]: HAL hotplug round=19
+[   45.152576] probe[440]: V43 service=battery generation=40 source=None
+[   45.202989] bash[778]: HAL capability key=battery source= status=Absent generation=40 rates=[]
+[   45.502173] probe[440]: V43 service=battery generation=41 source=Some(Linux)
+[   45.575105] bash[788]: HAL capability key=battery source=Linux status=Ready generation=41 rates=[]
+[   45.597611] bash[788]: HAL battery source=Linux generation=41 percent=20 powered=-1 state=Discharging at=14185257632 age=6317920
+[   45.629232] bash[340]: HAL hotplug round=20
+[   45.764017] probe[440]: V43 service=battery generation=42 source=None
+[   45.818216] bash[792]: HAL capability key=battery source= status=Absent generation=42 rates=[]
+[   46.126686] probe[440]: V43 service=battery generation=43 source=Some(Linux)
+[   46.201105] bash[802]: HAL capability key=battery source=Linux status=Ready generation=43 rates=[]
+[   46.222596] bash[802]: HAL battery source=Linux generation=43 percent=21 powered=-1 state=Discharging at=14809768672 age=6789824
+[   46.259872] bash[340]: HAL hotplug round=21
+[   46.371493] probe[440]: V43 service=battery generation=44 source=None
+[   46.422411] bash[806]: HAL capability key=battery source= status=Absent generation=44 rates=[]
+[   46.705976] probe[440]: V43 service=battery generation=45 source=Some(Linux)
+[   46.792121] bash[816]: HAL capability key=battery source=Linux status=Ready generation=45 rates=[]
+[   46.814621] bash[816]: HAL battery source=Linux generation=45 percent=22 powered=-1 state=Discharging at=15402994720 age=6002736
+[   46.840315] bash[340]: HAL hotplug round=22
+[   46.952663] probe[440]: V43 service=battery generation=46 source=None
+[   46.999596] bash[820]: HAL capability key=battery source= status=Absent generation=46 rates=[]
+[   47.319940] probe[440]: V43 service=battery generation=47 source=Some(Linux)
+[   47.389933] bash[830]: HAL capability key=battery source=Linux status=Ready generation=47 rates=[]
+[   47.407182] bash[830]: HAL battery source=Linux generation=47 percent=23 powered=-1 state=Discharging at=15995921840 age=6228576
+[   47.436956] bash[340]: HAL hotplug round=23
+[   47.546214] probe[440]: V43 service=battery generation=48 source=None
+[   47.598146] bash[834]: HAL capability key=battery source= status=Absent generation=48 rates=[]
+[   47.893842] probe[440]: V43 service=battery generation=49 source=Some(Linux)
+[   47.971717] bash[844]: HAL capability key=battery source=Linux status=Ready generation=49 rates=[]
+[   47.990738] bash[844]: HAL battery source=Linux generation=49 percent=24 powered=-1 state=Discharging at=16577846800 age=7611120
+[   48.017467] bash[340]: HAL hotplug round=24
+[   48.131770] probe[440]: V43 service=battery generation=50 source=None
+[   48.183496] bash[848]: HAL capability key=battery source= status=Absent generation=50 rates=[]
+[   48.478416] probe[440]: V43 service=battery generation=51 source=Some(Linux)
+[   48.553496] bash[858]: HAL capability key=battery source=Linux status=Ready generation=51 rates=[]
+[   48.575192] bash[858]: HAL battery source=Linux generation=51 percent=25 powered=-1 state=Discharging at=17163327968 age=6446288
+[   48.605878] bash[340]: HAL hotplug round=25
+[   48.727455] probe[440]: V43 service=battery generation=52 source=None
+[   48.794074] bash[862]: HAL capability key=battery source= status=Absent generation=52 rates=[]
+[   49.094583] probe[440]: V43 service=battery generation=53 source=Some(Linux)
+[   49.168926] bash[872]: HAL capability key=battery source=Linux status=Ready generation=53 rates=[]
+[   49.186636] bash[872]: HAL battery source=Linux generation=53 percent=26 powered=-1 state=Discharging at=17774263792 age=6946256
+[   49.217946] bash[340]: HAL hotplug round=26
+[   49.326903] probe[440]: V43 service=battery generation=54 source=None
+[   49.376084] bash[876]: HAL capability key=battery source= status=Absent generation=54 rates=[]
+[   49.688796] probe[440]: V43 service=battery generation=55 source=Some(Linux)
+[   49.762567] bash[886]: HAL capability key=battery source=Linux status=Ready generation=55 rates=[]
+[   49.782569] bash[886]: HAL battery source=Linux generation=55 percent=27 powered=-1 state=Discharging at=18370346384 age=6274000
+[   49.811935] bash[340]: HAL hotplug round=27
+[   49.921771] probe[440]: V43 service=battery generation=56 source=None
+[   49.970326] bash[890]: HAL capability key=battery source= status=Absent generation=56 rates=[]
+[   50.256789] probe[440]: V43 service=battery generation=57 source=Some(Linux)
+[   50.334606] bash[900]: HAL capability key=battery source=Linux status=Ready generation=57 rates=[]
+[   50.355573] bash[900]: HAL battery source=Linux generation=57 percent=28 powered=-1 state=Discharging at=18943979296 age=6340960
+[   50.381947] bash[340]: HAL hotplug round=28
+[   50.489331] probe[440]: V43 service=battery generation=58 source=None
+[   50.538200] bash[904]: HAL capability key=battery source= status=Absent generation=58 rates=[]
+[   50.828278] probe[440]: V43 service=battery generation=59 source=Some(Linux)
+[   50.899261] bash[914]: HAL capability key=battery source=Linux status=Ready generation=59 rates=[]
+[   50.921250] bash[914]: HAL battery source=Linux generation=59 percent=29 powered=-1 state=Discharging at=19508933472 age=6370416
+[   50.953851] bash[340]: HAL hotplug round=29
+[   51.071834] probe[440]: V43 service=battery generation=60 source=None
+[   51.119900] bash[918]: HAL capability key=battery source= status=Absent generation=60 rates=[]
+[   51.432890] probe[440]: V43 service=battery generation=61 source=Some(Linux)
+[   51.538295] bash[928]: HAL capability key=battery source=Linux status=Ready generation=61 rates=[]
+[   51.557392] bash[928]: HAL battery source=Linux generation=61 percent=30 powered=-1 state=Discharging at=20145544336 age=6598336
+[   51.583262] bash[340]: HAL hotplug round=30
+[   51.707756] probe[440]: V43 service=battery generation=62 source=Some(Controlled)
+[   51.761467] bash[933]: HAL capability key=battery source=Controlled status=Ready generation=62 rates=[10, 25, 50]
+[   51.772560] bash[933]: HAL battery source=Controlled generation=62 percent=73 powered=1 state=Idle at=20359277632 age=291952
+[   51.902293] bash[937]: HAL capability key=sensor source=Controlled status=Ready generation=1 rates=[10, 25, 50]
+[   52.497316] bash[937]: HAL stream hz=10 received=5 lost=0
+[   53.082434] bash[937]: HAL stream hz=25 received=13 lost=0
+[   53.655381] bash[937]: HAL stream hz=50 received=28 lost=1
+[   53.730793] bash[340]: HAL D-Bus PASS
+[   53.886198] bash[941]: HAL battery vectors=40 shared-parser+linux-fixture PASS
+[   54.067799] bash[941]: HAL axes faces=6 mounts=6 vectors=36 invalid=9 PASS
+[   54.095055] bash[941]: HAL cycle source=Linux iteration=1 generation=5 old=0
+[   54.114841] bash[941]: HAL cycle source=Linux iteration=2 generation=9 old=0
+[   54.133347] bash[941]: HAL cycle source=Linux iteration=3 generation=13 old=0
+[   54.152642] bash[941]: HAL cycle source=Linux iteration=4 generation=17 old=0
+[   54.172823] bash[941]: HAL cycle source=Linux iteration=5 generation=21 old=0
+[   54.192340] bash[941]: HAL cycle source=Linux iteration=6 generation=25 old=0
+[   54.211832] bash[941]: HAL cycle source=Linux iteration=7 generation=29 old=0
+[   54.230899] bash[941]: HAL cycle source=Linux iteration=8 generation=33 old=0
+[   54.249789] bash[941]: HAL cycle source=Linux iteration=9 generation=37 old=0
+[   54.269260] bash[941]: HAL cycle source=Linux iteration=10 generation=41 old=0
+[   54.288004] bash[941]: HAL cycle source=Linux iteration=11 generation=45 old=0
+[   54.309057] bash[941]: HAL cycle source=Linux iteration=12 generation=49 old=0
+[   54.326353] bash[941]: HAL cycle source=Linux iteration=13 generation=53 old=0
+[   54.346738] bash[941]: HAL cycle source=Linux iteration=14 generation=57 old=0
+[   54.368899] bash[941]: HAL cycle source=Linux iteration=15 generation=61 old=0
+[   54.385795] bash[941]: HAL cycle source=Linux iteration=16 generation=65 old=0
+[   54.405100] bash[941]: HAL cycle source=Linux iteration=17 generation=69 old=0
+[   54.424490] bash[941]: HAL cycle source=Linux iteration=18 generation=73 old=0
+[   54.443629] bash[941]: HAL cycle source=Linux iteration=19 generation=77 old=0
+[   54.462365] bash[941]: HAL cycle source=Linux iteration=20 generation=81 old=0
+[   54.481930] bash[941]: HAL cycle source=Linux iteration=21 generation=85 old=0
+[   54.500614] bash[941]: HAL cycle source=Linux iteration=22 generation=89 old=0
+[   54.520183] bash[941]: HAL cycle source=Linux iteration=23 generation=93 old=0
+[   54.541332] bash[941]: HAL cycle source=Linux iteration=24 generation=97 old=0
+[   54.561583] bash[941]: HAL cycle source=Linux iteration=25 generation=101 old=0
+[   54.581922] bash[941]: HAL cycle source=Linux iteration=26 generation=105 old=0
+[   54.604449] bash[941]: HAL cycle source=Linux iteration=27 generation=109 old=0
+[   54.622462] bash[941]: HAL cycle source=Linux iteration=28 generation=113 old=0
+[   54.642811] bash[941]: HAL cycle source=Linux iteration=29 generation=117 old=0
+[   54.662415] bash[941]: HAL cycle source=Linux iteration=30 generation=121 old=0
+[   54.673461] bash[941]: HAL cycle source=Controlled iteration=1 generation=5 old=0
+[   54.682568] bash[941]: HAL cycle source=Controlled iteration=2 generation=9 old=0
+[   54.691269] bash[941]: HAL cycle source=Controlled iteration=3 generation=13 old=0
+[   54.700320] bash[941]: HAL cycle source=Controlled iteration=4 generation=17 old=0
+[   54.708878] bash[941]: HAL cycle source=Controlled iteration=5 generation=21 old=0
+[   54.717732] bash[941]: HAL cycle source=Controlled iteration=6 generation=25 old=0
+[   54.726914] bash[941]: HAL cycle source=Controlled iteration=7 generation=29 old=0
+[   54.736666] bash[941]: HAL cycle source=Controlled iteration=8 generation=33 old=0
+[   54.747888] bash[941]: HAL cycle source=Controlled iteration=9 generation=37 old=0
+[   54.756954] bash[941]: HAL cycle source=Controlled iteration=10 generation=41 old=0
+[   54.767057] bash[941]: HAL cycle source=Controlled iteration=11 generation=45 old=0
+[   54.777239] bash[941]: HAL cycle source=Controlled iteration=12 generation=49 old=0
+[   54.786073] bash[941]: HAL cycle source=Controlled iteration=13 generation=53 old=0
+[   54.795777] bash[941]: HAL cycle source=Controlled iteration=14 generation=57 old=0
+[   54.805250] bash[941]: HAL cycle source=Controlled iteration=15 generation=61 old=0
+[   54.816253] bash[941]: HAL cycle source=Controlled iteration=16 generation=65 old=0
+[   54.825644] bash[941]: HAL cycle source=Controlled iteration=17 generation=69 old=0
+[   54.837277] bash[941]: HAL cycle source=Controlled iteration=18 generation=73 old=0
+[   54.846741] bash[941]: HAL cycle source=Controlled iteration=19 generation=77 old=0
+[   54.855539] bash[941]: HAL cycle source=Controlled iteration=20 generation=81 old=0
+[   54.864523] bash[941]: HAL cycle source=Controlled iteration=21 generation=85 old=0
+[   54.873674] bash[941]: HAL cycle source=Controlled iteration=22 generation=89 old=0
+[   54.887999] bash[941]: HAL cycle source=Controlled iteration=23 generation=93 old=0
+[   54.894908] bash[941]: HAL cycle source=Controlled iteration=24 generation=97 old=0
+[   54.902159] bash[941]: HAL cycle source=Controlled iteration=25 generation=101 old=0
+[   54.910078] bash[941]: HAL cycle source=Controlled iteration=26 generation=105 old=0
+[   54.919453] bash[941]: HAL cycle source=Controlled iteration=27 generation=109 old=0
+[   54.928398] bash[941]: HAL cycle source=Controlled iteration=28 generation=113 old=0
+[   54.937592] bash[941]: HAL cycle source=Controlled iteration=29 generation=117 old=0
+[   54.950223] bash[941]: HAL cycle source=Controlled iteration=30 generation=121 old=0
+[   54.961116] bash[941]: HAL contract PASS
+[   54.970527] bash[340]: HAL kernel PASS
+[   59.667923] reboot: Power down

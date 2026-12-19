@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+rustc --edition=2021 --cfg 'feature="diagnostic"' -O /repo/tools/04-m3/duration.rs -o duration
+cat >duration.service <<'UNIT'
+[Unit]
+After=systemd-user-sessions.service
+[Service]
+Type=simple
+ExecStart=/duration
+StandardOutput=journal+console
+ExecStartPost=/bin/true
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+UNIT
+debugfs -w -R 'write duration /duration' root.raw
+debugfs -w -R 'write duration.service /etc/systemd/system/duration.service' root.raw
+mkdir seed
+python3 -B /kit/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp
+sed '/^pid=/,$d' /tools/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=duration.service systemd.unit=/;s/timeout 3600/timeout 1200/' >launch
+ln -s /out/duration.log serial.log
+bash launch || { tail -40 serial.log; exit 1; }
+grep 'HAL duration PASS' serial.log
+grep 'reboot: Power down' serial.log

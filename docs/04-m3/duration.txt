@@ -1,0 +1,16 @@
+[    0.000000] Linux version 6.12.122+deb13-arm64 (debian-kernel@lists.debian.org) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Debian 6.12.122-1 (2026-12-15)
+[   82.542535] duration[342]: HAL minute=1 counts=[600, 1500, 3000] elapsed_ms=60000
+[  142.552408] duration[342]: HAL minute=2 counts=[1200, 3000, 6000] elapsed_ms=120000
+[  202.550568] duration[342]: HAL minute=3 counts=[1800, 4500, 9000] elapsed_ms=180000
+[  262.539711] duration[342]: HAL minute=4 counts=[2400, 6000, 12000] elapsed_ms=240000
+[  322.541771] duration[342]: HAL minute=5 counts=[3000, 7500, 15000] elapsed_ms=300000
+[  382.538706] duration[342]: HAL minute=6 counts=[3600, 9000, 18000] elapsed_ms=360000
+[  442.543835] duration[342]: HAL minute=7 counts=[4200, 10500, 21000] elapsed_ms=420001
+[  502.549665] duration[342]: HAL minute=8 counts=[4800, 12000, 24000] elapsed_ms=480000
+[  562.545237] duration[342]: HAL minute=9 counts=[5400, 13500, 27000] elapsed_ms=540001
+[  622.571606] duration[342]: HAL minute=10 counts=[6000, 15000, 30000] elapsed_ms=600000
+[  622.590778] duration[342]: HAL rate=10 expected=6000 delivered=6000 lost=0 pending=0 overload_delivered=64 overload_lost=5936 overload_pending=0 measured=9.99996 max_late_ns=93557200
+[  622.604693] duration[342]: HAL rate=25 expected=15000 delivered=15000 lost=0 pending=0 overload_delivered=64 overload_lost=14936 overload_pending=0 measured=24.99991 max_late_ns=93557200
+[  622.615996] duration[342]: HAL rate=50 expected=30000 delivered=30000 lost=0 pending=0 overload_delivered=64 overload_lost=29936 overload_pending=0 measured=49.99981 max_late_ns=93557200
+[  622.627538] duration[342]: HAL duration PASS
+[  626.640413] reboot: Power down

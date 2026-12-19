@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/04m3
+docker run --rm --network none -v "$PWD:/repo:ro" -v "$PWD/out/04m3:/out" -v "$PWD/tools/04-m0:/tools:ro" -v "$PWD/out/04m0/source:/src:ro" -v "$PWD/out/04m0/kit:/kit:ro" "$(cat tools/04-m0/builder.id)" bash "/repo/tools/04-m3/$1"
