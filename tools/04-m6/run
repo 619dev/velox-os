@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+dir=$PWD/out/04m6/${1:?name}
+mode=${2:?mode}
+[[ $1 =~ ^[A-Za-z0-9_-]+$ && ( $mode == soak || $mode == motion ) ]]
+[[ ${3:-7200} == 7200 || ${3:-7200} == 70 ]]
+mkdir "$dir" "$dir/kit"
+cp tools/m3/display.py tools/03-m7/{run.py,volume.py,stress.py} "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+sed '/^sha256sum -c SHA256SUMS/r tools/04-m6/inject
+s/timeout 3600/timeout 10800/
+ /volume.py check/c\
+    if [[ $CASE == motion ]];then python3 /repo/tools/04-m6/disk.py data.raw 1;fi
+s/if \[\[ $CASE == pair \]\];then/if [[ $CASE == soak ]];then python3 \/repo\/tools\/04-m6\/watchdogs.py serial.log "$SECONDS_RUN";elif [[ $CASE == pair ]];then/' tools/03-m7/boot >"$dir/kit/boot"
+media=$PWD/out/03m7/frontend-a/out/03m6/public
+if [[ $mode == motion ]];then
+ media=$dir/media
+ mkdir "$media"
+ cp out/03m7/frontend-a/out/03m6/public/1.vapp "$media/"
+ cp out/04m4/media/2.vapp "$media/"
+fi
+cp tools/04-m6/"$mode".py "$dir/kit/entry.py"
+cp tools/04-m6/host.py "$dir/kit/run.py"
+docker run --rm --network none -e CASE="$mode" -e SECONDS_RUN="${3:-7200}" -e COUNT=1 -v "$PWD:/repo:ro" -v "$PWD/out/03m7/fixlab:/bundle:ro" -v "$dir:/proof" -v "$media:/apps:ro" "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

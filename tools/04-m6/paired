@@ -1,0 +1,36 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp --sparse=always /repo/out/04m0/source/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+cp --sparse=always root.raw rc2.raw
+source /repo/tools/04-m6/install
+mv root.raw m6.raw
+for file in rc2.raw m6.raw;do
+ debugfs -w -R 'rm /etc/developer.json' "$file"
+ debugfs -w -R 'write /repo/out/03m7/frontend-a/out/03m6/developer.json /etc/developer.json' "$file"
+ e2fsck -fn "$file"
+done
+sha256sum *.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+fixture=/repo/out/03m7/serial1-perf/data.raw
+python3 /repo/tools/04-m6/disk.py "$fixture" 100 >check
+cat check
+export PYTHONPATH=/proof/kit VELOX_QMP=/work/qmp
+for n in $(seq "$BATCHES");do
+ for CASE in rc2 m6;do
+    export CASE VELOX_PROOF=/proof/$n-$CASE
+    mkdir "$VELOX_PROOF"
+    cp --sparse=always "$fixture" data.raw
+    ln -sfn "$CASE.raw" root.raw
+    ln -sfn "$VELOX_PROOF/serial.log" serial.log
+    echo "start $n $CASE"
+    source /repo/tools/04-m0/qemu
+    grep -q 'reboot: Power down' serial.log
+    if grep -E 'Kernel panic|W1 engine failure|reason=ui-timeout|layout timed out|EXT4-fs error|Scheduled restart job' serial.log;then exit 1;fi
+    e2fsck -fn data.raw
+    python3 /repo/tools/04-m6/disk.py data.raw 100 |cmp - check
+    echo "PASS $n $CASE"
+ done
+done

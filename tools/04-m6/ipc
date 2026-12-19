@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+d="$PWD/out/04m6/${1:?run}"
+mkdir -p "$d/target/release"
+cp out/04m1/{smoke.log,ts.log} "$d"
+cp out/04m1/target/release/velox-ipc "$d/target/release"
+test ! -e "$d/serial.log"
+(cd tools/04-m1 && shasum -a 256 -c inputs.sha256)
+docker run --rm --network none -v "$PWD/tools/04-m1:/tools:ro" -v "$PWD/tools/04-m0:/base:ro" \
+ -v "$PWD/out/04m0/source:/src:ro" -v "$PWD/out/04m0/kit:/kit:ro" \
+ -v "$d:/out" "$(cat tools/04-m0/builder.id)" bash /tools/guest >"$d/guest.log" 2>&1
+python3 tools/04-m1/report.py "$d" "$d/report"

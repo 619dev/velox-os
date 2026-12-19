@@ -1,0 +1,46 @@
+sed 's/if \[\[ $CASE != journey \]\];then/if false;then/' /repo/tools/04-m4/inject >base
+source base
+if [[ $CASE == soak ]];then
+cat >soak.service <<UNIT
+[Unit]
+After=velox-devices.target
+[Service]
+ExecStart=/usr/bin/python3 -u /soak.py $SECONDS_RUN
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+python3 - <<'PY'
+p='/repo/services/devices/systemd/velox-bus.conf'
+s=open(p).read()
+for i in range(21,30):
+    user='load'+str(i)
+    with open("passwd","a") as f:f.write(f"{user}:x:{60000+i}:65534::/:/usr/sbin/nologin\n")
+    s=s.replace('</busconfig>',f'<policy user="{user}"><allow send_destination="org.velox.Sensor1" send_path="/org/velox/Device1" send_interface="org.velox.Device1"/></policy>\n</busconfig>').replace('<deny user="*"/>',f'<deny user="*"/><allow user="{user}"/>')
+open("bus.conf","w").write(s)
+PY
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo 'rm /etc/velox-bus.conf'
+ echo 'write bus.conf /etc/velox-bus.conf'
+ echo 'write soak.service /etc/velox-soak'
+ echo 'write soak.service /etc/systemd/system/soak.service'
+ echo 'write /repo/tools/04-m6/soak.py /soak.py'
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/soak.service ../soak.service'
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+fi
+sha256sum root.raw
+if [[ $CASE == motion ]];then
+python3 - <<'PY'
+import json
+from pathlib import Path
+root=Path("/repo/out")
+p=json.loads((root/"03m7/frontend-a/out/03m6/developer.json").read_text())
+p["keys"].extend(json.loads((root/"04m4/developer.json").read_text())["keys"])
+Path("combined.json").write_text(json.dumps(p,sort_keys=True,separators=(",",":")))
+PY
+debugfs -w -R 'rm /etc/developer.json' root.raw
+debugfs -w -R 'write combined.json /etc/developer.json' root.raw
+sha256sum root.raw
+fi

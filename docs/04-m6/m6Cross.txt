@@ -1,0 +1,23 @@
+[   85.131172] vappd[415]: V5 device.request NOT_DECLARED
+[  166.245823] taskd[823]: N6 test HAL React Cancelled
+[  215.144648] vappd[415]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  216.100116] vappd[415]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  217.056151] vappd[415]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  218.027838] vappd[415]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  221.948354] python3[434]: V44 distinct signers private records and UID isolation PASS
+[  227.708392] taskd[1126]: N6 test HAL Vue Cancelled
+[  256.994081] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  257.959166] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  258.932846] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  259.885887] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  277.946174] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  278.915451] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  279.884107] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  280.851709] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  313.498827] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  314.449412] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  315.416514] vappd[415]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  316.377759] vappd[415]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  331.753512] reboot: Power down
+HAL package PASS
+PASS devices 1 exit=0

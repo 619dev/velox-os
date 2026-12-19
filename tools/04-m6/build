@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/04m6/release
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/04m6/release:/proof" -v velox04m4:/work "$(cat tools/04-m0/builder.id)" bash -ec '
+bash /src/tools/03-m3/compile
+bash /src/tools/03-m1/compile
+cd /work
+cp target/release/{desktop,counter,taskd,compositor} /proof/
+cp /proof/vapp-verify /proof/vappd
+cp /src/out/04m4/normal /proof/velox-devices
+sha256sum /proof/*'

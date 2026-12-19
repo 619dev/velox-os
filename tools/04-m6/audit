@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+dir=$PWD/out/04m6/${1:?run}
+mkdir "$dir" "$dir/kit"
+cp tools/m3/display.py tools/03-m7/volume.py "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+cat >"$dir/kit/run.py" <<'PY'
+from driver import command,log,wait
+for name in ("battery","sensor"):
+    wait("V42 event=degraded service="+name,0,30)
+wait("AUDIT46 PASS",0,90)
+assert "installed=false dev=false" in log()
+command("system_powerdown")
+PY
+docker run --rm -e SEED_MODE="${2:-fresh}" --network none -v "$PWD:/repo:ro" -v "$dir:/proof" "$(cat tools/04-m0/builder.id)" bash /repo/tools/04-m6/ordinary >"$dir/log" 2>&1

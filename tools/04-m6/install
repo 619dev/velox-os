@@ -1,0 +1,24 @@
+source /repo/tools/04-m2/accounts
+svc=/repo/services/devices/systemd
+bin=/repo/out/04m6/release
+{
+ echo 'rm /usr/lib/velox/mount-apps'
+ echo 'write /repo/tools/03-m4/mount-apps /usr/lib/velox/mount-apps'
+ echo 'set_inode_field /usr/lib/velox/mount-apps mode 0100755'
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo "write $svc/velox-bus.conf /etc/velox-bus.conf"
+ echo "write $bin/velox-devices /usr/bin/velox-devices"
+ for file in "$svc"/*.service "$svc"/*.target; do echo "write $file /etc/systemd/system/${file##*/}"; done
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-devices.target ../velox-devices.target'
+ for f in desktop taskd compositor counter vappd web-host; do
+   echo "rm /usr/lib/velox/$f"
+   echo "write $bin/${f/web-host/counter} /usr/lib/velox/$f"
+ done
+} | debugfs -w -f - root.raw
+for f in desktop taskd compositor counter vappd web-host; do
+ debugfs -R "cat /usr/lib/velox/$f" root.raw | cmp - "$bin/${f/web-host/counter}"
+done
+debugfs -R 'cat /usr/bin/velox-devices' root.raw | cmp - "$bin/velox-devices"
+debugfs -R 'cat /etc/velox-bus.conf' root.raw | cmp - "$svc/velox-bus.conf"
+e2fsck -fn root.raw

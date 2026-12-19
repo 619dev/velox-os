@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m6/${1:?name}
+mkdir "$d" "$d/kit"
+cp tools/m3/display.py tools/03-m7/stress.py "$d/kit/"
+cp tools/04-m6/perf.py "$d/kit/run.py"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
+docker run --rm --network none -v "$PWD:/repo:ro" -v "$d:/proof" -e REPS="${2:-5}" -e BATCHES="${3:-6}" "$(cat tools/04-m0/builder.id)" bash /repo/tools/04-m6/paired >"$d/log" 2>&1

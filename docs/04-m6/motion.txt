@@ -1,0 +1,428 @@
+[   62.899078] vappd[450]: V4 verified installed id="org.example.notes" version=1
+[   80.477102] taskd[569]: V4 verified installed id="org.example.notes" version=1
+[  105.982093] vappd[415]: V5 decision OK
+[  109.689074] taskd[418]: T2 empty id=3 epoch=1 reason=closed
+[  127.113216] vappd[702]: V4 verified installed id="org.example.motion" version=2
+[  144.734771] taskd[824]: V4 verified installed id="org.example.motion" version=2
+[  153.209900] vappd[415]: V5 decision OK
+[  155.539614] vappd[948]: V44 bus op=Subscribe epoch=935428360 request=3
+[  157.565462] vappd[415]: V5 sensors.drain EXPIRED
+[  159.495699] vappd[415]: V5 sensors.drain EXPIRED
+[  160.557856] vappd[415]: V5 sensors.drain OK
+[  164.418245] vappd[415]: V5 cancelSession OK
+[  164.479105] velox-devices[332]: V42 event=release service=battery leases=0
+[  164.508356] velox-devices[333]: V42 event=release service=sensor leases=0
+[  164.555428] vappd[415]: V5 sensors.drain EXPIRED
+[  169.093840] vappd[415]: V5 decision OK
+[  171.334920] vappd[953]: V44 bus op=Subscribe epoch=935428360 request=3
+[  173.446162] vappd[415]: V5 sensors.drain EXPIRED
+[  175.385974] vappd[415]: V5 sensors.drain EXPIRED
+[  176.345590] vappd[415]: V5 sensors.drain OK
+[  178.295898] velox-devices[332]: V42 event=release service=battery leases=0
+[  178.323583] velox-devices[333]: V42 event=release service=sensor leases=0
+[  190.271931] vappd[415]: V5 decision OK
+[  192.258304] vappd[960]: V44 bus op=Subscribe epoch=935428360 request=3
+[  194.223478] vappd[415]: V5 sensors.drain EXPIRED
+[  196.181543] vappd[415]: V5 sensors.drain EXPIRED
+[  197.206000] vappd[415]: V5 sensors.drain OK
+[  198.833778] compositor[429]: M6 shield requested
+[  199.205869] taskd[418]: T2 empty id=3 epoch=2 reason=clear
+[  199.282279] velox-devices[333]: V42 event=release service=sensor leases=0
+[  199.303496] velox-devices[332]: V42 event=release service=battery leases=0
+[  216.562623] taskd[967]: V4 verified installed id="org.example.motion" version=2
+[  224.541274] vappd[415]: V5 decision OK
+[  226.969684] vappd[1089]: V44 bus op=Subscribe epoch=935428360 request=3
+[  228.963678] vappd[415]: V5 sensors.drain EXPIRED
+[  230.886350] vappd[415]: V5 sensors.drain EXPIRED
+[  231.849786] vappd[415]: V5 sensors.drain OK
+[  234.731287] velox-devices[333]: V42 event=release service=sensor leases=0
+[  234.746081] vappd[415]: V5 cancelSession OK
+[  234.758093] velox-devices[332]: V42 event=release service=battery leases=0
+[  234.938537] vappd[415]: V5 sensors.drain EXPIRED
+[  239.312842] vappd[415]: V5 decision OK
+[  241.359846] vappd[1094]: V44 bus op=Subscribe epoch=935428360 request=3
+[  243.360759] vappd[415]: V5 sensors.drain EXPIRED
+[  245.323197] vappd[415]: V5 sensors.drain EXPIRED
+[  246.290872] vappd[415]: V5 sensors.drain OK
+[  247.748646] compositor[429]: M6 shield requested
+[  248.123942] taskd[418]: T2 empty id=3 epoch=4 reason=clear
+[  248.178880] velox-devices[333]: V42 event=release service=sensor leases=0
+[  248.221782] velox-devices[332]: V42 event=release service=battery leases=0
+[  265.352750] taskd[1101]: V4 verified installed id="org.example.motion" version=2
+[  272.819691] vappd[415]: V5 decision OK
+[  275.133309] vappd[1225]: V44 bus op=Subscribe epoch=935428360 request=3
+[  277.284929] vappd[415]: V5 sensors.drain EXPIRED
+[  279.200011] vappd[415]: V5 sensors.drain EXPIRED
+[  280.167341] vappd[415]: V5 sensors.drain OK
+[  282.947287] vappd[415]: V5 cancelSession OK
+[  282.966077] velox-devices[333]: V42 event=release service=sensor leases=0
+[  282.977625] velox-devices[332]: V42 event=release service=battery leases=0
+[  283.125411] vappd[415]: V5 sensors.drain EXPIRED
+[  287.615528] vappd[415]: V5 decision OK
+[  289.689538] vappd[1230]: V44 bus op=Subscribe epoch=935428360 request=3
+[  291.613946] vappd[415]: V5 sensors.drain EXPIRED
+[  294.009219] vappd[415]: V5 sensors.drain EXPIRED
+[  294.985356] vappd[415]: V5 sensors.drain OK
+[  296.408800] compositor[429]: M6 shield requested
+[  296.778970] taskd[418]: T2 empty id=3 epoch=5 reason=clear
+[  296.825119] velox-devices[333]: V42 event=release service=sensor leases=0
+[  296.875638] velox-devices[332]: V42 event=release service=battery leases=0
+[  313.389457] taskd[1237]: V4 verified installed id="org.example.motion" version=2
+[  321.249172] vappd[415]: V5 decision OK
+[  323.506986] vappd[1371]: V44 bus op=Subscribe epoch=935428360 request=3
+[  325.488615] vappd[415]: V5 sensors.drain EXPIRED
+[  327.422219] vappd[415]: V5 sensors.drain EXPIRED
+[  328.378165] vappd[415]: V5 sensors.drain OK
+[  331.132414] vappd[415]: V5 cancelSession OK
+[  331.166202] velox-devices[332]: V42 event=release service=battery leases=0
+[  331.196316] velox-devices[333]: V42 event=release service=sensor leases=0
+[  331.307124] vappd[415]: V5 sensors.drain EXPIRED
+[  335.665684] vappd[415]: V5 decision OK
+[  337.648592] vappd[1376]: V44 bus op=Subscribe epoch=935428360 request=3
+[  339.607853] vappd[415]: V5 sensors.drain EXPIRED
+[  341.888549] vappd[415]: V5 sensors.drain EXPIRED
+[  342.885181] vappd[415]: V5 sensors.drain OK
+[  344.308829] compositor[429]: M6 shield requested
+[  344.664655] taskd[418]: T2 empty id=3 epoch=6 reason=clear
+[  344.741057] velox-devices[333]: V42 event=release service=sensor leases=0
+[  344.758280] velox-devices[332]: V42 event=release service=battery leases=0
+[  361.502032] taskd[1385]: V4 verified installed id="org.example.motion" version=2
+[  369.066535] vappd[415]: V5 decision OK
+[  371.418965] vappd[1508]: V44 bus op=Subscribe epoch=935428360 request=3
+[  373.437747] vappd[415]: V5 sensors.drain EXPIRED
+[  375.350863] vappd[415]: V5 sensors.drain EXPIRED
+[  376.329336] vappd[415]: V5 sensors.drain OK
+[  379.116185] vappd[415]: V5 cancelSession OK
+[  379.132238] velox-devices[333]: V42 event=release service=sensor leases=0
+[  379.180585] velox-devices[332]: V42 event=release service=battery leases=0
+[  379.318325] vappd[415]: V5 sensors.drain EXPIRED
+[  383.665604] vappd[415]: V5 decision OK
+[  385.637755] vappd[1513]: V44 bus op=Subscribe epoch=935428360 request=3
+[  387.583105] vappd[415]: V5 sensors.drain EXPIRED
+[  389.586443] vappd[415]: V5 sensors.drain EXPIRED
+[  390.598748] vappd[415]: V5 sensors.drain OK
+[  392.021665] compositor[429]: M6 shield requested
+[  392.411639] taskd[418]: T2 empty id=3 epoch=7 reason=clear
+[  392.437628] velox-devices[332]: V42 event=release service=battery leases=0
+[  392.482294] velox-devices[333]: V42 event=release service=sensor leases=0
+[  413.483333] taskd[1525]: V4 verified installed id="org.example.notes" version=1
+[  422.931150] vappd[415]: V5 files.read OK
+[  423.535827] taskd[418]: T2 empty id=3 epoch=8 reason=closed
+[  441.765343] taskd[1657]: V4 verified installed id="org.example.motion" version=2
+[  449.445239] vappd[415]: V5 decision OK
+[  451.896519] vappd[1780]: V44 bus op=Subscribe epoch=935428360 request=3
+[  453.894940] vappd[415]: V5 sensors.drain EXPIRED
+[  455.836825] vappd[415]: V5 sensors.drain EXPIRED
+[  456.832745] vappd[415]: V5 sensors.drain OK
+[  459.708622] velox-devices[333]: V42 event=release service=sensor leases=0
+[  459.722479] vappd[415]: V5 cancelSession OK
+[  459.748286] velox-devices[332]: V42 event=release service=battery leases=0
+[  459.888664] vappd[415]: V5 sensors.drain EXPIRED
+[  464.288472] vappd[415]: V5 decision OK
+[  466.307930] vappd[1785]: V44 bus op=Subscribe epoch=935428360 request=3
+[  468.253401] vappd[415]: V5 sensors.drain EXPIRED
+[  470.561836] vappd[415]: V5 sensors.drain EXPIRED
+[  471.525096] vappd[415]: V5 sensors.drain OK
+[  473.401512] velox-devices[332]: V42 event=release service=battery leases=0
+[  473.414841] velox-devices[333]: V42 event=release service=sensor leases=0
+[  485.199511] vappd[415]: V5 decision OK
+[  487.133386] vappd[1792]: V44 bus op=Subscribe epoch=935428360 request=3
+[  489.049525] vappd[415]: V5 sensors.drain EXPIRED
+[  490.992805] vappd[415]: V5 sensors.drain EXPIRED
+[  491.937964] vappd[415]: V5 sensors.drain OK
+[  493.358154] compositor[429]: M6 shield requested
+[  493.752222] taskd[418]: T2 empty id=3 epoch=9 reason=clear
+[  493.803435] velox-devices[333]: V42 event=release service=sensor leases=0
+[  493.840459] velox-devices[332]: V42 event=release service=battery leases=0
+[  510.437269] taskd[1799]: V4 verified installed id="org.example.motion" version=2
+[  517.872349] vappd[415]: V5 decision OK
+[  520.165433] vappd[1923]: V44 bus op=Subscribe epoch=935428360 request=3
+[  522.292208] vappd[415]: V5 sensors.drain EXPIRED
+[  524.215560] vappd[415]: V5 sensors.drain EXPIRED
+[  525.179980] vappd[415]: V5 sensors.drain OK
+[  528.019412] vappd[415]: V5 cancelSession OK
+[  528.030798] velox-devices[333]: V42 event=release service=sensor leases=0
+[  528.062235] velox-devices[332]: V42 event=release service=battery leases=0
+[  528.195307] vappd[415]: V5 sensors.drain EXPIRED
+[  532.549618] vappd[415]: V5 decision OK
+[  534.551161] vappd[1928]: V44 bus op=Subscribe epoch=935428360 request=3
+[  536.518822] vappd[415]: V5 sensors.drain EXPIRED
+[  538.801023] vappd[415]: V5 sensors.drain EXPIRED
+[  539.795169] vappd[415]: V5 sensors.drain OK
+[  541.249231] compositor[429]: M6 shield requested
+[  541.676398] taskd[418]: T2 empty id=3 epoch=11 reason=clear
+[  541.723287] velox-devices[333]: V42 event=release service=sensor leases=0
+[  541.762204] velox-devices[332]: V42 event=release service=battery leases=0
+[  558.327856] taskd[1935]: V4 verified installed id="org.example.motion" version=2
+[  565.939429] vappd[415]: V5 decision OK
+[  568.247909] vappd[2060]: V44 bus op=Subscribe epoch=935428360 request=3
+[  570.395996] vappd[415]: V5 sensors.drain EXPIRED
+[  572.325251] vappd[415]: V5 sensors.drain EXPIRED
+[  573.288113] vappd[415]: V5 sensors.drain OK
+[  576.064454] vappd[415]: V5 cancelSession OK
+[  576.081471] velox-devices[333]: V42 event=release service=sensor leases=0
+[  576.105136] velox-devices[332]: V42 event=release service=battery leases=0
+[  576.322480] vappd[415]: V5 sensors.drain EXPIRED
+[  580.668588] vappd[415]: V5 decision OK
+[  582.614674] vappd[2065]: V44 bus op=Subscribe epoch=935428360 request=3
+[  584.524964] vappd[415]: V5 sensors.drain EXPIRED
+[  586.704846] vappd[415]: V5 sensors.drain EXPIRED
+[  587.686425] vappd[415]: V5 sensors.drain OK
+[  589.089853] compositor[429]: M6 shield requested
+[  589.451785] taskd[418]: T2 empty id=3 epoch=12 reason=clear
+[  589.545092] velox-devices[332]: V42 event=release service=battery leases=0
+[  589.562246] velox-devices[333]: V42 event=release service=sensor leases=0
+[  605.836667] taskd[2072]: V4 verified installed id="org.example.motion" version=2
+[  613.406866] vappd[415]: V5 decision OK
+[  615.769696] vappd[2193]: V44 bus op=Subscribe epoch=935428360 request=3
+[  617.887730] vappd[415]: V5 sensors.drain EXPIRED
+[  619.842548] vappd[415]: V5 sensors.drain EXPIRED
+[  620.817151] vappd[415]: V5 sensors.drain OK
+[  623.656814] vappd[415]: V5 cancelSession OK
+[  623.675249] velox-devices[333]: V42 event=release service=sensor leases=0
+[  623.713809] velox-devices[332]: V42 event=release service=battery leases=0
+[  623.790178] vappd[415]: V5 sensors.drain EXPIRED
+[  628.216069] vappd[415]: V5 decision OK
+[  630.240465] vappd[2207]: V44 bus op=Subscribe epoch=935428360 request=3
+[  632.198492] vappd[415]: V5 sensors.drain EXPIRED
+[  634.470621] vappd[415]: V5 sensors.drain EXPIRED
+[  635.438199] vappd[415]: V5 sensors.drain OK
+[  636.879740] compositor[429]: M6 shield requested
+[  637.210642] taskd[418]: T2 empty id=3 epoch=13 reason=clear
+[  637.306788] velox-devices[332]: V42 event=release service=battery leases=0
+[  637.326826] velox-devices[333]: V42 event=release service=sensor leases=0
+[  654.113026] taskd[2214]: V4 verified installed id="org.example.motion" version=2
+[  661.468789] vappd[415]: V5 decision OK
+[  663.769545] vappd[2336]: V44 bus op=Subscribe epoch=935428360 request=3
+[  665.716514] vappd[415]: V5 sensors.drain EXPIRED
+[  667.632695] vappd[415]: V5 sensors.drain EXPIRED
+[  668.591899] vappd[415]: V5 sensors.drain OK
+[  671.396231] vappd[415]: V5 cancelSession OK
+[  671.416943] velox-devices[333]: V42 event=release service=sensor leases=0
+[  671.431426] velox-devices[332]: V42 event=release service=battery leases=0
+[  671.575267] vappd[415]: V5 sensors.drain EXPIRED
+[  676.032644] vappd[415]: V5 decision OK
+[  678.096950] vappd[2341]: V44 bus op=Subscribe epoch=935428360 request=3
+[  680.012933] vappd[415]: V5 sensors.drain EXPIRED
+[  682.506901] vappd[415]: V5 sensors.drain EXPIRED
+[  683.471183] vappd[415]: V5 sensors.drain OK
+[  684.895887] compositor[429]: M6 shield requested
+[  685.268565] taskd[418]: T2 empty id=3 epoch=14 reason=clear
+[  685.379366] velox-devices[333]: V42 event=release service=sensor leases=0
+[  685.393643] velox-devices[332]: V42 event=release service=battery leases=0
+[  706.799559] taskd[2353]: V4 verified installed id="org.example.notes" version=1
+[  716.057748] vappd[415]: V5 files.read OK
+[  716.515984] taskd[418]: T2 empty id=3 epoch=15 reason=closed
+[  734.622822] taskd[2482]: V4 verified installed id="org.example.motion" version=2
+[  742.260747] vappd[415]: V5 decision OK
+[  744.839336] vappd[2609]: V44 bus op=Subscribe epoch=935428360 request=3
+[  746.807962] vappd[415]: V5 sensors.drain EXPIRED
+[  748.722459] vappd[415]: V5 sensors.drain EXPIRED
+[  749.699591] vappd[415]: V5 sensors.drain OK
+[  752.572742] vappd[415]: V5 cancelSession OK
+[  752.584070] velox-devices[333]: V42 event=release service=sensor leases=0
+[  752.603650] velox-devices[332]: V42 event=release service=battery leases=0
+[  752.717038] vappd[415]: V5 sensors.drain EXPIRED
+[  757.111441] vappd[415]: V5 decision OK
+[  759.157417] vappd[2614]: V44 bus op=Subscribe epoch=935428360 request=3
+[  761.154314] vappd[415]: V5 sensors.drain EXPIRED
+[  763.083133] vappd[415]: V5 sensors.drain EXPIRED
+[  764.053441] vappd[415]: V5 sensors.drain OK
+[  765.926738] velox-devices[333]: V42 event=release service=sensor leases=0
+[  765.990738] velox-devices[332]: V42 event=release service=battery leases=0
+[  777.757133] vappd[415]: V5 decision OK
+[  779.774787] vappd[2621]: V44 bus op=Subscribe epoch=935428360 request=3
+[  781.732692] vappd[415]: V5 sensors.drain EXPIRED
+[  783.634046] vappd[415]: V5 sensors.drain EXPIRED
+[  784.643865] vappd[415]: V5 sensors.drain OK
+[  786.150089] compositor[429]: M6 shield requested
+[  786.505926] taskd[418]: T2 empty id=3 epoch=16 reason=clear
+[  786.535918] velox-devices[333]: V42 event=release service=sensor leases=0
+[  786.550214] velox-devices[332]: V42 event=release service=battery leases=0
+[  803.700207] taskd[2629]: V4 verified installed id="org.example.motion" version=2
+[  811.183659] vappd[415]: V5 decision OK
+[  813.465537] vappd[2751]: V44 bus op=Subscribe epoch=935428360 request=3
+[  815.534406] vappd[415]: V5 sensors.drain EXPIRED
+[  817.446256] vappd[415]: V5 sensors.drain EXPIRED
+[  818.422003] vappd[415]: V5 sensors.drain OK
+[  821.202176] vappd[415]: V5 cancelSession OK
+[  821.221108] velox-devices[333]: V42 event=release service=sensor leases=0
+[  821.275236] velox-devices[332]: V42 event=release service=battery leases=0
+[  821.345149] vappd[415]: V5 sensors.drain EXPIRED
+[  825.802588] vappd[415]: V5 decision OK
+[  827.824191] vappd[2756]: V44 bus op=Subscribe epoch=935428360 request=3
+[  829.749174] vappd[415]: V5 sensors.drain EXPIRED
+[  832.245087] vappd[415]: V5 sensors.drain EXPIRED
+[  833.185192] vappd[415]: V5 sensors.drain OK
+[  834.696850] compositor[429]: M6 shield requested
+[  835.087239] taskd[418]: T2 empty id=3 epoch=18 reason=clear
+[  835.174493] velox-devices[333]: V42 event=release service=sensor leases=0
+[  835.192339] velox-devices[332]: V42 event=release service=battery leases=0
+[  852.029718] taskd[2763]: V4 verified installed id="org.example.motion" version=2
+[  860.014102] vappd[415]: V5 decision OK
+[  862.501030] vappd[2887]: V44 bus op=Subscribe epoch=935428360 request=3
+[  864.790285] vappd[415]: V5 sensors.drain EXPIRED
+[  866.727776] vappd[415]: V5 sensors.drain EXPIRED
+[  867.697863] vappd[415]: V5 sensors.drain OK
+[  870.479698] vappd[415]: V5 cancelSession OK
+[  870.492969] velox-devices[333]: V42 event=release service=sensor leases=0
+[  870.511763] velox-devices[332]: V42 event=release service=battery leases=0
+[  870.641331] vappd[415]: V5 sensors.drain EXPIRED
+[  875.086167] vappd[415]: V5 decision OK
+[  877.066413] vappd[2892]: V44 bus op=Subscribe epoch=935428360 request=3
+[  879.306117] vappd[415]: V5 sensors.drain EXPIRED
+[  881.225056] vappd[415]: V5 sensors.drain EXPIRED
+[  882.163119] vappd[415]: V5 sensors.drain OK
+[  883.676819] compositor[429]: M6 shield requested
+[  884.062973] taskd[418]: T2 empty id=3 epoch=19 reason=clear
+[  884.121505] velox-devices[333]: V42 event=release service=sensor leases=0
+[  884.171495] velox-devices[332]: V42 event=release service=battery leases=0
+[  901.488248] taskd[2899]: V4 verified installed id="org.example.motion" version=2
+[  909.326432] vappd[415]: V5 decision OK
+[  911.781089] vappd[3024]: V44 bus op=Subscribe epoch=935428360 request=3
+[  914.202199] vappd[415]: V5 sensors.drain EXPIRED
+[  916.260935] vappd[415]: V5 sensors.drain EXPIRED
+[  917.352560] vappd[415]: V5 sensors.drain OK
+[  920.465846] vappd[415]: V5 cancelSession OK
+[  920.477211] velox-devices[333]: V42 event=release service=sensor leases=0
+[  920.494841] velox-devices[332]: V42 event=release service=battery leases=0
+[  920.583627] vappd[415]: V5 sensors.drain EXPIRED
+[  925.048587] vappd[415]: V5 decision OK
+[  927.055010] vappd[3038]: V44 bus op=Subscribe epoch=935428360 request=3
+[  929.097960] vappd[415]: V5 sensors.drain EXPIRED
+[  931.151309] vappd[415]: V5 sensors.drain EXPIRED
+[  932.118488] vappd[415]: V5 sensors.drain OK
+[  933.605525] compositor[429]: M6 shield requested
+[  933.935675] taskd[418]: T2 empty id=3 epoch=20 reason=clear
+[  934.017709] velox-devices[333]: V42 event=release service=sensor leases=0
+[  934.038084] velox-devices[332]: V42 event=release service=battery leases=0
+[  950.447891] taskd[3045]: V4 verified installed id="org.example.motion" version=2
+[  957.991840] vappd[415]: V5 decision OK
+[  960.244782] vappd[3168]: V44 bus op=Subscribe epoch=935428360 request=3
+[  962.362761] vappd[415]: V5 sensors.drain EXPIRED
+[  964.304254] vappd[415]: V5 sensors.drain EXPIRED
+[  965.289452] vappd[415]: V5 sensors.drain OK
+[  968.083740] vappd[415]: V5 cancelSession OK
+[  968.106025] velox-devices[333]: V42 event=release service=sensor leases=0
+[  968.133257] velox-devices[332]: V42 event=release service=battery leases=0
+[  968.254031] vappd[415]: V5 sensors.drain EXPIRED
+[  972.535938] vappd[415]: V5 decision OK
+[  974.596986] vappd[3173]: V44 bus op=Subscribe epoch=935428360 request=3
+[  976.527101] vappd[415]: V5 sensors.drain EXPIRED
+[  978.715197] vappd[415]: V5 sensors.drain EXPIRED
+[  979.728916] vappd[415]: V5 sensors.drain OK
+[  981.236896] compositor[429]: M6 shield requested
+[  981.559888] taskd[418]: T2 empty id=3 epoch=21 reason=clear
+[  981.611336] velox-devices[333]: V42 event=release service=sensor leases=0
+[  981.636548] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1003.226733] taskd[3184]: V4 verified installed id="org.example.notes" version=1
+[ 1012.602611] vappd[415]: V5 files.read OK
+[ 1013.056394] taskd[418]: T2 empty id=3 epoch=22 reason=closed
+[ 1030.885201] taskd[3311]: V4 verified installed id="org.example.motion" version=2
+[ 1038.312856] vappd[415]: V5 decision OK
+[ 1040.651713] vappd[3433]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1042.790803] vappd[415]: V5 sensors.drain EXPIRED
+[ 1044.725782] vappd[415]: V5 sensors.drain EXPIRED
+[ 1045.694304] vappd[415]: V5 sensors.drain OK
+[ 1048.563969] vappd[415]: V5 cancelSession OK
+[ 1048.584467] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1048.610378] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1048.673360] vappd[415]: V5 sensors.drain EXPIRED
+[ 1053.169799] vappd[415]: V5 decision OK
+[ 1055.142145] vappd[3438]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1057.103246] vappd[415]: V5 sensors.drain EXPIRED
+[ 1059.149347] vappd[415]: V5 sensors.drain EXPIRED
+[ 1060.227629] vappd[415]: V5 sensors.drain OK
+[ 1062.069001] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1062.128040] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1074.142826] vappd[415]: V5 decision OK
+[ 1076.114000] vappd[3445]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1078.066543] vappd[415]: V5 sensors.drain EXPIRED
+[ 1079.955384] vappd[415]: V5 sensors.drain EXPIRED
+[ 1080.936244] vappd[415]: V5 sensors.drain OK
+[ 1082.444999] compositor[429]: M6 shield requested
+[ 1082.849228] taskd[418]: T2 empty id=3 epoch=23 reason=clear
+[ 1082.938852] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1082.955484] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1099.998002] taskd[3453]: V4 verified installed id="org.example.motion" version=2
+[ 1107.686143] vappd[415]: V5 decision OK
+[ 1110.022976] vappd[3576]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1112.004961] vappd[415]: V5 sensors.drain EXPIRED
+[ 1113.956588] vappd[415]: V5 sensors.drain EXPIRED
+[ 1114.926236] vappd[415]: V5 sensors.drain OK
+[ 1117.749974] vappd[415]: V5 cancelSession OK
+[ 1117.770233] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1117.796921] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1117.846776] vappd[415]: V5 sensors.drain EXPIRED
+[ 1122.367595] vappd[415]: V5 decision OK
+[ 1124.372369] vappd[3581]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1126.420663] vappd[415]: V5 sensors.drain EXPIRED
+[ 1128.594047] vappd[415]: V5 sensors.drain EXPIRED
+[ 1129.562456] vappd[415]: V5 sensors.drain OK
+[ 1130.960448] compositor[429]: M6 shield requested
+[ 1131.286823] taskd[418]: T2 empty id=3 epoch=25 reason=clear
+[ 1131.373989] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1131.392761] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1148.526945] taskd[3588]: V4 verified installed id="org.example.motion" version=2
+[ 1156.333067] vappd[415]: V5 decision OK
+[ 1158.723934] vappd[3710]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1160.673074] vappd[415]: V5 sensors.drain EXPIRED
+[ 1162.585295] vappd[415]: V5 sensors.drain EXPIRED
+[ 1163.559282] vappd[415]: V5 sensors.drain OK
+[ 1166.333068] vappd[415]: V5 cancelSession OK
+[ 1166.357815] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1166.381560] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1166.509426] vappd[415]: V5 sensors.drain EXPIRED
+[ 1170.904376] vappd[415]: V5 decision OK
+[ 1172.843455] vappd[3715]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1174.780851] vappd[415]: V5 sensors.drain EXPIRED
+[ 1177.294784] vappd[415]: V5 sensors.drain EXPIRED
+[ 1178.273143] vappd[415]: V5 sensors.drain OK
+[ 1179.667939] compositor[429]: M6 shield requested
+[ 1180.031994] taskd[418]: T2 empty id=3 epoch=26 reason=clear
+[ 1180.095450] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1180.133783] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1196.482359] taskd[3724]: V4 verified installed id="org.example.motion" version=2
+[ 1204.318224] vappd[415]: V5 decision OK
+[ 1206.652107] vappd[3849]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1208.585342] vappd[415]: V5 sensors.drain EXPIRED
+[ 1210.504628] vappd[415]: V5 sensors.drain EXPIRED
+[ 1211.451052] vappd[415]: V5 sensors.drain OK
+[ 1214.200286] vappd[415]: V5 cancelSession OK
+[ 1214.268429] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1214.301622] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1214.323165] vappd[415]: V5 sensors.drain EXPIRED
+[ 1218.691271] vappd[415]: V5 decision OK
+[ 1220.736093] vappd[3854]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1222.722603] vappd[415]: V5 sensors.drain EXPIRED
+[ 1224.906217] vappd[415]: V5 sensors.drain EXPIRED
+[ 1225.871757] vappd[415]: V5 sensors.drain OK
+[ 1227.232741] compositor[429]: M6 shield requested
+[ 1227.583710] taskd[418]: T2 empty id=3 epoch=27 reason=clear
+[ 1227.665342] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1227.693414] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1244.056102] taskd[3870]: V4 verified installed id="org.example.motion" version=2
+[ 1251.615753] vappd[415]: V5 decision OK
+[ 1253.944563] vappd[3993]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1256.039304] vappd[415]: V5 sensors.drain EXPIRED
+[ 1257.993366] vappd[415]: V5 sensors.drain EXPIRED
+[ 1258.954433] vappd[415]: V5 sensors.drain OK
+[ 1261.642562] vappd[415]: V5 cancelSession OK
+[ 1261.657875] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1261.708130] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1261.801454] vappd[415]: V5 sensors.drain EXPIRED
+[ 1266.247001] vappd[415]: V5 decision OK
+[ 1268.247266] vappd[3998]: V44 bus op=Subscribe epoch=935428360 request=3
+[ 1270.225031] vappd[415]: V5 sensors.drain EXPIRED
+[ 1272.244753] vappd[415]: V5 sensors.drain EXPIRED
+[ 1273.248284] vappd[415]: V5 sensors.drain OK
+[ 1274.664330] compositor[429]: M6 shield requested
+[ 1275.053521] taskd[418]: T2 empty id=3 epoch=28 reason=clear
+[ 1275.124696] velox-devices[333]: V42 event=release service=sensor leases=0
+[ 1275.148361] velox-devices[332]: V42 event=release service=battery leases=0
+[ 1296.354008] taskd[4009]: V4 verified installed id="org.example.notes" version=1
+[ 1305.663248] vappd[415]: V5 files.read OK
+[ 1306.120467] taskd[418]: T2 empty id=3 epoch=29 reason=closed
+[ 1315.203267] reboot: Power down
+notes 1 grants empty index 57c4547c7f355d18533b50da2909bfbd1cf6065975aef4f47b61f43b93525aed attachments 912c6d404a91825bccb8db2ff00212b2918eae82c22acb539e30fd62cacfb24e
+PASS motion 1 exit=0

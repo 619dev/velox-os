@@ -16,8 +16,11 @@ def checked(path):
 if sys.argv[1]=="init":
     volume="V4.1-"+secrets.token_hex(32)
     data=json.dumps(dict(volume=volume,seq=0,dev=False,apps={})).encode()
-    Path("seed/volume").write_text(volume)
-    Path("seed/state").write_bytes(digest(data).encode()+b"\n"+data)
+    # mkfs.ext4 -d preserves the host mode. Match vappd's private metadata
+    # even on a fresh volume, before the first package transaction.
+    for name,content in (("volume",volume.encode()),("state",digest(data).encode()+b"\n"+data)):
+        with os.fdopen(os.open(Path("seed")/name,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),"wb") as f:
+            f.write(content)
     sys.exit()
 state=checked("/state")
 assert state["volume"]==Path("seed/volume").read_text()

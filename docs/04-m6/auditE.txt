@@ -1,0 +1,24 @@
+ff5ebed2cd8e8b1fc47e6a02abc103fc875bd2b765228e6d8ff4c05a5bf2aecf  root.raw
+PASS clean ordinary image; adding temporary audit runner
+seed/state 600
+seed/volume 600
+Inode: 13   Type: regular    Mode:  0600   Flags: 0x80000
+Inode: 14   Type: regular    Mode:  0600   Flags: 0x80000
+PASS runtime fresh
+[   25.596164] velox-devices[332]: V42 event=degraded service=sensor epoch=26951190
+[   25.608205] velox-devices[331]: V42 event=degraded service=battery epoch=304129458
+[   47.215084] python3[431]: AUDIT46 velox-bus 60013 dev char,core,fd,full,hugepages,log,mqueue,null,ptmx,pts,random,shm,stderr,stdin,stdout,tty,urandom,zero
+[   47.468679] python3[431]: AUDIT46 velox-device@battery 60011 dev char,core,fd,full,hugepages,log,mqueue,null,ptmx,pts,random,shm,stderr,stdin,stdout,tty,urandom,zero
+[   47.709235] python3[431]: AUDIT46 velox-device@sensor 60012 dev char,core,fd,full,hugepages,log,mqueue,null,ptmx,pts,random,shm,stderr,stdin,stdout,tty,urandom,zero
+[   48.907029] python3[450]: AUDIT46 61008 call denied Call failed: Transport endpoint is not connected
+[   49.009623] python3[450]: AUDIT46 61008 signal client exit 0
+[   49.049962] python3[450]: AUDIT46 61008 direct proxy denied; storage, markers, controls and disks isolated
+[   49.175558] python3[456]: AUDIT46 61009 call denied Call failed: Transport endpoint is not connected
+[   49.267289] python3[456]: AUDIT46 61009 signal client exit 0
+[   49.290527] python3[456]: AUDIT46 61009 direct proxy denied; storage, markers, controls and disks isolated
+[   49.413194] python3[462]: AUDIT46 60021 call denied Call failed: Transport endpoint is not connected
+[   49.501031] python3[462]: AUDIT46 60021 signal client exit 0
+[   49.524459] python3[462]: AUDIT46 60021 direct proxy denied; storage, markers, controls and disks isolated
+[   50.646720] python3[431]: AUDIT46 no forged signal delivered; trusted probe and real notification received sss ":1.3" "" ":1.3"
+[   50.701775] python3[431]: AUDIT46 PASS
+[   55.350662] reboot: Power down

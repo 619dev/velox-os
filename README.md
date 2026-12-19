@@ -47,7 +47,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.4 · [M5 一加 12 公开接口转发通过 L2 验收](docs/04-m5.md)** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。
+**0.4 · [M6 两小时压力测试与旧应用回归通过](docs/04-m6.md)** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。
 
 **0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt) · [M6 离线笔记](docs/03-m6.md) · [React 与 Vue 验收](docs/03-m6-verification.txt) · [M7 集成验收（未冻结）](docs/03-m7.md) · [故障恢复与隔离复验](docs/03-m7-fixes.md) · [独立复验手册](docs/03-m7-review.md) · [M7 候选版本交付复验](docs/03-m7-delivery.md)
 
@@ -137,7 +137,7 @@ sha256sum -c SHA256SUMS &&
 | 0.1 · 系统启动 | 在 QEMU ARM64 中从独立镜像启动，进入 Rust 桌面并打开窗口 |
 | [0.2 · 移动交互](docs/plan-0.2.md) | [M0 基线](docs/02-m0.md) · [M1 触摸与四向重排](docs/02-m1.md) · [M2 系统手势导航](docs/02-m2.md) · [M3 自适应系统界面](docs/02-m3.md) · [M4 中文输入与草稿](docs/02-m4.md) · [M5 生命周期与恢复](docs/02-m5.md) · [M6 多任务管理](docs/02-m6.md) · [M7 交付冻结](docs/02-m7.md) · QEMU ARM64 与一加 12 实时输入 |
 | [0.3 · 应用开发](docs/plan-0.3.md) | 用 SDK 打包、安装和更新离线笔记应用，验证权限拒绝、进程回收、状态恢复和应用崩溃 |
-| [0.4 · 系统服务与硬件抽象](docs/plan-0.4.md) | [M0 一加 12 调查与基线](docs/04-m0.md) · [M1 系统 IPC 选型](docs/04-m1.md) · [M2 系统服务与故障恢复](docs/04-m2.md) · [M3 统一 HAL、虚拟电池和三轴订阅](docs/04-m3.md) · [M4 签名应用与设备授权](docs/04-m4.md) · [SDK 迁移](docs/04-m4-sdk.md) · [M5 Binder 与一加 12 实测](docs/04-m5.md) |
+| [0.4 · 系统服务与硬件抽象](docs/plan-0.4.md) | [M0 一加 12 调查与基线](docs/04-m0.md) · [M1 系统 IPC 选型](docs/04-m1.md) · [M2 系统服务与故障恢复](docs/04-m2.md) · [M3 统一 HAL、虚拟电池和三轴订阅](docs/04-m3.md) · [M4 签名应用与设备授权](docs/04-m4.md) · [SDK 迁移](docs/04-m4-sdk.md) · [M5 Binder 与一加 12 实测](docs/04-m5.md) · [M6 压力与兼容性验收](docs/04-m6.md) |
 | 0.5 · 设备能力 | 扩展网络、音频、相机，按参考手机可用性验证 GPU、休眠唤醒与待机功耗 |
 | 0.6 · 可靠性 | 评估电源、锁屏安全和可信更新 |
 | 0.7 · 真实硬件 | 依据接口、恢复和数据保护证据决定一加 12 原生启动研究 |

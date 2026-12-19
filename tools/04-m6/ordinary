@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp --sparse=always /repo/out/04m0/source/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+source /repo/tools/04-m6/install
+for x in developer release;do
+ test "$(debugfs -R "cat /etc/$x.json" root.raw 2>/dev/null)" = '{"keys":[],"installed":{}}'
+done
+for path in /etc/velox-{test.jpg,notes-test,phone,soak} /usr/lib/velox/pressure.py /etc/systemd/system/{soak,phone,velox-pressure}.service;do
+ debugfs -R "stat $path" root.raw 2>&1 |grep 'File not found'
+done
+debugfs -R 'dump /var/lib/dpkg/status status' root.raw
+if grep -Ei '^Package: (android|adb|libbinder)' status;then exit 1;fi
+if grep -aE 'V45 paired|/run/stall-|/etc/velox-soak|/dev/vport0p1|/run/missing-' /repo/out/04m6/release/velox-devices >/dev/null;then exit 1;fi
+sha256sum root.raw
+echo 'PASS clean ordinary image; adding temporary audit runner'
+cat >inspect.service <<'UNIT'
+[Unit]
+After=velox-devices.target velox-packages.service velox-tasks.service
+[Service]
+ExecStart=/usr/bin/python3 -Iu /inspect.py
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+{
+ echo 'write /repo/tools/04-m6/audit.py /inspect.py'
+ echo 'write inspect.service /etc/systemd/system/inspect.service'
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/inspect.service ../inspect.service'
+} |debugfs -w -f - root.raw
+mkdir seed
+python3 /proof/kit/volume.py init
+if [[ $SEED_MODE == legacy ]];then
+ chmod 0644 seed/{state,volume}
+fi
+stat -c '%n %a' seed/*
+sha256sum seed/{state,volume} >before
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp VELOX_PROOF=/proof PYTHONPATH=/proof/kit CASE=audit
+ln -s /proof/serial.log serial.log
+source /repo/tools/04-m0/qemu
+if grep -E 'Kernel panic|Scheduled restart job|AUDIT46 FAIL' serial.log;then exit 1;fi
+e2fsck -fn data.raw
+for f in state volume;do
+ debugfs -R "cat /$f" data.raw |cmp - "seed/$f"
+ debugfs -R "stat /$f" data.raw |grep 'Mode: *0600'
+done
+echo "PASS runtime $SEED_MODE"

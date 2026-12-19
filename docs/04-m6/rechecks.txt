@@ -1,0 +1,32 @@
+52bdcfe267f335061c674f2ca1f4a3cd7dc4546f05b49331791027f81e790636  pairedA/1-rc2/host.log
+MEASURE 2 cold 31.916300015000047
+RuntimeError: W1 present 1
+da6ae41f8d91b8e0620ec1ebf4e2163cbecfe04afffc431e975bfb5e25855298  auditA/serial.log
+[   47.097889] python3[442]: AUDIT46 FAIL
+[   47.363275] python3[442]: AssertionError: /srv/state
+[   47.447068] python3[424]: AUDIT46 FAIL
+[   47.643211] python3[424]: AssertionError
+32dd885969b5e50dbee7f6c0f2ce274c2a6236d00d3fa51110e13b48fc2b5919  auditB/serial.log
+[   47.862043] python3[441]: AUDIT46 FAIL
+[   48.090853] python3[441]: AssertionError: ('', '')
+[   48.171781] python3[423]: AUDIT46 FAIL
+[   48.352155] python3[423]: AssertionError
+3e3dfd40ffd5ee28f288e42cf2300861f52466aa76a6af04c7398986d562657e  auditC/serial.log
+[   50.900599] python3[424]: AUDIT46 PASS
+c7fc08b3469140e4984c0a6a5e58ef98df964f5be7dfe04f4ad5c5e508b8cc93  smoke/batch.log
+PASS scheduled sensor watchdogs 1
+PASS soak 1 exit=0
+88e1a720cef8ba97762443877bcc71b4caf1ed53fbc222f600fc7a1c6d3840ed  upgrade/log
+notes 100 grants empty index 80a169d400d09988769687122f79c4884884d6496a5cedf60ad8921bf19c9c7c attachments
+PASS 1 rc2
+PASS 1 m6
+upgrade/1-m6/host.log
+MEASURE 1 cold 27.259603430000425
+MEASURE 1 switch 3.3005609179999738
+MEASURE 1 resume 2.330725417999929
+upgrade/1-rc2/host.log
+MEASURE 1 cold 27.32517380400077
+MEASURE 1 switch 2.8225376680002228
+MEASURE 1 resume 2.257572292999612
+longA wrapper status 1 after normal power down
+20

@@ -1,0 +1,120 @@
+replaced=true 202.13
+switch 1 True 4.002
+replaced=true 207.448
+switch 3 True 2.221
+switch 1 False 1.875
+switch 3 False 2.108
+switch 1 False 3.193
+switch 3 False 5.176
+switch 1 False 2.017
+switch 3 False 2.678
+switch 1 False 2.541
+switch 3 False 2.918
+replaced=true 239.258
+switch 1 True 3.053
+replaced=true 242.29
+switch 3 True 2.01
+switch 1 False 2.689
+switch 3 False 1.699
+switch 1 False 1.764
+switch 3 False 1.939
+switch 1 False 1.991
+switch 3 False 2.114
+switch 1 False 2.852
+switch 3 False 1.829
+replaced=true 265.841
+switch 1 True 3.112
+replaced=true 269.694
+switch 3 True 1.939
+switch 1 False 2.612
+switch 3 False 1.842
+switch 1 False 2.182
+switch 3 False 1.432
+switch 1 False 2.098
+switch 3 False 2.44
+switch 1 False 2.781
+switch 3 False 2.442
+replaced=true 294.908
+switch 1 True 2.425
+replaced=true 298.071
+switch 3 True 2.459
+switch 1 False 2.328
+switch 3 False 2.208
+switch 1 False 2.292
+switch 3 False 1.917
+switch 1 False 2.808
+switch 3 False 2.277
+switch 1 False 2.602
+switch 3 False 1.779
+replaced=true 323.675
+switch 1 True 1.917
+replaced=true 326.254
+switch 3 True 2.097
+switch 1 False 2.023
+switch 3 False 2.099
+switch 1 False 2.118
+switch 3 False 1.765
+switch 1 False 1.852
+switch 3 False 1.919
+switch 1 False 1.957
+switch 3 False 1.43
+replaced=true 348.494
+switch 1 True 1.864
+replaced=true 351.192
+switch 3 True 2.22
+switch 1 False 1.843
+switch 3 False 1.839
+switch 1 False 1.924
+switch 3 False 2.127
+switch 1 False 7.437
+switch 3 False 2.122
+switch 1 False 2.835
+switch 3 False 2.186
+replaced=true 380.406
+switch 1 True 3.176
+replaced=true 384.652
+switch 3 True 2.563
+switch 1 False 2.494
+switch 3 False 2.878
+switch 1 False 2.293
+switch 3 False 1.775
+switch 1 False 2.381
+switch 3 False 2.043
+switch 1 False 1.95
+switch 3 False 1.625
+replaced=true 409.254
+switch 1 True 2.769
+replaced=true 412.531
+switch 3 True 2.55
+switch 1 False 2.195
+switch 3 False 2.115
+switch 1 False 2.214
+switch 3 False 1.88
+switch 1 False 2.446
+switch 3 False 1.948
+switch 1 False 1.851
+switch 3 False 2.019
+replaced=true 436.598
+switch 1 True 3.132
+replaced=true 440.213
+switch 3 True 2.357
+switch 1 False 2.523
+switch 3 False 2.183
+switch 1 False 2.382
+switch 3 False 2.031
+switch 1 False 2.408
+switch 3 False 2.218
+switch 1 False 2.21
+switch 3 False 2.128
+replaced=true 465.907
+switch 1 True 2.198
+replaced=true 468.76
+switch 3 True 1.788
+switch 1 False 2.4
+switch 3 False 1.602
+switch 1 False 1.93
+switch 3 False 1.68
+switch 1 False 2.544
+switch 3 False 2.368
+switch 1 False 2.129
+switch 3 False 1.941

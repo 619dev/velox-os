@@ -34,6 +34,8 @@ mod proxy;
 mod runtime;
 mod shutdown;
 #[cfg(feature = "diagnostic")]
+mod soak;
+#[cfg(feature = "diagnostic")]
 use std::path::Path;
 const ADDRESS: &str = "unix:path=/run/velox-bus/control";
 const PATH: &str = "/org/velox/Device1";
@@ -132,7 +134,11 @@ impl Service {
         else {
             return Ok(());
         };
-        if ![60001, 60002].contains(&uid) {
+        #[cfg(feature = "diagnostic")]
+        let lab = (60021..=60029).contains(&uid) && Path::new("/etc/velox-soak").exists();
+        #[cfg(not(feature = "diagnostic"))]
+        let lab = false;
+        if !lab && ![60001, 60002].contains(&uid) {
             deny("org.velox.Denied");
             return Ok(());
         }
@@ -157,6 +163,23 @@ impl Service {
                 if wire::decode(raw) == 0 && !matches!(raw[2], 0 | 2 | 6) {
                     deny("org.velox.Invalid");
                     return Ok(());
+                }
+                // Diagnostic accounts use the same per-UID v1 session and HAL quotas.
+                #[cfg(feature = "diagnostic")]
+                if lab
+                    && raw.len() == 32
+                    && wire::decode(raw) == 0
+                    && raw[2] == 0
+                    && wire::word(raw, 2) == uid - 60000
+                    && self.state.sessions.len() < 16
+                {
+                    self.state
+                        .sessions
+                        .entry(sender.to_string())
+                        .or_insert_with(|| wire::Session {
+                            app: uid - 60000,
+                            ..Default::default()
+                        });
                 }
                 let mut out = self.state.handle(
                     sender.as_str(),
@@ -417,6 +440,10 @@ fn serve(d: Device) -> Result<()> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
+    #[cfg(feature = "diagnostic")]
+    if args.get(1).map(String::as_str) == Some("soak") {
+        return soak::run();
+    }
     #[cfg(feature = "diagnostic")]
     if args.get(1).map(String::as_str) == Some("phone") {
         return phone::listen();

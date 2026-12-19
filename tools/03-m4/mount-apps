@@ -6,6 +6,17 @@ data=/dev/disk/by-id/virtio-velox-data
 media=/dev/disk/by-id/virtio-velox-import
 if [ -b "$data" ] && [ "$(blockdev --getro "$data")" = 0 ] && [ "$(blkid -s LABEL -o value "$data")" = VELOX_DATA ]; then
     mountpoint -q /srv || mount -t ext4 -o rw,nosuid,nodev,noexec "$data" /srv || true
+    # rc.2 seeds inherited the host umask. Fix only regular single-link
+    # metadata on the designated data disk, before application tasks start.
+    if mountpoint -q /srv && [ "$(stat -c %d /srv)" = "$(stat -Lc %r "$data")" ]; then
+        for f in /srv/volume /srv/state; do
+            if [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %h "$f")" = 1 ]; then
+                [ "$(stat -c %u:%g:%a "$f")" != 0:0:600 ] || continue
+                chown 0:0 "$f"
+                chmod 0600 "$f"
+            fi
+        done
+    fi
 fi
 if [ -b "$media" ] && [ "$(blockdev --getro "$media")" = 1 ]; then
     mountpoint -q /mnt || mount -t ext4 -o ro,noload,nosuid,nodev,noexec "$media" /mnt || true
