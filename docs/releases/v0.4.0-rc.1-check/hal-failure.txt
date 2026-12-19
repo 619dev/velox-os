@@ -1,0 +1,8 @@
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+error: couldn't read /kit/tools/04-m3/../../services/devices/src/hal.rs: No such file or directory (os error 2)
+ --> /kit/tools/04-m3/contract.rs:2:1
+  |
+2 | mod hal;
+  | ^^^^^^^^
+
+error: aborting due to 1 previous error

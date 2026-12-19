@@ -14,7 +14,9 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 
 ## v0.4.0-rc.1 候选版下载
 
-[候选版说明与启动步骤](docs/releases/v0.4.0-rc.1.md) · [离线手册](docs/04-m7-offline.md) · [设备接口迁移](docs/04-m4-sdk.md) · [验收报告](docs/04-m7.md)
+[候选版说明与启动步骤](docs/releases/v0.4.0-rc.1.md) · [离线手册](docs/04-m7-offline.md) · [设备接口迁移](docs/04-m4-sdk.md) · [验收报告](docs/04-m7.md) · [公开附件复验报告](docs/releases/v0.4.0-rc.1-check/README.md)
+
+**复验提示**　普通启动包和签名应用已通过复验。单独编译 HAL 契约测试还需同标签的 `hal.rs` 和 `linux.rs`。手机转发工具的中断与恢复情况见复验报告。
 
 | 用途 | 下载 |
 | --- | --- |

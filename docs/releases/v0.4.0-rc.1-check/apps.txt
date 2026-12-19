@@ -1,0 +1,116 @@
+{"code":"OK","sha256":"83e93b055a1acb5b72e5ba0984087a0c30dd40c997818b0f0d615abc7442879b","stage":"verify"}
+{"code":"OK","sha256":"a323b97e4ecee03b1d9d802ebcdd8e03118926ea620f9f1793a5da473af828cb","stage":"verify"}
+{"code":"OK","sha256":"85d32eeaa70c7d58b148c4c964226c592330e3b819a249aecc389bee328c76ae","stage":"verify"}
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 138.73
+V4 desktop status 138.731
+V4 desktop status 140.861
+action=21 141.869
+V4 desktop mode 142.959
+V4 desktop preview 144.382
+V4 desktop confirm Installed 178.129
+action=0 179.221
+V4 desktop open 181.294
+V4 application frame 200.824
+N6 test HAL React Start 203.513
+V5 device.request NOT_DECLARED 207.006
+T2 empty id=3 207.853
+W1 present home 207.942
+V4 desktop status 209.46
+action=23 210.636
+V4 desktop preview 212.48
+V4 desktop confirm Installed 235.189
+action=0 236.292
+V4 desktop open 238.054
+V4 application frame 257.013
+N6 test HAL React Start 259.877
+V5 native prompt device.request 263.375
+W1 present 3 263.714
+V5 decision DENIED 266.257
+W1 present 3 266.665
+V5 native prompt device.request 269.073
+W1 present 3 269.402
+W1 present home 270.664
+W1 group frozen=true 275.652
+M6 foreground slot=3 277.045
+W1 group frozen=false 277.046
+W1 present 3 277.455
+V5 native prompt device.request 281.277
+W1 present 3 281.605
+V5 decision OK 283.533
+W1 present 3 284.034
+N6 test HAL React Diagnostic 293.957
+V5 cancelSession OK 296.097
+N6 test HAL React Revoked 297.568
+V5 native prompt device.request 299.247
+W1 present 3 299.583
+V5 decision OK 301.189
+W1 present 3 301.434
+N6 test HAL React Diagnostic 310.537
+V5 sensors.cancel OK 312.278
+N6 test HAL React Cancelled 316.451
+T2 empty id=3 317.032
+W1 present home 317.197
+V4 desktop status 318.874
+action=23 319.888
+V4 desktop preview 321.476
+V4 desktop confirm Installed 341.37
+action=0 342.387
+V4 desktop status 344.053
+action=30 345.061
+V4 desktop status 345.717
+action=0 346.805
+V4 desktop open 348.479
+V4 application frame 363.796
+N6 test HAL Vue Start 366.254
+V5 native prompt device.request 369.835
+W1 present 3 370.491
+V5 decision OK 372.101
+W1 present 3 372.521
+N6 test HAL Vue Diagnostic 385.372
+V5 sensors.cancel OK 387.984
+N6 test HAL Vue Cancelled 392.645
+T2 empty id=3 393.318
+W1 present home 393.319
+V4 desktop status 394.82
+action=30 395.833
+V4 desktop status 396.497
+action=0 397.503
+V4 desktop open 399.417
+V4 application frame 416.808
+N6 test HAL React Start 419.84
+V5 native prompt device.request 423.168
+W1 present 3 423.741
+V5 decision OK 425.353
+W1 present 3 425.688
+N6 test HAL React Diagnostic 436.788
+W1 present home 437.368
+W1 group frozen=true 442.581
+M6 foreground slot=3 443.686
+W1 group frozen=false 443.692
+W1 present 3 444.278
+V5 native prompt device.request 447.86
+W1 present 3 448.273
+V5 decision OK 449.878
+W1 present 3 450.303
+N6 test HAL React Diagnostic 460.586
+W1 present home 461.168
+W1 group frozen=true 466.341
+T2 trim= 466.845
+V4 desktop open 468.876
+V4 application frame 489.72
+N6 test HAL React Start 492.725
+V5 native prompt device.request 496.225
+W1 present 3 496.725
+V5 decision OK 498.329
+W1 present 3 498.672
+N6 test HAL React Diagnostic 510.825
+M6 shield requested 511.078
+M6 presented plane=locked 511.746
+desktop page=Home 513.041
+V4 desktop status 514.553
+action=28 515.561
+V4 desktop remove Removed 517.07
+action=28 518.081
+V4 desktop remove Removed 519.417
+HAL UI PASS 1

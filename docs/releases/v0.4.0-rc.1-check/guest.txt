@@ -1,0 +1,12 @@
+[ 2762.184101] reboot: Power down
+m7negative PASS phone 1 exit=0
+PASS devices 1 exit=0
+3379b860fc9fb458ec858e3114326b54eb0190124144b59e1eed55189d506fdf  out/04m5/m7negative/1/serial.log
+de3c0462664b95ec93d72c1e1d5e1b232e560ba3a5a421109ccc6432cb72807d  out/04m5/m7negative/1/host.log
+389239265035a0a1cc3e85063b518f4c52bab3944d95dbfab64c3ce6a16ee142  out/04m5/m7negative/batch.log
+d463afbd53d323112c64acc88056199a60bd1aeb6101084c8db55fbb41426c21  out/04m5/m7lab/1/serial.log
+ce2146a8372bc4127f5aee305bb59b06055306a8bcb5d119270427dfe41a275d  out/04m5/m7lab/1/host.log
+665e1681b32b28f6aceb59649cdcd22d48be2ad06efb6f4950e5676620bc1e17  out/04m5/m7lab/batch.log
+8f7da11315713e00ab2877ddb599f5f0bdb794fcbee5bfed5e1be32ea9b14f20  out/04m5/m7lab/data.raw
+c974e46ac523b041e2152e642c173ff713202b1e8ca63ffdb65cef2f7e1be44d  out/04m7/devices/1/host.log
+c3c06381fdf567248fbf3c6d018e482717e8dde4762d8ce8344ca54a570ec6a2  out/04m7/devices/1/serial.log
