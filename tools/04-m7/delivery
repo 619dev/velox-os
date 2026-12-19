@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m7
+export COPYFILE_DISABLE=1
+mkdir -p "$d/review/tools" "$d/review/out/04m5/media" "$d/review/docs" "$d/review/out/04m7"
+for t in 04-m7 04-m5 04-m4 04-m0 03-m7 03-m6 m3;do mkdir -p "$d/review/tools/$t";done
+cp tools/04-m7/{cycle.py,cycles,inject,lab,phone-check} "$d/review/tools/04-m7/"
+cp tools/04-m5/{apk,Collector.java,check.py,phone.service,run.py,relay.py,negative.py,smoke.py} "$d/review/tools/04-m5/"
+cp tools/04-m0/builder.id "$d/review/tools/04-m0/"
+cp tools/04-m4/test.py "$d/review/tools/04-m4/"
+cp tools/03-m7/{pressure.py,boot,volume.py} "$d/review/tools/03-m7/"
+cp tools/03-m6/ui.py "$d/review/tools/03-m6/"
+cp tools/m3/display.py "$d/review/tools/m3/"
+cp out/04m5/developer.json "$d/review/out/04m5/"
+cp out/04m5/media/2.vapp "$d/review/out/04m5/media/"
+cp docs/04-m7-offline.md "$d/review/docs/"
+cp LICENSE "$d/review/"
+cp tools/04-m7/REVIEW.md "$d/review/"
+tar --no-xattrs -czf "$d/review.tar.gz" -C "$d" review
+tar --no-xattrs -czf "$d/contracts.tar.gz" tools/04-m1/{protocol.json,types.ts,src/types.rs,vectors.txt,generate.py} tools/04-m3/contract.rs sdk/{core,contracts}.ts docs/04-m7-offline.md LICENSE
+tar --no-xattrs -czf "$d/evidence.tar.gz" docs/04-m7 docs/04-m7.md docs/04-m7-offline.md
+cp docs/04-m7-offline.md "$d/"
+cd "$d"
+shasum -a 256 system.tar.gz developer.tar.gz contracts.tar.gz review.tar.gz diagnostic.tar.gz evidence.tar.gz 04-m7-offline.md >SHA256SUMS
+shasum -a 256 -c SHA256SUMS

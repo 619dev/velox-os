@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m7
+mkdir "$d/cycles"
+cp tools/04-m7/cycle.py "$d/cycles/"
+(cd "$d"; shasum -a 256 -c system.sha256)
+docker run --init --rm --network none -v "$d/system.tar.gz:/bundle:ro" -v "$d/cycles:/proof" "$(cat tools/04-m0/builder.id)" bash -ec '
+cd /work
+tar xzf /bundle
+sha256sum -c components.bundle
+e2fsck -fn root.raw
+qemu-system-aarch64 --version
+xvfb-run -a -s "-screen 0 1280x1800x24" python3 /proof/cycle.py' >"$d/cycles/report" 2>&1

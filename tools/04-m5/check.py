@@ -19,7 +19,7 @@ if len(sys.argv) > 1:
             continue
         t, s = match.groups()
         if re.fullmatch(
-            r"V45 (?:paired \d+|closed \d+ frames=\d+|rejected|ingress ready)|V43 service=(?:sensor|battery) generation=\d+ source=(?:Some\(Phone\)|None)|V5 (?:native prompt device.request.test|decision OK|cancelSession OK|sensors.drain (?:DISCONNECTED|EXPIRED))",
+            r"V45 (?:paired \d+|closed \d+ frames=\d+|rejected|ingress ready)|V43 service=(?:sensor|battery) generation=\d+ source=(?:Some\(Phone\)|None)|V5 (?:native prompt device[.]request(?:[.]test)?|decision OK|cancelSession OK|sensors.drain (?:DISCONNECTED|EXPIRED))",
             s,
         ):
             events.append((t, s))

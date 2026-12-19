@@ -1,0 +1,27 @@
+[   87.457789] velox-devices[327]: V45 paired 1
+[   92.835808] vappd[424]: V5 decision DENIED
+[  100.029246] vappd[424]: V5 decision OK
+[  101.882252] taskd[577]: N6 test HAL React Live 1 292 328 37 40 1 0 78 1
+[  102.737360] taskd[577]: N6 test HAL React Live 1 292 349 58 40 1 0 78 1
+[  103.089179] taskd[577]: N6 test HAL React Live 1 292 360 69 40 1 0 78 1
+[  103.787960] taskd[577]: N6 test HAL React Live 1 292 375 84 40 1 0 78 1
+[  104.133797] taskd[577]: N6 test HAL React Live 1 292 385 94 40 1 0 78 1
+[  104.890458] taskd[577]: N6 test HAL React Live 1 292 401 110 40 1 0 78 1
+[  105.238010] taskd[577]: N6 test HAL React Live 1 292 410 119 40 1 0 78 1
+[  105.942152] taskd[577]: N6 test HAL React Live 1 292 425 134 40 1 0 78 1
+[  106.316900] taskd[577]: N6 test HAL React Live 1 292 435 144 40 1 0 78 1
+[  107.036349] taskd[577]: N6 test HAL React Live 1 292 451 160 40 1 0 78 1
+[  107.358094] taskd[577]: N6 test HAL React Live 1 292 460 169 40 1 0 78 1
+[  107.992958] taskd[577]: N6 test HAL React Live 1 292 474 183 40 1 0 78 1
+[  108.333300] taskd[577]: N6 test HAL React Live 1 292 483 192 40 1 0 78 1
+[  108.963176] velox-devices[327]: V45 closed 1 frames=500
+[  108.973561] velox-devices[327]: V45 rejected
+[  108.999414] taskd[577]: N6 test HAL React Live 1 292 497 206 40 1 0 78 1
+[  110.392939] vappd[424]: V5 sensors.drain EXPIRED
+[  112.443974] velox-devices[327]: V45 paired 2
+[  117.207512] velox-devices[327]: V45 closed 2 frames=50
+[  118.067763] velox-devices[327]: V45 paired 3
+[  120.274953] velox-devices[327]: V45 closed 3 frames=50
+[  123.143237] velox-devices[327]: V45 paired 4
+[  124.872516] velox-devices[327]: V45 closed 4 frames=40
+[  129.980113] reboot: Power down

@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m7/notes
+mkdir "$d"
+t=$PWD/tools/04-m0
+old=$PWD/out/04m0
+mkdir "$d"/{public,kit,blank}
+cp tools/03-m7/volume.py "$d/kit/"
+cp "$t"/{boot,qemu,run.py} tools/m3/display.py "$d/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
+cp "$old"/check-kit.*/developer/examples/developer.json "$d/public/sample.json"
+cp "$old"/check-kit.*/developer/examples/public/1.vapp "$d/public/notes.vapp"
+export policy=sample packages=notes previous=blank
+for CASE in write read;do
+    export CASE
+    mkdir "$d/$CASE"
+    source_dir=$old/source
+    if [[ $CASE == read ]];then source_dir=$PWD/out/04m7/lab;while ! test -s "$source_dir/SHA256SUMS";do sleep 15;done;fi
+    docker run --rm --network none -v "$source_dir:/src:ro" -v "$d/public:/public:ro" \
+        -v "$d/kit:/proof/kit:ro" -v "$d/$CASE:/proof/$CASE" -v "$d/$previous:/proof/$previous:ro" \
+        -e CASE -e policy -e previous -e packages "$(cat "$t/builder.id")" \
+        bash /proof/kit/boot >"$d/$CASE.log" 2>&1
+    previous=$CASE
+done

@@ -1,0 +1,6 @@
+cp -R sdk/motion "$dest/sdk/"
+mkdir -p "$dest/tools/04-m4" "$dest/out/03m7/frontend-a/out/03m6/dist/"{5,6}
+cp tools/04-m4/sign.py "$dest/tools/04-m4/"
+cp tools/04-m4/media "$dest/motion"
+for n in 5 6;do cp out/04m7/frontend-a/out/03m6/dist/$n/icon.png "$dest/out/03m7/frontend-a/out/03m6/dist/$n/";done
+cp docs/04-m7-offline.md "$dest/docs/"

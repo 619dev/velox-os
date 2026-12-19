@@ -1,0 +1,383 @@
+31.504550 V45 ingress ready
+86.955829 V45 rejected
+87.890515 V45 paired 1
+87.927890 V43 service=battery generation=1 source=Some(Phone)
+88.080193 V43 service=sensor generation=1 source=Some(Phone)
+91.662372 V5 native prompt device.request
+93.561236 V5 decision OK
+95.587020 N6 test HAL React Live 1 144 183 40 40 1 0 78 1
+127.748230 N6 test HAL React Live 1 144 994 851 40 3 936 78 1
+127.902977 V45 closed 1 frames=1000
+127.909638 V45 rejected
+127.922458 V43 service=sensor generation=2 source=None
+128.116012 V43 service=battery generation=2 source=None
+128.262602 V5 sensors.drain DISCONNECTED
+128.470556 V45 paired 2
+128.566752 V5 sensors.drain EXPIRED
+128.690392 V43 service=battery generation=3 source=Some(Phone)
+128.843674 V43 service=sensor generation=3 source=Some(Phone)
+130.454997 V5 native prompt device.request
+132.138747 V5 decision OK
+133.911849 N6 test HAL React Live 3 89 125 37 49 1 0 100 1
+151.541034 N6 test HAL React Live 3 89 570 482 49 2 492 100 1
+152.193401 V45 closed 2 frames=590
+152.209397 V43 service=battery generation=4 source=None
+152.219659 V43 service=sensor generation=4 source=None
+152.576070 V5 sensors.drain DISCONNECTED
+153.180840 V5 sensors.drain EXPIRED
+158.418490 V45 paired 3
+158.894654 V43 service=battery generation=5 source=Some(Phone)
+158.907274 V43 service=sensor generation=5 source=Some(Phone)
+160.408174 V5 native prompt device.request
+162.086719 V5 decision OK
+163.823541 N6 test HAL React Live 5 86 122 37 40 1 0 100 1
+762.553324 N6 test HAL React Live 5 86 15094 15009 50 39 14862 100 1
+762.593713 V45 closed 3 frames=15100
+762.606583 V43 service=sensor generation=6 source=None
+762.627956 V43 service=battery generation=6 source=None
+762.806227 V5 sensors.drain DISCONNECTED
+763.388842 V5 sensors.drain EXPIRED
+767.805169 V45 paired 4
+768.170856 V43 service=battery generation=7 source=Some(Phone)
+768.194803 V43 service=sensor generation=7 source=Some(Phone)
+769.784295 V5 native prompt device.request
+771.465133 V5 decision OK
+773.247743 N6 test HAL React Live 7 90 126 37 49 1 0 100 1
+1371.999394 N6 test HAL React Live 7 90 15098 15009 50 39 14856 100 1
+1372.033074 V45 closed 4 frames=15104
+1372.043760 V43 service=sensor generation=8 source=None
+1372.261967 V5 sensors.drain DISCONNECTED
+1372.361833 V43 service=battery generation=8 source=None
+1372.820704 V5 sensors.drain EXPIRED
+1381.883527 V45 paired 5
+1382.048117 V43 service=battery generation=9 source=Some(Phone)
+1382.198494 V43 service=sensor generation=9 source=Some(Phone)
+1383.890186 V5 native prompt device.request
+1385.645345 V5 decision OK
+1387.572142 N6 test HAL React Live 9 92 128 37 49 1 0 100 1
+1986.339414 N6 test HAL React Live 9 92 15104 15013 50 39 14902 100 1
+1986.382826 V45 closed 5 frames=15111
+1986.395105 V43 service=sensor generation=10 source=None
+1986.603834 V5 sensors.drain DISCONNECTED
+1986.713496 V43 service=battery generation=10 source=None
+1987.170347 V5 sensors.drain EXPIRED
+1992.337664 V45 paired 6
+1992.459066 V43 service=battery generation=11 source=Some(Phone)
+1992.622905 V43 service=sensor generation=11 source=Some(Phone)
+1994.337917 V5 native prompt device.request
+1996.213259 V5 decision OK
+1998.001235 N6 test HAL React Live 11 95 131 37 49 1 0 100 1
+1998.827202 N6 test HAL React Live 11 95 153 59 49 1 0 100 1
+1999.350809 V43 service=sensor generation=12 source=None
+1999.373221 V45 closed 6 frames=171
+1999.579221 V43 service=battery generation=12 source=None
+1999.975384 V5 sensors.drain DISCONNECTED
+2000.322700 V5 sensors.drain EXPIRED
+2002.831592 V45 paired 7
+2002.962852 V43 service=battery generation=13 source=Some(Phone)
+2002.980539 V43 service=sensor generation=13 source=Some(Phone)
+2004.815602 V5 native prompt device.request
+2006.639509 V5 decision OK
+2008.470732 N6 test HAL React Live 13 93 131 39 49 1 0 100 1
+2009.616628 N6 test HAL React Live 13 93 163 71 49 1 0 100 1
+2009.779808 V45 closed 7 frames=169
+2009.797172 V43 service=sensor generation=14 source=None
+2009.905385 V43 service=battery generation=14 source=None
+2010.142173 V5 sensors.drain DISCONNECTED
+2010.408291 V5 sensors.drain EXPIRED
+2013.283283 V45 paired 8
+2013.423846 V43 service=sensor generation=15 source=Some(Phone)
+2013.588664 V43 service=battery generation=15 source=Some(Phone)
+2015.307167 V5 native prompt device.request
+2017.035403 V5 decision OK
+2018.802141 N6 test HAL React Live 15 93 128 36 49 1 0 100 1
+2019.878716 N6 test HAL React Live 15 93 159 67 49 1 0 100 1
+2020.253946 V45 closed 8 frames=169
+2020.267529 V43 service=sensor generation=16 source=None
+2020.415735 V43 service=battery generation=16 source=None
+2020.444289 V5 sensors.drain DISCONNECTED
+2020.749186 V5 sensors.drain EXPIRED
+2023.782471 V45 paired 9
+2024.016430 V43 service=battery generation=17 source=Some(Phone)
+2024.028610 V43 service=sensor generation=17 source=Some(Phone)
+2025.896847 V5 native prompt device.request
+2027.758156 V5 decision OK
+2029.510841 N6 test HAL React Live 17 97 133 37 49 1 0 100 1
+2030.666098 N6 test HAL React Live 17 97 166 70 49 1 0 100 1
+2030.899551 V45 closed 9 frames=173
+2030.929701 V43 service=sensor generation=18 source=None
+2031.007593 V43 service=battery generation=18 source=None
+2031.204967 V5 sensors.drain DISCONNECTED
+2031.478025 V5 sensors.drain EXPIRED
+2034.418439 V45 paired 10
+2034.651404 V43 service=battery generation=19 source=Some(Phone)
+2034.806974 V43 service=sensor generation=19 source=Some(Phone)
+2036.401235 V5 native prompt device.request
+2038.156363 V5 decision OK
+2039.910762 N6 test HAL React Live 19 92 128 37 49 1 0 100 1
+2041.015535 N6 test HAL React Live 19 92 159 68 49 1 0 100 1
+2041.286973 V45 closed 10 frames=168
+2041.303242 V43 service=sensor generation=20 source=None
+2041.443431 V43 service=battery generation=20 source=None
+2041.568935 V5 sensors.drain DISCONNECTED
+2041.821344 V5 sensors.drain EXPIRED
+2044.801193 V45 paired 11
+2045.162677 V43 service=battery generation=21 source=Some(Phone)
+2045.175190 V43 service=sensor generation=21 source=Some(Phone)
+2046.809371 V5 native prompt device.request
+2048.524126 V5 decision OK
+2050.252721 N6 test HAL React Live 21 91 126 36 49 1 0 100 1
+2068.411469 N6 test HAL React Live 21 91 584 494 50 2 500 100 1
+2068.562263 V45 closed 11 frames=592
+2068.576359 V43 service=sensor generation=22 source=None
+2068.625738 V43 service=battery generation=22 source=None
+2068.977713 V45 paired 12
+2068.996616 V5 sensors.drain DISCONNECTED
+2069.237237 V43 service=battery generation=23 source=Some(Phone)
+2069.254177 V43 service=sensor generation=23 source=Some(Phone)
+2069.281846 V5 sensors.drain EXPIRED
+2070.913230 V5 native prompt device.request
+2072.707543 V5 decision OK
+2074.412341 N6 test HAL React Live 23 90 126 37 40 1 0 100 1
+2076.523454 N6 test HAL React Live 23 90 183 94 40 1 0 100 1
+2076.881454 V5 cancelSession OK
+2077.065914 V5 sensors.drain EXPIRED
+2077.095575 V5 sensors.drain EXPIRED
+2077.759970 V45 closed 12 frames=217
+2077.811950 V43 service=battery generation=24 source=None
+2077.958797 V43 service=sensor generation=24 source=None
+2081.209431 V45 paired 13
+2081.453044 V43 service=battery generation=25 source=Some(Phone)
+2081.590803 V43 service=sensor generation=25 source=Some(Phone)
+2083.219446 V5 native prompt device.request
+2085.078913 V5 decision OK
+2086.905214 N6 test HAL React Live 25 92 130 39 40 1 0 100 1
+2089.083365 N6 test HAL React Live 25 92 189 98 40 1 0 100 1
+2089.506116 V5 cancelSession OK
+2089.638458 V5 sensors.drain EXPIRED
+2089.676989 V5 sensors.drain EXPIRED
+2090.278042 V45 closed 13 frames=222
+2090.283463 V43 service=battery generation=26 source=None
+2090.428804 V43 service=sensor generation=26 source=None
+2093.714875 V45 paired 14
+2094.066609 V43 service=sensor generation=27 source=Some(Phone)
+2094.220027 V43 service=battery generation=27 source=Some(Phone)
+2095.705539 V5 native prompt device.request
+2097.396946 V5 decision OK
+2099.156331 N6 test HAL React Live 27 87 123 37 40 1 0 100 1
+2101.254832 N6 test HAL React Live 27 87 180 94 40 1 0 100 1
+2101.695001 V5 cancelSession OK
+2101.845833 V5 sensors.drain EXPIRED
+2101.899078 V5 sensors.drain EXPIRED
+2102.512714 V45 closed 14 frames=215
+2102.616561 V43 service=sensor generation=28 source=None
+2102.786501 V43 service=battery generation=28 source=None
+2105.978672 V45 paired 15
+2106.112401 V43 service=battery generation=29 source=Some(Phone)
+2106.259681 V43 service=sensor generation=29 source=Some(Phone)
+2107.958125 V5 native prompt device.request
+2109.674430 V5 decision OK
+2111.407532 N6 test HAL React Live 29 89 125 37 40 1 0 100 1
+2113.488375 N6 test HAL React Live 29 89 181 93 40 1 0 100 1
+2113.894517 V5 cancelSession OK
+2114.037096 V5 sensors.drain EXPIRED
+2114.060452 V5 sensors.drain EXPIRED
+2114.653675 V45 closed 15 frames=214
+2114.783844 V43 service=battery generation=30 source=None
+2114.790059 V43 service=sensor generation=30 source=None
+2118.090774 V45 paired 16
+2118.423726 V43 service=sensor generation=31 source=Some(Phone)
+2118.440066 V43 service=battery generation=31 source=Some(Phone)
+2120.097735 V5 native prompt device.request
+2121.892180 V5 decision OK
+2123.626274 N6 test HAL React Live 31 91 126 36 40 1 0 100 1
+2125.803305 N6 test HAL React Live 31 91 184 94 40 1 0 100 1
+2126.228428 V5 cancelSession OK
+2126.394662 V5 sensors.drain EXPIRED
+2126.426759 V5 sensors.drain EXPIRED
+2127.002716 V45 closed 16 frames=218
+2127.012007 V43 service=battery generation=32 source=None
+2127.025752 V43 service=sensor generation=32 source=None
+2130.445451 V45 paired 17
+2130.934749 V43 service=battery generation=33 source=Some(Phone)
+2130.947083 V43 service=sensor generation=33 source=Some(Phone)
+2132.473441 V5 native prompt device.request
+2134.194393 V5 decision OK
+2135.932074 N6 test HAL React Live 33 90 125 36 40 1 0 100 1
+2153.985123 N6 test HAL React Live 33 90 580 491 40 2 490 100 1
+2154.237005 V45 closed 17 frames=590
+2154.330700 V43 service=sensor generation=34 source=None
+2154.345727 V43 service=battery generation=34 source=None
+2154.502397 V5 sensors.drain DISCONNECTED
+2154.780211 V5 sensors.drain EXPIRED
+2159.023944 V45 paired 18
+2159.172714 V43 service=battery generation=35 source=Some(Phone)
+2159.326880 V43 service=sensor generation=35 source=Some(Phone)
+2160.992751 V5 native prompt device.request
+2162.797296 V5 decision OK
+2164.583869 N6 test HAL React Live 35 93 129 37 40 1 0 100 1
+2188.353710 N6 test HAL React Live 35 93 728 636 49 2 506 100 1
+2188.832124 V45 closed 18 frames=743
+2188.847763 V43 service=sensor generation=36 source=None
+2188.868128 V43 service=battery generation=36 source=None
+2188.968999 V5 sensors.drain DISCONNECTED
+2189.241407 V5 sensors.drain EXPIRED
+2204.507978 V45 paired 19
+2204.670248 V43 service=sensor generation=37 source=Some(Phone)
+2204.819125 V43 service=battery generation=37 source=Some(Phone)
+2206.465684 V5 native prompt device.request
+2208.341795 V5 decision OK
+2210.044378 N6 test HAL React Live 37 92 128 37 49 1 0 100 1
+2212.934583 N6 test HAL React Live 37 92 203 112 49 1 0 100 1
+2212.970871 V45 closed 19 frames=209
+2212.983714 V43 service=sensor generation=38 source=None
+2213.092370 V43 service=battery generation=38 source=None
+2213.200756 V5 sensors.drain DISCONNECTED
+2213.749657 V5 sensors.drain EXPIRED
+2231.171828 V45 paired 20
+2231.336142 V43 service=battery generation=39 source=Some(Phone)
+2231.348951 V43 service=sensor generation=39 source=Some(Phone)
+2233.142633 V5 native prompt device.request
+2234.999722 V5 decision OK
+2236.767254 N6 test HAL React Live 39 92 129 38 49 1 0 100 1
+2238.874171 N6 test HAL React Live 39 92 187 96 49 1 0 100 1
+2239.512542 V45 closed 20 frames=206
+2239.532304 V43 service=sensor generation=40 source=None
+2239.784569 V43 service=battery generation=40 source=None
+2239.829243 V5 sensors.drain DISCONNECTED
+2240.370365 V5 sensors.drain EXPIRED
+2257.732320 V45 paired 21
+2257.963230 V43 service=sensor generation=41 source=Some(Phone)
+2257.974573 V43 service=battery generation=41 source=Some(Phone)
+2259.755980 V5 native prompt device.request
+2261.622312 V5 decision OK
+2263.403244 N6 test HAL React Live 41 94 130 37 49 1 0 100 1
+2265.328163 N6 test HAL React Live 41 94 180 87 49 1 0 100 1
+2265.547371 V45 closed 21 frames=193
+2265.560657 V43 service=sensor generation=42 source=None
+2265.619343 V5 sensors.drain DISCONNECTED
+2265.752893 V43 service=battery generation=42 source=None
+2266.194244 V5 sensors.drain EXPIRED
+2284.411595 V45 paired 22
+2284.511217 V43 service=battery generation=43 source=Some(Phone)
+2284.659814 V43 service=sensor generation=43 source=Some(Phone)
+2286.425657 V5 native prompt device.request
+2288.241716 V5 decision OK
+2289.981110 N6 test HAL React Live 43 92 129 38 49 1 0 100 1
+2293.848806 N6 test HAL React Live 43 92 229 138 49 1 0 100 1
+2293.874452 V45 closed 22 frames=234
+2293.885900 V43 service=sensor generation=44 source=None
+2293.952886 V43 service=battery generation=44 source=None
+2294.120982 V5 sensors.drain DISCONNECTED
+2294.671028 V5 sensors.drain EXPIRED
+2320.818713 V45 paired 23
+2321.018903 V43 service=sensor generation=45 source=Some(Phone)
+2321.171889 V43 service=battery generation=45 source=Some(Phone)
+2322.799000 V5 native prompt device.request
+2324.521367 V5 decision OK
+2326.447457 N6 test HAL React Live 45 90 129 40 49 1 0 100 1
+2344.197291 N6 test HAL React Live 45 90 579 490 50 2 492 100 1
+2344.550418 V45 closed 23 frames=591
+2344.561226 V43 service=sensor generation=46 source=None
+2344.677482 V43 service=battery generation=46 source=None
+2344.788007 V5 sensors.drain DISCONNECTED
+2345.038315 V5 sensors.drain EXPIRED
+2353.189328 V45 paired 24
+2353.382418 V43 service=battery generation=47 source=Some(Phone)
+2353.535511 V43 service=sensor generation=47 source=Some(Phone)
+2355.170720 V5 native prompt device.request
+2356.877593 V5 decision OK
+2358.648074 N6 test HAL React Live 47 88 124 37 49 1 0 100 1
+2367.159981 N6 test HAL React Live 47 88 342 255 49 1 0 100 1
+2367.308088 V45 closed 24 frames=348
+2367.319868 V43 service=sensor generation=48 source=None
+2367.446821 V43 service=battery generation=48 source=None
+2367.719750 V5 sensors.drain DISCONNECTED
+2367.997427 V5 sensors.drain EXPIRED
+2386.069153 V45 paired 25
+2386.269454 V43 service=battery generation=49 source=Some(Phone)
+2386.424203 V43 service=sensor generation=49 source=Some(Phone)
+2388.099560 V5 native prompt device.request
+2389.934334 V5 decision OK
+2391.708497 N6 test HAL React Live 49 94 131 38 49 1 0 100 1
+2392.805203 N6 test HAL React Live 49 94 163 70 49 1 0 100 1
+2393.105491 V45 closed 25 frames=173
+2393.116132 V43 service=sensor generation=50 source=None
+2393.280521 V43 service=battery generation=50 source=None
+2393.336232 V5 sensors.drain DISCONNECTED
+2393.665996 V5 sensors.drain EXPIRED
+2404.533518 V45 paired 26
+2404.820973 V43 service=sensor generation=51 source=Some(Phone)
+2404.837274 V43 service=battery generation=51 source=Some(Phone)
+2406.506724 V5 native prompt device.request
+2408.223985 V5 decision OK
+2410.003434 N6 test HAL React Live 51 90 126 37 49 1 0 100 1
+2412.071128 N6 test HAL React Live 51 90 183 94 49 1 0 100 1
+2412.486965 V45 closed 26 frames=196
+2412.518923 V43 service=sensor generation=52 source=None
+2412.647511 V5 sensors.drain DISCONNECTED
+2412.758351 V43 service=battery generation=52 source=None
+2412.893997 V5 sensors.drain EXPIRED
+2437.965887 V45 paired 27
+2438.177272 V43 service=battery generation=53 source=Some(Phone)
+2438.328499 V43 service=sensor generation=53 source=Some(Phone)
+2440.051340 V5 native prompt device.request
+2441.448824 V45 closed 27 frames=84
+2441.503570 V43 service=battery generation=54 source=None
+2441.531860 V43 service=sensor generation=54 source=None
+2441.865423 V5 decision OK
+2443.030865 V5 sensors.drain EXPIRED
+2448.852223 V45 paired 28
+2449.101941 V43 service=battery generation=55 source=Some(Phone)
+2449.117703 V43 service=sensor generation=55 source=Some(Phone)
+2450.775429 V5 native prompt device.request
+2452.596136 V5 decision OK
+2454.347976 N6 test HAL React Live 55 91 127 37 49 1 0 100 1
+2456.572764 N6 test HAL React Live 55 91 186 96 49 1 0 100 1
+2456.709310 V45 closed 28 frames=194
+2456.726347 V43 service=sensor generation=56 source=None
+2456.769705 V43 service=battery generation=56 source=None
+2457.139015 V5 sensors.drain DISCONNECTED
+2457.397108 V5 sensors.drain EXPIRED
+2495.555447 V45 paired 29
+2495.806082 V43 service=battery generation=57 source=Some(Phone)
+2495.825828 V43 service=sensor generation=57 source=Some(Phone)
+2497.533792 V5 native prompt device.request
+2499.279265 V5 decision OK
+2499.871873 V45 closed 29 frames=105
+2499.892634 V43 service=sensor generation=58 source=None
+2499.926159 V43 service=battery generation=58 source=None
+2500.494560 V5 sensors.drain EXPIRED
+2507.961258 V45 paired 30
+2508.064959 V43 service=battery generation=59 source=Some(Phone)
+2508.075797 V43 service=sensor generation=59 source=Some(Phone)
+2509.929308 V5 native prompt device.request
+2511.688349 V5 decision OK
+2513.419779 N6 test HAL React Live 59 90 127 38 49 1 0 100 1
+2516.175253 N6 test HAL React Live 59 90 198 109 49 1 0 100 1
+2516.222879 V45 closed 30 frames=204
+2516.233618 V43 service=sensor generation=60 source=None
+2516.413169 V5 sensors.drain DISCONNECTED
+2516.538726 V43 service=battery generation=60 source=None
+2516.940834 V5 sensors.drain EXPIRED
+2542.305866 V45 paired 31
+2542.568334 V43 service=battery generation=61 source=Some(Phone)
+2542.720492 V43 service=sensor generation=61 source=Some(Phone)
+2544.347648 V5 native prompt device.request
+2546.160911 V5 decision OK
+2546.403100 V45 closed 31 frames=100
+2546.439811 V43 service=battery generation=62 source=None
+2546.473063 V43 service=sensor generation=62 source=None
+2547.444739 V5 sensors.drain EXPIRED
+2554.783674 V45 paired 32
+2555.020654 V43 service=sensor generation=63 source=Some(Phone)
+2555.169553 V43 service=battery generation=63 source=Some(Phone)
+2556.752455 V5 native prompt device.request
+2558.560948 V5 decision OK
+2560.311718 N6 test HAL React Live 63 92 127 36 49 1 0 100 1
+2578.021437 N6 test HAL React Live 63 92 575 484 50 2 499 100 1
+2578.684977 V45 closed 32 frames=592
+2578.695455 V43 service=sensor generation=64 source=None
+2578.829602 V43 service=battery generation=64 source=None
+2579.084444 V5 sensors.drain DISCONNECTED
+2579.635980 V5 sensors.drain EXPIRED

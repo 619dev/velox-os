@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+mode=$1
+d=$PWD/out/04m7
+dir=$d/$mode
+net=(--network none)
+if [[ $mode == phone ]];then dir=$PWD/out/04m5/${2:-m7lab};fi
+mkdir "$dir" "$dir/kit" "$dir/media"
+cp tools/03-m7/pressure.py tools/m3/display.py tools/03-m7/volume.py "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+sed '/^sha256sum -c SHA256SUMS/r tools/04-m7/inject
+s/timeout 3600/timeout 10800/
+ /volume.py check/d' tools/03-m7/boot >"$dir/kit/boot"
+if [[ $mode == phone ]];then
+ net=(-p 127.0.0.1:6425:6425)
+ cp tools/04-m5/{run.py,phone.service} "$dir/kit/"
+ cp out/04m5/media/2.vapp "$dir/media/1.vapp"
+ cp out/04m5/developer.json "$dir/kit/public.json"
+ sed -i.bak 's/-nic none/-nic none -device virtio-serial-pci -chardev socket,id=phone,host=0.0.0.0,port=6425,server=on,wait=off -device virtserialport,chardev=phone,name=org.velox.phone/' "$dir/kit/boot"
+ (umask 077; python3 -c 'import secrets;print(*[secrets.token_hex(32) for i in range(100)],sep="\n")' >"$dir/keys")
+else
+ cp "$d"/check-kit.*/developer/out/04m4/media/*.vapp "$dir/media/"
+ cp "$d"/check-kit.*/developer/out/04m4/developer.json "$dir/kit/public.json"
+ cp tools/04-m4/test.py "$dir/kit/run.py"
+fi
+docker run --rm "${net[@]}" -e CASE="$mode" -e COUNT=1 -v "$d/lab:/bundle:ro" -v "$dir:/proof" -v "$dir/media:/apps:ro" "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

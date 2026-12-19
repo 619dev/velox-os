@@ -1,0 +1,30 @@
+touch notes-test
+debugfs -w -R "write notes-test /etc/velox-notes-test" root.raw
+debugfs -R "stat /etc/velox-notes-test" root.raw | grep "Inode:"
+debugfs -w -R 'rm /etc/developer.json' root.raw
+debugfs -w -R 'write /proof/kit/public.json /etc/developer.json' root.raw
+debugfs -R 'cat /etc/developer.json' root.raw | cmp - /proof/kit/public.json
+if [[ $CASE == phone ]];then
+{
+echo 'write /proof/keys /etc/velox-phone'
+echo 'set_inode_field /etc/velox-phone mode 0100400'
+echo 'write /proof/kit/phone.service /etc/systemd/system/phone.service'
+echo 'symlink /etc/systemd/system/multi-user.target.wants/phone.service ../phone.service'
+} | debugfs -w -f - root.raw
+fi
+e2fsck -fn root.raw
+if [[ $CASE == devices ]];then
+ cat >pressure.service <<'UNIT'
+[Unit]
+After=velox-tasks.service
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/lib/velox/pressure.py
+StandardOutput=journal+console
+UNIT
+ {
+ echo 'write /proof/kit/pressure.py /usr/lib/velox/pressure.py'
+ echo 'write pressure.service /etc/systemd/system/velox-pressure.service'
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-pressure.service ../velox-pressure.service'
+ } | debugfs -w -f - root.raw
+ e2fsck -fn root.raw
+fi

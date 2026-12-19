@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m7
+mkdir -p docs/04-m7
+for variant in a b;do
+ dest=$d/contracts-$variant
+ mkdir -p "$dest/src"
+ cp tools/04-m1/{protocol.json,generate.py} "$dest/"
+ (cd "$dest"; python3 generate.py --write; shasum -a 256 protocol.json types.ts src/types.rs vectors.txt >contracts.sha256)
+ for file in types.ts src/types.rs vectors.txt;do cmp "$dest/$file" "tools/04-m1/$file";done
+ (cd "$d/frontend-$variant"; shasum -a 256 sdk/*.{ts,tsx,css,json,yaml} >sdk-source.sha256)
+done
+cmp "$d"/contracts-{a,b}/contracts.sha256
+cmp "$d"/frontend-{a,b}/sdk-source.sha256
+cp "$d/contracts-a/contracts.sha256" "$d/frontend-a/sdk-source.sha256" docs/04-m7/

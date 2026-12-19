@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+for run in a b lab; do
+ dir=$PWD/out/04m7/$run
+ mkdir "$dir"
+ cp out/03m1/fonts-noto-color-emoji_*.deb "$dir/"
+ docker run --rm --network none -v "$PWD:/src:ro" -v "$dir:/proof" -e MODE="$run" "$(cat tools/04-m0/builder.id)" bash /src/tools/04-m7/root >"$dir/log" 2>&1
+done

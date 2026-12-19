@@ -1,0 +1,21 @@
+7e40f0b2c9592be18bfad1ea112d0f131bbaced922c4a6bf42e0f9227f2d9f95  serial.log
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 224.152
+V4 desktop status 224.153
+V4 desktop status 226.356
+action=21 227.374
+V4 desktop mode 229.217
+V4 desktop preview 231.697
+V4 desktop confirm Installed 285.768
+action=0 286.779
+V4 desktop open 288.862
+V4 application frame 324.252
+V4 verified installed id="org.example.notes" version=1 331.287
+V5 storage.get OK 331.29
+V4 input delivered 334.685
+N6 input focused 343.302
+preedit=true 359.372
+utf16=2 363.812
+V5 storage.commit OK 365.241
+W1 DOM verified 370.263
+T2 empty id=3 376.43

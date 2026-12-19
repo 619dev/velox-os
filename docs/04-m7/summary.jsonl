@@ -1,0 +1,151 @@
+{"session": 1, "request_s": 2.438}
+{"session": 1, "kind": "probe", "live_seconds": 5.483, "generation": 3}
+{"session": 1, "kind": "probe", "source": 590, "app": 570, "tail_s": 0.0}
+{"session": 2, "request_s": 2.233}
+{"session": 2, "kind": "round", "live_seconds": 5.458, "generation": 5}
+{"face": "+Z", "stats": [10.0, 251, 9.823]}
+{"face": "-Z", "stats": [10.003, 251, 9.921]}
+{"elapsed": 60, "source": 1587, "app": 1580}
+{"face": "+X", "stats": [10.003, 251, 9.917]}
+{"face": "-X", "stats": [10.003, 251, 9.779]}
+{"face": "+Y", "stats": [10.033, 252, 9.97]}
+{"elapsed": 120, "source": 3087, "app": 3068}
+{"face": "-Y", "stats": [10.003, 251, 9.762]}
+{"elapsed": 180, "source": 4587, "app": 4571}
+{"elapsed": 240, "source": 6086, "app": 6077}
+{"elapsed": 300, "source": 7586, "app": 7570}
+{"elapsed": 360, "source": 9087, "app": 9067}
+{"elapsed": 420, "source": 10587, "app": 10575}
+{"elapsed": 480, "source": 12087, "app": 12073}
+{"elapsed": 540, "source": 13586, "app": 13581}
+{"elapsed": 600, "source": 15087, "app": 15079}
+{"session": 2, "duration": 600.3214, "hz": 24.9999, "first": 86, "last": 15094, "sent": 15009, "delivered": 15009, "loss": 0, "app_gap_ms": 50, "source_gap_ms": 50, "battery": {"1": [0, 100, 100, 1, 1], "2": [486, 100, 100, 1, 1], "3": [870, 100, 100, 1, 1], "4": [1259, 100, 100, 1, 1], "5": [1645, 100, 100, 1, 1], "6": [2031, 100, 100, 1, 1], "7": [2418, 100, 100, 1, 1], "8": [2813, 100, 100, 1, 1], "9": [3212, 100, 100, 1, 1], "10": [3598, 100, 100, 1, 1], "11": [3981, 100, 100, 1, 1], "12": [4371, 100, 100, 1, 1], "13": [4766, 100, 100, 1, 1], "14": [5149, 100, 100, 1, 1], "15": [5533, 100, 100, 1, 1], "16": [5913, 100, 100, 1, 1], "17": [6303, 100, 100, 1, 1], "18": [6686, 100, 100, 1, 1], "19": [7069, 100, 100, 1, 1], "20": [7459, 100, 100, 1, 1], "21": [7842, 100, 100, 1, 1], "22": [8241, 100, 100, 1, 1], "23": [8636, 100, 100, 1, 1], "24": [9019, 100, 100, 1, 1], "25": [9408, 100, 100, 1, 1], "26": [9791, 100, 100, 1, 1], "27": [10177, 100, 100, 1, 1], "28": [10575, 100, 100, 1, 1], "29": [10958, 100, 100, 1, 1], "30": [11351, 100, 100, 1, 1], "31": [11746, 100, 100, 1, 1], "32": [12139, 100, 100, 1, 1], "33": [12531, 100, 100, 1, 1], "34": [12918, 100, 100, 1, 1], "35": [13311, 100, 100, 1, 1], "36": [13704, 100, 100, 1, 1], "37": [14089, 100, 100, 1, 1], "38": [14480, 100, 100, 1, 1], "39": [14862, 100, 100, 1, 1]}, "faces": {"+Z": [10.0, 251, 9.823], "-Z": [10.003, 251, 9.921], "+X": [10.003, 251, 9.917], "-X": [10.003, 251, 9.779], "+Y": [10.033, 252, 9.97], "-Y": [10.003, 251, 9.762]}}
+{"session": 3, "request_s": 2.209}
+{"session": 3, "kind": "round", "live_seconds": 5.474, "generation": 7}
+{"face": "+Z", "stats": [10.034, 252, 9.836]}
+{"face": "-Z", "stats": [10.034, 252, 9.924]}
+{"elapsed": 60, "source": 1591, "app": 1585}
+{"elapsed": 120, "source": 3091, "app": 3079}
+{"face": "+X", "stats": [10.004, 251, 9.922]}
+{"face": "-X", "stats": [10.044, 252, 9.781]}
+{"face": "+Y", "stats": [10.034, 252, 9.955]}
+{"face": "-Y", "stats": [10.004, 251, 9.775]}
+{"elapsed": 180, "source": 4590, "app": 4582}
+{"elapsed": 240, "source": 6091, "app": 6081}
+{"elapsed": 300, "source": 7590, "app": 7578}
+{"elapsed": 360, "source": 9091, "app": 9069}
+{"elapsed": 420, "source": 10590, "app": 10584}
+{"elapsed": 480, "source": 12091, "app": 12075}
+{"elapsed": 540, "source": 13590, "app": 13583}
+{"elapsed": 600, "source": 15091, "app": 15082}
+{"session": 3, "duration": 600.3125, "hz": 25.0003, "first": 90, "last": 15098, "sent": 15009, "delivered": 15009, "loss": 0, "app_gap_ms": 50, "source_gap_ms": 50, "battery": {"1": [0, 100, 100, 1, 1], "2": [493, 100, 100, 1, 1], "3": [880, 100, 100, 1, 1], "4": [1265, 100, 100, 1, 1], "5": [1652, 100, 100, 1, 1], "6": [2038, 100, 100, 1, 1], "7": [2430, 100, 100, 1, 1], "8": [2816, 100, 100, 1, 1], "9": [3206, 100, 100, 1, 1], "10": [3594, 100, 100, 1, 1], "11": [3983, 100, 100, 1, 1], "12": [4363, 100, 100, 1, 1], "13": [4744, 100, 100, 1, 1], "14": [5136, 100, 100, 1, 1], "15": [5523, 100, 100, 1, 1], "16": [5908, 100, 100, 1, 1], "17": [6295, 100, 100, 1, 1], "18": [6693, 100, 100, 1, 1], "19": [7082, 100, 100, 1, 1], "20": [7465, 100, 100, 1, 1], "21": [7854, 100, 100, 1, 1], "22": [8241, 100, 100, 1, 1], "23": [8632, 100, 100, 1, 1], "24": [9020, 100, 100, 1, 1], "25": [9413, 100, 100, 1, 1], "26": [9800, 100, 100, 1, 1], "27": [10188, 100, 100, 1, 1], "28": [10584, 100, 100, 1, 1], "29": [10980, 100, 100, 1, 1], "30": [11368, 100, 100, 1, 1], "31": [11755, 100, 100, 1, 1], "32": [12144, 100, 100, 1, 1], "33": [12525, 100, 100, 1, 1], "34": [12914, 100, 100, 1, 1], "35": [13298, 100, 100, 1, 1], "36": [13689, 100, 100, 1, 1], "37": [14079, 100, 100, 1, 1], "38": [14465, 100, 100, 1, 1], "39": [14856, 100, 100, 1, 1]}, "faces": {"+Z": [10.034, 252, 9.836], "-Z": [10.034, 252, 9.924], "+X": [10.004, 251, 9.922], "-X": [10.044, 252, 9.781], "+Y": [10.034, 252, 9.955], "-Y": [10.004, 251, 9.775]}}
+{"session": 4, "request_s": 2.258}
+{"session": 4, "kind": "round", "live_seconds": 5.707, "generation": 9}
+{"face": "+Z", "stats": [10.004, 251, 9.835]}
+{"face": "-Z", "stats": [10.034, 252, 9.923]}
+{"elapsed": 60, "source": 1593, "app": 1581}
+{"face": "+X", "stats": [10.004, 251, 9.925]}
+{"face": "-X", "stats": [10.004, 251, 9.778]}
+{"elapsed": 120, "source": 3092, "app": 3071}
+{"face": "+Y", "stats": [10.004, 251, 9.971]}
+{"face": "-Y", "stats": [10.004, 251, 9.775]}
+{"elapsed": 180, "source": 4593, "app": 4587}
+{"elapsed": 240, "source": 6093, "app": 6076}
+{"elapsed": 300, "source": 7592, "app": 7571}
+{"elapsed": 360, "source": 9093, "app": 9072}
+{"elapsed": 420, "source": 10593, "app": 10577}
+{"elapsed": 480, "source": 12092, "app": 12081}
+{"elapsed": 540, "source": 13593, "app": 13582}
+{"elapsed": 600, "source": 15093, "app": 15079}
+{"session": 4, "duration": 600.478, "hz": 25.0001, "first": 92, "last": 15104, "sent": 15013, "delivered": 15013, "loss": 0, "app_gap_ms": 50, "source_gap_ms": 50, "battery": {"1": [0, 100, 100, 1, 1], "2": [491, 100, 100, 1, 1], "3": [885, 100, 100, 1, 1], "4": [1280, 100, 100, 1, 1], "5": [1665, 100, 100, 1, 1], "6": [2061, 100, 100, 1, 1], "7": [2450, 100, 100, 1, 1], "8": [2838, 100, 100, 1, 1], "9": [3226, 100, 100, 1, 1], "10": [3617, 100, 100, 1, 1], "11": [4004, 100, 100, 1, 1], "12": [4386, 100, 100, 1, 1], "13": [4766, 100, 100, 1, 1], "14": [5155, 100, 100, 1, 1], "15": [5541, 100, 100, 1, 1], "16": [5938, 100, 100, 1, 1], "17": [6325, 100, 100, 1, 1], "18": [6716, 100, 100, 1, 1], "19": [7097, 100, 100, 1, 1], "20": [7484, 100, 100, 1, 1], "21": [7891, 100, 100, 1, 1], "22": [8276, 100, 100, 1, 1], "23": [8664, 100, 100, 1, 1], "24": [9049, 100, 100, 1, 1], "25": [9440, 100, 100, 1, 1], "26": [9825, 100, 100, 1, 1], "27": [10211, 100, 100, 1, 1], "28": [10603, 100, 100, 1, 1], "29": [10995, 100, 100, 1, 1], "30": [11384, 100, 100, 1, 1], "31": [11777, 100, 100, 1, 1], "32": [12174, 100, 100, 1, 1], "33": [12561, 100, 100, 1, 1], "34": [12952, 100, 100, 1, 1], "35": [13332, 100, 100, 1, 1], "36": [13718, 100, 100, 1, 1], "37": [14117, 100, 100, 1, 1], "38": [14504, 100, 100, 1, 1], "39": [14902, 100, 100, 1, 1]}, "faces": {"+Z": [10.004, 251, 9.835], "-Z": [10.034, 252, 9.923], "+X": [10.004, 251, 9.925], "-X": [10.004, 251, 9.778], "+Y": [10.004, 251, 9.971], "-Y": [10.004, 251, 9.775]}}
+{"session": 10, "request_s": 2.238}
+{"session": 10, "kind": "exit", "live_seconds": 5.706, "generation": 11}
+{"session": 10, "kind": "exit", "source": 171, "app": 153, "tail_s": 0.101}
+{"session": 11, "request_s": 2.277}
+{"session": 11, "kind": "exit", "live_seconds": 5.672, "generation": 13}
+{"session": 11, "kind": "exit", "source": 169, "app": 163, "tail_s": 0.12}
+{"session": 12, "request_s": 2.287}
+{"session": 12, "kind": "exit", "live_seconds": 5.562, "generation": 15}
+{"session": 12, "kind": "exit", "source": 169, "app": 159, "tail_s": 0.135}
+{"session": 13, "request_s": 2.429}
+{"session": 13, "kind": "exit", "live_seconds": 5.764, "generation": 17}
+{"session": 13, "kind": "exit", "source": 173, "app": 166, "tail_s": 0.121}
+{"session": 14, "request_s": 2.278}
+{"session": 14, "kind": "exit", "live_seconds": 5.546, "generation": 19}
+{"session": 14, "kind": "exit", "source": 168, "app": 159, "tail_s": 0.09}
+{"session": 15, "request_s": 2.311}
+{"session": 15, "kind": "probe", "live_seconds": 5.486, "generation": 21}
+{"session": 15, "kind": "probe", "source": 592, "app": 584, "tail_s": 0.0}
+{"session": 25, "request_s": 2.138}
+{"session": 25, "kind": "revoke", "live_seconds": 5.488, "generation": 23}
+{"session": 25, "status": "Revoked"}
+{"session": 26, "request_s": 2.231}
+{"session": 26, "kind": "revoke", "live_seconds": 5.721, "generation": 25}
+{"session": 26, "status": "Revoked"}
+{"session": 27, "request_s": 2.213}
+{"session": 27, "kind": "revoke", "live_seconds": 5.482, "generation": 27}
+{"session": 27, "status": "Revoked"}
+{"session": 28, "request_s": 2.232}
+{"session": 28, "kind": "revoke", "live_seconds": 5.45, "generation": 29}
+{"session": 28, "status": "Revoked"}
+{"session": 29, "request_s": 2.262}
+{"session": 29, "kind": "revoke", "live_seconds": 5.568, "generation": 31}
+{"session": 29, "status": "Revoked"}
+{"session": 30, "request_s": 2.256}
+{"session": 30, "kind": "probe", "live_seconds": 5.525, "generation": 33}
+{"session": 30, "kind": "probe", "source": 590, "app": 580, "tail_s": 0.0}
+{"session": 40, "request_s": 2.196}
+{"session": 40, "kind": "lock", "live_seconds": 5.584, "generation": 35}
+{"session": 40, "kind": "lock", "source": 743, "app": 728, "tail_s": 0.014}
+{"session": 40, "observed": "lock"}
+{"session": 41, "request_s": 2.112}
+{"session": 41, "kind": "lock", "live_seconds": 5.563, "generation": 37}
+{"session": 41, "kind": "lock", "source": 209, "app": 203, "tail_s": 0.021}
+{"session": 41, "observed": "lock"}
+{"session": 42, "request_s": 2.109}
+{"session": 42, "kind": "lock", "live_seconds": 5.645, "generation": 39}
+{"session": 42, "kind": "lock", "source": 206, "app": 187, "tail_s": 0.016}
+{"session": 42, "observed": "lock"}
+{"session": 43, "request_s": 2.175}
+{"session": 43, "kind": "lock", "live_seconds": 5.717, "generation": 41}
+{"session": 43, "kind": "lock", "source": 193, "app": 180, "tail_s": 0.027}
+{"session": 43, "observed": "lock"}
+{"session": 44, "request_s": 2.14}
+{"session": 44, "kind": "lock", "live_seconds": 5.594, "generation": 43}
+{"session": 44, "kind": "lock", "source": 234, "app": 214, "tail_s": 0.003}
+{"session": 44, "observed": "lock"}
+{"session": 45, "request_s": 2.125}
+{"session": 45, "kind": "probe", "live_seconds": 5.686, "generation": 45}
+{"session": 45, "kind": "probe", "source": 591, "app": 579, "tail_s": 0.0}
+{"session": 55, "request_s": 6.437}
+{"session": 55, "kind": "usb", "live_seconds": 5.482, "generation": 47}
+{"session": 55, "kind": "usb", "source": 348, "app": 342, "tail_s": 0.041}
+{"session": 55, "observed": "usb"}
+{"session": 56, "request_s": 6.302}
+{"session": 56, "kind": "usb", "live_seconds": 5.682, "generation": 49}
+{"session": 56, "kind": "usb", "source": 173, "app": 163, "tail_s": 0.039}
+{"session": 56, "observed": "usb"}
+{"session": 57, "request_s": 6.404}
+{"session": 57, "kind": "usb", "live_seconds": 5.525, "generation": 51}
+{"session": 57, "kind": "usb", "source": 196, "app": 183, "tail_s": 0.024}
+{"session": 57, "observed": "usb"}
+{"session": 58, "request_s": 6.356}
+{"session": 58, "kind": "usb", "source": 84, "app": 0, "tail_s": 0.036}
+{"session": 58, "interrupted_before_display": true}
+{"session": 59, "request_s": 6.189}
+{"session": 59, "kind": "usb", "live_seconds": 5.537, "generation": 55}
+{"session": 59, "kind": "usb", "source": 194, "app": 186, "tail_s": 0.005}
+{"session": 59, "observed": "usb"}
+{"session": 60, "request_s": 6.411}
+{"session": 60, "kind": "usb", "source": 105, "app": 0, "tail_s": 0.012}
+{"session": 60, "interrupted_before_display": true}
+{"session": 61, "request_s": 6.461}
+{"session": 61, "kind": "usb", "live_seconds": 5.509, "generation": 59}
+{"session": 61, "kind": "usb", "source": 204, "app": 184, "tail_s": 0.036}
+{"session": 61, "observed": "usb"}
+{"session": 62, "request_s": 6.508}
+{"session": 62, "kind": "probe", "source": 100, "app": 0, "tail_s": 0.001}
+{"session": 62, "interrupted_before_display": true}
+{"session": 63, "request_s": 6.41}
+{"session": 63, "kind": "probe", "live_seconds": 5.566, "generation": 63}
+{"session": 63, "kind": "probe", "source": 592, "app": 575, "tail_s": 0.0}
