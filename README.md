@@ -47,6 +47,8 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
+**0.4 · 规划中** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。
+
 **0.3** · [Web 运行时、SDK、VAPP 与离线笔记开发计划](docs/plan-0.3.md) · [M0 引擎选型与依赖冻结](docs/03-m0.md) · [逐轮测量](docs/03-m0-verification.txt) · [M1 受监管的 Chromium 宿主](docs/03-m1.md) · [系统集成验收](docs/03-m1-verification.txt) · [M2 安全桥接与 SDK](docs/03-m2.md) · [React 和 Vue 模板](sdk/) · [桥接验收](docs/03-m2-verification.txt) · [M3 VAPP 与开发工具](docs/03-m3.md) · [逐包验收](docs/03-m3-verification.txt) · [M4 应用安装、桌面启动与持久盘](docs/03-m4.md) · [断电与安装验收](docs/03-m4-verification.txt) · [M5 一次授权与私有数据](docs/03-m5.md) · [权限与存储验收](docs/03-m5-verification.txt) · [M6 离线笔记](docs/03-m6.md) · [React 与 Vue 验收](docs/03-m6-verification.txt) · [M7 集成验收（未冻结）](docs/03-m7.md) · [故障恢复与隔离复验](docs/03-m7-fixes.md) · [独立复验手册](docs/03-m7-review.md) · [M7 候选版本交付复验](docs/03-m7-delivery.md)
 
 **0.2** · [开发计划](docs/plan-0.2.md) · [版本集成与冻结](docs/02-m7.md)
@@ -59,6 +61,7 @@ sha256sum -c SHA256SUMS &&
 
 | 文档 | 阅读重点 |
 | --- | --- |
+| [0.4 开发计划](docs/plan-0.4.md) | AOSP 行为对照、Rust 系统服务、IPC 选型、统一 HAL 与一加 12 分级验证 |
 | [0.3 开发计划](docs/plan-0.3.md) | Web 运行时、React 与 TypeScript SDK、VAPP 签名和安装、权限及离线笔记 |
 | [0.2 开发计划](docs/plan-0.2.md) | 多点触摸、手势导航、系统界面、中文输入、生命周期与多任务验收 |
 | [0.1 开发计划](docs/plan-0.1.md) | 开发环境、工程结构、镜像构建、QEMU ARM64 启动与验收 |
@@ -134,7 +137,10 @@ sha256sum -c SHA256SUMS &&
 | 0.1 · 系统启动 | 在 QEMU ARM64 中从独立镜像启动，进入 Rust 桌面并打开窗口 |
 | [0.2 · 移动交互](docs/plan-0.2.md) | [M0 基线](docs/02-m0.md) · [M1 触摸与四向重排](docs/02-m1.md) · [M2 系统手势导航](docs/02-m2.md) · [M3 自适应系统界面](docs/02-m3.md) · [M4 中文输入与草稿](docs/02-m4.md) · [M5 生命周期与恢复](docs/02-m5.md) · [M6 多任务管理](docs/02-m6.md) · [M7 交付冻结](docs/02-m7.md) · QEMU ARM64 与一加 12 实时输入 |
 | [0.3 · 应用开发](docs/plan-0.3.md) | 用 SDK 打包、安装和更新离线笔记应用，验证权限拒绝、进程回收、状态恢复和应用崩溃 |
-| 0.5 · 参考手机 | 在真机上复现上述流程，验证 GPU、网络、音频、相机、休眠唤醒和待机功耗 |
+| [0.4 · 系统服务与硬件抽象](docs/plan-0.4.md) | 规划 M0–M7，验证 Rust 服务、IPC、电池快照和传感器订阅，分别报告手机转发与直接 HAL 互操作 |
+| 0.5 · 设备能力 | 扩展网络、音频、相机，按参考手机可用性验证 GPU、休眠唤醒与待机功耗 |
+| 0.6 · 可靠性 | 评估电源、锁屏安全和可信更新 |
+| 0.7 · 真实硬件 | 依据接口、恢复和数据保护证据决定一加 12 原生启动研究 |
 | 0.8 · 日常使用 | 验证蜂窝网络、通话、短信、定位、推送、系统升级与回滚 |
 | 1.0 · 首个稳定版 | 发布一款参考手机的系统镜像、兼容性清单、稳定 SDK、开发文档与安全更新计划 |
 
