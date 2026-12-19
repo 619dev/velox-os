@@ -1,0 +1,31 @@
+   Compiling velox-devices v0.1.0 (/out/work/services/devices)
+    Finished `release` profile [optimized] target(s) in 3.28s
+   Compiling velox-devices v0.1.0 (/out/work/services/devices)
+    Finished `release` profile [optimized] target(s) in 3.44s
+   Compiling velox-devices v0.1.0 (/out/work/services/devices)
+    Finished `release` profile [optimized] target(s) in 0.89s
+     Running unittests src/main.rs (/out/target/release/deps/velox_devices-af3061c9591fe3a0)
+
+running 5 tests
+test tests::bounded_session_table_reuses_capacity ... ok
+test tests::distinct_owners_and_closed_catalog ... ok
+test tests::channel_death_rejects_old_calls ... ok
+test tests::normal_build_does_not_inject_samples ... ok
+test tests::denied_requests_never_open_channels ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling velox-devices v0.1.0 (/out/work/services/devices)
+    Finished `release` profile [optimized] target(s) in 0.84s
+     Running unittests src/main.rs (/out/target/release/deps/velox_devices-f9dd532763f902df)
+
+running 4 tests
+test tests::denied_requests_never_open_channels ... ok
+test tests::bounded_session_table_reuses_capacity ... ok
+test tests::distinct_owners_and_closed_catalog ... ok
+test tests::channel_death_rejects_old_calls ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+4629c0418c5e272a35919b07ca6af34d1040bf4ac895d8667293711682797c15  /out/normal
+2ef5a7eb59091a7bab5bd2e74dc89a5857ce70a7ac3ef64bbf2858e63a5dab22  /out/diag

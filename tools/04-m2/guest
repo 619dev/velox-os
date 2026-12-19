@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+source /tools/accounts
+cat >m2.service <<'UNIT'
+[Unit]
+After=systemd-user-sessions.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /qa
+TimeoutStartSec=3000
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo 'rm /etc/developer.json'
+ echo 'write /public/sample.json /etc/developer.json'
+ echo 'write /svc/velox-bus.conf /etc/velox-bus.conf'
+ echo 'write /out/diag /usr/bin/velox-devices'
+ echo 'write /tools/qa /qa'
+ echo 'write m2.service /etc/systemd/system/m2.service'
+ for file in /svc/*.service /svc/*.target;do echo "write $file /etc/systemd/system/${file##*/}";done
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+cp --sparse=always /seed/data.raw data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp VELOX_PROOF=/out/$CASE PYTHONPATH=/work
+cp /old/display.py .
+sed '/^if case in ("react"/,$d' /ui.py >driver.py
+ln -s "$VELOX_PROOF/serial.log" serial.log
+sed '/^pid=/,$d' /base/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=m2.service systemd.unit=/' >launch
+bash launch &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+python3 -Bu /tools/ui.py >"$VELOX_PROOF/host.log" 2>&1
+wait "$pid"
+trap - EXIT
+grep 'reboot: Power down' serial.log
+e2fsck -fn data.raw

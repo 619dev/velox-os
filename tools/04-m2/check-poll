@@ -1,0 +1,23 @@
+#!/bin/bash
+# Test the QA polling helper with missing, malformed, stale and replaced markers.
+set -euo pipefail
+testdir=$(mktemp -d)
+d=sensor
+sed -n '/^marker(){/,/^# Normal desktop/p' tools/04-m2/qa | sed 's|/run/velox-$d/marker|$testdir/marker|' >"$testdir/functions"
+source "$testdir/functions"
+gen=10
+if marker;then exit 1;fi
+[[ -z $gen ]]
+printf 'invalid' >"$testdir/marker"
+if marker;then exit 1;fi
+printf 12 >"$testdir/marker"
+marker
+[[ $gen == 12 ]]
+( sleep .15; printf 15 >"$testdir/new"; mv "$testdir/new" "$testdir/marker" ) &
+wait_new 12
+wait
+[[ $gen == 15 ]]
+unlink "$testdir/functions"
+unlink "$testdir/marker"
+rmdir "$testdir"
+echo 'marker polling PASS'

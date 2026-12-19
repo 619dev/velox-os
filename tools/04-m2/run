@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+export CASE=${1:-final}
+[[ "$CASE" =~ ^[a-zA-Z0-9_-]+$ ]]
+entry=guest
+if [[ $CASE == ordinary* ]];then entry=normal;fi
+mkdir "out/04m2/$CASE"
+docker run --rm --network none -e CASE -v "$PWD/services/devices/systemd:/svc:ro" \
+ -v "$PWD/tools/04-m2:/tools:ro" -v "$PWD/out/04m2:/out" -v "$PWD/tools/04-m0:/base:ro" \
+ -v "$PWD/out/04m0/source:/src:ro" -v "$PWD/out/04m0/write:/seed:ro" -v "$PWD/out/04m0/public:/public:ro" \
+ -v "$PWD/tools/m3:/old:ro" -v "$PWD/tools/03-m6/ui.py:/ui.py:ro" -v "$PWD/out/04m0/kit:/kit:ro" "$(cat tools/04-m0/builder.id)" \
+  bash /tools/"$entry" >"out/04m2/$CASE/boot.log" 2>&1

@@ -1,0 +1,6 @@
+[Unit]
+Description=Velox device service directory
+Wants=velox-bus.service velox-device@battery.service velox-device@sensor.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,139 @@
+#!/bin/bash
+set -Eeuo pipefail
+trap 'echo "QA FAIL line=$LINENO command=$BASH_COMMAND";systemctl --no-pager --full status velox-bus velox-device@{sensor,battery} || true' ERR
+p=/usr/bin/velox-devices
+units=(velox-device@battery.service velox-device@sensor.service)
+clock(){ read -r stamp _ </proc/uptime; tick=${stamp/./}; }
+begin(){ clock; then_cs=$tick; }
+elapsed(){ clock; ms=$(( (tick-then_cs)*10 )); }
+probe(){ token=$(timeout 14 "$p" "$d" "$@"); }
+check(){
+    elapsed
+    echo "QA case=$1 round=$i device=$d elapsed_ms=$ms old=${old%% *} new=${token%% *} status=ok"
+    ((ms<=15000))
+}
+pin(){
+    : >/run/qa-pin
+    "$p" "$d" "$1" >/run/qa-pin &
+    holder=$!
+    for _ in {1..150};do [[ -s /run/qa-pin ]] && break; sleep .05;done
+    read -r old </run/qa-pin
+}
+unpin(){ kill -KILL "$holder"; wait "$holder" 2>/dev/null || true; }
+marker(){
+    # The runtime directory disappears between invocations. Never reuse a past read.
+    gen=
+    { read -r gen <"/run/velox-$d/marker"; } 2>/dev/null || true
+    [[ $gen =~ ^[0-9]+$ ]]
+}
+wait_new(){
+    for _ in {1..120};do
+        if marker && [[ $gen != "$1" ]];then return 0;fi
+        sleep .1
+    done
+    return 1
+}
+# Normal desktop launch is independent. Wait for the installed note's task UID.
+for _ in {1..180}; do
+    if grep -qs '^Uid:[[:space:]]*61008[[:space:]]' /proc/[0-9]*/status;then break;fi
+    sleep 1
+done
+sleep 42
+echo 'QA BEGIN'
+systemctl start velox-devices.target
+for d in sensor battery;do probe audit; echo "QA audit=$d peer=denied device=denied";done
+for i in {1..10};do
+    if ((i%2));then d=battery;other=sensor;else d=sensor;other=battery;fi
+    u=velox-device@$d.service
+    systemctl reset-failed "${units[@]}" velox-bus.service
+    probe ok;old=$token
+    systemctl stop "${units[@]}" velox-bus.service
+    begin
+    "$p" "$d" ok $old >/run/early &
+    early=$!
+    sleep .3
+    systemctl start --no-block "$u"
+    sleep .6
+    kill -0 "$early"
+    systemctl start velox-bus.service "velox-device@$other.service"
+    wait "$early"
+    read -r token </run/early
+    check reverse
+    old=$token
+    touch "/run/missing-$d"
+    begin
+    systemctl restart "$u"
+    probe missing $old
+    check missing
+    marker;before=$gen
+    sleep 1
+    probe missing
+    [[ ${token%% *} == "$before" ]]
+    rm "/run/missing-$d"
+    systemctl restart "$u"
+    probe ok;old=$token
+    begin
+    probe ok $old
+    check disconnect
+    pin consumer
+    begin
+    unpin
+    probe consumer-check $old
+    check consumer
+    for fault in crash stall;do
+        systemctl reset-failed "$u"
+        pin pin
+        begin
+        if [[ $fault == crash ]];then
+            systemctl kill --kill-whom=main --signal=KILL "$u"
+        else
+            touch "/run/stall-$d"
+            sleep 1
+            rm "/run/stall-$d"
+        fi
+        wait_new "${old%% *}"
+        elapsed; bound=$ms
+        if [[ $fault == stall ]];then (( bound<=10000 ));fi
+        probe ok $old
+        check "$fault"
+        unpin
+        "$p" "$other" ok >/dev/null
+    done
+done
+# Reset only between independent experiments. Keep the limiter intact through recovery.
+declare -A last
+for i in {1..5};do
+    systemctl reset-failed "${units[@]}"
+    systemctl restart "${units[@]}"
+    for d in battery sensor;do
+        u=velox-device@$d.service
+        probe ok;old=$token
+        for attempt in 2 3;do
+            begin
+            systemctl kill --kill-whom=main --signal=KILL "$u"
+            wait_new "${old%% *}"
+            probe ok $old
+            check "launch$attempt"
+            old=$token
+        done
+        systemctl kill --kill-whom=main --signal=KILL "$u"
+        sleep 2
+        last[$d]=$old
+        result=$(systemctl show "$u" -p Result --value)
+        systemctl is-failed --quiet "$u"
+        [[ $(systemctl show "$u" -p MainPID --value) == 0 ]]
+        echo "QA limit=$i device=$d attempt=4 state=failed pid=0 result=$result"
+    done
+    sleep 61
+    for d in battery sensor;do
+        u=velox-device@$d.service
+        systemctl is-failed --quiet "$u"
+        [[ $(systemctl show "$u" -p MainPID --value) == 0 ]]
+        begin
+        systemctl start "$u"
+        old=${last[$d]}
+        probe ok $old
+        check window
+    done
+done
+echo 'QA PASS'

@@ -1,0 +1,17 @@
+fc5b6f72b794d5d57183d5f55c9f1e5bd7a19290b948977d6ea23cc46c9bf8e8 serial.log
+5018ea234b65a5425d76c7c2ebd333ecdb3e14aa23b03431708656e48f220166 host.log
+28d156a165040a43ba89b3774d8cb54b1f5753ffda02de03aa51c3a1b148cff5 boot.log
+350c6dd7ded0f4009ff776af15c5af2a6825bf38f1369078dd0c4b2e814fc346 home.png
+[   26.050944] velox-devices[331]: V42 event=starting service=battery epoch=321075612 uid=60011
+[   26.486224] velox-devices[332]: V42 event=starting service=sensor epoch=4008256893 uid=60012
+[   26.802692] velox-devices[332]: V42 event=degraded service=sensor epoch=4008256893
+[   26.892816] velox-devices[331]: V42 event=degraded service=battery epoch=321075612
+[   35.948217] desktop[429]: V4 desktop status  installed=false dev=false
+[   37.169326] desktop[429]: desktop page=Locked night=false probe=false
+[   38.555227] desktop[429]: desktop page=Home night=false probe=false
+[   52.344678] velox-devices[331]: V42 event=draining service=battery leases=0
+[   52.542344] velox-devices[332]: V42 event=draining service=sensor leases=0
+[   52.553751] velox-devices[332]: V42 event=stopped service=sensor
+[   52.594121] velox-devices[331]: V42 event=stopped service=battery
+[   56.518710] reboot: Power down
+VELOX_DATA: 14/65536 files (0.0% non-contiguous), 26793/262144 blocks

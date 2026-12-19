@@ -1,0 +1,44 @@
+#!/bin/bash
+# Exercise ordinary services on an unmodified trust policy, with a new data volume.
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+source /tools/accounts
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo 'write /svc/velox-bus.conf /etc/velox-bus.conf'
+ echo 'write /out/normal /usr/bin/velox-devices'
+ for file in /svc/*.service /svc/*.target;do echo "write $file /etc/systemd/system/${file##*/}";done
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-devices.target ../velox-devices.target'
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+mkdir seed
+python3 -B /kit/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp VELOX_PROOF=/out/$CASE PYTHONPATH=/work
+cp /old/display.py .
+sed '/^if case in ("react"/,$d' /ui.py >driver.py
+ln -s "$VELOX_PROOF/serial.log" serial.log
+sed '/^pid=/,$d' /base/qemu | sed 's/" \&$/"/' >launch
+bash launch &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+python3 -Bu - >"$VELOX_PROOF/host.log" 2>&1 <<'PY'
+from driver import command,wait,time,log
+for name in ('sensor','battery'):
+    wait('V42 event=degraded service='+name,0,25)
+time.sleep(12)
+assert log().count('V42 event=starting ')==2
+assert 'Scheduled restart job' not in log()
+assert 'installed=false dev=false' in log()
+command('system_powerdown')
+PY
+wait "$pid"
+trap - EXIT
+grep 'reboot: Power down' serial.log
+e2fsck -fn data.raw

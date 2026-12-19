@@ -1,0 +1,7 @@
+debugfs -R 'dump /etc/passwd passwd' root.raw
+test -s passwd
+for pair in vproxy:60001 vconsumer:60002 vbattery:60011 vsensor:60012 vbus:60013;do
+    name=${pair%:*};id=${pair#*:}
+    if grep -Eq "^($name:|[^:]*:[^:]*:$id:)" passwd;then exit 1;fi
+    echo "$name:x:$id:65534::/:/usr/sbin/nologin" >>passwd
+done

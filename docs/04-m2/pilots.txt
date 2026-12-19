@@ -1,0 +1,74 @@
+pilot a 9721c6b76fe09e7dd1160e4c1045da0b401de34e4ca1b923507be46f074c1738 serial.log
+[   78.383288] bash[338]: QA BEGIN
+[   79.434619] bash[338]: QA audit=sensor peer=denied device=denied
+[   79.533066] bash[338]: QA audit=battery peer=denied device=denied
+[   82.208113] bash[338]: QA case=reverse round=1 device=battery elapsed_ms=2000 old=3171524089 new=3758404187 status=ok
+pilot b 1d4b10032d56e7a74f2a1058da6c51e2933283c983f10e22c657b7931bd5209e serial.log
+[   80.999990] bash[332]: QA BEGIN
+[   82.410561] bash[332]: QA audit=sensor peer=denied device=denied
+[   82.517489] bash[332]: QA audit=battery peer=denied device=denied
+[   86.221357] bash[332]: QA case=reverse round=1 device=battery elapsed_ms=2380 old=4039255845 new=3877686729 status=ok
+[   87.180043] bash[332]: QA case=missing round=1 device=battery elapsed_ms=960 old=3877686729 new=873889953 status=ok
+[   89.673023] bash[332]: QA case=disconnect round=1 device=battery elapsed_ms=180 old=4009196196 new=4009196196 status=ok
+[   90.133911] bash[332]: QA case=consumer round=1 device=battery elapsed_ms=200 old=4009196196 new=4009196196 status=ok
+[   92.267895] bash[332]: QA case=crash round=1 device=battery elapsed_ms=1720 old=4009196196 new=3928170648 status=ok
+[   97.716366] bash[332]: QA case=stall round=1 device=battery elapsed_ms=4920 old=3928170648 new=3748067740 status=ok
+[  101.374778] bash[332]: QA case=reverse round=2 device=sensor elapsed_ms=2440 old=2002975613 new=3590356892 status=ok
+[  102.358678] bash[332]: QA case=missing round=2 device=sensor elapsed_ms=950 old=3590356892 new=1159929292 status=ok
+[  104.748115] bash[332]: QA case=disconnect round=2 device=sensor elapsed_ms=180 old=3001332977 new=3001332977 status=ok
+[  105.161185] bash[332]: QA case=consumer round=2 device=sensor elapsed_ms=200 old=3001332977 new=3001332977 status=ok
+[  107.214638] bash[332]: QA case=crash round=2 device=sensor elapsed_ms=1730 old=3001332977 new=2229275011 status=ok
+[  112.507002] bash[332]: QA case=stall round=2 device=sensor elapsed_ms=4780 old=2229275011 new=3390798111 status=ok
+[  116.205610] bash[332]: QA case=reverse round=3 device=battery elapsed_ms=2450 old=52208065 new=1287676967 status=ok
+[  117.219311] bash[332]: QA case=missing round=3 device=battery elapsed_ms=970 old=1287676967 new=2401151133 status=ok
+[  119.802788] bash[332]: QA case=disconnect round=3 device=battery elapsed_ms=190 old=4200250222 new=4200250222 status=ok
+[  120.242119] bash[332]: QA case=consumer round=3 device=battery elapsed_ms=200 old=4200250222 new=4200250222 status=ok
+[  122.390918] bash[332]: QA case=crash round=3 device=battery elapsed_ms=1850 old=4200250222 new=2077021490 status=ok
+[  127.366896] bash[332]: QA case=stall round=3 device=battery elapsed_ms=4520 old=2077021490 new=4038861061 status=ok
+[  130.975544] bash[332]: QA case=reverse round=4 device=sensor elapsed_ms=2390 old=2677907010 new=2274634000 status=ok
+[  131.931264] bash[332]: QA case=missing round=4 device=sensor elapsed_ms=940 old=2274634000 new=3678273300 status=ok
+[  134.316380] bash[332]: QA case=disconnect round=4 device=sensor elapsed_ms=200 old=2776156571 new=2776156571 status=ok
+[  134.607957] bash[332]: QA case=consumer round=4 device=sensor elapsed_ms=200 old=2776156571 new=2776156571 status=ok
+[  136.536529] bash[332]: QA case=crash round=4 device=sensor elapsed_ms=1630 old=2776156571 new=225453352 status=ok
+[  142.056168] bash[332]: QA case=stall round=4 device=sensor elapsed_ms=5040 old=225453352 new=1324928553 status=ok
+[  146.117940] bash[332]: QA case=reverse round=5 device=battery elapsed_ms=2800 old=3221542662 new=3349952872 status=ok
+[  147.142977] bash[332]: QA case=missing round=5 device=battery elapsed_ms=970 old=3349952872 new=1407344196 status=ok
+[  149.591292] bash[332]: QA case=disconnect round=5 device=battery elapsed_ms=170 old=2611161909 new=2611161909 status=ok
+[  150.047294] bash[332]: QA case=consumer round=5 device=battery elapsed_ms=210 old=2611161909 new=2611161909 status=ok
+[  152.033555] bash[332]: QA case=crash round=5 device=battery elapsed_ms=1740 old=2611161909 new=693685165 status=ok
+[  157.435051] bash[332]: QA case=stall round=5 device=battery elapsed_ms=4900 old=693685165 new=1723185712 status=ok
+[  161.805676] bash[332]: QA case=reverse round=6 device=sensor elapsed_ms=2390 old=2143684298 new=371976883 status=ok
+[  162.893693] bash[332]: QA case=missing round=6 device=sensor elapsed_ms=1100 old=371976883 new=1164374157 status=ok
+[  165.448566] bash[332]: QA case=disconnect round=6 device=sensor elapsed_ms=200 old=1631994440 new=1631994440 status=ok
+[  165.877543] bash[332]: QA case=consumer round=6 device=sensor elapsed_ms=210 old=1631994440 new=1631994440 status=ok
+[  167.859333] bash[332]: QA case=crash round=6 device=sensor elapsed_ms=1650 old=1631994440 new=1872781851 status=ok
+[  173.190545] bash[332]: QA case=stall round=6 device=sensor elapsed_ms=4720 old=1872781851 new=1122351096 status=ok
+[  177.032016] bash[332]: QA case=reverse round=7 device=battery elapsed_ms=2510 old=3757729419 new=2550297233 status=ok
+[  178.079067] bash[332]: QA case=missing round=7 device=battery elapsed_ms=1020 old=2550297233 new=3195391168 status=ok
+[  180.642453] bash[332]: QA case=disconnect round=7 device=battery elapsed_ms=180 old=1263541900 new=1263541900 status=ok
+[  181.049828] bash[332]: QA case=consumer round=7 device=battery elapsed_ms=190 old=1263541900 new=1263541900 status=ok
+[  183.002100] bash[332]: QA case=crash round=7 device=battery elapsed_ms=1580 old=1263541900 new=496303850 status=ok
+[  188.353436] bash[332]: QA case=stall round=7 device=battery elapsed_ms=4740 old=496303850 new=1913103529 status=ok
+[  191.901678] bash[332]: QA case=reverse round=8 device=sensor elapsed_ms=2350 old=1944015462 new=484389786 status=ok
+[  192.986512] bash[332]: QA case=missing round=8 device=sensor elapsed_ms=1040 old=484389786 new=2965283683 status=ok
+[  195.438818] bash[332]: QA case=disconnect round=8 device=sensor elapsed_ms=170 old=1345856264 new=1345856264 status=ok
+[  195.876607] bash[332]: QA case=consumer round=8 device=sensor elapsed_ms=210 old=1345856264 new=1345856264 status=ok
+[  198.003881] bash[332]: QA case=crash round=8 device=sensor elapsed_ms=1850 old=1345856264 new=31856137 status=ok
+[  203.272265] bash[332]: QA case=stall round=8 device=sensor elapsed_ms=4780 old=31856137 new=1353011496 status=ok
+[  206.726177] bash[332]: QA case=reverse round=9 device=battery elapsed_ms=2310 old=280039717 new=2984462205 status=ok
+[  207.713137] bash[332]: QA case=missing round=9 device=battery elapsed_ms=930 old=2984462205 new=2836120442 status=ok
+[  210.112787] bash[332]: QA case=disconnect round=9 device=battery elapsed_ms=170 old=3018807600 new=3018807600 status=ok
+[  210.523264] bash[332]: QA case=consumer round=9 device=battery elapsed_ms=210 old=3018807600 new=3018807600 status=ok
+[  212.489687] bash[332]: QA case=crash round=9 device=battery elapsed_ms=1610 old=3018807600 new=121724701 status=ok
+[  218.365831] bash[332]: QA case=stall round=9 device=battery elapsed_ms=5300 old=121724701 new=3054465996 status=ok
+[  227.367602] bash[332]: QA case=reverse round=10 device=sensor elapsed_ms=4150 old=607951923 new=641024424 status=ok
+[  228.582818] bash[332]: QA case=missing round=10 device=sensor elapsed_ms=1200 old=641024424 new=2935482771 status=ok
+[  231.327911] bash[332]: QA case=disconnect round=10 device=sensor elapsed_ms=230 old=3876389493 new=3876389493 status=ok
+[  231.886303] bash[332]: QA case=consumer round=10 device=sensor elapsed_ms=260 old=3876389493 new=3876389493 status=ok
+[  234.189799] bash[332]: QA case=crash round=10 device=sensor elapsed_ms=1940 old=3876389493 new=1312857603 status=ok
+[  239.602035] bash[332]: QA case=stall round=10 device=sensor elapsed_ms=4880 old=1312857603 new=3905455238 status=ok
+[  243.334446] bash[332]: QA case=launch2 round=1 device=battery elapsed_ms=1840 old=3265110872 new=1203511492 status=ok
+[  245.266383] bash[332]: QA case=launch3 round=1 device=battery elapsed_ms=1930 old=1203511492 new=559157334 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  247.827386] bash[332]: QA FAIL line=121 command=[[ $result == start-limit-hit ]]
+[  249.893418] bash[2584]:      Active: failed (Result: signal) since Sat 2026-12-19 01:38:45 UTC; 2s ago

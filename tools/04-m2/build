@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+docker run --rm --network none -v "$PWD/services/devices:/src:ro" -v "$PWD/tools/04-m1:/m1:ro" -v "$PWD/out/04m1/vendor:/vendor:ro" -v "$PWD/out/04m2:/out" "$(cat tools/04-m0/builder.id)" bash -ec '
+mkdir -p /out/work/services/devices/.cargo /out/work/tools
+cp -R /src/. /out/work/services/devices/
+cp -R /m1/. /out/work/tools/04-m1/
+cd /out/work/services/devices
+printf "[source.crates-io]\nreplace-with=\"offline\"\n[source.offline]\ndirectory=\"/vendor\"\n" >.cargo/config.toml
+export CARGO_TARGET_DIR=/out/target
+cargo build --release --frozen
+cp /out/target/release/velox-devices /out/normal
+cargo build --release --frozen --features diagnostic
+cp /out/target/release/velox-devices /out/diag
+cargo test --release --frozen
+cargo test --release --frozen --features diagnostic
+sha256sum /out/normal /out/diag'

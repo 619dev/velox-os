@@ -1,0 +1,615 @@
+f3e58651d77ca0838f84357605c4d73110b383f651019621be2292fcd63e0c6e boot.log
+cfe6ce94d2d5c6be5d464a67cc827d35422af3db6bee4e972a39983d2b7cb74e serial.log
+c5468bdd208b373008a9b3e482d95e06ee0319161d3d01b1c2c4e32a50d1a06e host.log
+45f1627dc92054b94c43c4a6f676e0b5334e4b89f446c21508c78364bb56f0ae before.png
+600144f0bcccdc9d905deac6f81753ba81893edef877fcb0a594c4b546617739 after.png
+[   32.191656] desktop[428]: desktop keyboard focus acquired
+[   36.126869] taskd[414]: T2 launch id=3 epoch=1 uid=61008 pid=449
+[   56.528150] taskd[449]: W2 handshake epoch=1
+[   78.647696] bash[343]: QA BEGIN
+[   79.608506] velox-devices[574]: V42 event=starting service=battery epoch=2795645612 uid=60011
+[   79.707607] velox-devices[575]: V42 event=starting service=sensor epoch=2764119930 uid=60012
+[   79.790622] velox-devices[575]: V42 event=ready service=sensor epoch=2764119930
+[   79.807124] velox-devices[574]: V42 event=ready service=battery epoch=2795645612
+[   79.975496] velox-devices[575]: V42 event=release service=sensor leases=0
+[   79.997460] bash[343]: QA audit=sensor peer=denied device=denied
+[   80.114955] velox-devices[574]: V42 event=release service=battery leases=0
+[   80.126678] bash[343]: QA audit=battery peer=denied device=denied
+[   80.336551] velox-devices[574]: V42 event=release service=battery leases=0
+[   80.487673] velox-devices[574]: V42 event=draining service=battery leases=0
+[   80.501893] velox-devices[574]: V42 event=stopped service=battery
+[   80.671200] velox-devices[575]: V42 event=draining service=sensor leases=0
+[   80.680764] velox-devices[575]: V42 event=stopped service=sensor
+[   81.713407] velox-devices[620]: V42 event=starting service=battery epoch=633557665 uid=60011
+[   82.688082] velox-devices[627]: V42 event=starting service=sensor epoch=2115175480 uid=60012
+[   82.735182] velox-devices[620]: V42 event=ready service=battery epoch=633557665
+[   82.753508] velox-devices[627]: V42 event=ready service=sensor epoch=2115175480
+[   82.847459] velox-devices[620]: V42 event=release service=battery leases=0
+[   82.864120] bash[343]: QA case=reverse round=1 device=battery elapsed_ms=2020 old=2795645612 new=633557665 status=ok
+[   83.003393] velox-devices[620]: V42 event=draining service=battery leases=0
+[   83.025142] velox-devices[620]: V42 event=stopped service=battery
+[   83.415170] velox-devices[643]: V42 event=starting service=battery epoch=3928007341 uid=60011
+[   83.443931] velox-devices[643]: V42 event=degraded service=battery epoch=3928007341
+[   83.585188] velox-devices[643]: V42 event=release service=battery leases=0
+[   83.597560] bash[343]: QA case=missing round=1 device=battery elapsed_ms=700 old=633557665 new=3928007341 status=ok
+[   84.785021] velox-devices[643]: V42 event=release service=battery leases=0
+[   84.925660] velox-devices[643]: V42 event=draining service=battery leases=0
+[   84.940936] velox-devices[643]: V42 event=stopped service=battery
+[   85.327966] velox-devices[667]: V42 event=starting service=battery epoch=3212988350 uid=60011
+[   85.361059] velox-devices[667]: V42 event=ready service=battery epoch=3212988350
+[   85.492885] velox-devices[667]: V42 event=release service=battery leases=0
+[   85.633652] velox-devices[667]: V42 event=release service=battery leases=0
+[   85.652348] bash[343]: QA case=disconnect round=1 device=battery elapsed_ms=140 old=3212988350 new=3212988350 status=ok
+[   85.817620] velox-devices[667]: V42 event=release service=battery leases=0
+[   85.932153] velox-devices[667]: V42 event=release service=battery leases=0
+[   85.946435] bash[343]: QA case=consumer round=1 device=battery elapsed_ms=140 old=3212988350 new=3212988350 status=ok
+[   87.388101] velox-devices[715]: V42 event=starting service=battery epoch=1921662625 uid=60011
+[   87.426884] velox-devices[715]: V42 event=ready service=battery epoch=1921662625
+[   87.594232] velox-devices[715]: V42 event=release service=battery leases=0
+[   87.615976] bash[343]: QA case=crash round=1 device=battery elapsed_ms=1410 old=3212988350 new=1921662625 status=ok
+[   87.720419] velox-devices[627]: V42 event=release service=sensor leases=0
+[   88.042450] velox-devices[715]: V42 event=stall service=battery epoch=1921662625
+velox-device@battery.service: Watchdog timeout (limit 3s)!
+[   91.599934] velox-devices[764]: V42 event=starting service=battery epoch=2538262975 uid=60011
+[   91.642719] velox-devices[764]: V42 event=ready service=battery epoch=2538262975
+[   91.747759] velox-devices[764]: V42 event=release service=battery leases=0
+[   91.767410] bash[343]: QA case=stall round=1 device=battery elapsed_ms=3810 old=1921662625 new=2538262975 status=ok
+[   91.873762] velox-devices[627]: V42 event=release service=sensor leases=0
+[   92.066923] velox-devices[627]: V42 event=release service=sensor leases=0
+[   92.368251] velox-devices[764]: V42 event=draining service=battery leases=0
+[   92.374902] velox-devices[627]: V42 event=draining service=sensor leases=0
+[   92.394272] velox-devices[627]: V42 event=stopped service=sensor
+[   92.401500] velox-devices[764]: V42 event=stopped service=battery
+[   93.309995] velox-devices[803]: V42 event=starting service=sensor epoch=3541743254 uid=60012
+[   94.419974] velox-devices[810]: V42 event=starting service=battery epoch=1335533603 uid=60011
+[   94.453481] velox-devices[803]: V42 event=ready service=sensor epoch=3541743254
+[   94.483808] velox-devices[810]: V42 event=ready service=battery epoch=1335533603
+[   94.558550] velox-devices[803]: V42 event=release service=sensor leases=0
+[   94.576186] bash[343]: QA case=reverse round=2 device=sensor elapsed_ms=1980 old=2115175480 new=3541743254 status=ok
+[   94.710629] velox-devices[803]: V42 event=draining service=sensor leases=0
+[   94.720614] velox-devices[803]: V42 event=stopped service=sensor
+[   95.141504] velox-devices[826]: V42 event=starting service=sensor epoch=2480235955 uid=60012
+[   95.177172] velox-devices[826]: V42 event=degraded service=sensor epoch=2480235955
+[   95.338012] velox-devices[826]: V42 event=release service=sensor leases=0
+[   95.345768] bash[343]: QA case=missing round=2 device=sensor elapsed_ms=750 old=3541743254 new=2480235955 status=ok
+[   96.534316] velox-devices[826]: V42 event=release service=sensor leases=0
+[   96.675868] velox-devices[826]: V42 event=draining service=sensor leases=0
+[   96.687893] velox-devices[826]: V42 event=stopped service=sensor
+[   97.097725] velox-devices[850]: V42 event=starting service=sensor epoch=4020861546 uid=60012
+[   97.130585] velox-devices[850]: V42 event=ready service=sensor epoch=4020861546
+[   97.258301] velox-devices[850]: V42 event=release service=sensor leases=0
+[   97.394785] velox-devices[850]: V42 event=release service=sensor leases=0
+[   97.419852] bash[343]: QA case=disconnect round=2 device=sensor elapsed_ms=130 old=4020861546 new=4020861546 status=ok
+[   97.622002] velox-devices[850]: V42 event=release service=sensor leases=0
+[   97.783326] velox-devices[850]: V42 event=release service=sensor leases=0
+[   97.793895] bash[343]: QA case=consumer round=2 device=sensor elapsed_ms=190 old=4020861546 new=4020861546 status=ok
+[   99.375577] velox-devices[899]: V42 event=starting service=sensor epoch=4088366378 uid=60012
+[   99.416887] velox-devices[899]: V42 event=ready service=sensor epoch=4088366378
+[   99.567596] velox-devices[899]: V42 event=release service=sensor leases=0
+[   99.587796] bash[343]: QA case=crash round=2 device=sensor elapsed_ms=1530 old=4020861546 new=4088366378 status=ok
+[   99.696317] velox-devices[810]: V42 event=release service=battery leases=0
+[  100.036654] velox-devices[899]: V42 event=stall service=sensor epoch=4088366378
+velox-device@sensor.service: Watchdog timeout (limit 3s)!
+[  103.875194] velox-devices[950]: V42 event=starting service=sensor epoch=4256817002 uid=60012
+[  103.910902] velox-devices[950]: V42 event=ready service=sensor epoch=4256817002
+[  104.049486] velox-devices[950]: V42 event=release service=sensor leases=0
+[  104.071535] bash[343]: QA case=stall round=2 device=sensor elapsed_ms=4120 old=4088366378 new=4256817002 status=ok
+[  104.172092] velox-devices[810]: V42 event=release service=battery leases=0
+[  104.374233] velox-devices[810]: V42 event=release service=battery leases=0
+[  104.525695] velox-devices[810]: V42 event=draining service=battery leases=0
+[  104.543084] velox-devices[810]: V42 event=stopped service=battery
+[  104.710720] velox-devices[950]: V42 event=draining service=sensor leases=0
+[  104.721672] velox-devices[950]: V42 event=stopped service=sensor
+[  105.633093] velox-devices[989]: V42 event=starting service=battery epoch=560649388 uid=60011
+[  106.646240] velox-devices[996]: V42 event=starting service=sensor epoch=4212722888 uid=60012
+[  106.685457] velox-devices[996]: V42 event=ready service=sensor epoch=4212722888
+[  106.751490] velox-devices[989]: V42 event=ready service=battery epoch=560649388
+[  106.866435] velox-devices[989]: V42 event=release service=battery leases=0
+[  106.882712] bash[343]: QA case=reverse round=3 device=battery elapsed_ms=1990 old=1335533603 new=560649388 status=ok
+[  107.021566] velox-devices[989]: V42 event=draining service=battery leases=0
+[  107.035345] velox-devices[989]: V42 event=stopped service=battery
+[  107.439335] velox-devices[1013]: V42 event=starting service=battery epoch=4269801038 uid=60011
+[  107.477335] velox-devices[1013]: V42 event=degraded service=battery epoch=4269801038
+[  107.634500] velox-devices[1013]: V42 event=release service=battery leases=0
+[  107.649666] bash[343]: QA case=missing round=3 device=battery elapsed_ms=740 old=560649388 new=4269801038 status=ok
+[  108.815819] velox-devices[1013]: V42 event=release service=battery leases=0
+[  108.959397] velox-devices[1013]: V42 event=draining service=battery leases=0
+[  108.973771] velox-devices[1013]: V42 event=stopped service=battery
+[  109.383586] velox-devices[1037]: V42 event=starting service=battery epoch=3894919656 uid=60011
+[  109.413050] velox-devices[1037]: V42 event=ready service=battery epoch=3894919656
+[  109.544717] velox-devices[1037]: V42 event=release service=battery leases=0
+[  109.660899] velox-devices[1037]: V42 event=release service=battery leases=0
+[  109.680551] bash[343]: QA case=disconnect round=3 device=battery elapsed_ms=120 old=3894919656 new=3894919656 status=ok
+[  109.848866] velox-devices[1037]: V42 event=release service=battery leases=0
+[  109.974187] velox-devices[1037]: V42 event=release service=battery leases=0
+[  109.983822] bash[343]: QA case=consumer round=3 device=battery elapsed_ms=150 old=3894919656 new=3894919656 status=ok
+[  111.574063] velox-devices[1086]: V42 event=starting service=battery epoch=293031948 uid=60011
+[  111.612205] velox-devices[1086]: V42 event=ready service=battery epoch=293031948
+[  111.764182] velox-devices[1086]: V42 event=release service=battery leases=0
+[  111.799584] bash[343]: QA case=crash round=3 device=battery elapsed_ms=1530 old=3894919656 new=293031948 status=ok
+[  111.908501] velox-devices[996]: V42 event=release service=sensor leases=0
+[  112.249695] velox-devices[1086]: V42 event=stall service=battery epoch=293031948
+velox-device@battery.service: Watchdog timeout (limit 3s)!
+[  116.137165] velox-devices[1137]: V42 event=starting service=battery epoch=2777024733 uid=60011
+[  116.177405] velox-devices[1137]: V42 event=ready service=battery epoch=2777024733
+[  116.369232] velox-devices[1137]: V42 event=release service=battery leases=0
+[  116.390312] bash[343]: QA case=stall round=3 device=battery elapsed_ms=4210 old=293031948 new=2777024733 status=ok
+[  116.505244] velox-devices[996]: V42 event=release service=sensor leases=0
+[  116.714686] velox-devices[996]: V42 event=release service=sensor leases=0
+[  116.865503] velox-devices[1137]: V42 event=draining service=battery leases=0
+[  116.878804] velox-devices[1137]: V42 event=stopped service=battery
+[  117.046489] velox-devices[996]: V42 event=draining service=sensor leases=0
+[  117.063609] velox-devices[996]: V42 event=stopped service=sensor
+[  118.018162] velox-devices[1177]: V42 event=starting service=sensor epoch=3419587025 uid=60012
+[  119.005952] velox-devices[1177]: V42 event=ready service=sensor epoch=3419587025
+[  119.037603] velox-devices[1184]: V42 event=starting service=battery epoch=854327651 uid=60011
+[  119.109638] velox-devices[1184]: V42 event=ready service=battery epoch=854327651
+[  119.170438] velox-devices[1177]: V42 event=release service=sensor leases=0
+[  119.193216] bash[343]: QA case=reverse round=4 device=sensor elapsed_ms=1940 old=4212722888 new=3419587025 status=ok
+[  119.464108] velox-devices[1177]: V42 event=draining service=sensor leases=0
+[  119.482277] velox-devices[1177]: V42 event=stopped service=sensor
+[  119.889718] velox-devices[1201]: V42 event=starting service=sensor epoch=1385135201 uid=60012
+[  119.936225] velox-devices[1201]: V42 event=degraded service=sensor epoch=1385135201
+[  120.074210] velox-devices[1201]: V42 event=release service=sensor leases=0
+[  120.139808] bash[343]: QA case=missing round=4 device=sensor elapsed_ms=930 old=3419587025 new=1385135201 status=ok
+[  121.321389] velox-devices[1201]: V42 event=release service=sensor leases=0
+[  121.467123] velox-devices[1201]: V42 event=draining service=sensor leases=0
+[  121.480100] velox-devices[1201]: V42 event=stopped service=sensor
+[  121.898150] velox-devices[1225]: V42 event=starting service=sensor epoch=3537359413 uid=60012
+[  121.925668] velox-devices[1225]: V42 event=ready service=sensor epoch=3537359413
+[  122.060927] velox-devices[1225]: V42 event=release service=sensor leases=0
+[  122.182502] velox-devices[1225]: V42 event=release service=sensor leases=0
+[  122.206081] bash[343]: QA case=disconnect round=4 device=sensor elapsed_ms=120 old=3537359413 new=3537359413 status=ok
+[  122.367645] velox-devices[1225]: V42 event=release service=sensor leases=0
+[  122.503762] velox-devices[1225]: V42 event=release service=sensor leases=0
+[  122.514652] bash[343]: QA case=consumer round=4 device=sensor elapsed_ms=150 old=3537359413 new=3537359413 status=ok
+[  124.095767] velox-devices[1274]: V42 event=starting service=sensor epoch=2235629050 uid=60012
+[  124.135339] velox-devices[1274]: V42 event=ready service=sensor epoch=2235629050
+[  124.319345] velox-devices[1274]: V42 event=release service=sensor leases=0
+[  124.339845] bash[343]: QA case=crash round=4 device=sensor elapsed_ms=1580 old=3537359413 new=2235629050 status=ok
+[  124.447500] velox-devices[1184]: V42 event=release service=battery leases=0
+[  124.786480] velox-devices[1274]: V42 event=stall service=sensor epoch=2235629050
+velox-device@sensor.service: Watchdog timeout (limit 3s)!
+[  128.632679] velox-devices[1325]: V42 event=starting service=sensor epoch=116841655 uid=60012
+[  128.677132] velox-devices[1325]: V42 event=ready service=sensor epoch=116841655
+[  128.788710] velox-devices[1325]: V42 event=release service=sensor leases=0
+[  128.811704] bash[343]: QA case=stall round=4 device=sensor elapsed_ms=4100 old=2235629050 new=116841655 status=ok
+[  128.908278] velox-devices[1184]: V42 event=release service=battery leases=0
+[  129.101261] velox-devices[1184]: V42 event=release service=battery leases=0
+[  129.253571] velox-devices[1184]: V42 event=draining service=battery leases=0
+[  129.266897] velox-devices[1184]: V42 event=stopped service=battery
+[  129.436015] velox-devices[1325]: V42 event=draining service=sensor leases=0
+[  129.451072] velox-devices[1325]: V42 event=stopped service=sensor
+[  130.389313] velox-devices[1364]: V42 event=starting service=battery epoch=1037104068 uid=60011
+[  131.358380] velox-devices[1371]: V42 event=starting service=sensor epoch=1730553437 uid=60012
+[  131.406838] velox-devices[1371]: V42 event=ready service=sensor epoch=1730553437
+[  131.518332] velox-devices[1364]: V42 event=ready service=battery epoch=1037104068
+[  131.579644] velox-devices[1364]: V42 event=release service=battery leases=0
+[  131.596108] bash[343]: QA case=reverse round=5 device=battery elapsed_ms=1980 old=854327651 new=1037104068 status=ok
+[  131.731348] velox-devices[1364]: V42 event=draining service=battery leases=0
+[  131.740392] velox-devices[1364]: V42 event=stopped service=battery
+[  132.158046] velox-devices[1387]: V42 event=starting service=battery epoch=3097897568 uid=60011
+[  132.187805] velox-devices[1387]: V42 event=degraded service=battery epoch=3097897568
+[  132.337211] velox-devices[1387]: V42 event=release service=battery leases=0
+[  132.349524] bash[343]: QA case=missing round=5 device=battery elapsed_ms=710 old=1037104068 new=3097897568 status=ok
+[  133.895305] velox-devices[1387]: V42 event=release service=battery leases=0
+[  134.034993] velox-devices[1387]: V42 event=draining service=battery leases=0
+[  134.047809] velox-devices[1387]: V42 event=stopped service=battery
+[  134.503477] velox-devices[1411]: V42 event=starting service=battery epoch=837708914 uid=60011
+[  134.546346] velox-devices[1411]: V42 event=ready service=battery epoch=837708914
+[  134.671629] velox-devices[1411]: V42 event=release service=battery leases=0
+[  134.813512] velox-devices[1411]: V42 event=release service=battery leases=0
+[  134.835139] bash[343]: QA case=disconnect round=5 device=battery elapsed_ms=140 old=837708914 new=837708914 status=ok
+[  135.015165] velox-devices[1411]: V42 event=release service=battery leases=0
+[  135.151971] velox-devices[1411]: V42 event=release service=battery leases=0
+[  135.168297] bash[343]: QA case=consumer round=5 device=battery elapsed_ms=160 old=837708914 new=837708914 status=ok
+[  136.652128] velox-devices[1459]: V42 event=starting service=battery epoch=4266246373 uid=60011
+[  136.687042] velox-devices[1459]: V42 event=ready service=battery epoch=4266246373
+[  136.847216] velox-devices[1459]: V42 event=release service=battery leases=0
+[  136.866730] bash[343]: QA case=crash round=5 device=battery elapsed_ms=1410 old=837708914 new=4266246373 status=ok
+[  136.971823] velox-devices[1371]: V42 event=release service=sensor leases=0
+[  137.322262] velox-devices[1459]: V42 event=stall service=battery epoch=4266246373
+velox-device@battery.service: Watchdog timeout (limit 3s)!
+[  140.886783] velox-devices[1508]: V42 event=starting service=battery epoch=2240745217 uid=60011
+[  140.924671] velox-devices[1508]: V42 event=ready service=battery epoch=2240745217
+[  141.060470] velox-devices[1508]: V42 event=release service=battery leases=0
+[  141.081846] bash[343]: QA case=stall round=5 device=battery elapsed_ms=3840 old=4266246373 new=2240745217 status=ok
+[  141.181078] velox-devices[1371]: V42 event=release service=sensor leases=0
+[  141.375302] velox-devices[1371]: V42 event=release service=sensor leases=0
+[  141.526701] velox-devices[1508]: V42 event=draining service=battery leases=0
+[  141.540999] velox-devices[1508]: V42 event=stopped service=battery
+[  141.706458] velox-devices[1371]: V42 event=draining service=sensor leases=0
+[  141.716886] velox-devices[1371]: V42 event=stopped service=sensor
+[  142.661924] velox-devices[1547]: V42 event=starting service=sensor epoch=3112045819 uid=60012
+[  143.725490] velox-devices[1554]: V42 event=starting service=battery epoch=330250814 uid=60011
+[  143.764016] velox-devices[1554]: V42 event=ready service=battery epoch=330250814
+[  143.813191] velox-devices[1547]: V42 event=ready service=sensor epoch=3112045819
+[  143.880261] velox-devices[1547]: V42 event=release service=sensor leases=0
+[  143.895487] bash[343]: QA case=reverse round=6 device=sensor elapsed_ms=1980 old=1730553437 new=3112045819 status=ok
+[  144.032935] velox-devices[1547]: V42 event=draining service=sensor leases=0
+[  144.046264] velox-devices[1547]: V42 event=stopped service=sensor
+[  144.454499] velox-devices[1570]: V42 event=starting service=sensor epoch=1920329085 uid=60012
+[  144.491039] velox-devices[1570]: V42 event=degraded service=sensor epoch=1920329085
+[  144.619569] velox-devices[1570]: V42 event=release service=sensor leases=0
+[  144.634270] bash[343]: QA case=missing round=6 device=sensor elapsed_ms=720 old=3112045819 new=1920329085 status=ok
+[  145.788253] velox-devices[1570]: V42 event=release service=sensor leases=0
+[  145.935101] velox-devices[1570]: V42 event=draining service=sensor leases=0
+[  145.948914] velox-devices[1570]: V42 event=stopped service=sensor
+[  146.326113] velox-devices[1594]: V42 event=starting service=sensor epoch=3532797609 uid=60012
+[  146.358126] velox-devices[1594]: V42 event=ready service=sensor epoch=3532797609
+[  146.492767] velox-devices[1594]: V42 event=release service=sensor leases=0
+[  146.612643] velox-devices[1594]: V42 event=release service=sensor leases=0
+[  146.634642] bash[343]: QA case=disconnect round=6 device=sensor elapsed_ms=120 old=3532797609 new=3532797609 status=ok
+[  146.803344] velox-devices[1594]: V42 event=release service=sensor leases=0
+[  146.942380] velox-devices[1594]: V42 event=release service=sensor leases=0
+[  146.950127] bash[343]: QA case=consumer round=6 device=sensor elapsed_ms=150 old=3532797609 new=3532797609 status=ok
+[  148.382741] velox-devices[1642]: V42 event=starting service=sensor epoch=3358892857 uid=60012
+[  148.413704] velox-devices[1642]: V42 event=ready service=sensor epoch=3358892857
+[  148.583620] velox-devices[1642]: V42 event=release service=sensor leases=0
+[  148.599907] bash[343]: QA case=crash round=6 device=sensor elapsed_ms=1400 old=3532797609 new=3358892857 status=ok
+[  148.702174] velox-devices[1554]: V42 event=release service=battery leases=0
+[  149.050461] velox-devices[1642]: V42 event=stall service=sensor epoch=3358892857
+velox-device@sensor.service: Watchdog timeout (limit 3s)!
+[  152.658554] velox-devices[1691]: V42 event=starting service=sensor epoch=1650980080 uid=60012
+[  152.693436] velox-devices[1691]: V42 event=ready service=sensor epoch=1650980080
+[  152.908799] velox-devices[1691]: V42 event=release service=sensor leases=0
+[  152.931619] bash[343]: QA case=stall round=6 device=sensor elapsed_ms=3950 old=3358892857 new=1650980080 status=ok
+[  153.031442] velox-devices[1554]: V42 event=release service=battery leases=0
+[  153.226424] velox-devices[1554]: V42 event=release service=battery leases=0
+[  153.374084] velox-devices[1554]: V42 event=draining service=battery leases=0
+[  153.396394] velox-devices[1554]: V42 event=stopped service=battery
+[  153.563797] velox-devices[1691]: V42 event=draining service=sensor leases=0
+[  153.580335] velox-devices[1691]: V42 event=stopped service=sensor
+[  154.446507] velox-devices[1731]: V42 event=starting service=battery epoch=1619223821 uid=60011
+[  155.425149] velox-devices[1731]: V42 event=ready service=battery epoch=1619223821
+[  155.542755] velox-devices[1731]: V42 event=release service=battery leases=0
+[  155.634603] velox-devices[1739]: V42 event=starting service=sensor epoch=333364293 uid=60012
+[  155.661125] velox-devices[1739]: V42 event=ready service=sensor epoch=333364293
+[  155.697174] bash[343]: QA case=reverse round=7 device=battery elapsed_ms=1940 old=330250814 new=1619223821 status=ok
+[  155.811021] velox-devices[1731]: V42 event=draining service=battery leases=0
+[  155.829991] velox-devices[1731]: V42 event=stopped service=battery
+[  156.244230] velox-devices[1753]: V42 event=starting service=battery epoch=3883705554 uid=60011
+[  156.292030] velox-devices[1753]: V42 event=degraded service=battery epoch=3883705554
+[  156.415182] velox-devices[1753]: V42 event=release service=battery leases=0
+[  156.428809] bash[343]: QA case=missing round=7 device=battery elapsed_ms=710 old=1619223821 new=3883705554 status=ok
+[  157.645887] velox-devices[1753]: V42 event=release service=battery leases=0
+[  157.794644] velox-devices[1753]: V42 event=draining service=battery leases=0
+[  157.807048] velox-devices[1753]: V42 event=stopped service=battery
+[  158.228924] velox-devices[1777]: V42 event=starting service=battery epoch=3044769837 uid=60011
+[  158.262303] velox-devices[1777]: V42 event=ready service=battery epoch=3044769837
+[  158.394896] velox-devices[1777]: V42 event=release service=battery leases=0
+[  158.517098] velox-devices[1777]: V42 event=release service=battery leases=0
+[  158.535860] bash[343]: QA case=disconnect round=7 device=battery elapsed_ms=120 old=3044769837 new=3044769837 status=ok
+[  158.716726] velox-devices[1777]: V42 event=release service=battery leases=0
+[  158.834778] velox-devices[1777]: V42 event=release service=battery leases=0
+[  158.848871] bash[343]: QA case=consumer round=7 device=battery elapsed_ms=140 old=3044769837 new=3044769837 status=ok
+[  160.391042] velox-devices[1825]: V42 event=starting service=battery epoch=3109608297 uid=60011
+[  160.429469] velox-devices[1825]: V42 event=ready service=battery epoch=3109608297
+[  160.623111] velox-devices[1825]: V42 event=release service=battery leases=0
+[  160.647809] bash[343]: QA case=crash round=7 device=battery elapsed_ms=1530 old=3044769837 new=3109608297 status=ok
+[  160.763867] velox-devices[1739]: V42 event=release service=sensor leases=0
+[  161.086061] velox-devices[1825]: V42 event=stall service=battery epoch=3109608297
+velox-device@battery.service: Watchdog timeout (limit 3s)!
+[  164.761869] velox-devices[1876]: V42 event=starting service=battery epoch=60780864 uid=60011
+[  164.798251] velox-devices[1876]: V42 event=ready service=battery epoch=60780864
+[  164.934115] velox-devices[1876]: V42 event=release service=battery leases=0
+[  164.951655] bash[343]: QA case=stall round=7 device=battery elapsed_ms=3950 old=3109608297 new=60780864 status=ok
+[  165.054790] velox-devices[1739]: V42 event=release service=sensor leases=0
+[  165.253060] velox-devices[1739]: V42 event=release service=sensor leases=0
+[  165.408990] velox-devices[1876]: V42 event=draining service=battery leases=0
+[  165.421608] velox-devices[1876]: V42 event=stopped service=battery
+[  165.586485] velox-devices[1739]: V42 event=draining service=sensor leases=0
+[  165.597517] velox-devices[1739]: V42 event=stopped service=sensor
+[  166.532595] velox-devices[1915]: V42 event=starting service=sensor epoch=1879162300 uid=60012
+[  167.502959] velox-devices[1915]: V42 event=ready service=sensor epoch=1879162300
+[  167.580978] velox-devices[1922]: V42 event=starting service=battery epoch=3189815370 uid=60011
+[  167.636850] velox-devices[1922]: V42 event=ready service=battery epoch=3189815370
+[  167.684272] velox-devices[1915]: V42 event=release service=sensor leases=0
+[  167.700230] bash[343]: QA case=reverse round=8 device=sensor elapsed_ms=1920 old=333364293 new=1879162300 status=ok
+[  167.828875] velox-devices[1915]: V42 event=draining service=sensor leases=0
+[  167.841503] velox-devices[1915]: V42 event=stopped service=sensor
+[  168.238520] velox-devices[1937]: V42 event=starting service=sensor epoch=26583596 uid=60012
+[  168.267061] velox-devices[1937]: V42 event=degraded service=sensor epoch=26583596
+[  168.422433] velox-devices[1937]: V42 event=release service=sensor leases=0
+[  168.435799] bash[343]: QA case=missing round=8 device=sensor elapsed_ms=720 old=1879162300 new=26583596 status=ok
+[  169.616252] velox-devices[1937]: V42 event=release service=sensor leases=0
+[  169.759678] velox-devices[1937]: V42 event=draining service=sensor leases=0
+[  169.778161] velox-devices[1937]: V42 event=stopped service=sensor
+[  170.183267] velox-devices[1961]: V42 event=starting service=sensor epoch=2546869071 uid=60012
+[  170.210425] velox-devices[1961]: V42 event=ready service=sensor epoch=2546869071
+[  170.359681] velox-devices[1961]: V42 event=release service=sensor leases=0
+[  170.484176] velox-devices[1961]: V42 event=release service=sensor leases=0
+[  170.507606] bash[343]: QA case=disconnect round=8 device=sensor elapsed_ms=120 old=2546869071 new=2546869071 status=ok
+[  170.675169] velox-devices[1961]: V42 event=release service=sensor leases=0
+[  170.794416] velox-devices[1961]: V42 event=release service=sensor leases=0
+[  170.804674] bash[343]: QA case=consumer round=8 device=sensor elapsed_ms=140 old=2546869071 new=2546869071 status=ok
+[  172.293740] velox-devices[2009]: V42 event=starting service=sensor epoch=3830636914 uid=60012
+[  172.324753] velox-devices[2009]: V42 event=ready service=sensor epoch=3830636914
+[  172.457042] velox-devices[2009]: V42 event=release service=sensor leases=0
+[  172.473084] bash[343]: QA case=crash round=8 device=sensor elapsed_ms=1410 old=2546869071 new=3830636914 status=ok
+[  172.570278] velox-devices[1922]: V42 event=release service=battery leases=0
+[  172.890378] velox-devices[2009]: V42 event=stall service=sensor epoch=3830636914
+velox-device@sensor.service: Watchdog timeout (limit 3s)!
+[  176.610729] velox-devices[2059]: V42 event=starting service=sensor epoch=3852627395 uid=60012
+[  176.666468] velox-devices[2059]: V42 event=ready service=sensor epoch=3852627395
+[  176.821650] velox-devices[2059]: V42 event=release service=sensor leases=0
+[  176.842073] bash[343]: QA case=stall round=8 device=sensor elapsed_ms=4020 old=3830636914 new=3852627395 status=ok
+[  176.953946] velox-devices[1922]: V42 event=release service=battery leases=0
+[  177.151254] velox-devices[1922]: V42 event=release service=battery leases=0
+[  177.300218] velox-devices[1922]: V42 event=draining service=battery leases=0
+[  177.314015] velox-devices[1922]: V42 event=stopped service=battery
+[  177.643542] velox-devices[2059]: V42 event=draining service=sensor leases=0
+[  177.649428] velox-devices[2059]: V42 event=stopped service=sensor
+[  178.510307] velox-devices[2098]: V42 event=starting service=battery epoch=2800839840 uid=60011
+[  179.609305] velox-devices[2105]: V42 event=starting service=sensor epoch=3666049923 uid=60012
+[  179.652529] velox-devices[2098]: V42 event=ready service=battery epoch=2800839840
+[  179.687564] velox-devices[2105]: V42 event=ready service=sensor epoch=3666049923
+[  179.757382] velox-devices[2098]: V42 event=release service=battery leases=0
+[  179.775735] bash[343]: QA case=reverse round=9 device=battery elapsed_ms=1980 old=3189815370 new=2800839840 status=ok
+[  179.909664] velox-devices[2098]: V42 event=draining service=battery leases=0
+[  179.923610] velox-devices[2098]: V42 event=stopped service=battery
+[  180.350678] velox-devices[2121]: V42 event=starting service=battery epoch=3825291640 uid=60011
+[  180.383098] velox-devices[2121]: V42 event=degraded service=battery epoch=3825291640
+[  180.522054] velox-devices[2121]: V42 event=release service=battery leases=0
+[  180.534304] bash[343]: QA case=missing round=9 device=battery elapsed_ms=740 old=2800839840 new=3825291640 status=ok
+[  181.716082] velox-devices[2121]: V42 event=release service=battery leases=0
+[  181.860796] velox-devices[2121]: V42 event=draining service=battery leases=0
+[  181.874653] velox-devices[2121]: V42 event=stopped service=battery
+[  182.310111] velox-devices[2145]: V42 event=starting service=battery epoch=3062321237 uid=60011
+[  182.352975] velox-devices[2145]: V42 event=ready service=battery epoch=3062321237
+[  182.485838] velox-devices[2145]: V42 event=release service=battery leases=0
+[  182.614218] velox-devices[2145]: V42 event=release service=battery leases=0
+[  182.637062] bash[343]: QA case=disconnect round=9 device=battery elapsed_ms=130 old=3062321237 new=3062321237 status=ok
+[  182.812117] velox-devices[2145]: V42 event=release service=battery leases=0
+[  182.931972] velox-devices[2145]: V42 event=release service=battery leases=0
+[  182.943384] bash[343]: QA case=consumer round=9 device=battery elapsed_ms=140 old=3062321237 new=3062321237 status=ok
+[  184.385608] velox-devices[2193]: V42 event=starting service=battery epoch=3666037625 uid=60011
+[  184.419706] velox-devices[2193]: V42 event=ready service=battery epoch=3666037625
+[  184.562038] velox-devices[2193]: V42 event=release service=battery leases=0
+[  184.582754] bash[343]: QA case=crash round=9 device=battery elapsed_ms=1390 old=3062321237 new=3666037625 status=ok
+[  184.694782] velox-devices[2105]: V42 event=release service=sensor leases=0
+[  185.016600] velox-devices[2193]: V42 event=stall service=battery epoch=3666037625
+velox-device@battery.service: Watchdog timeout (limit 3s)!
+[  188.863445] velox-devices[2244]: V42 event=starting service=battery epoch=4251687425 uid=60011
+[  188.901662] velox-devices[2244]: V42 event=ready service=battery epoch=4251687425
+[  189.122254] velox-devices[2244]: V42 event=release service=battery leases=0
+[  189.145204] bash[343]: QA case=stall round=9 device=battery elapsed_ms=4200 old=3666037625 new=4251687425 status=ok
+[  189.260576] velox-devices[2105]: V42 event=release service=sensor leases=0
+[  189.454647] velox-devices[2105]: V42 event=release service=sensor leases=0
+[  189.753862] velox-devices[2244]: V42 event=draining service=battery leases=0
+[  189.773208] velox-devices[2105]: V42 event=draining service=sensor leases=0
+[  189.790936] velox-devices[2105]: V42 event=stopped service=sensor
+[  189.796051] velox-devices[2244]: V42 event=stopped service=battery
+[  190.758951] velox-devices[2284]: V42 event=starting service=sensor epoch=875645195 uid=60012
+[  191.709525] velox-devices[2284]: V42 event=ready service=sensor epoch=875645195
+[  191.788381] velox-devices[2291]: V42 event=starting service=battery epoch=2391206432 uid=60011
+[  191.853100] velox-devices[2291]: V42 event=ready service=battery epoch=2391206432
+[  191.909508] velox-devices[2284]: V42 event=release service=sensor leases=0
+[  191.919856] bash[343]: QA case=reverse round=10 device=sensor elapsed_ms=1920 old=3666049923 new=875645195 status=ok
+[  192.053827] velox-devices[2284]: V42 event=draining service=sensor leases=0
+[  192.065159] velox-devices[2284]: V42 event=stopped service=sensor
+[  192.458994] velox-devices[2306]: V42 event=starting service=sensor epoch=2380783385 uid=60012
+[  192.500960] velox-devices[2306]: V42 event=degraded service=sensor epoch=2380783385
+[  192.647783] velox-devices[2306]: V42 event=release service=sensor leases=0
+[  192.658943] bash[343]: QA case=missing round=10 device=sensor elapsed_ms=720 old=875645195 new=2380783385 status=ok
+[  193.850204] velox-devices[2306]: V42 event=release service=sensor leases=0
+[  193.992510] velox-devices[2306]: V42 event=draining service=sensor leases=0
+[  194.005100] velox-devices[2306]: V42 event=stopped service=sensor
+[  194.391548] velox-devices[2330]: V42 event=starting service=sensor epoch=611530219 uid=60012
+[  194.434579] velox-devices[2330]: V42 event=ready service=sensor epoch=611530219
+[  194.574148] velox-devices[2330]: V42 event=release service=sensor leases=0
+[  194.703222] velox-devices[2330]: V42 event=release service=sensor leases=0
+[  194.717662] bash[343]: QA case=disconnect round=10 device=sensor elapsed_ms=130 old=611530219 new=611530219 status=ok
+[  194.886416] velox-devices[2330]: V42 event=release service=sensor leases=0
+[  195.008644] velox-devices[2330]: V42 event=release service=sensor leases=0
+[  195.018239] bash[343]: QA case=consumer round=10 device=sensor elapsed_ms=140 old=611530219 new=611530219 status=ok
+[  196.481657] velox-devices[2378]: V42 event=starting service=sensor epoch=2791431416 uid=60012
+[  196.515442] velox-devices[2378]: V42 event=ready service=sensor epoch=2791431416
+[  196.660733] velox-devices[2378]: V42 event=release service=sensor leases=0
+[  196.682921] bash[343]: QA case=crash round=10 device=sensor elapsed_ms=1400 old=611530219 new=2791431416 status=ok
+[  196.787602] velox-devices[2291]: V42 event=release service=battery leases=0
+[  197.110435] velox-devices[2378]: V42 event=stall service=sensor epoch=2791431416
+velox-device@sensor.service: Watchdog timeout (limit 3s)!
+[  200.642669] velox-devices[2427]: V42 event=starting service=sensor epoch=3147124229 uid=60012
+[  200.677224] velox-devices[2427]: V42 event=ready service=sensor epoch=3147124229
+[  200.859309] velox-devices[2427]: V42 event=release service=sensor leases=0
+[  200.882857] bash[343]: QA case=stall round=10 device=sensor elapsed_ms=3840 old=2791431416 new=3147124229 status=ok
+[  200.984424] velox-devices[2291]: V42 event=release service=battery leases=0
+[  201.284950] velox-devices[2291]: V42 event=draining service=battery leases=0
+[  201.300391] velox-devices[2291]: V42 event=stopped service=battery
+[  201.314320] velox-devices[2427]: V42 event=draining service=sensor leases=0
+[  201.324816] velox-devices[2427]: V42 event=stopped service=sensor
+[  201.815050] velox-devices[2454]: V42 event=starting service=sensor epoch=1903186505 uid=60012
+[  201.851177] velox-devices[2454]: V42 event=ready service=sensor epoch=1903186505
+[  201.869917] velox-devices[2453]: V42 event=starting service=battery epoch=1042041955 uid=60011
+[  201.907318] velox-devices[2453]: V42 event=ready service=battery epoch=1042041955
+[  202.037507] velox-devices[2453]: V42 event=release service=battery leases=0
+[  203.383203] velox-devices[2483]: V42 event=starting service=battery epoch=4103688872 uid=60011
+[  203.425985] velox-devices[2483]: V42 event=ready service=battery epoch=4103688872
+[  203.574530] velox-devices[2483]: V42 event=release service=battery leases=0
+[  203.593654] bash[343]: QA case=launch2 round=1 device=battery elapsed_ms=1530 old=1042041955 new=4103688872 status=ok
+[  204.865311] velox-devices[2508]: V42 event=starting service=battery epoch=3496925764 uid=60011
+[  204.943514] velox-devices[2508]: V42 event=ready service=battery epoch=3496925764
+[  205.033212] velox-devices[2508]: V42 event=release service=battery leases=0
+[  205.050899] bash[343]: QA case=launch3 round=1 device=battery elapsed_ms=1460 old=4103688872 new=3496925764 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  207.806329] bash[343]: QA limit=1 device=battery attempt=4 state=failed pid=0 result=signal
+[  207.929378] velox-devices[2454]: V42 event=release service=sensor leases=0
+[  209.150787] velox-devices[2549]: V42 event=starting service=sensor epoch=1857487218 uid=60012
+[  209.192161] velox-devices[2549]: V42 event=ready service=sensor epoch=1857487218
+[  209.316255] velox-devices[2549]: V42 event=release service=sensor leases=0
+[  209.335160] bash[343]: QA case=launch2 round=1 device=sensor elapsed_ms=1400 old=1903186505 new=1857487218 status=ok
+[  210.640046] velox-devices[2575]: V42 event=starting service=sensor epoch=697908719 uid=60012
+[  210.681358] velox-devices[2575]: V42 event=ready service=sensor epoch=697908719
+[  210.842614] velox-devices[2575]: V42 event=release service=sensor leases=0
+[  210.860509] bash[343]: QA case=launch3 round=1 device=sensor elapsed_ms=1530 old=1857487218 new=697908719 status=ok
+velox-device@sensor.service: Start request repeated too quickly.
+[  213.583364] bash[343]: QA limit=1 device=sensor attempt=4 state=failed pid=0 result=signal
+[  275.354073] velox-devices[2613]: V42 event=starting service=battery epoch=4124172047 uid=60011
+[  275.382064] velox-devices[2613]: V42 event=ready service=battery epoch=4124172047
+[  275.533226] velox-devices[2613]: V42 event=release service=battery leases=0
+[  275.554042] bash[343]: QA case=window round=1 device=battery elapsed_ms=610 old=3496925764 new=4124172047 status=ok
+[  276.207615] velox-devices[2629]: V42 event=starting service=sensor epoch=1352217892 uid=60012
+[  276.242706] velox-devices[2629]: V42 event=ready service=sensor epoch=1352217892
+[  276.375224] velox-devices[2629]: V42 event=release service=sensor leases=0
+[  276.388947] bash[343]: QA case=window round=1 device=sensor elapsed_ms=570 old=697908719 new=1352217892 status=ok
+[  276.682893] velox-devices[2613]: V42 event=draining service=battery leases=0
+[  276.688994] velox-devices[2629]: V42 event=draining service=sensor leases=0
+[  276.698392] velox-devices[2613]: V42 event=stopped service=battery
+[  276.709856] velox-devices[2629]: V42 event=stopped service=sensor
+[  277.211675] velox-devices[2650]: V42 event=starting service=sensor epoch=1586108641 uid=60012
+[  277.244634] velox-devices[2649]: V42 event=starting service=battery epoch=3413210736 uid=60011
+[  277.275283] velox-devices[2650]: V42 event=ready service=sensor epoch=1586108641
+[  277.297812] velox-devices[2649]: V42 event=ready service=battery epoch=3413210736
+[  277.421022] velox-devices[2649]: V42 event=release service=battery leases=0
+[  278.885339] velox-devices[2679]: V42 event=starting service=battery epoch=11589222 uid=60011
+[  278.942437] velox-devices[2679]: V42 event=ready service=battery epoch=11589222
+[  279.059881] velox-devices[2679]: V42 event=release service=battery leases=0
+[  279.083176] bash[343]: QA case=launch2 round=2 device=battery elapsed_ms=1640 old=3413210736 new=11589222 status=ok
+[  280.275765] velox-devices[2704]: V42 event=starting service=battery epoch=1911746495 uid=60011
+[  280.317655] velox-devices[2704]: V42 event=ready service=battery epoch=1911746495
+[  280.463471] velox-devices[2704]: V42 event=release service=battery leases=0
+[  280.485944] bash[343]: QA case=launch3 round=2 device=battery elapsed_ms=1400 old=11589222 new=1911746495 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  283.188360] bash[343]: QA limit=2 device=battery attempt=4 state=failed pid=0 result=signal
+[  283.312122] velox-devices[2650]: V42 event=release service=sensor leases=0
+[  284.567570] velox-devices[2745]: V42 event=starting service=sensor epoch=65431194 uid=60012
+[  284.613791] velox-devices[2745]: V42 event=ready service=sensor epoch=65431194
+[  284.720549] velox-devices[2745]: V42 event=release service=sensor leases=0
+[  284.741948] bash[343]: QA case=launch2 round=2 device=sensor elapsed_ms=1430 old=1586108641 new=65431194 status=ok
+[  284.872684] bash[343]: /qa: line 23: /run/velox-sensor/marker: No such file or directory
+[  286.136207] velox-devices[2771]: V42 event=starting service=sensor epoch=123831954 uid=60012
+[  286.170993] velox-devices[2771]: V42 event=ready service=sensor epoch=123831954
+[  286.304696] velox-devices[2771]: V42 event=release service=sensor leases=0
+[  286.329374] bash[343]: QA case=launch3 round=2 device=sensor elapsed_ms=1580 old=65431194 new=123831954 status=ok
+velox-device@sensor.service: Start request repeated too quickly.
+[  288.975325] bash[343]: QA limit=2 device=sensor attempt=4 state=failed pid=0 result=signal
+[  350.671355] velox-devices[2807]: V42 event=starting service=battery epoch=2612070232 uid=60011
+[  350.705771] velox-devices[2807]: V42 event=ready service=battery epoch=2612070232
+[  350.853492] velox-devices[2807]: V42 event=release service=battery leases=0
+[  350.877005] bash[343]: QA case=window round=2 device=battery elapsed_ms=560 old=1911746495 new=2612070232 status=ok
+[  351.554193] velox-devices[2823]: V42 event=starting service=sensor epoch=821959283 uid=60012
+[  351.602076] velox-devices[2823]: V42 event=ready service=sensor epoch=821959283
+[  351.734525] velox-devices[2823]: V42 event=release service=sensor leases=0
+[  351.746075] bash[343]: QA case=window round=2 device=sensor elapsed_ms=590 old=123831954 new=821959283 status=ok
+[  352.051969] velox-devices[2807]: V42 event=draining service=battery leases=0
+[  352.068164] velox-devices[2807]: V42 event=stopped service=battery
+[  352.073210] velox-devices[2823]: V42 event=draining service=sensor leases=0
+[  352.079207] velox-devices[2823]: V42 event=stopped service=sensor
+[  352.534587] velox-devices[2845]: V42 event=starting service=sensor epoch=3670480156 uid=60012
+[  352.591261] velox-devices[2845]: V42 event=ready service=sensor epoch=3670480156
+[  352.608127] velox-devices[2844]: V42 event=starting service=battery epoch=3810739391 uid=60011
+[  352.638578] velox-devices[2844]: V42 event=ready service=battery epoch=3810739391
+[  352.762045] velox-devices[2844]: V42 event=release service=battery leases=0
+[  354.133383] velox-devices[2874]: V42 event=starting service=battery epoch=1500788047 uid=60011
+[  354.185096] velox-devices[2874]: V42 event=ready service=battery epoch=1500788047
+[  354.285043] velox-devices[2874]: V42 event=release service=battery leases=0
+[  354.305484] bash[343]: QA case=launch2 round=3 device=battery elapsed_ms=1520 old=3810739391 new=1500788047 status=ok
+[  355.661133] velox-devices[2900]: V42 event=starting service=battery epoch=471896035 uid=60011
+[  355.692007] velox-devices[2900]: V42 event=ready service=battery epoch=471896035
+[  355.821967] velox-devices[2900]: V42 event=release service=battery leases=0
+[  355.845121] bash[343]: QA case=launch3 round=3 device=battery elapsed_ms=1540 old=1500788047 new=471896035 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  358.494839] bash[343]: QA limit=3 device=battery attempt=4 state=failed pid=0 result=signal
+[  358.615236] velox-devices[2845]: V42 event=release service=sensor leases=0
+[  359.883289] velox-devices[2941]: V42 event=starting service=sensor epoch=1702827872 uid=60012
+[  359.917157] velox-devices[2941]: V42 event=ready service=sensor epoch=1702827872
+[  360.134816] velox-devices[2941]: V42 event=release service=sensor leases=0
+[  360.155381] bash[343]: QA case=launch2 round=3 device=sensor elapsed_ms=1530 old=3670480156 new=1702827872 status=ok
+[  361.392537] velox-devices[2968]: V42 event=starting service=sensor epoch=3939742459 uid=60012
+[  361.435625] velox-devices[2968]: V42 event=ready service=sensor epoch=3939742459
+[  361.541205] velox-devices[2968]: V42 event=release service=sensor leases=0
+[  361.562016] bash[343]: QA case=launch3 round=3 device=sensor elapsed_ms=1410 old=1702827872 new=3939742459 status=ok
+velox-device@sensor.service: Start request repeated too quickly.
+[  364.185332] bash[343]: QA limit=3 device=sensor attempt=4 state=failed pid=0 result=signal
+[  425.890971] velox-devices[2997]: V42 event=starting service=battery epoch=1305260942 uid=60011
+[  425.929992] velox-devices[2997]: V42 event=ready service=battery epoch=1305260942
+[  426.058280] velox-devices[2997]: V42 event=release service=battery leases=0
+[  426.077214] bash[343]: QA case=window round=3 device=battery elapsed_ms=550 old=471896035 new=1305260942 status=ok
+[  426.712985] velox-devices[3013]: V42 event=starting service=sensor epoch=2691824967 uid=60012
+[  426.743137] velox-devices[3013]: V42 event=ready service=sensor epoch=2691824967
+[  426.877667] velox-devices[3013]: V42 event=release service=sensor leases=0
+[  426.887446] bash[343]: QA case=window round=3 device=sensor elapsed_ms=540 old=3939742459 new=2691824967 status=ok
+[  427.193717] velox-devices[2997]: V42 event=draining service=battery leases=0
+[  427.207135] velox-devices[3013]: V42 event=draining service=sensor leases=0
+[  427.221149] velox-devices[3013]: V42 event=stopped service=sensor
+[  427.226936] velox-devices[2997]: V42 event=stopped service=battery
+[  427.697100] velox-devices[3034]: V42 event=starting service=sensor epoch=1281988438 uid=60012
+[  427.732999] velox-devices[3034]: V42 event=ready service=sensor epoch=1281988438
+[  427.769841] velox-devices[3033]: V42 event=starting service=battery epoch=4042874377 uid=60011
+[  427.821105] velox-devices[3033]: V42 event=ready service=battery epoch=4042874377
+[  427.934793] velox-devices[3033]: V42 event=release service=battery leases=0
+[  429.123959] velox-devices[3062]: V42 event=starting service=battery epoch=3815447878 uid=60011
+[  429.163340] velox-devices[3062]: V42 event=ready service=battery epoch=3815447878
+[  429.332326] velox-devices[3062]: V42 event=release service=battery leases=0
+[  429.349204] bash[343]: QA case=launch2 round=4 device=battery elapsed_ms=1400 old=4042874377 new=3815447878 status=ok
+[  430.538501] velox-devices[3086]: V42 event=starting service=battery epoch=1582328833 uid=60011
+[  430.576008] velox-devices[3086]: V42 event=ready service=battery epoch=1582328833
+[  430.762715] velox-devices[3086]: V42 event=release service=battery leases=0
+[  430.778624] bash[343]: QA case=launch3 round=4 device=battery elapsed_ms=1430 old=3815447878 new=1582328833 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  433.410888] bash[343]: QA limit=4 device=battery attempt=4 state=failed pid=0 result=signal
+[  433.525228] velox-devices[3034]: V42 event=release service=sensor leases=0
+[  434.891023] velox-devices[3129]: V42 event=starting service=sensor epoch=1108158284 uid=60012
+[  434.948275] velox-devices[3129]: V42 event=ready service=sensor epoch=1108158284
+[  435.039551] velox-devices[3129]: V42 event=release service=sensor leases=0
+[  435.056159] bash[343]: QA case=launch2 round=4 device=sensor elapsed_ms=1520 old=1281988438 new=1108158284 status=ok
+[  436.400116] velox-devices[3155]: V42 event=starting service=sensor epoch=3759279757 uid=60012
+[  436.433178] velox-devices[3155]: V42 event=ready service=sensor epoch=3759279757
+[  436.571853] velox-devices[3155]: V42 event=release service=sensor leases=0
+[  436.591062] bash[343]: QA case=launch3 round=4 device=sensor elapsed_ms=1530 old=1108158284 new=3759279757 status=ok
+velox-device@sensor.service: Start request repeated too quickly.
+[  439.209317] bash[343]: QA limit=4 device=sensor attempt=4 state=failed pid=0 result=signal
+[  500.910058] velox-devices[3184]: V42 event=starting service=battery epoch=3367359221 uid=60011
+[  500.939072] velox-devices[3184]: V42 event=ready service=battery epoch=3367359221
+[  501.072492] velox-devices[3184]: V42 event=release service=battery leases=0
+[  501.090502] bash[343]: QA case=window round=4 device=battery elapsed_ms=550 old=1582328833 new=3367359221 status=ok
+[  501.731214] velox-devices[3200]: V42 event=starting service=sensor epoch=2085792740 uid=60012
+[  501.765443] velox-devices[3200]: V42 event=ready service=sensor epoch=2085792740
+[  501.905349] velox-devices[3200]: V42 event=release service=sensor leases=0
+[  501.923651] bash[343]: QA case=window round=4 device=sensor elapsed_ms=560 old=3759279757 new=2085792740 status=ok
+[  502.222060] velox-devices[3184]: V42 event=draining service=battery leases=0
+[  502.228944] velox-devices[3200]: V42 event=draining service=sensor leases=0
+[  502.234180] velox-devices[3200]: V42 event=stopped service=sensor
+[  502.238479] velox-devices[3184]: V42 event=stopped service=battery
+[  502.736559] velox-devices[3220]: V42 event=starting service=battery epoch=294200444 uid=60011
+[  502.793350] velox-devices[3221]: V42 event=starting service=sensor epoch=93001470 uid=60012
+[  502.806858] velox-devices[3220]: V42 event=ready service=battery epoch=294200444
+[  502.837449] velox-devices[3221]: V42 event=ready service=sensor epoch=93001470
+[  502.962607] velox-devices[3220]: V42 event=release service=battery leases=0
+[  504.191856] velox-devices[3249]: V42 event=starting service=battery epoch=2470229889 uid=60011
+[  504.226794] velox-devices[3249]: V42 event=ready service=battery epoch=2470229889
+[  504.353704] velox-devices[3249]: V42 event=release service=battery leases=0
+[  504.373946] bash[343]: QA case=launch2 round=5 device=battery elapsed_ms=1390 old=294200444 new=2470229889 status=ok
+[  505.539133] velox-devices[3273]: V42 event=starting service=battery epoch=3704556975 uid=60011
+[  505.573901] velox-devices[3273]: V42 event=ready service=battery epoch=3704556975
+[  505.772830] velox-devices[3273]: V42 event=release service=battery leases=0
+[  505.794672] bash[343]: QA case=launch3 round=5 device=battery elapsed_ms=1420 old=2470229889 new=3704556975 status=ok
+velox-device@battery.service: Start request repeated too quickly.
+[  508.404232] bash[343]: QA limit=5 device=battery attempt=4 state=failed pid=0 result=signal
+[  508.527054] velox-devices[3221]: V42 event=release service=sensor leases=0
+[  509.791755] velox-devices[3315]: V42 event=starting service=sensor epoch=3492513902 uid=60012
+[  509.823190] velox-devices[3315]: V42 event=ready service=sensor epoch=3492513902
+[  510.012045] velox-devices[3315]: V42 event=release service=sensor leases=0
+[  510.032346] bash[343]: QA case=launch2 round=5 device=sensor elapsed_ms=1500 old=93001470 new=3492513902 status=ok
+[  511.258973] velox-devices[3341]: V42 event=starting service=sensor epoch=264358060 uid=60012
+[  511.289446] velox-devices[3341]: V42 event=ready service=sensor epoch=264358060
+[  511.425163] velox-devices[3341]: V42 event=release service=sensor leases=0
+[  511.445715] bash[343]: QA case=launch3 round=5 device=sensor elapsed_ms=1410 old=3492513902 new=264358060 status=ok
+velox-device@sensor.service: Start request repeated too quickly.
+[  514.067869] bash[343]: QA limit=5 device=sensor attempt=4 state=failed pid=0 result=signal
+[  575.836597] velox-devices[3370]: V42 event=starting service=battery epoch=3571339846 uid=60011
+[  575.878018] velox-devices[3370]: V42 event=ready service=battery epoch=3571339846
+[  576.014352] velox-devices[3370]: V42 event=release service=battery leases=0
+[  576.034040] bash[343]: QA case=window round=5 device=battery elapsed_ms=620 old=3704556975 new=3571339846 status=ok
+[  576.666341] velox-devices[3386]: V42 event=starting service=sensor epoch=2535141984 uid=60012
+[  576.712868] velox-devices[3386]: V42 event=ready service=sensor epoch=2535141984
+[  576.842437] velox-devices[3386]: V42 event=release service=sensor leases=0
+[  576.852051] bash[343]: QA case=window round=5 device=sensor elapsed_ms=560 old=264358060 new=2535141984 status=ok
+[  576.861528] bash[343]: QA PASS
+[  578.586368] taskd[449]: N6 input focused
+[  580.530456] velox-devices[3386]: V42 event=draining service=sensor leases=0
+[  580.588459] velox-devices[3370]: V42 event=draining service=battery leases=0
+[  580.631752] velox-devices[3370]: V42 event=stopped service=battery
+[  580.658763] velox-devices[3386]: V42 event=stopped service=sensor
+[  584.124852] reboot: Power down

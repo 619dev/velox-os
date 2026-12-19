@@ -1,0 +1,34 @@
+[Unit]
+Description=Velox %i service
+After=velox-bus.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=notify
+StandardOutput=journal+console
+StandardError=journal+console
+User=v%i
+RuntimeDirectory=velox-%i
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/velox-devices %i
+Restart=on-failure
+RestartSec=750ms
+TimeoutStartSec=12
+TimeoutStopSec=3
+TimeoutAbortSec=1
+WatchdogSec=3
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateDevices=yes
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+TasksMax=24
+LimitNOFILE=64
+MemoryMax=48M
+LogRateLimitIntervalSec=10
+LogRateLimitBurst=100

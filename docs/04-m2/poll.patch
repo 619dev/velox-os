@@ -1,0 +1,23 @@
+--- injected/qa
++++ tools/04-m2/qa
+@@ -20,13 +20,15 @@
+     read -r old </run/qa-pin
+ }
+ unpin(){ kill -KILL "$holder"; wait "$holder" 2>/dev/null || true; }
+-marker(){ read -r gen <"/run/velox-$d/marker" || [[ -n $gen ]]; }
++marker(){
++    # The runtime directory disappears between invocations. Never reuse a past read.
++    gen=
++    { read -r gen <"/run/velox-$d/marker"; } 2>/dev/null || true
++    [[ $gen =~ ^[0-9]+$ ]]
++}
+ wait_new(){
+     for _ in {1..120};do
+-        if [[ -s /run/velox-$d/marker ]];then
+-            marker
+-            if [[ $gen != "$1" ]];then return 0;fi
+-        fi
++        if marker && [[ $gen != "$1" ]];then return 0;fi
+         sleep .1
+     done
+     return 1
