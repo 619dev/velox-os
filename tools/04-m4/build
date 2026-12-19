@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/04m4
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/out/04m4:/proof" -v velox04m4:/work "$(cat tools/04-m0/builder.id)" bash -ec '
+cd /work
+mkdir -p .cargo tools verifier/.cargo
+sed "s@out/m3@out/03m1@" /src/tools/m3/cargo.toml >.cargo/config.toml
+sed "s@out/m3@out/03m3@" /src/tools/m3/cargo.toml >verifier/.cargo/config.toml
+cp -R /src/{Cargo.toml,Cargo.lock,services,tests,shell} .
+cp -R /src/tools/03-m0 tools/
+cp -R /src/tools/03-m3/vectors .
+cp -R /src/tools/03-m3/verifier/. verifier/
+(cd verifier && cargo build --release --frozen --features diagnostic && cp target/release/vapp-verify /proof/vappd && cargo build --release --frozen --features replay-test && cp target/release/vapp-verify /proof/replay)
+cargo build --release --frozen -p velox-shell --features web-test,touch-test
+cp target/release/{counter,desktop,taskd,compositor} /proof/'

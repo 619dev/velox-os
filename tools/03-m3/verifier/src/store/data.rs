@@ -1,5 +1,8 @@
 //! One checksummed index per installed generation. Blobs are durable before publication.
 use super::*;
+mod device;
+#[cfg(feature = "replay-test")]
+mod replay;
 use std::time::Instant;
 const ARG: &str = "INVALID_ARGUMENT";
 const OLD: &str = "EXPIRED";
@@ -232,6 +235,9 @@ fn txid(p: &Value) -> Check<&str> {
 #[derive(Default)]
 struct Session {
     owner: String,
+    epoch: u64,
+    identity: String,
+    device: Option<device::Device>,
     pending: Option<(String, Instant)>,
     handles: BTreeMap<String, (Instant, Vec<u8>)>,
     last: String,
@@ -243,6 +249,7 @@ impl Session {
         Ok(b)
     }
     fn reset(&mut self) {
+        self.device = None;
         self.pending = None;
         self.handles.clear();
     }
@@ -340,6 +347,14 @@ static REVOKES: AtomicU64 = AtomicU64::new(0);
 pub(super) fn interrupt() {
     REVOKES.fetch_add(1, Ordering::SeqCst);
 }
+pub(super) fn reset() {
+    interrupt();
+    if let Ok(mut session) = SESSION.lock() {
+        if let Some(s) = session.as_mut() {
+            s.reset()
+        }
+    }
+}
 fn rpc(msg: &Value) -> Check<Value> {
     let stamp = REVOKES.load(Ordering::SeqCst);
     let _lock = Lock::acquire()?;
@@ -362,6 +377,8 @@ fn rpc(msg: &Value) -> Check<Value> {
     if owner != s.owner {
         s.reset();
         s.owner = owner;
+        s.epoch = epoch;
+        s.identity = identity.clone();
     }
     let guard = || {
         ensure(
@@ -373,6 +390,74 @@ fn rpc(msg: &Value) -> Check<Value> {
         .retain(|_, (t, _)| t.elapsed() < Duration::from_secs(60));
     let dir = a.dir().join("private");
     match op {
+        "device.request" => {
+            let declared = ["battery.read", "sensors.accelerometer"]
+                .iter()
+                .all(|k| a.permissions.iter().any(|x| x == k));
+            ensure(s.device.is_none(), BUSY)?;
+            let mut response = s.request(op, declared, true, msg["activation"] == true, true)?;
+            let device = device::Device::open().inspect_err(|_| s.reset())?;
+            response["app"] = json!(a.id);
+            response["prompt"] = json!(if diagnostic() {
+                "device.request.test"
+            } else {
+                "device.request"
+            });
+            s.device = Some(device);
+            guard().inspect_err(|_| s.reset())?;
+            Ok(response)
+        }
+        "battery.snapshot" | "sensors.subscribe" | "sensors.drain" | "sensors.cancel" => {
+            #[cfg(feature = "replay-test")]
+            let substituted;
+            #[cfg(feature = "replay-test")]
+            let p = if p["handle"] == "test-foreign" || p["stream"] == "test-foreign" {
+                substituted = replay::substitute(&a.id, p)?;
+                &substituted
+            } else {
+                p
+            };
+            let result = s.device.as_mut().ok_or(OLD)?.invoke(op, p);
+            #[cfg(feature = "replay-test")]
+            if msg["params"]["handle"] == "test-foreign"
+                || msg["params"]["stream"] == "test-foreign"
+            {
+                eprintln!(
+                    "V44 replay app={} op={op} result={}",
+                    a.id,
+                    result.as_ref().err().copied().unwrap_or("LEAK")
+                );
+            }
+            #[cfg(feature = "replay-test")]
+            if op == "sensors.subscribe" {
+                if let Ok(value) = &result {
+                    replay::record(&a.id, string(p, "handle")?, string(value, "stream")?)
+                }
+            }
+            if matches!(result, Err("TIMEOUT" | "DISCONNECTED" | "UNAVAILABLE")) {
+                s.device = None
+            }
+            guard().inspect_err(|_| s.reset())?;
+            eprintln!(
+                "V44 bridge app={} epoch={} op={op} accepted={}",
+                a.id,
+                epoch,
+                result.is_ok()
+            );
+            result
+        }
+        "device.release" => {
+            ensure(
+                s.device
+                    .as_ref()
+                    .and_then(|d| d.valid())
+                    .map(String::as_str)
+                    == Some(string(p, "handle")?),
+                OLD,
+            )?;
+            s.device = None;
+            Ok(Value::Null)
+        }
         "camera.capture" | "files.pick" => {
             if op == "files.pick" {
                 ensure(
@@ -396,15 +481,34 @@ fn rpc(msg: &Value) -> Check<Value> {
         }
         "decision" => {
             let answer = string(p, "choice")?;
-            let result = s.decide(answer, || {
-                ensure(diagnostic(), "UNAVAILABLE")?;
-                #[cfg(feature = "fault-lab")]
-                if Path::new("/run/pause").exists() {
-                    fs::write("/run/capturing", b"1").disk()?;
-                    std::thread::sleep(Duration::from_millis(250));
+            let result = if s
+                .pending
+                .as_ref()
+                .is_some_and(|(op, _)| op == "device.request")
+            {
+                let (_, start) = s.pending.take().ok_or(OLD)?;
+                s.last = format!("device.request {answer}");
+                if answer == "allow" && start.elapsed() < Duration::from_secs(120) {
+                    s.device.as_mut().ok_or(OLD)?.allow()
+                } else {
+                    s.device = None;
+                    Err(if answer == "deny" {
+                        "DENIED"
+                    } else {
+                        "CANCELLED"
+                    })
                 }
-                fs::read("/etc/velox-test.jpg").disk()
-            });
+            } else {
+                s.decide(answer, || {
+                    ensure(diagnostic(), "UNAVAILABLE")?;
+                    #[cfg(feature = "fault-lab")]
+                    if Path::new("/run/pause").exists() {
+                        fs::write("/run/capturing", b"1").disk()?;
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    fs::read("/etc/velox-test.jpg").disk()
+                })
+            };
             guard().inspect_err(|_| s.reset())?;
             replace(&dir.join("decision"), s.last.as_bytes(), 0o600).inspect_err(|_| s.reset())?;
             result
@@ -414,7 +518,7 @@ fn rpc(msg: &Value) -> Check<Value> {
             Ok(Value::Null)
         }
         "check" => Ok(
-            json!({"handles":s.handles.keys().collect::<Vec<_>>(),"pending":s.pending.is_some()}),
+            json!({"handles":s.handles.keys().chain(s.device.as_ref().and_then(|d|d.valid())).collect::<Vec<_>>(),"pending":s.pending.is_some()}),
         ),
         _ => s.execute(&dir, op, p, guard),
     }
@@ -436,14 +540,29 @@ pub(super) fn details(a: &App) -> Value {
             .is_some_and(|x| x.as_ref().is_some_and(|s| s
                 .owner
                 .starts_with(&format!("{}/", a.dir().display()))
-                && s.handles
-                    .values()
-                    .any(|(t, _)| t.elapsed() < Duration::from_secs(60))))
+                && (s.device.as_ref().and_then(|d| d.valid()).is_some()
+                    || s.handles
+                        .values()
+                        .any(|(t, _)| t.elapsed() < Duration::from_secs(60)))))
     );
     v
 }
 pub(super) fn start() -> Check<()> {
     use std::io::BufRead;
+    std::thread::spawn(|| {
+        loop {
+            std::thread::sleep(Duration::from_millis(200));
+            if let Ok(mut session) = SESSION.try_lock() {
+                if let Some(s) = session.as_mut() {
+                    if let Some(d) = s.device.as_mut() {
+                        if d.expired() || task(s.epoch).ok().as_ref() != Some(&s.identity) {
+                            s.reset()
+                        }
+                    }
+                }
+            }
+        }
+    });
     let path = "/run/vapp/data";
     erase(Path::new(path))?;
     let sock = UnixListener::bind(path).disk()?;

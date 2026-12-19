@@ -290,7 +290,10 @@ impl Manifest {
         let mut seen = BTreeSet::new();
         for p in &m.permissions {
             ensure(
-                matches!(p.as_str(), "files.pick" | "camera.capture") && seen.insert(p),
+                matches!(
+                    p.as_str(),
+                    "files.pick" | "camera.capture" | "battery.read" | "sensors.accelerometer"
+                ) && seen.insert(p),
                 INVALID,
             )?;
         }

@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+name=${1:?run}; mode=${2:?journey or devices}; count=${3:-1}
+base=$PWD/out/04m4
+dir=$base/$name
+mkdir "$dir" "$dir/kit"
+cp tools/m3/display.py tools/03-m7/{run.py,volume.py,stress.py} "$dir/kit/"
+sed -i.bak -e 's/p=step("f8","M6 foreground slot=1")/p=step("f2","W1 present home")/; /wait("W1 present 1",p)/d' "$dir/kit/run.py"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+sed '/^sha256sum -c SHA256SUMS/r tools/04-m4/inject
+s/^    python3 -B \/proof\/kit\/volume.py check/    if [[ $CASE == journey ]];then python3 -B \/proof\/kit\/volume.py check;else python3 -B \/proof\/kit\/verify.py;fi/
+s/if \[\[ $CASE == cold ||/if [[ $CASE == devices || $CASE == cold ||/' tools/03-m7/boot >"$dir/kit/boot"
+media=$PWD/out/03m7/frontend-a/out/03m6/public
+if [[ $mode == legacy || $mode == missing || $mode == layout ]];then
+ media=$dir/media
+ mkdir "$media"
+ cp "$base/media/2.vapp" "$media/1.vapp"
+ cp tools/04-m4/compat.py "$dir/kit/run.py"
+ cp tools/04-m4/compat-check.py "$dir/kit/verify.py"
+elif [[ $mode == devices ]];then
+ media=$base/media
+ cp tools/04-m4/test.py "$dir/kit/run.py"
+ cp tools/04-m4/verify.py "$dir/kit/"
+fi
+docker run --rm --network none -e CASE="$mode" -e COUNT="$count" -v "$PWD:/repo:ro" -v "$PWD/out/03m7/fixlab:/bundle:ro" -v "$dir:/proof" -v "$media:/apps:ro" "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

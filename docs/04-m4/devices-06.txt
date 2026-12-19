@@ -1,0 +1,309 @@
+[   46.128936] compositor[427]: M6 presented plane=locked slot=0
+[   46.880812] compositor[427]: M6 presented plane=locked slot=0
+[   76.531726] vappd[450]: V4 verified installed id="org.example.motion" version=1
+[   79.766869] desktop[430]: V4 desktop confirm Installed installed=true dev=true
+[   99.898982] taskd[570]: V4 verified installed id="org.example.motion" version=1
+[  105.308426] taskd[570]: N6 test HAL React Start
+[  106.854897] taskd[570]: N6 test HAL React Start
+[  108.759634] vappd[414]: V5 device.request NOT_DECLARED
+[  109.641148] taskd[417]: T2 empty id=3 epoch=1 reason=closed
+[  134.084980] vappd[704]: V4 verified installed id="org.example.motion" version=2
+[  136.680413] desktop[430]: V4 desktop confirm Installed installed=true dev=true
+[  159.683753] taskd[826]: V4 verified installed id="org.example.motion" version=2
+[  164.758275] taskd[826]: N6 test HAL React Start
+[  167.283208] taskd[826]: N6 test HAL React Start
+[  168.590953] vappd[949]: V44 bus op=Capabilities epoch=445576776 request=2
+[  168.837149] vappd[949]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  169.084014] vappd[414]: V5 device.request OK
+[  170.271696] taskd[826]: N6 test HAL React Start
+[  171.049187] taskd[826]: N6 test HAL React Start
+[  171.989212] velox-devices[335]: V42 event=release service=sensor leases=0
+[  172.015649] velox-devices[334]: V42 event=release service=battery leases=0
+[  172.071245] vappd[414]: V5 decision DENIED
+[  173.643289] taskd[826]: N6 test HAL React DENIED
+[  175.036718] vappd[954]: V44 bus op=Capabilities epoch=445576776 request=2
+[  175.059580] vappd[954]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  175.076822] vappd[414]: V5 device.request OK
+[  176.534166] taskd[826]: N6 test HAL React DENIED
+[  177.094017] velox-devices[334]: V42 event=release service=battery leases=0
+[  177.126874] velox-devices[335]: V42 event=release service=sensor leases=0
+[  177.973238] vappd[414]: V5 cancelSession NOT_FOREGROUND
+[  179.512187] taskd[826]: N6 test HAL React CANCELLED
+[  180.731663] taskd[826]: N6 test HAL React CANCELLED
+[  181.966674] taskd[826]: N6 test HAL React CANCELLED
+[  182.204911] taskd[417]: W1 group frozen=true members=15 beats=160
+[  182.923804] taskd[417]: W1 group frozen=false members=15 beats=160
+[  183.013619] taskd[826]: N6 test HAL React CANCELLED
+[  186.005646] taskd[826]: N6 test HAL React CANCELLED
+[  186.771046] taskd[826]: N6 test HAL React CANCELLED
+[  187.368482] vappd[959]: V44 bus op=Capabilities epoch=445576776 request=2
+[  187.383298] vappd[959]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  187.398894] vappd[414]: V5 device.request OK
+[  188.468515] taskd[826]: N6 test HAL React CANCELLED
+[  189.154857] taskd[826]: N6 test HAL React CANCELLED
+[  189.403782] vappd[414]: V5 decision OK
+[  190.769003] vappd[959]: V44 bus op=Battery epoch=445576776 request=3
+[  190.785879] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=battery.snapshot accepted=true
+[  190.806747] vappd[414]: V5 battery.snapshot OK
+[  190.834398] taskd[826]: N6 test HAL React CANCELLED
+[  191.828589] vappd[959]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  191.845837] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.subscribe accepted=true
+[  191.862306] vappd[414]: V5 sensors.subscribe OK
+[  191.904092] taskd[826]: N6 test HAL React CANCELLED
+[  192.909185] vappd[414]: V5 battery.snapshot UNAVAILABLE
+[  192.989927] taskd[826]: N6 test HAL React CANCELLED
+[  194.073185] vappd[959]: V44 bus op=Drain epoch=2216424186 request=4
+[  194.093319] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.drain accepted=true
+[  194.132119] vappd[414]: V5 sensors.drain OK
+[  194.633551] taskd[826]: N6 test HAL React CANCELLED
+[  195.724983] taskd[826]: N6 test HAL React CANCELLED
+[  196.845867] vappd[414]: V5 storage.commit OK
+[  196.975060] taskd[826]: N6 test HAL React Diagnostic
+[  198.023079] taskd[826]: N6 test HAL React Diagnostic
+[  199.021758] taskd[826]: N6 test HAL React Diagnostic
+[  199.106902] vappd[414]: V5 cancelSession OK
+[  199.124279] velox-devices[335]: V42 event=release service=sensor leases=0
+[  199.149998] velox-devices[334]: V42 event=release service=battery leases=0
+[  199.407588] vappd[414]: V5 sensors.drain EXPIRED
+[  200.547731] taskd[826]: N6 test HAL React Revoked
+[  201.409520] taskd[826]: N6 test HAL React Revoked
+[  202.220509] vappd[964]: V44 bus op=Capabilities epoch=445576776 request=2
+[  202.229571] vappd[964]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  202.244365] vappd[414]: V5 device.request OK
+[  203.327774] taskd[826]: N6 test HAL React Revoked
+[  204.088565] vappd[414]: V5 decision OK
+[  205.553428] vappd[964]: V44 bus op=Battery epoch=445576776 request=3
+[  205.574149] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=battery.snapshot accepted=true
+[  205.586431] vappd[414]: V5 battery.snapshot OK
+[  205.643289] taskd[826]: N6 test HAL React Revoked
+[  206.681377] vappd[964]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  206.733325] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.subscribe accepted=true
+[  206.742810] vappd[414]: V5 sensors.subscribe OK
+[  206.768385] taskd[826]: N6 test HAL React Revoked
+[  207.766929] vappd[414]: V5 battery.snapshot UNAVAILABLE
+[  207.802820] taskd[826]: N6 test HAL React Revoked
+[  208.798294] vappd[964]: V44 bus op=Drain epoch=2216424186 request=4
+[  208.811714] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.drain accepted=true
+[  208.827185] vappd[414]: V5 sensors.drain OK
+[  209.162617] taskd[826]: N6 test HAL React Revoked
+[  210.254910] taskd[826]: N6 test HAL React Diagnostic
+[  211.214232] taskd[826]: N6 test HAL React Diagnostic
+[  211.934650] vappd[964]: V44 bus op=Cancel epoch=2216424186 request=5
+[  211.951831] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.cancel accepted=true
+[  211.962990] vappd[414]: V5 sensors.cancel OK
+[  212.929784] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.cancel accepted=true
+[  212.938857] vappd[414]: V5 sensors.cancel OK
+[  212.968745] taskd[826]: N6 test HAL React Diagnostic
+[  213.917598] vappd[414]: V44 bridge app=org.example.motion epoch=2 op=sensors.drain accepted=false
+[  213.930499] vappd[414]: V5 sensors.drain EXPIRED
+[  213.975729] taskd[826]: N6 test HAL React Diagnostic
+[  214.951441] vappd[414]: V5 device.release OK
+[  214.970643] velox-devices[335]: V42 event=release service=sensor leases=0
+[  214.992515] velox-devices[334]: V42 event=release service=battery leases=0
+[  215.037280] taskd[826]: N6 test HAL React Diagnostic
+[  216.218593] vappd[414]: V5 battery.snapshot EXPIRED
+[  216.287512] taskd[826]: N6 test HAL React Cancelled
+[  216.889414] taskd[417]: T2 empty id=3 epoch=2 reason=closed
+[  237.003334] vappd[979]: V4 verified installed id="org.example.motionvue" version=1
+[  239.734621] desktop[430]: V4 desktop confirm Installed installed=true dev=true
+[  263.074836] taskd[1131]: V4 verified installed id="org.example.motionvue" version=1
+[  268.175587] taskd[1131]: N6 test HAL Vue Start
+[  269.831534] taskd[1131]: N6 test HAL Vue Start
+[  271.080330] vappd[1325]: V44 bus op=Capabilities epoch=445576776 request=2
+[  271.110218] vappd[1325]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  271.146707] vappd[414]: V5 device.request OK
+[  272.758641] taskd[1131]: N6 test HAL Vue Start
+[  273.239315] vappd[414]: V5 decision OK
+[  275.167426] vappd[1325]: V44 bus op=Battery epoch=445576776 request=3
+[  275.194995] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=battery.snapshot accepted=true
+[  275.225935] vappd[414]: V5 battery.snapshot OK
+[  275.322782] taskd[1131]: N6 test HAL Vue Start
+[  276.711253] vappd[1325]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  276.739271] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.subscribe accepted=true
+[  276.755602] vappd[414]: V5 sensors.subscribe OK
+[  276.851400] taskd[1131]: N6 test HAL Vue Start
+[  278.091288] vappd[414]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  278.107201] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=battery.snapshot accepted=false
+[  278.123436] vappd[414]: V5 battery.snapshot EXPIRED
+[  278.199509] taskd[1131]: N6 test HAL Vue Start
+[  279.441749] vappd[414]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  279.458832] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.drain accepted=false
+[  279.479385] vappd[414]: V5 sensors.drain EXPIRED
+[  279.617938] taskd[1131]: N6 test HAL Vue Start
+[  280.835337] vappd[414]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  280.853588] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=battery.snapshot accepted=false
+[  280.872468] vappd[414]: V5 battery.snapshot EXPIRED
+[  280.946402] taskd[1131]: N6 test HAL Vue Start
+[  282.322372] vappd[414]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  282.339932] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.drain accepted=false
+[  282.363322] vappd[414]: V5 sensors.drain EXPIRED
+[  282.516219] taskd[1131]: N6 test HAL Vue Start
+[  284.076405] vappd[1325]: V44 bus op=Drain epoch=2216424186 request=4
+[  284.093138] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.drain accepted=true
+[  284.103900] vappd[414]: V5 sensors.drain OK
+[  284.732642] taskd[1131]: N6 test HAL Vue Start
+[  285.808058] taskd[1131]: N6 test HAL Vue Start
+[  286.911086] vappd[414]: V5 storage.commit OK
+[  287.018568] taskd[1131]: N6 test HAL Vue Diagnostic
+[  287.301765] python3[433]: V44 distinct signers private records and UID isolation PASS
+[  288.182051] taskd[1131]: N6 test HAL Vue Diagnostic
+[  289.731531] vappd[1325]: V44 bus op=Cancel epoch=2216424186 request=5
+[  289.747979] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.cancel accepted=true
+[  289.758044] vappd[414]: V5 sensors.cancel OK
+[  290.679492] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.cancel accepted=true
+[  290.687047] vappd[414]: V5 sensors.cancel OK
+[  290.715059] taskd[1131]: N6 test HAL Vue Diagnostic
+[  291.736718] vappd[414]: V44 bridge app=org.example.motionvue epoch=3 op=sensors.drain accepted=false
+[  291.758380] vappd[414]: V5 sensors.drain EXPIRED
+[  291.801799] taskd[1131]: N6 test HAL Vue Diagnostic
+[  292.720210] vappd[414]: V5 device.release OK
+[  292.751751] velox-devices[335]: V42 event=release service=sensor leases=0
+[  292.767402] velox-devices[334]: V42 event=release service=battery leases=0
+[  292.796170] taskd[1131]: N6 test HAL Vue Diagnostic
+[  293.889069] vappd[414]: V5 battery.snapshot EXPIRED
+[  293.955693] taskd[1131]: N6 test HAL Vue Cancelled
+[  294.497497] taskd[417]: T2 empty id=3 epoch=3 reason=closed
+[  314.728874] taskd[1386]: V4 verified installed id="org.example.motion" version=2
+[  319.182992] taskd[1386]: N6 test HAL React Start
+[  320.474144] taskd[1386]: N6 test HAL React Start
+[  321.287014] taskd[1386]: N6 test HAL React Start
+[  322.604291] vappd[1509]: V44 bus op=Capabilities epoch=445576776 request=2
+[  322.626963] vappd[1509]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  322.670700] vappd[414]: V5 device.request OK
+[  324.405220] taskd[1386]: N6 test HAL React Start
+[  324.763723] vappd[414]: V5 decision OK
+[  326.719275] vappd[1509]: V44 bus op=Battery epoch=445576776 request=3
+[  326.757419] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=true
+[  326.788929] vappd[414]: V5 battery.snapshot OK
+[  326.834085] taskd[1386]: N6 test HAL React Start
+[  328.006279] vappd[1509]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  328.031591] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.subscribe accepted=true
+[  328.048855] vappd[414]: V5 sensors.subscribe OK
+[  328.096800] taskd[1386]: N6 test HAL React Start
+[  329.226255] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  329.242131] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=false
+[  329.259240] vappd[414]: V5 battery.snapshot EXPIRED
+[  329.326135] taskd[1386]: N6 test HAL React Start
+[  330.431210] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  330.455714] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=false
+[  330.473406] vappd[414]: V5 sensors.drain EXPIRED
+[  330.555805] taskd[1386]: N6 test HAL React Start
+[  331.686401] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  331.701767] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=false
+[  331.712551] vappd[414]: V5 battery.snapshot EXPIRED
+[  331.755369] taskd[1386]: N6 test HAL React Start
+[  332.767485] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  332.781840] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=false
+[  332.804133] vappd[414]: V5 sensors.drain EXPIRED
+[  332.833654] taskd[1386]: N6 test HAL React Start
+[  333.850340] vappd[1509]: V44 bus op=Drain epoch=2216424186 request=4
+[  333.873074] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=true
+[  333.883804] vappd[414]: V5 sensors.drain OK
+[  334.379692] taskd[1386]: N6 test HAL React Start
+[  335.522303] taskd[1386]: N6 test HAL React Diagnostic
+[  336.044052] velox-devices[335]: V42 event=release service=sensor leases=0
+[  336.077966] velox-devices[334]: V42 event=release service=battery leases=0
+[  336.766333] vappd[414]: V5 cancelSession NOT_FOREGROUND
+[  337.954736] taskd[1386]: N6 test HAL React Stopped
+[  338.853860] taskd[1386]: N6 test HAL React Stopped
+[  339.522290] taskd[1386]: N6 test HAL React Stopped
+[  340.162030] taskd[1386]: N6 test HAL React Stopped
+[  340.898360] taskd[1386]: N6 test HAL React Stopped
+[  341.095393] taskd[417]: W1 group frozen=true members=15 beats=155
+[  341.557834] taskd[417]: W1 group frozen=false members=15 beats=155
+[  341.659531] taskd[1386]: N6 test HAL React Stopped
+[  343.702404] taskd[1386]: N6 test HAL React Stopped
+[  344.369151] taskd[1386]: N6 test HAL React Stopped
+[  345.015079] taskd[1386]: N6 test HAL React Stopped
+[  345.859339] vappd[1523]: V44 bus op=Capabilities epoch=445576776 request=2
+[  345.869622] vappd[1523]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  345.886712] vappd[414]: V5 device.request OK
+[  346.930642] taskd[1386]: N6 test HAL React Stopped
+[  347.610843] vappd[414]: V5 decision OK
+[  348.647817] vappd[1523]: V44 bus op=Battery epoch=445576776 request=3
+[  348.676553] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=true
+[  348.684871] vappd[414]: V5 battery.snapshot OK
+[  348.724456] taskd[1386]: N6 test HAL React Stopped
+[  349.698405] vappd[1523]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  349.714341] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.subscribe accepted=true
+[  349.724602] vappd[414]: V5 sensors.subscribe OK
+[  349.771917] taskd[1386]: N6 test HAL React Stopped
+[  350.726432] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  350.736148] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=false
+[  350.755022] vappd[414]: V5 battery.snapshot EXPIRED
+[  350.785327] taskd[1386]: N6 test HAL React Stopped
+[  351.731340] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  351.743094] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=false
+[  351.753139] vappd[414]: V5 sensors.drain EXPIRED
+[  351.781602] taskd[1386]: N6 test HAL React Stopped
+[  352.679595] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  352.696947] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=battery.snapshot accepted=false
+[  352.703997] vappd[414]: V5 battery.snapshot EXPIRED
+[  352.746927] taskd[1386]: N6 test HAL React Stopped
+[  353.704097] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  353.715241] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=false
+[  353.726461] vappd[414]: V5 sensors.drain EXPIRED
+[  353.775815] taskd[1386]: N6 test HAL React Stopped
+[  354.709470] vappd[1523]: V44 bus op=Drain epoch=2216424186 request=4
+[  354.725779] vappd[414]: V44 bridge app=org.example.motion epoch=4 op=sensors.drain accepted=true
+[  354.732708] vappd[414]: V5 sensors.drain OK
+[  355.303322] taskd[1386]: N6 test HAL React Stopped
+[  356.422015] taskd[1386]: N6 test HAL React Diagnostic
+[  357.118080] velox-devices[334]: V42 event=release service=battery leases=0
+[  357.139837] velox-devices[335]: V42 event=release service=sensor leases=0
+[  357.716954] vappd[414]: V5 cancelSession NOT_FOREGROUND
+[  359.034767] taskd[1386]: N6 test HAL React Stopped
+[  359.886833] taskd[1386]: N6 test HAL React Stopped
+[  360.562923] taskd[1386]: N6 test HAL React Stopped
+[  361.226819] taskd[1386]: N6 test HAL React Stopped
+[  361.891262] taskd[1386]: N6 test HAL React Stopped
+[  362.217717] taskd[417]: W1 group frozen=true members=15 beats=234
+[  362.641508] taskd[417]: T2 empty id=3 epoch=4 reason=pressure
+[  379.447380] taskd[1531]: V4 verified installed id="org.example.motion" version=2
+[  383.754418] taskd[1531]: N6 test HAL React Start
+[  385.233693] taskd[1531]: N6 test HAL React Start
+[  386.903210] vappd[1655]: V44 bus op=Capabilities epoch=445576776 request=2
+[  386.927402] vappd[1655]: V44 bus op=Capabilities epoch=2216424186 request=2
+[  386.982655] vappd[414]: V5 device.request OK
+[  388.958190] taskd[1531]: N6 test HAL React Start
+[  389.228039] vappd[414]: V5 decision OK
+[  391.329322] vappd[1655]: V44 bus op=Battery epoch=445576776 request=3
+[  391.360830] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=battery.snapshot accepted=true
+[  391.384029] vappd[414]: V5 battery.snapshot OK
+[  391.464154] taskd[1531]: N6 test HAL React Start
+[  392.799227] vappd[1655]: V44 bus op=Subscribe epoch=2216424186 request=3
+[  392.822540] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=sensors.subscribe accepted=true
+[  392.839424] vappd[414]: V5 sensors.subscribe OK
+[  392.897220] taskd[1531]: N6 test HAL React Start
+[  394.029713] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  394.049861] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=battery.snapshot accepted=false
+[  394.065363] vappd[414]: V5 battery.snapshot EXPIRED
+[  394.099786] taskd[1531]: N6 test HAL React Start
+[  395.286840] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  395.310117] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=sensors.drain accepted=false
+[  395.340171] vappd[414]: V5 sensors.drain EXPIRED
+[  395.399854] taskd[1531]: N6 test HAL React Start
+[  396.509997] vappd[414]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  396.531780] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=battery.snapshot accepted=false
+[  396.550562] vappd[414]: V5 battery.snapshot EXPIRED
+[  396.613827] taskd[1531]: N6 test HAL React Start
+[  397.816201] vappd[414]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  397.834744] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=sensors.drain accepted=false
+[  397.850703] vappd[414]: V5 sensors.drain EXPIRED
+[  397.900871] taskd[1531]: N6 test HAL React Start
+[  398.971462] vappd[1655]: V44 bus op=Drain epoch=2216424186 request=4
+[  398.994683] vappd[414]: V44 bridge app=org.example.motion epoch=5 op=sensors.drain accepted=true
+[  399.011974] vappd[414]: V5 sensors.drain OK
+[  399.533893] taskd[1531]: N6 test HAL React Start
+[  400.702141] taskd[1531]: N6 test HAL React Diagnostic
+[  400.730845] compositor[427]: M6 shield requested
+[  401.157619] taskd[417]: T2 empty id=3 epoch=5 reason=clear
+[  401.242362] velox-devices[335]: V42 event=release service=sensor leases=0
+[  401.281365] velox-devices[334]: V42 event=release service=battery leases=0
+[  401.434696] compositor[427]: M6 presented plane=locked slot=0
+[  402.221535] compositor[427]: M6 presented plane=locked slot=0
+[  402.725950] compositor[427]: M6 presented plane=locked slot=0
+[  402.895950] compositor[427]: M6 presented plane=locked slot=0
+[  406.901109] desktop[430]: V4 desktop remove Removed installed=true dev=true
+[  409.219331] desktop[430]: V4 desktop remove Removed installed=false dev=true
+[  414.437026] reboot: Power down

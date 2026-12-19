@@ -1,0 +1,19 @@
+[   34.304019] velox-devices[341]: V42 event=degraded service=sensor epoch=748713977
+[   34.363421] velox-devices[340]: V42 event=degraded service=battery epoch=675920724
+[   73.886851] vappd[448]: V4 verified installed id="org.example.motion" version=2
+[   77.099343] desktop[429]: V4 desktop confirm Installed installed=true dev=true
+[   92.570505] taskd[569]: V4 verified installed id="org.example.motion" version=2
+[   95.769483] taskd[569]: N6 test HAL React Start
+[   97.007142] taskd[569]: N6 test HAL React Start
+[   97.739105] taskd[569]: N6 test HAL React Start
+[   98.444309] taskd[569]: N6 test HAL React Start
+[  100.047674] vappd[413]: V5 device.request UNAVAILABLE
+[  101.226719] taskd[569]: N6 test HAL React UNAVAILABLE
+[  102.180828] taskd[569]: N6 test HAL React UNAVAILABLE
+[  103.244394] taskd[569]: N6 test HAL React UNAVAILABLE
+[  103.941671] taskd[569]: N6 test HAL React UNAVAILABLE
+[  104.609352] taskd[569]: N6 test HAL React UNAVAILABLE
+[  105.275246] taskd[569]: N6 test HAL React UNAVAILABLE
+[  105.925921] taskd[569]: N6 test HAL React UNAVAILABLE
+[  106.935766] taskd[569]: N6 test HAL React UNAVAILABLE
+[  111.556334] reboot: Power down

@@ -28,6 +28,7 @@ mod hal;
 mod linux;
 #[cfg(feature = "diagnostic")]
 mod probe;
+mod proxy;
 mod runtime;
 mod shutdown;
 #[cfg(feature = "diagnostic")]
@@ -414,6 +415,9 @@ fn serve(d: Device) -> Result<()> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
+    if args.get(1).map(String::as_str) == Some("proxy") {
+        return proxy::run();
+    }
     let d = device(args.get(1).ok_or("missing device")?)?;
     #[cfg(feature = "diagnostic")]
     if args.len() > 2 {

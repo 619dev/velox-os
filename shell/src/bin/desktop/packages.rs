@@ -103,7 +103,11 @@ impl Packages {
             lines.push(format!("Last: {}", a["last"].as_str().unwrap_or("None")));
             lines.push(
                 if a["active"] == true {
-                    "Temporary access"
+                    if a["last"].as_str().unwrap_or("").starts_with("device.") {
+                        "Battery + motion in use"
+                    } else {
+                        "Temporary access"
+                    }
                 } else {
                     "No active access"
                 }

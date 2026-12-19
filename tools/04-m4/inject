@@ -1,0 +1,39 @@
+source /repo/tools/04-m2/accounts
+cat /repo/tools/04-m4/observe.py /repo/tools/03-m7/pressure.py >observer.py
+svc=/repo/services/devices/systemd
+bin=/repo/out/04m4
+if [[ $CASE == legacy ]];then
+ echo '4629c0418c5e272a35919b07ca6af34d1040bf4ac895d8667293711682797c15  /repo/out/04m2/normal' |sha256sum -c -
+ sed 's|/usr/bin/velox-devices|/usr/bin/velox-legacy|' "$svc/velox-device@.service" >legacy.service
+fi
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo "write $svc/velox-bus.conf /etc/velox-bus.conf"
+ if [[ $CASE == missing || $CASE == legacy ]];then
+ echo "write $bin/normal /usr/bin/velox-devices"
+ else echo "write $bin/diag /usr/bin/velox-devices";fi
+ for file in "$svc"/*.service "$svc"/*.target;do echo "write $file /etc/systemd/system/${file##*/}";done
+ if [[ $CASE == legacy ]];then
+ echo "write /repo/out/04m2/normal /usr/bin/velox-legacy"
+ echo "rm /etc/systemd/system/velox-device@.service"
+ echo "write legacy.service /etc/systemd/system/velox-device@.service"
+ fi
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-devices.target ../velox-devices.target'
+ echo "rm /usr/lib/velox/web-host"
+ echo "write $bin/counter /usr/lib/velox/web-host"
+ for f in vappd counter desktop;do
+ echo "rm /usr/lib/velox/$f"
+ if [[ $f == vappd && $CASE == devices ]];then echo "write $bin/replay /usr/lib/velox/vappd";else echo "write $bin/$f /usr/lib/velox/$f";fi
+ done
+ if [[ $CASE == devices ]];then
+ echo 'rm /usr/lib/velox/pressure.py'
+ echo 'write observer.py /usr/lib/velox/pressure.py'
+ fi
+ if [[ $CASE != journey ]];then
+ echo 'rm /etc/developer.json'
+ echo "write $bin/developer.json /etc/developer.json"
+ fi
+} |debugfs -w -f - root.raw
+debugfs -R "cat /usr/lib/velox/web-host" root.raw | cmp - "$bin/counter"
+e2fsck -fn root.raw

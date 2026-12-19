@@ -1,0 +1,6 @@
+[   37.663581] compositor[428]: M6 presented plane=locked slot=0
+[   38.198866] compositor[428]: M6 presented plane=locked slot=0
+[   65.675874] taskd[440]: V4 verified installed id="org.example.notes" version=1
+[   76.324916] vappd[415]: V5 files.read OK
+[   93.680317] taskd[418]: T2 empty id=3 epoch=1 reason=closed
+[  102.190100] reboot: Power down

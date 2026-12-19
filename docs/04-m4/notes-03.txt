@@ -1,0 +1,15 @@
+[   48.248212] compositor[428]: M6 presented plane=locked slot=0
+[   48.825280] compositor[428]: M6 presented plane=locked slot=0
+[   79.807264] taskd[439]: V4 verified installed id="org.example.notes" version=1
+[   90.789610] vappd[414]: V5 files.read OK
+[  111.889425] vappd[414]: V5 storage.commit OK
+[  120.112088] vappd[414]: V5 decision OK
+[  121.572691] vappd[414]: V5 storage.commit OK
+[  130.434963] taskd[417]: W1 group frozen=true members=15 beats=300
+[  131.051645] taskd[417]: W1 group frozen=false members=15 beats=300
+[  138.627384] taskd[417]: W1 group frozen=true members=15 beats=328
+[  139.066616] taskd[417]: T2 empty id=3 epoch=1 reason=pressure
+[  159.850847] taskd[563]: V4 verified installed id="org.example.notes" version=1
+[  171.247681] vappd[414]: V5 files.read OK
+[  173.419875] taskd[417]: T2 empty id=3 epoch=2 reason=closed
+[  180.438155] reboot: Power down

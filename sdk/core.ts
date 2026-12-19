@@ -1,4 +1,6 @@
-import type { DataOperations } from "./contracts";
+import type { DataOperations, DeviceOperations } from "./contracts";
+type Operations = DataOperations & DeviceOperations;
+export type { DeviceOperations, DeviceGrant, BatterySnapshot, Acceleration, Rate, Stream } from "./contracts";
 export type Code =
   | "NOT_DECLARED"
   | "NOT_FOREGROUND"
@@ -153,7 +155,7 @@ const eventFields = {
 } as const;
 export type EventName = keyof typeof eventFields;
 function deadline(operation: string) {
-  if (operation === "camera.capture" || operation === "files.pick") return 120000;
+  if (operation === "device.request" || operation === "camera.capture" || operation === "files.pick") return 120000;
   return operation === "storage.commit" ? 15000 : 5000;
 }
 
@@ -379,13 +381,13 @@ export class Session {
       if (changed) listener(next);
     });
   };
-  request<K extends keyof DataOperations>(
+  request<K extends keyof Operations>(
     op: K,
-    params: DataOperations[K][0],
+    params: Operations[K][0],
     options?: Options
-  ): Promise<DataOperations[K][1]> {
+  ): Promise<Operations[K][1]> {
     if (!this.capabilities.operations.includes(op))
-      return Promise.reject(new BridgeError("UNAVAILABLE"));
+      return Promise.reject(new BridgeError(/^(device|battery|sensors)\./.test(op) ? "UNSUPPORTED" : "UNAVAILABLE"));
     return this.call(op, options, params);
   }
   async readFile(params: DataOperations["files.read"][0], options?: Options) {
@@ -421,4 +423,49 @@ export function connect(): Session | null {
     window.veloxPort
     ? new Session(window.veloxPort)
     : null;
+}
+
+/** Pull bounded batches without overlapping calls. Stop on revocation or failure. */
+export async function watchMotion(
+  session: Session,
+  handle: string,
+  hz: import("./contracts").Rate,
+  receive: (batch: DeviceOperations["sensors.drain"][1]) => void,
+  stopped: (reason: string) => void,
+) {
+  let active = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finish = (reason: string) => {
+    if (!active) return;
+    active = false;
+    clearTimeout(timer);
+    detach();
+    stopped(reason);
+  };
+  const detach = session.onRevoked((op, reason) => {
+    if (op === "device.request") finish(reason);
+  });
+  const sub = await session.request("sensors.subscribe", { handle, hz })
+    .catch(error => { detach(); throw error; });
+  const key = { handle, stream: sub.stream };
+  const poll = async () => {
+    if (!active) return;
+    try {
+      const batch = await session.request("sensors.drain", key);
+      if (!active) return;
+      receive(batch);
+      if (active) timer = setTimeout(poll, 100);
+    } catch (error) {
+      if (active) {
+        finish(error instanceof BridgeError ? error.code : "DISCONNECTED");
+        await session.request("sensors.cancel", key).catch(() => {});
+      }
+    }
+  };
+  void poll();
+  return async () => {
+    if (!active) return;
+    finish("cancelled");
+    await session.request("sensors.cancel", key);
+  };
 }

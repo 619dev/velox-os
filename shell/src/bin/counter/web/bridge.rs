@@ -133,6 +133,9 @@ impl Bridge {
         if !front || !s.focused {
             self.activation = None;
         }
+        if fresh && s.decision.1 == 3 {
+            access::rpc(self.epoch, &self.sid, "cancelSession", &Value::Null, false);
+        }
         if self.pending.is_none() && self.grants.is_empty() {
             return;
         }
@@ -144,6 +147,11 @@ impl Bridge {
                 continue;
             }
             self.grants.remove(&handle);
+            if capability == "device.request" {
+                if let Some(tx) = &self.panels {
+                    let _ = tx.send(Update::Device(false));
+                }
+            }
             self.seq += 1;
             self.state["sequence"] = json!(self.seq);
             let reason = if !s.focused || !front {
@@ -169,7 +177,7 @@ impl Bridge {
                     let choice = if expired {
                         "cancel"
                     } else {
-                        ["allow", "deny", "cancel"][s.decision.1]
+                        ["allow", "deny", "cancel", "cancel"][s.decision.1]
                     };
                     let r = access::rpc(
                         self.epoch,
@@ -186,6 +194,11 @@ impl Bridge {
                 };
                 if let Some(h) = r["ok"]["handle"].as_str() {
                     self.grants.insert(h.into(), self.requested.clone());
+                    if self.requested == "device.request" {
+                        if let Some(tx) = &self.panels {
+                            let _ = tx.send(Update::Device(true));
+                        }
+                    }
                 }
                 frames.push(self.result(base, r));
                 if let Some(tx) = &self.panels {
@@ -244,7 +257,7 @@ impl Bridge {
             && m.as_object()?.len() == 7
             && m["params"].is_object()
         {
-            let interactive = matches!(op, "camera.capture" | "files.pick");
+            let interactive = matches!(op, "camera.capture" | "files.pick" | "device.request");
             let max = if interactive {
                 120000
             } else if op == "storage.commit" {
@@ -279,7 +292,12 @@ impl Bridge {
                 eprintln!("V5 native prompt {prompt}");
                 return None;
             }
-            if op == "files.release" && r["error"].is_null() {
+            if op == "device.release" && r["error"].is_null() {
+                if let Some(tx) = &self.panels {
+                    let _ = tx.send(Update::Device(false));
+                }
+            }
+            if matches!(op, "files.release" | "device.release") && r["error"].is_null() {
                 if let Some(h) = m["params"]["handle"].as_str() {
                     self.grants.remove(h);
                 }
@@ -390,6 +408,7 @@ impl Pipe {
                     );
                     if let Some(tx) = &self.bridge.panels {
                         let _ = tx.send(Update::Panel(None));
+                        let _ = tx.send(Update::Device(false));
                     }
                 }
                 self.bridge = Bridge {

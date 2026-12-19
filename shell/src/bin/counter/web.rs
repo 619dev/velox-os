@@ -363,6 +363,7 @@ impl Scene {
     }
 }
 enum Update {
+    Device(bool),
     Field(draft::Field),
     Panel(Option<(String, String)>),
     Pulse,
@@ -532,6 +533,10 @@ impl Counter {
                     self.editor.start(self.layout);
                     self.dirty = true;
                     eprintln!("N6 input focused");
+                }
+                Ok(Update::Device(active)) => {
+                    self.device_active = active;
+                    self.dirty = true;
                 }
                 Ok(Update::Panel(p)) => {
                     self.prompt = p;

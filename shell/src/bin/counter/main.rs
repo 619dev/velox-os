@@ -25,6 +25,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Counter {
     web: Option<web::Web>,
     web_font: u32,
+    device_active: bool,
     prompt: Option<(String, String)>,
     decision: (u64, usize),
     installed: bool,
@@ -102,6 +103,12 @@ impl Counter {
             return ((32..w - 32).contains(&px) && (0..360).contains(&y) && y % 120 < 104)
                 .then_some(8000 + (y.max(0) / 120) as usize);
         }
+        if self.device_active
+            && (88..186).contains(&py)
+            && (32..self.layout.size().0 - 32).contains(&px)
+        {
+            return Some(8003);
+        }
         if self.installed && py >= 196 && py < self.layout.size().1 - 206 && !self.editor.shown {
             return Some(10000 + ((py - 196) / 2 * 4096 + px / 2) as usize);
         }
@@ -134,6 +141,11 @@ impl Counter {
                 self.decision = (self.decision.0.wrapping_add(1), n - 8000);
                 self.dirty = true;
             }
+            return;
+        }
+        if self.device_active && n == 8003 {
+            self.decision = (self.decision.0.wrapping_add(1), 3);
+            self.dirty = true;
             return;
         }
         if self.installed && n >= 10000 {
@@ -453,7 +465,32 @@ impl Counter {
         if self.editor.open {
             let p = self.editor.draw(self.layout, font, dark);
             return if self.web.is_some() {
-                self.web_draw(p)
+                let mut pixels = self.web_draw(p);
+                if self.device_active {
+                    let w = self.layout.size().0;
+                    let mut bar = Pixmap::new(w as u32, 98).unwrap();
+                    bar.fill(color(if dark { 0x101418 } else { 0xf5f7fa }));
+                    panel(&mut bar, 32., 0., (w - 64) as f32, 98., 26., 0x005bb8);
+                    text(
+                        &mut bar,
+                        font,
+                        if std::path::Path::new("/etc/velox-test.jpg").exists() {
+                            "Diagnostic  /  Battery + motion   ·   Stop"
+                        } else {
+                            "Battery + motion   ·   Stop"
+                        },
+                        w / 2,
+                        60,
+                        26.,
+                        0xffffff,
+                    );
+                    let mut bytes = bar.take();
+                    for px in bytes.chunks_exact_mut(4) {
+                        px.swap(0, 2)
+                    }
+                    pixels[88 * w as usize * 4..186 * w as usize * 4].copy_from_slice(&bytes);
+                }
+                pixels
             } else {
                 p
             };

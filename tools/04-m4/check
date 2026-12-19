@@ -1,0 +1,10 @@
+#!/bin/bash
+# Reuse the frozen compiler cache but test the current checkout, including ordinary builds.
+set -euo pipefail
+docker run --rm --network none -v "$PWD:/src:ro" -v velox04m4:/work "$(cat tools/04-m0/builder.id)" bash -ec '
+cd /work
+cp -R /src/{Cargo.toml,Cargo.lock,services,tests,shell} .
+cp -R /src/tools/03-m3/verifier/. verifier/
+(cd verifier && cargo test --release --frozen && cargo test --release --frozen --features replay-test)
+cargo test --release --frozen -p velox-shell --bin counter --bin desktop
+cargo test --release --frozen -p velox-shell --features web-test,touch-test --bin counter --bin desktop'

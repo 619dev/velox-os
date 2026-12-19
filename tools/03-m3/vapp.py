@@ -166,7 +166,7 @@ def manifest(data):
     p = v["permissions"]
     require(
         type(p) is list
-        and all(x in ["camera.capture", "files.pick"] for x in p)
+        and all(x in ["camera.capture", "files.pick", "battery.read", "sensors.accelerometer"] for x in p)
         and len(set(p)) == len(p)
         and v["origins"] == [],
         INVALID,

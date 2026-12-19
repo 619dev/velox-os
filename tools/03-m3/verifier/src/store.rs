@@ -448,6 +448,7 @@ pub(super) fn run(args: &[String]) -> Check<()> {
 
 const ACTIVE: &str = "/run/vapp/active";
 fn stop() -> Check<()> {
+    data::reset();
     erase(Path::new(ACTIVE))?;
     let mut stream = UnixStream::connect("/run/velox-tasks/control").disk()?;
     stream

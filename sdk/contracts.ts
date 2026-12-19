@@ -52,3 +52,27 @@ export const examples = {
   "files.read": { handle: "opaque", offset: 0, length: 1024 },
   "files.release": { handle: "opaque" },
 } satisfies { [K in keyof DataOperations]: DataOperations[K][0] };
+
+export type Source = "Linux" | "Controlled";
+export type DeviceGrant = { handle: string; source: { battery: Source; sensor: Source } };
+export type BatterySnapshot = {
+  generation: number; percent: number; powered: -1 | 0 | 1;
+  state: "Charging" | "Discharging" | "Full" | "Idle" | "Unknown";
+  at: string; age: string; expired: boolean;
+};
+export type Acceleration = {
+  generation: number; sequence: number; at: string; accuracy: number;
+  x: number; y: number; z: number;
+};
+export type Rate = 10 | 25 | 50;
+export type Stream = { stream: string; hz: Rate; generation: number };
+type Access = { handle: string };
+type Subscription = Access & { stream: string };
+export interface DeviceOperations {
+  "device.request": [Record<string, never>, DeviceGrant];
+  "battery.snapshot": [Access, BatterySnapshot];
+  "sensors.subscribe": [Access & { hz: Rate }, Stream];
+  "sensors.drain": [Subscription, { frames: Acceleration[]; lost: number }];
+  "sensors.cancel": [Subscription, null];
+  "device.release": [Access, null];
+}

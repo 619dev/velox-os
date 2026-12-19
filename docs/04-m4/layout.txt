@@ -1,0 +1,25 @@
+[   74.814711] desktop[431]: desktop page=Home night=true probe=false
+[   75.802517] desktop[431]: desktop page=Home night=true probe=false
+[   75.957371] desktop[431]: desktop page=Home night=true probe=false
+[   76.542299] desktop[431]: desktop page=Home night=true probe=false
+[   76.877991] desktop[431]: desktop page=Home night=true probe=false
+[   78.466493] desktop[431]: desktop page=Home night=true probe=false
+[   78.666814] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[   78.937629] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[   87.201832] desktop[431]: desktop page=Home night=true probe=false
+[   90.984238] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[   92.618914] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[   93.755147] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[   96.237849] taskd[570]: Draft frame turn=0 field=0 shown=true composing=false secure=false
+[   96.802293] taskd[570]: Draft frame turn=0 field=0 shown=true composing=false secure=false
+[  100.230166] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[  100.740958] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[  103.242762] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[  104.158529] taskd[570]: V5 native prompt device.request.test
+[  104.165179] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[  104.627036] taskd[570]: Draft frame turn=0 field=0 shown=false composing=false secure=false
+[  105.773488] compositor[428]: M1 rotate rev=2 turn=1
+[  105.934937] desktop[431]: desktop page=Home night=true probe=false
+[  105.947651] taskd[570]: Draft frame turn=1 field=0 shown=false composing=false secure=false
+[  106.651498] taskd[570]: Draft frame turn=1 field=0 shown=false composing=false secure=false
+[  115.310163] reboot: Power down
