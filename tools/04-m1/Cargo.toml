@@ -1,0 +1,10 @@
+[workspace]
+[package]
+name="velox-ipc"
+edition="2021"
+version="0.1.0"
+rust-version="1.85"
+[dependencies]
+zbus="=5.5.0"
+libc="0.2"
+serde="1"

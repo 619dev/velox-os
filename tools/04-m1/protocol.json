@@ -1,0 +1,7 @@
+{
+ "major":1, "minor":1, "max":65536,
+ "bytes":["major","minor","operation","flags"],
+ "le32":["id","instance","epoch","channel","budget_ms","target","length"],
+ "operations":["Hello","Echo","Snapshot","Hold","Cancel","Complete","Revoke"],
+ "status":["Ok","TooLarge","Malformed","Version","Invalid","Timeout","Denied","Stale","Duplicate","Handshake","Busy","Cancelled","Gone"]
+}

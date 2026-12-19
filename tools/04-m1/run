@@ -1,0 +1,36 @@
+#!/bin/bash
+# Run in the repo root, after preparing the verified M0 inputs and cargo vendor.
+set -euo pipefail
+d="$PWD/out/04m1"
+t="$PWD/tools/04-m1"
+image=$(cat tools/04-m0/builder.id)
+test -s "$d/config"
+test -d "$d/vendor"
+test ! -e "$d/serial.log"
+(
+    cd "$t"
+    shasum -a 256 -c inputs.sha256
+    python3 generate.py
+    ../../sdk/node_modules/.bin/tsc --noEmit --strict --allowImportingTsExtensions --target es2022 --module esnext contract.ts
+    node vectors.mjs >"$d/ts.log"
+)
+docker run --rm --network none -v "$t:/src:ro" -v "$d:/out" "$image" bash -ec '
+    mkdir -p /out/work/.cargo
+    cd /out/work
+    cp -r /src/. .
+    for i in 60001 60002 60003;do
+        echo "ipc$i:x:$i:$i::/:/usr/sbin/nologin" >> /etc/passwd
+    done
+    cp bus.conf /bus.conf
+    sed "s@../../out/04m1@/out@" /out/config >.cargo/config.toml
+    export CARGO_TARGET_DIR=/out/target SMOKE=1
+    cargo build --release --frozen
+    cargo test --release --frozen -- --nocapture
+    cp /out/target/release/velox-ipc /ipc
+    for mode in unix bus;do timeout 40 /ipc "$mode" run;done
+' >"$d/smoke.log" 2>&1
+grep '^VECTOR ' "$d/smoke.log" | cmp - "$d/ts.log"
+docker run --rm --network none -v "$t:/tools:ro" -v "$PWD/tools/04-m0:/base:ro" \
+    -v "$PWD/out/04m0/source:/src:ro" -v "$PWD/out/04m0/kit:/kit:ro" \
+    -v "$d:/out" "$image" bash /tools/guest >"$d/guest.log" 2>&1
+python3 "$t/report.py" "$d" "$d/report"
