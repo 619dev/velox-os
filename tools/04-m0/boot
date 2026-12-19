@@ -1,0 +1,38 @@
+set -euo pipefail
+cd /work
+export PYTHONPATH=/proof/kit VELOX_QMP=/work/control VELOX_PROOF=/proof/$CASE
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+debugfs -w -R 'rm /etc/developer.json' root.raw
+debugfs -w -R "write /public/$policy.json /etc/developer.json" root.raw
+debugfs -R 'cat /etc/developer.json' root.raw |cmp - /public/$policy.json
+e2fsck -fn root.raw
+mkdir media seed
+i=0
+for x in $packages;do i=$((i+1));cp /public/$x.vapp media/$i.vapp;done
+truncate -s 32M import.raw
+mkfs.ext4 -q -m0 -d media import.raw
+if [[ $previous == blank ]];then
+ python3 -B /proof/kit/volume.py init
+ truncate -s 256M data.raw
+ mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+else
+ cp --sparse=always /proof/$previous/data.raw data.raw
+fi
+sha256sum root.raw /public/$policy.json media/* data.raw
+ln -s "$VELOX_PROOF/serial.log" serial.log
+source /proof/kit/qemu
+! grep -E 'Kernel panic|W1 engine failure|reason=ui-timeout|layout timed out|EXT4-fs error|Scheduled restart job' serial.log || exit 1
+e2fsck -fn data.raw
+debugfs -R 'cat /state' data.raw |python3 -c '
+import sys,json,hashlib,pathlib
+h,b=sys.stdin.buffer.read().split(b"\n",1)
+assert hashlib.sha256(b).hexdigest()==h.decode()
+s=json.loads(b)
+print("state",h.decode(),s["seq"],s["dev"])
+for k,a in s["apps"].items():
+ print(k,a["version"],a["signer"],a["hash"])
+ assert any(hashlib.sha256(x.read_bytes()).hexdigest()==a["hash"] for x in pathlib.Path("/public").glob("*.vapp"))'
+cp --sparse=always data.raw "$VELOX_PROOF/"
+sha256sum data.raw "$VELOX_PROOF"/*.log
+echo PASS "$CASE"

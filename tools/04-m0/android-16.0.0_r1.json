@@ -1,0 +1,7 @@
+{
+  "hardware/interfaces": "5688f7eb1e117ed26e642a695de300b7683acb87",
+  "frameworks/base": "99b01a65cc4c104933788b3143285ab6bae65827",
+  "frameworks/native": "2827a4a16b0340ecd07c2d5a6c89991799b362bb",
+  "system/tools/aidl": "5bde6fcffe8e3ac6feca449f7bc3502eed5fc0f5",
+  "system/libvintf": "2ef218d3586bbef90c2f0c14bbda901c7d60460a"
+}

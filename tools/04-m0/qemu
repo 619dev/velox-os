@@ -1,0 +1,11 @@
+timeout 3600 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 -accel tcg -cpu cortex-a57 -smp 2 -m 3072 -nic none -monitor none -serial file:"/work/serial.log" -display none -qmp unix:"$VELOX_QMP",server=on,wait=off \
+-drive if=none,id=root,file=/work/root.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+-drive if=none,id=data,file=data.raw,format=raw -device virtio-blk-pci,drive=data,serial=velox-data -drive if=none,id=media,format=raw,file=import.raw,readonly=on -device virtio-blk-pci,drive=media,serial=velox-import \
+-device virtio-gpu-pci,xres=720,yres=1440 -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel \
+-kernel "/work/Image" -initrd "/work/initrd.img" -append "video=Virtual-1:720x1440@60e console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console systemd.unit=multi-user.target" &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+    python3 -Bu /proof/kit/run.py >"$VELOX_PROOF/host.log" 2>&1
+    wait "$pid"
+    trap - EXIT
+    grep -q 'reboot: Power down' serial.log

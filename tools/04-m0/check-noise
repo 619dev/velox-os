@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+rustc -O /tools/noise.rs -o noise
+cat >noise.service <<'UNIT'
+[Unit]
+After=systemd-user-sessions.service
+[Service]
+Type=simple
+ExecStart=/noise
+StandardOutput=journal+console
+ExecStartPost=/bin/true
+ExecStopPost=/usr/bin/systemctl --no-block poweroff
+UNIT
+debugfs -w -R 'write noise /noise' root.raw
+debugfs -w -R 'write noise.service /etc/systemd/system/noise.service' root.raw
+mkdir seed
+python3 -B /kit/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp
+sed '/^pid=/,$d' /tools/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=noise.service systemd.unit=/;s/timeout 3600/timeout 240/' >launch
+bash launch || { tail -40 serial.log; exit 1; }
+grep 'M0 .* ns n=' serial.log
+grep 'reboot: Power down' serial.log

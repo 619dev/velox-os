@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+lock=$PWD/tools/04-m0/android.sha256
+d=$PWD/out/04m0
+cd "${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+shasum -a 256 -c "$lock"
+n=ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin
+i=$d/aosp/android-16.0.0_r1/hardware/interfaces/health/aidl
+build-tools/36.0.0/aidl --lang=rust --structured --stability=vintf -I"$i" -o "$d/generated" "$i/android/hardware/health/BatteryCapacityLevel.aidl"
+test -s "$d/generated/android/hardware/health/BatteryCapacityLevel.rs"
+"$n/clang" --target=aarch64-linux-android35 -x c - -landroid -lbinder_ndk -o "$d/probe" <<'C'
+#include <android/sensor.h>
+#include <android/binder_ibinder.h>
+int probe(AIBinder *binder) {
+    return ASensorManager_getInstanceForPackage("org.velox.probe") && AIBinder_isAlive(binder);
+}
+int main(void) { return 0; }
+C
+file "$d/probe" | grep 'ARM aarch64'
+"$n/llvm-readelf" -d "$d/probe" >"$d/needed.txt"
+grep -F 'libbinder_ndk.so' "$d/needed.txt"
+grep -F 'libandroid.so' "$d/needed.txt"

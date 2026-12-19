@@ -1,0 +1,5 @@
+0e8bb380b1993eac9d2433a05d92a33035971cd25542b1c36b3537ddd6defe94  platform-tools/adb
+c422770a410e509659423b290aedd5ea8997c04033df3db2b86d9d6cd1688da3  build-tools/36.0.0/aidl
+d9eb9da824d9e247a352f570f01e1169e725b2954bca9e283a71786c59b59f9a  platforms/android-36/android.jar
+ef439b6a8d1cb910ffdb82572a31ed65a49623b0237d4512cf4dfb0ed02f7046  ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang
+055a649068ce4ce63fc740d73963f89966d8f624ab377f62eae172b3685d04b5  ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld.lld

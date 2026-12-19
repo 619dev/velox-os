@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/04m0
+t=$PWD/tools/04-m0
+(cd "$d"; shasum -a 256 -c "$t/rc2.sha256")
+mkdir "$d"/{source,public,kit,blank}
+tar xzf "$d/system.tar.gz" -C "$d/source" Image initrd.img root.raw SHA256SUMS
+tar xzf "$d/system.tar.gz" -C "$d/kit" volume.py
+cp "$t"/{boot,qemu,run.py} tools/m3/display.py "$d/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
+cp "$d"/check-kit.*/developer/examples/developer.json "$d/public/sample.json"
+cp "$d"/check-kit.*/developer/examples/public/1.vapp "$d/public/notes.vapp"
+export policy=sample packages=notes previous=blank
+for CASE in write read; do
+    export CASE
+    mkdir "$d/$CASE"
+    docker run --rm --network none -v "$d/source:/src:ro" -v "$d/public:/public:ro" \
+        -v "$d/kit:/proof/kit:ro" -v "$d/$CASE:/proof/$CASE" -v "$d/$previous:/proof/$previous:ro" \
+        -e CASE -e policy -e previous -e packages "$(cat "$t/builder.id")" \
+        bash /proof/kit/boot >"$d/$CASE.log" 2>&1
+    previous=$CASE
+done

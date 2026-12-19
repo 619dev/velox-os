@@ -1,0 +1,69 @@
+04-00 / v0.3.0-rc.2 / ARM64
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  Image
+ea4c4d1bb18f49423068e83d1c3b51b3f3953aeb29ab88e9c363e3c978afc899  initrd.img
+2c079823083b29990c036d1a26252329aa71c95298891672e64177d169cbfe09  root.raw
+docs.check 154
+evidence.check 78
+integrity.log 2953
+kit.log 0899229037a125f79b7198d984be8e8bdc2626f477b6e21b3d1266c0b1f46f24
+kit author check PASS
+rust.log f6e8f19f69067a1b9e809ab3a33ab38eae642802fbb90a7669a0d8ac49ba8680
+passed 37
+gtk/gtk-1.log ea8c76bd23e0e3a8c69cad6aabc7b325b191c1c4173f4040714ffaa7730dd2da
+[   82.103669] desktop[408]: desktop page=Locked night=false probe=false
+[   82.319873] desktop[408]: desktop keyboard focus acquired
+[   83.635137] desktop[408]: desktop page=Home night=false probe=false
+[   98.249355] reboot: Power down
+gtk/gtk-2.log a919901d3dcfa8525874ed3e79a0cf138e8bcde778e59bb25aced4c3246682c2
+[   48.767389] desktop[406]: desktop page=Locked night=false probe=false
+[   48.854082] desktop[406]: desktop keyboard focus acquired
+[   49.838552] desktop[406]: desktop page=Home night=false probe=false
+[   60.336877] reboot: Power down
+gtk volume a8ed8237afcccffac4358c40f3c61d6e1ab0c47c1649889185fda65d3d8e3736
+headless/1.log f3eccca86ff8eba79709eb8f6ff89713cacb2d4ef36739f51ff4457a876c6855
+[   39.798413] desktop[411]: desktop page=Locked night=false probe=false
+[   39.850903] desktop[411]: desktop keyboard focus acquired
+[   40.666697] desktop[411]: desktop page=Home night=false probe=false
+[   45.258589] reboot: Power down
+headless/2.log b1bd3991252e4baeba4863777d0b3eb2ff4a281254516386fe5ae64e4a780bdc
+[   49.551651] desktop[405]: desktop page=Locked night=false probe=false
+[   49.663001] desktop[405]: desktop keyboard focus acquired
+[   50.078834] desktop[405]: desktop page=Home night=false probe=false
+[   55.129908] reboot: Power down
+headless volume 597a0f1bffdd96ebdfa7ef4b469ae4843c5beb18f318e88a30af186415d983b8
+gtk.log c136a66d9f892ba47b34ba64d015ff9c122ec397ab5b49f0fbc4d805d3b4f109
+PASS GTK boot 1
+PASS persistent volume and marker
+PASS GTK boot 2
+headless.log 905dde54246b32b132b1cab93c2f844b3a4f7a7d337530bc262759160e69b605
+PASS boot 1
+PASS boot 2
+write/serial.log ba30b83af4c84af3d842177eb3b8924af3a2c895e23d48a9e5712fac25b4f6af
+[   68.142957] vappd[430]: V4 verified installed id="org.example.notes" version=1
+[   86.182407] vappd[396]: V5 storage.get OK
+[  102.023440] taskd[550]: W1 DOM verified view=720x476 preedit=false selection=false scroll=0 dark=false utf16=2 emoji=false
+[  102.718680] vappd[396]: V5 storage.commit OK
+[  115.692110] reboot: Power down
+write.log 1a0f0d8e728274beb1bcf22e2abd85504c70aba9b00a6142301fc67cdab516e3
+state ea703f75434f251f630275e3908d12e101693cf13cf09c0116e42f0491f3a154 1 True
+dev-org.example.notes 1 dd51b39857111c27d16f8a557294ba5a0dcd3d596e446effe07796bfb482c776 e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499
+PASS write
+write data.raw eaeee91f42f7b57009b2927e99950fe9f833c31986215815d73ff81c2c798e13 adecfeb3cb695848d297f374d8bb9eb3324a2f28cb110afd07a0988ffd3c3053
+write png f0165bddc93b074cda773dfb4cabe0469ca66cf282a01fc8a664740bf1f75a8d
+read/serial.log 79ccd4bdc8636707cadb54b05da1a3a7feaffc691443c13e43441f1bff277960
+[   89.577480] taskd[420]: V4 verified installed id="org.example.notes" version=1
+[   91.749383] vappd[396]: V5 storage.get OK
+[  101.009810] taskd[420]: W1 DOM verified view=720x476 preedit=false selection=false scroll=0 dark=false utf16=2 emoji=false
+[  109.519462] reboot: Power down
+read.log 5cd96dbe31c51991eb070107d23312a4c938b9ef17da97b7cc5fa44ae34ff7e4
+state ea703f75434f251f630275e3908d12e101693cf13cf09c0116e42f0491f3a154 1 True
+dev-org.example.notes 1 dd51b39857111c27d16f8a557294ba5a0dcd3d596e446effe07796bfb482c776 e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499
+PASS read
+read data.raw adecfeb3cb695848d297f374d8bb9eb3324a2f28cb110afd07a0988ffd3c3053 e600f54c1d8e39c19b9ed296352007a1a1d90b62cabbd5c8687d51f892106a1a
+read png 6a3776132bc3f9c21fbd127824b4b3e1a14b8ed760e8344ad070019fac52182d
+[   58.733350] noise[340]: M0 clock ns n=10000 min=416 p50=544 p95=704 p99=1040 max=392208
+[   60.345327] noise[340]: M0 wake_excess ns n=1000 min=235088 p50=533008 p95=997088 p99=1449424 max=3132832
+[   60.352872] noise[340]: M0 clock ns n=10000 min=416 p50=576 p95=752 p99=1360 max=1600304
+[   61.947885] noise[340]: M0 wake_excess ns n=1000 min=286960 p50=535120 p95=898912 p99=1236208 max=1827248
+[   61.953746] noise[340]: M0 clock ns n=10000 min=416 p50=576 p95=720 p99=1216 max=302288
+[   63.560958] noise[340]: M0 wake_excess ns n=1000 min=202080 p50=537280 p95=963248 p99=1351248 max=3595040

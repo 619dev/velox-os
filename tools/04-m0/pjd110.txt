@@ -1,0 +1,62 @@
+model PJD110
+ro.build.version.release 16
+ro.build.version.sdk 36
+ro.vendor.api_level 34
+ro.product.cpu.abi arm64-v8a
+ro.soc.model SM8650
+kernel 6.1.174 Enforcing uid 2000
+vendor parsed 78 listed 78
+xml android.hardware.audio hidl implicit @7.1::IDevicesFactory/default
+xml android.hardware.audio.effect hidl implicit @7.0::IEffectsFactory/default
+xml android.hardware.camera.provider aidl 2 ICameraProvider/vendor_qti/0
+xml android.hardware.gnss aidl 3 IGnss/default
+xml android.hardware.graphics.allocator aidl implicit IAllocator/default
+xml android.hardware.graphics.composer3 aidl 2 IComposer/default
+xml android.hardware.graphics.mapper hidl implicit @4.0::IMapper/default
+xml android.hardware.health aidl 4 IHealth/default
+xml android.hardware.radio.config aidl 2 IRadioConfig/default
+xml android.hardware.radio.data aidl 2 IRadioData/slot1 IRadioData/slot2
+xml android.hardware.radio.messaging aidl 2 IRadioMessaging/slot1 IRadioMessaging/slot2
+xml android.hardware.radio.modem aidl 2 IRadioModem/slot1 IRadioModem/slot2
+xml android.hardware.radio.network aidl 2 IRadioNetwork/slot1 IRadioNetwork/slot2
+xml android.hardware.radio.sap aidl implicit ISap/slot1 ISap/slot2
+xml android.hardware.radio.sim aidl 2 IRadioSim/slot1 IRadioSim/slot2
+xml android.hardware.radio.voice aidl 2 IRadioVoice/slot1 IRadioVoice/slot2
+xml android.hardware.sensors aidl 3 ISensors/default
+xml android.hardware.vibrator aidl 2 IVibrator/default
+odm parsed 18 listed 18
+system parsed 11 listed 11
+system_ext parsed 3 listed 3
+product parsed 0 listed 0
+service list output
+visible android.hardware.camera.provider.ICameraProvider/vendor_qti/0
+visible android.hardware.gnss.IGnss/default
+visible android.hardware.graphics.allocator.IAllocator/default
+visible android.hardware.graphics.composer3.IComposer/default
+visible android.hardware.health.IHealth/default
+visible android.hardware.radio.config.IRadioConfig/default
+visible android.hardware.radio.data.IRadioData/slot1
+visible android.hardware.radio.data.IRadioData/slot2
+visible android.hardware.radio.messaging.IRadioMessaging/slot1
+visible android.hardware.radio.messaging.IRadioMessaging/slot2
+visible android.hardware.radio.modem.IRadioModem/slot1
+visible android.hardware.radio.modem.IRadioModem/slot2
+visible android.hardware.radio.network.IRadioNetwork/slot1
+visible android.hardware.radio.network.IRadioNetwork/slot2
+visible android.hardware.radio.sap.ISap/slot1
+visible android.hardware.radio.sap.ISap/slot2
+visible android.hardware.radio.sim.IRadioSim/slot1
+visible android.hardware.radio.sim.IRadioSim/slot2
+visible android.hardware.radio.voice.IRadioVoice/slot1
+visible android.hardware.radio.voice.IRadioVoice/slot2
+visible android.hardware.sensors.ISensors/default
+visible android.hardware.vibrator.IVibrator/default
+lshal -i unavailable
+Service battery: found
+Service batteryproperties: found
+Service sensorservice: found
+Service vibrator_manager: found
+Service audio: found
+Service media.camera: found
+Service location: found
+Service phone: found

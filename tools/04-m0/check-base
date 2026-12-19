@@ -1,0 +1,28 @@
+#!/bin/bash
+# Run from the repository root with the five downloaded assets in out/04m0.
+set -euo pipefail
+export M7_OUT=04m0
+d=$PWD/out/$M7_OUT
+t=$PWD/tools/04-m0
+export M7_BUILDER=$(cat "$t/builder.id")
+shasum -a 256 -c "$t/inputs.sha256"
+python3 "$t/verify-vendor.py"
+(
+    cd "$d"
+    shasum -a 256 -c "$t/rc2.sha256"
+    shasum -a 256 -c SHA256SUMS
+    tar xzf review.tar.gz
+    tar xzf evidence.tar.gz
+    for dir in docs evidence; do
+        (cd "$dir"; shasum -a 256 -c SHA256SUMS >"../$dir.check")
+    done
+)
+mkdir "$d/gtk" "$d/build"
+sandbox-exec -p '(version 1)(allow default)(deny network*)' tools/03-m7/check-kit >"$d/kit.log" 2>&1
+docker run --rm --network none -v "$PWD:/src:ro" -v "$d/build:/proof" "$M7_BUILDER" \
+    bash -ec 'bash /src/tools/03-m3/compile; bash /src/tools/03-m1/compile' >"$d/rust.log" 2>&1
+docker run --rm --network none -v "$PWD/tools/03-m7/check-gtk:/check-gtk:ro" \
+    -v "$d/system.tar.gz:/system.tar.gz:ro" -v "$d/gtk:/proof" "$M7_BUILDER" \
+    timeout 600 xvfb-run -a -s "-screen 0 1280x1800x24" bash /check-gtk >"$d/gtk.log" 2>&1
+tools/03-m7/check-system headless >"$d/headless.log" 2>&1
+cmp "$d/headless/1.sha256" "$d/headless/2.sha256"
