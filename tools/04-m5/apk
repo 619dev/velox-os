@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+export PATH=$sdk/build-tools/36.0.0:$sdk/platform-tools:$PATH
+jar=$sdk/platforms/android-36/android.jar
+root=$PWD/tools/04-m5
+out=$PWD/out/04m5
+mkdir -p "$out"
+cd "$out"
+test -e lab.jks || keytool -genkeypair -keystore lab.jks -alias lab -storepass changeit -keypass changeit -keyalg RSA -dname CN=Disposable -validity 3
+build(){
+ local id=$1 dir
+ dir=$(mktemp -d "$out/build.XXXXXX")
+ cd "$dir"
+ mkdir classes
+ cat >AndroidManifest.xml <<XML
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$id">
+<uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36"/>
+$2
+</manifest>
+XML
+ shift 2
+ aapt2 link -I "$jar" --manifest AndroidManifest.xml -o unsigned.apk
+ javac -source 17 -target 17 -classpath "$jar" -d classes "$@"
+ jar cf code.jar -C classes .
+ d8 --lib "$jar" --min-api 35 code.jar
+ zip -q unsigned.apk classes.dex
+ if [[ $id == org.velox.m5* ]]; then
+   cp -R "$out/lib" .
+   zip -qr unsigned.apk lib
+ fi
+ zipalign 4 unsigned.apk aligned.apk
+ apksigner sign --ks "$out/lab.jks" --ks-pass pass:changeit --out "$out/$id.apk" aligned.apk
+}
+if [[ ${1:-} == phone ]];then
+ build org.velox.motionlab '<uses-permission android:name="android.permission.INTERNET"/>
+ <application android:allowBackup="false"><activity android:name=".Collector" android:exported="true" android:excludeFromRecents="true" android:screenOrientation="portrait"/></application>' "$root/Collector.java"
+ exit
+fi
+mkdir -p lib/arm64-v8a
+rustc +stable --edition=2021 --crate-type cdylib --target aarch64-linux-android -C linker="$sdk/ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/aarch64-linux-android35-clang" "$root/server.rs" -o lib/arm64-v8a/libreading.so
+for v in 1 2;do
+ cd "$out"
+ mkdir -p v$v
+ aidl -I"$root/v$v" --lang=java --structured --version=$v --min_sdk_version=35 -o v$v "$root/v$v/org/velox/lab/IReading.aidl"
+ build org.velox.m5v$v '<queries><package android:name="org.velox.m5v1"/><package android:name="org.velox.m5v2"/></queries>
+ <application android:allowBackup="false" android:debuggable="true">
+ <service android:name="org.velox.lab.Server" android:process=":reader" android:exported="true"/>
+ <activity android:name="org.velox.lab.Client" android:exported="true"/></application>' "$out/v$v/org/velox/lab/IReading.java" "$root/Server.java" "$root/Client.java"
+done

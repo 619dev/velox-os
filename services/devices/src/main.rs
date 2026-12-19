@@ -27,6 +27,8 @@ mod transport {
 mod hal;
 mod linux;
 #[cfg(feature = "diagnostic")]
+mod phone;
+#[cfg(feature = "diagnostic")]
 mod probe;
 mod proxy;
 mod runtime;
@@ -415,6 +417,10 @@ fn serve(d: Device) -> Result<()> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
+    #[cfg(feature = "diagnostic")]
+    if args.get(1).map(String::as_str) == Some("phone") {
+        return phone::listen();
+    }
     if args.get(1).map(String::as_str) == Some("proxy") {
         return proxy::run();
     }

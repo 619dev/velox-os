@@ -27,6 +27,9 @@ impl Runtime {
         #[cfg(feature = "diagnostic")]
         {
             use std::path::Path;
+            if Path::new("/etc/velox-phone").exists() {
+                return Box::new(crate::phone::Phone(self.service.key));
+            }
             if Path::new(&format!("/run/missing-{}", self.service.key)).exists() {
                 return Box::new(Controlled(false));
             }
@@ -81,6 +84,19 @@ impl Runtime {
     pub fn tick(&mut self) {
         if self.checked.elapsed().as_millis() >= 250 {
             self.refresh()
+        }
+        #[cfg(feature = "diagnostic")]
+        if self.hub.active()
+            && self
+                .hub
+                .device
+                .as_ref()
+                .is_some_and(|d| d.source == Source::Phone)
+        {
+            if let Err(e) = crate::phone::Phone("sensor").pump(&mut self.hub) {
+                self.update(Err(e))
+            }
+            return;
         }
         if self.hub.due(self.now()) {
             let generation = self.hub.generation;

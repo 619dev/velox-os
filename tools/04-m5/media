@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+dir=$PWD/out/04m5
+mkdir -p "$dir/media" "$dir/sdk/notes"
+cp sdk/{core,contracts}.ts sdk/tsconfig.json "$dir/sdk/"
+cp sdk/motion/* "$dir/sdk/notes/"
+cp tools/04-m5/session.ts "$dir/sdk/notes/"
+cp sdk/notes/index.html "$dir/sdk/notes/"
+if [[ ! -L $dir/sdk/node_modules ]];then ln -s "$PWD/sdk/node_modules" "$dir/sdk/node_modules";fi
+sed '/^  await build/i\
+  if (!["5","6"].includes(id)) continue;
+' sdk/notes/build.mjs |sed 's@../../out/03m6/dist/@../../dist/@' >"$dir/sdk/notes/build.mjs"
+(cd "$dir/sdk" && node_modules/.bin/tsc --noEmit && node notes/build.mjs)
+sed "s/04m4/04m5/g" tools/04-m4/sign.py |out/03m3/venv/bin/python -B
+shasum -a 256 "$dir"/media/*.vapp

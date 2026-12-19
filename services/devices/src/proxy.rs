@@ -7,6 +7,7 @@ struct Client {
     epoch: u32,
     ch: u32,
     n: u32,
+    phone: Option<u64>,
 }
 impl Client {
     fn new(d: Device) -> Result<Self> {
@@ -38,6 +39,7 @@ impl Client {
             epoch,
             ch: wire::word(&r, 4),
             n: 1,
+            phone: None,
         })
     }
     fn call(&mut self, op: &str, id: u64, hz: u32) -> Result<Message> {
@@ -53,8 +55,14 @@ impl Client {
         Ok(msg)
     }
     fn source(&mut self) -> Result<String> {
-        let (v, _, source, status, _, _): (u32, String, String, String, u64, Vec<u32>) =
+        let (v, _, source, status, generation, _): (u32, String, String, String, u64, Vec<u32>) =
             self.call("Capabilities", 0, 0)?.body().deserialize()?;
+        #[cfg(feature = "diagnostic")]
+        if v == 1 && status == "Ready" && source == "Phone" {
+            self.phone = Some(generation);
+            return Ok(source);
+        }
+        let _ = generation;
         if v != 1 || status != "Ready" || !matches!(source.as_str(), "Linux" | "Controlled") {
             return Err("absent".into());
         }
@@ -82,6 +90,9 @@ pub fn run() -> Result<()> {
             "battery" => {
                 let (g, p, on, state, t, age, expired): (u64, i32, i32, String, u64, u64, bool) =
                     battery.call("Battery", 0, 0)?.body().deserialize()?;
+                if battery.phone.is_some_and(|n| n != g) {
+                    return Err("stale".into());
+                }
                 if !matches!(
                     state.as_str(),
                     "Charging" | "Discharging" | "Full" | "Idle" | "Unknown"
@@ -109,6 +120,9 @@ pub fn run() -> Result<()> {
                     .call("Subscribe", id, rate.parse()?)?
                     .body()
                     .deserialize()?;
+                if sensor.phone.is_some_and(|n| n != g) {
+                    return Err("stale".into());
+                }
                 id = token;
                 println!(r#"{{"hz":{hz},"generation":{g}}}"#)
             }

@@ -5,8 +5,8 @@ pub(super) use package::trial;
 mod access;
 mod bridge;
 use super::*;
-use base64::{Engine, engine::general_purpose::STANDARD};
-use serde_json::{Value, json};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Cursor, Read, Write},
     process::{ChildStdin, ChildStdout, Command, Stdio},
@@ -423,11 +423,13 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
     let mut current = None;
     #[cfg(feature = "web-test")]
     let mut probe = bridge::Probe::new()?;
+    let phone = cfg!(feature = "web-test") && std::path::Path::new("/etc/velox-phone").exists();
+    let mut painted = std::time::Instant::now();
     loop {
         if child.try_wait()?.is_some() {
             return Err("engine exit".into());
         }
-        match input.recv_timeout(Duration::from_millis(600)) {
+        match input.recv_timeout(Duration::from_millis(if phone { 120 } else { 600 })) {
             Ok(s) => {
                 #[cfg(feature = "web-test")]
                 match s.fault {
@@ -470,10 +472,12 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                             eprintln!("N6 test {t}");
                         }
                     }
-                    if pipe.bridge.repaint
+                    if (pipe.bridge.repaint
                         || (pipe.package.is_some()
-                            && pipe.eval("window.__veloxPaint?.()===true")? == true)
+                            && pipe.eval("window.__veloxPaint?.()===true")? == true))
+                        && (!phone || painted.elapsed() >= Duration::from_millis(900))
                     {
+                        painted = std::time::Instant::now();
                         pipe.bridge.repaint = false;
                         let img = pipe.render(s)?;
                         if output.send(Update::Paint(s.clone(), img)).is_err() {

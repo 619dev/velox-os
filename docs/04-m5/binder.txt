@@ -1,0 +1,23 @@
+--------- beginning of main
+client=1 server=2 version+deny+unknown=20 reads=100 ready=0
+client=2 server=1 version+deny+unknown=20 reads=100 ready=0
+death 1
+client=2 server=1 version+deny+unknown=1 reads=100 ready=1
+death 2
+client=2 server=1 version+deny+unknown=1 reads=100 ready=2
+death 3
+client=2 server=1 version+deny+unknown=1 reads=100 ready=3
+death 4
+client=2 server=1 version+deny+unknown=1 reads=100 ready=4
+death 5
+client=2 server=1 version+deny+unknown=1 reads=100 ready=5
+death 6
+client=2 server=1 version+deny+unknown=1 reads=100 ready=6
+death 7
+client=2 server=1 version+deny+unknown=1 reads=100 ready=7
+death 8
+client=2 server=1 version+deny+unknown=1 reads=100 ready=8
+death 9
+client=2 server=1 version+deny+unknown=1 reads=100 ready=9
+death 10
+client=2 server=1 version+deny+unknown=1 reads=100 ready=10

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+base=$PWD/out/04m5
+dir=$base/${1:?name}
+mkdir "$dir" "$dir/kit" "$dir/media"
+cp "$base/media/2.vapp" "$dir/media/1.vapp"
+cp tools/m3/display.py tools/03-m7/volume.py tools/04-m5/run.py "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+sed '/^sha256sum -c SHA256SUMS/r tools/04-m5/inject
+s/timeout 3600/timeout 10800/
+s/-nic none/-nic none -device virtio-serial-pci -chardev socket,id=phone,host=0.0.0.0,port=6425,server=on,wait=off -device virtserialport,chardev=phone,name=org.velox.phone/
+ /volume.py check/d' tools/03-m7/boot >"$dir/kit/boot"
+(umask 077; python3 -c 'import secrets;print(*[secrets.token_hex(32) for i in range(100)],sep="\n")' >"$dir/keys")
+docker run --rm -p 127.0.0.1:6425:6425 -e CASE=phone -e COUNT=1 -v "$PWD:/repo:ro" -v "$PWD/out/03m7/fixlab:/bundle:ro" -v "$dir:/proof" -v "$dir/media:/apps:ro" "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

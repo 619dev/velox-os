@@ -53,7 +53,7 @@ export const examples = {
   "files.release": { handle: "opaque" },
 } satisfies { [K in keyof DataOperations]: DataOperations[K][0] };
 
-export type Source = "Linux" | "Controlled";
+export type Source = "Linux" | "Controlled" | "Phone";
 export type DeviceGrant = { handle: string; source: { battery: Source; sensor: Source } };
 export type BatterySnapshot = {
   generation: number; percent: number; powered: -1 | 0 | 1;

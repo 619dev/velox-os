@@ -1,0 +1,14 @@
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+e6deda076dca2c24fee37252a0ecdfec00a770851198815f98b2d837ae2de288  /out/normal
+20e86544bbde9d291f8e2b86b480964b2f1ca35726e54f34c9db6c460e1a2e32  /out/diag
+lab1
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+VELOX_DATA: 28/65536 files (0.0% non-contiguous), 27073/262144 blocks
+2b310da58544d1a861faa78a0b51fc1c8e47ff13a8aa4126fb2d98e8565fc2d1  /proof/1/serial.log
+PASS phone 1 exit=0
+negative
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+VELOX_DATA: 28/65536 files (0.0% non-contiguous), 27073/262144 blocks
+a058c4149a3830f037986bab2dc8b433c846286aa76f18fa7f531b8836b4164b  /proof/1/serial.log
+PASS phone 1 exit=0

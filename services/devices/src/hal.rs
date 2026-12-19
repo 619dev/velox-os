@@ -18,6 +18,8 @@ pub enum Source {
     Linux,
     #[cfg(any(test, feature = "diagnostic"))]
     Controlled,
+    #[cfg(feature = "diagnostic")]
+    Phone,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
@@ -179,6 +181,17 @@ impl Hub {
     }
     pub fn release(&mut self, owner: &str) {
         self.streams.retain(|_, s| s.owner != owner)
+    }
+    #[cfg(feature = "diagnostic")]
+    pub fn forward(&mut self, seq: u64, at: u64, xyz: [f64; 3]) -> Result<()> {
+        if seq <= self.seq {
+            return Ok(());
+        }
+        self.seq = seq - 1;
+        for s in self.streams.values_mut() {
+            s.next = at;
+        }
+        self.publish(self.generation, at, xyz)
     }
     pub fn publish(&mut self, generation: u64, at: u64, xyz: [f64; 3]) -> Result<()> {
         if generation != self.generation {

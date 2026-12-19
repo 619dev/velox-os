@@ -1,0 +1,45 @@
+[   32.199247] velox-devices[337]: V45 ingress ready
+[   91.508066] velox-devices[337]: V45 paired 1
+[   91.555289] velox-devices[344]: V43 service=sensor generation=1 source=Some(Phone)
+[   91.681065] velox-devices[342]: V43 service=battery generation=1 source=Some(Phone)
+[   96.418692] vappd[413]: V5 decision DENIED
+[  104.036585] vappd[413]: V5 decision OK
+[  105.798726] taskd[567]: N6 test HAL React Live 1 291 325 35 40 1 0 78 1
+[  106.581066] taskd[567]: N6 test HAL React Live 1 291 345 55 40 1 0 78 1
+[  106.915624] taskd[567]: N6 test HAL React Live 1 291 355 65 40 1 0 78 1
+[  107.537636] taskd[567]: N6 test HAL React Live 1 291 368 78 40 1 0 78 1
+[  107.853307] taskd[567]: N6 test HAL React Live 1 291 377 87 40 1 0 78 1
+[  108.526262] taskd[567]: N6 test HAL React Live 1 291 391 101 40 1 0 78 1
+[  108.852517] taskd[567]: N6 test HAL React Live 1 291 399 109 40 1 0 78 1
+[  109.555509] taskd[567]: N6 test HAL React Live 1 291 413 123 40 1 0 78 1
+[  109.909800] taskd[567]: N6 test HAL React Live 1 291 424 134 40 1 0 78 1
+[  110.551333] taskd[567]: N6 test HAL React Live 1 291 437 147 40 1 0 78 1
+[  110.884769] taskd[567]: N6 test HAL React Live 1 291 447 157 40 1 0 78 1
+[  111.542639] taskd[567]: N6 test HAL React Live 1 291 460 170 40 1 0 78 1
+[  111.873450] taskd[567]: N6 test HAL React Live 1 291 470 180 40 1 0 78 1
+[  112.518223] taskd[567]: N6 test HAL React Live 1 291 484 194 40 1 0 78 1
+[  112.845690] taskd[567]: N6 test HAL React Live 1 291 492 202 40 1 0 78 1
+[  113.099149] velox-devices[337]: V45 closed 1 frames=500
+[  113.107149] velox-devices[337]: V45 rejected
+[  113.117359] velox-devices[344]: V43 service=sensor generation=2 source=None
+[  113.162309] velox-devices[342]: V43 service=battery generation=2 source=None
+[  113.722142] vappd[413]: V5 sensors.drain EXPIRED
+[  116.548197] velox-devices[337]: V45 paired 2
+[  116.688912] velox-devices[344]: V43 service=sensor generation=3 source=Some(Phone)
+[  116.835548] velox-devices[342]: V43 service=battery generation=3 source=Some(Phone)
+[  120.164362] velox-devices[342]: V43 service=battery generation=4 source=None
+[  120.319980] velox-devices[344]: V43 service=sensor generation=4 source=None
+[  121.328417] velox-devices[337]: V45 closed 2 frames=50
+[  122.179170] velox-devices[337]: V45 paired 3
+[  122.292035] velox-devices[342]: V43 service=battery generation=5 source=Some(Phone)
+[  122.439894] velox-devices[344]: V43 service=sensor generation=5 source=Some(Phone)
+[  124.353113] velox-devices[337]: V45 closed 3 frames=50
+[  124.415934] velox-devices[342]: V43 service=battery generation=6 source=None
+[  124.560574] velox-devices[344]: V43 service=sensor generation=6 source=None
+[  127.231025] velox-devices[337]: V45 paired 4
+[  127.279916] velox-devices[344]: V43 service=sensor generation=7 source=Some(Phone)
+[  127.445231] velox-devices[342]: V43 service=battery generation=7 source=Some(Phone)
+[  128.972577] velox-devices[337]: V45 closed 4 frames=40
+[  129.177356] velox-devices[344]: V43 service=sensor generation=8 source=None
+[  129.318972] velox-devices[342]: V43 service=battery generation=8 source=None
+[  133.268971] reboot: Power down

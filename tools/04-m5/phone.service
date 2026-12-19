@@ -1,0 +1,18 @@
+[Unit]
+Description=Velox disposable phone relay
+After=systemd-modules-load.service
+
+[Service]
+ExecStart=/usr/bin/velox-devices phone
+RuntimeDirectory=phone
+RuntimeDirectoryMode=0711
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=24M
+StandardOutput=journal+console
+StandardError=journal+console

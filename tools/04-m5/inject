@@ -1,0 +1,8 @@
+sed 's@\$bin/developer.json@/repo/out/04m5/developer.json@' /repo/tools/04-m4/inject >normal
+source normal
+{
+echo 'write /proof/keys /etc/velox-phone'
+echo 'set_inode_field /etc/velox-phone mode 0100400'
+echo 'write /repo/tools/04-m5/phone.service /etc/systemd/system/phone.service'
+echo 'symlink /etc/systemd/system/multi-user.target.wants/phone.service ../phone.service'
+} |debugfs -w -f - root.raw

@@ -1,0 +1,30 @@
+#!/bin/bash
+set -eu
+lab(){ "${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb" -s emulator-5586 "$@"; }
+[[ $(lab emu avd name|head -1) == M5 ]]
+cd out/04m5
+for v in 1 2;do lab install -r org.velox.m5v$v.apk;done
+start=$(lab shell date '+%m-%d\ %H:%M:%S.000')
+check(){
+ for i in {1..20};do
+  if lab logcat -T "$start" -d -s V45:I -v raw |grep -q "client=$v .*ready=$1$";then return;fi
+  sleep .3
+ done
+ exit 1
+}
+for v in 1 2;do
+ lab shell am start -W -n org.velox.m5v$v/org.velox.lab.Client
+ check 0
+ if [[ $v == 2 ]];then
+ for n in {1..10};do
+  pid=$(lab shell pidof org.velox.m5v1:reader)
+  [[ $pid =~ ^[0-9]+$ ]]
+  lab shell run-as org.velox.m5v1 kill -9 "$pid"
+  check "$n"
+ done
+ fi
+ lab shell am force-stop org.velox.m5v$v
+done
+lab logcat -T "$start" -d -s V45:I -v raw >binder.txt
+cat binder.txt
+for v in 1 2;do lab uninstall org.velox.m5v$v;done
