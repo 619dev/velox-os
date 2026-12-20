@@ -2,6 +2,7 @@
 use super::*;
 use std::{os::unix::process::CommandExt, thread};
 use zbus::blocking::connection::Builder;
+mod playback;
 type Info = (u64, u64, bool, u32);
 pub fn run(kind: Kind, args: &[String]) -> Result<()> {
     let action = &args[1];
@@ -43,6 +44,9 @@ pub fn run(kind: Kind, args: &[String]) -> Result<()> {
         thread::sleep(Duration::from_millis(150))
     };
     let (epoch, generation, online, _) = info;
+    if kind == Kind::Audio && action.starts_with("pcm") {
+        return playback::run(&c, info, args);
+    }
     let begin = |id: u64| -> Result<Token> {
         Ok(c.call_method(
             Some(name),

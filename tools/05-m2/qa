@@ -1,0 +1,41 @@
+set -Eeuo pipefail
+u=velox-resource@audio.service
+trap 'echo "M52 FAIL $LINENO"; ls -l /dev/snd; systemctl status "$u" --no-pager || true; systemctl poweroff --no-block' ERR
+probe(){ /usr/bin/velox-resources resource audio "$@"; }
+modprobe virtio_snd
+udevadm settle
+ls -l /dev/snd
+systemctl restart "$u"
+probe deny
+timeout 20 /usr/bin/velox-resources resource audio pcm-ref
+probe pcm-qa
+driver=$(readlink -f /sys/class/sound/card0/device/driver)
+dev=$(basename "$(readlink -f /sys/class/sound/card0/device)")
+echo "M52 route $driver $dev"
+pin(){
+ : >/run/token
+ /usr/bin/velox-resources resource audio pcm-start >/run/token &
+ pid=$!
+ for j in {1..150};do test -s /run/token && break;sleep .1;done
+ read -r id gen seq </run/token
+}
+release(){ kill -KILL "$pid";wait "$pid" 2>/dev/null || true; }
+for k in {1..20};do
+ pin
+ echo "$dev" >"$driver/unbind"
+ probe absent
+ echo "$dev" >"$driver/bind"
+ udevadm settle
+ probe pcm-return "$id" "$gen" "$seq"
+ release
+ echo "M52 rebind $k $gen"
+done
+pin
+systemctl kill --kill-whom=main --signal=KILL "$u"
+sleep 2
+probe pcm-return "$id" "$gen" "$seq"
+release
+echo "M52 recovery"
+probe pcm-long 1801
+echo "M52 PASS"
+systemctl poweroff --no-block

@@ -1,0 +1,2 @@
+SUBSYSTEM=="sound", KERNEL=="pcmC0D0p", OWNER="vaudio", GROUP="root", MODE="0600"
+SUBSYSTEM=="sound", KERNEL=="controlC0", OWNER="vaudio", GROUP="root", MODE="0600"

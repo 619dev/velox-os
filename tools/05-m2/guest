@@ -1,0 +1,50 @@
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+debugfs -R 'dump /etc/passwd passwd' root.raw
+for pair in vaudio:60014 vnetwork:60015 vcamera:60016 vrbus:60017;do
+    name=${pair%:*};id=${pair#*:}
+    if grep -Eq "^($name:|[^:]*:[^:]*:$id:)" passwd;then exit 1;fi
+    echo "$name:x:$id:65534::/:/usr/sbin/nologin" >>passwd
+done
+cat >qa.service <<'UNIT'
+[Unit]
+After=systemd-user-sessions.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /qa
+TimeoutStartSec=3200
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo 'write /svc/velox-resbus.conf /etc/velox-resbus.conf'
+ echo 'write /out/diagnostic /usr/bin/velox-resources'
+ echo 'write /out/normal /usr/bin/velox-normal'
+ echo 'write /tools/05-m2/qa /qa'
+ echo 'mkdir /etc/systemd/system/velox-resource@audio.service.d'
+ echo 'write /svc/audio.conf /etc/systemd/system/velox-resource@audio.service.d/native.conf'
+ echo 'write /svc/71-velox-audio.rules /etc/udev/rules.d/71-velox-audio.rules'
+ echo 'write qa.service /etc/systemd/system/qa.service'
+ for file in /svc/*.service /svc/*.target;do echo "write $file /etc/systemd/system/${file##*/}";done
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-resources.target ../velox-resources.target'
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+mkdir seed
+python3 -B /tools/03-m7/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q import.raw
+export VELOX_QMP=/work/qmp
+ln -s /proof/serial.log serial.log
+sed '/^pid=/,$d' /tools/04-m0/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=qa.service systemd.unit=/' >launch
+sed -i 's@-nic none@-nic none -audiodev wav,id=out,path=/work/output.wav,out.frequency=48000,out.channels=2 -device virtio-sound-pci,audiodev=out@' launch
+bash launch
+cp output.wav /proof/
+grep 'reboot: Power down' serial.log
+grep 'M52 PASS' serial.log
+e2fsck -fn data.raw

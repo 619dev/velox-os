@@ -10,6 +10,7 @@ use zbus::{
     zvariant::OwnedFd,
     Message,
 };
+mod audio;
 mod data;
 mod hal;
 #[cfg(feature = "diagnostic")]
@@ -68,14 +69,25 @@ impl Backend for Controlled {
         Ok(bytes.iter().map(|&b| u32::from(b)).sum())
     }
 }
+struct LinuxAudio;
+impl Backend for LinuxAudio {
+    fn present(&self) -> bool {
+        audio::present()
+    }
+}
 struct Service {
+    player: audio::Player,
     hub: Hub,
     backend: Box<dyn Backend>,
     conn: Connection,
 }
 impl Service {
     fn refresh(&mut self) {
-        self.hub.tick(self.backend.present(), Instant::now())
+        let online = self.backend.present();
+        if !online {
+            self.player.clear()
+        }
+        self.hub.tick(online, Instant::now())
     }
     fn dispatch(&mut self, m: Message) -> Result<()> {
         let h = m.header();
@@ -91,6 +103,7 @@ impl Service {
         {
             let (name, _, next): (String, String, String) = m.body().deserialize()?;
             if next.is_empty() {
+                self.player.gone(&name);
                 self.hub.gone(&name)
             }
             return Ok(());
@@ -112,7 +125,11 @@ impl Service {
             return Ok(());
         }
         let method = h.member().map(|x| x.as_str()).unwrap_or("");
-        self.hub.tick(self.backend.present(), Instant::now());
+        let online = self.backend.present();
+        if !online {
+            self.player.clear()
+        }
+        self.hub.tick(online, Instant::now());
         let body = m.body();
         macro_rules! parse {
             ($t:ty) => {
@@ -137,7 +154,34 @@ impl Service {
             };
         }
         let now = Instant::now();
+        let native = self.hub.kind == Kind::Audio && !cfg!(feature = "diagnostic");
         match method {
+            "Focus" if native => {
+                let (e, g) = parse!((u64, u64));
+                if !self.hub.online || (e, g) != (self.hub.epoch, self.hub.generation) {
+                    deny("Unavailable");
+                    return Ok(());
+                }
+                let t = checked!(self.player.focus(owner, e, g));
+                if self.conn.reply(&h, &t).is_err() {
+                    self.player.clear()
+                }
+            }
+            "Play" if native => {
+                let (t, size, n, fd) = parse!((Token, u32, u32, OwnedFd));
+                checked!(self.player.check(owner, t));
+                checked!(self.player.play(fd, size, n));
+                let _ = self.conn.reply(&h, &true);
+            }
+            "Pause" | "Resume" | "Stop" | "Revoke" | "Volume" | "Status" if native => {
+                let (t, v) = parse!((Token, u32));
+                checked!(self.player.check(owner, t));
+                if method != "Status" {
+                    checked!(self.player.control(method, v));
+                }
+                let _ = self.conn.reply(&h, &self.player.status());
+            }
+            "Begin" | "Write" if native => deny("Unsupported"),
             "Describe" => {
                 let _ = self.conn.reply(
                     &h,
@@ -145,7 +189,11 @@ impl Service {
                         self.hub.epoch,
                         self.hub.generation,
                         self.hub.online,
-                        self.hub.active(),
+                        if native {
+                            u32::from(self.player.running())
+                        } else {
+                            self.hub.active()
+                        },
                     ),
                 );
             }
@@ -208,8 +256,13 @@ pub fn run(args: &[String]) -> Result<()> {
     let epoch = u64::from_str_radix(&id[..16], 16)?;
     let (conn, rx) = register(BUS, name)?;
     let mut svc = Service {
+        player: audio::Player::default(),
         hub: Hub::new(kind, epoch),
-        backend: Box::new(Absent),
+        backend: if kind == Kind::Audio {
+            Box::new(LinuxAudio)
+        } else {
+            Box::new(Absent)
+        },
         conn,
     };
     #[cfg(feature = "diagnostic")]
@@ -225,7 +278,12 @@ pub fn run(args: &[String]) -> Result<()> {
     let mut beat = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
         svc.refresh();
-        match rx.recv_timeout(Duration::from_millis(100)) {
+        svc.player.pump();
+        match rx.recv_timeout(Duration::from_millis(if svc.player.running() {
+            10
+        } else {
+            100
+        })) {
             Ok(m) => svc.dispatch(m?)?,
             Err(mpsc::RecvTimeoutError::Timeout) => (),
             Err(_) => return Err("bus disconnected".into()),
