@@ -1,0 +1,27 @@
+set -euo pipefail
+mkdir seed
+python3 -B /tools/03-m7/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+ln -s /proof/serial.log serial.log
+cp /tls/* .
+cat velox.pem wrong.pem >trust.pem
+{
+ echo "write trust.pem /etc/velox-lab.pem"
+ echo "rm /usr/bin/velox-normal"
+ echo "write /out/lab /usr/bin/velox-normal"
+ echo "write /tools/05-m3/80-velox.network /etc/systemd/network/80-velox.network"
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+net=user,id=n,restrict=on
+for port in 8053 8054 8443 8444;do
+ printf '#!/bin/sh\nexec python3 /tools/05-m3/site.py %s\n' "$port" >"/work/f$port"
+ chmod +x "/work/f$port"
+ net="$net,guestfwd=tcp:10.0.2.100:$port-cmd:/work/f$port"
+done
+sed '/^pid=/,$d' /tools/04-m0/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=qa.service net.ifnames=0 systemd.unit=/' >launch
+sed -i "s@-nic none@-netdev $net -device virtio-net-pci,netdev=n,romfile=@" launch
+bash launch
+grep 'reboot: Power down' serial.log
+grep 'M53 PASS' serial.log
+e2fsck -fn data.raw

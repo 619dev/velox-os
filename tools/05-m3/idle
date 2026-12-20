@@ -1,0 +1,43 @@
+set -euo pipefail
+mkdir seed
+python3 -B /tools/03-m7/volume.py init
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+ln -s /proof/serial.log serial.log
+cat >idle-qa <<'QA'
+set -eu
+modprobe virtio_net
+udevadm settle
+systemctl start systemd-networkd
+networkctl reload
+networkctl reconfigure eth0
+sleep 5
+ip -4 route show default | grep 'via 10.0.2.2'
+systemctl is-active velox-resource@network
+test ! -e /etc/velox-lab.pem
+test ! -e /etc/velox-network.policy
+echo 'M53 idle start'
+sleep 60
+systemctl is-active velox-resource@network
+echo 'M53 idle end'
+# Positive control after observation, to an isolated virtual gateway only.
+printf 'VELOX53-CONTROL' >/dev/udp/10.0.2.2/39053
+sleep 2
+echo 'M53 capture control'
+systemctl poweroff --no-block
+QA
+{
+ echo "rm /usr/bin/velox-resources"
+ echo "write /out/normal /usr/bin/velox-resources"
+ echo "rm /qa"
+ echo "write idle-qa /qa"
+ echo "write /tools/05-m3/80-velox.network /etc/systemd/network/80-velox.network"
+} |debugfs -w -f - root.raw
+debugfs -R 'stat /etc/velox-lab.pem' root.raw 2>&1|grep 'File not found'
+if grep -aFq 'velox.test:8443' /out/normal;then exit 1;fi
+e2fsck -fn root.raw
+sed '/^pid=/,$d' /tools/04-m0/qemu | sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=qa.service net.ifnames=0 systemd.unit=/;s@-nic none@-netdev user,id=n,restrict=on -device virtio-net-pci,netdev=n,romfile= -object filter-dump,id=capture,netdev=n,file=/proof/idle.pcap@' >launch
+timeout 240 bash launch
+grep 'M53 idle end' serial.log
+grep 'reboot: Power down' serial.log
+e2fsck -fn data.raw

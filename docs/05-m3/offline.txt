@@ -1,0 +1,10 @@
+1 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+2 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+3 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+4 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+5 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+6 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+7 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+8 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+9 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck
+10 absent notes_v1 storage_get utf16=2 audio=96000 xruns=0 poweroff fsck

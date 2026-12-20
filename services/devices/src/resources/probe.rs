@@ -2,11 +2,16 @@
 use super::*;
 use std::{os::unix::process::CommandExt, thread};
 use zbus::blocking::connection::Builder;
+mod network;
 mod playback;
 type Info = (u64, u64, bool, u32);
 pub fn run(kind: Kind, args: &[String]) -> Result<()> {
     let action = &args[1];
-    let uid = if action == "deny" { 60002 } else { 60001 };
+    let uid = if action == "deny" || action == "net-deny" {
+        60002
+    } else {
+        60001
+    };
     if env::var_os("RESOURCE_CLIENT").is_none() {
         return Err(std::process::Command::new(env::current_exe()?)
             .arg("resource")
@@ -19,12 +24,15 @@ pub fn run(kind: Kind, args: &[String]) -> Result<()> {
     }
     let (_, name, _, format, max) = kind.spec();
     let connect = || Builder::address(BUS)?.build();
+    if action.starts_with("net-") {
+        return network::run(&connect()?, args);
+    }
     let describe = |c: &Connection| -> Result<Info> {
         Ok(c.call_method(Some(name), PATH, Some(API), "Describe", &())?
             .body()
             .deserialize()?)
     };
-    if action == "deny" {
+    if action == "deny" || action == "net-deny" {
         let c = connect()?;
         assert!(describe(&c).is_err());
         return Ok(());

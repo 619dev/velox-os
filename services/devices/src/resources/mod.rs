@@ -13,6 +13,7 @@ use zbus::{
 mod audio;
 mod data;
 mod hal;
+mod net;
 #[cfg(feature = "diagnostic")]
 mod probe;
 #[cfg(test)]
@@ -76,6 +77,7 @@ impl Backend for LinuxAudio {
     }
 }
 struct Service {
+    network: Option<net::Net>,
     player: audio::Player,
     hub: Hub,
     backend: Box<dyn Backend>,
@@ -83,6 +85,9 @@ struct Service {
 }
 impl Service {
     fn refresh(&mut self) {
+        if let Some(n) = &mut self.network {
+            n.refresh()
+        }
         let online = self.backend.present();
         if !online {
             self.player.clear()
@@ -104,6 +109,9 @@ impl Service {
             let (name, _, next): (String, String, String) = m.body().deserialize()?;
             if next.is_empty() {
                 self.player.gone(&name);
+                if let Some(n) = &mut self.network {
+                    n.gone(&name)
+                }
                 self.hub.gone(&name)
             }
             return Ok(());
@@ -125,6 +133,9 @@ impl Service {
             return Ok(());
         }
         let method = h.member().map(|x| x.as_str()).unwrap_or("");
+        if let Some(n) = &mut self.network {
+            n.refresh()
+        }
         let online = self.backend.present();
         if !online {
             self.player.clear()
@@ -154,6 +165,33 @@ impl Service {
             };
         }
         let now = Instant::now();
+        if let Some(n) = &mut self.network {
+            match method {
+                "Snapshot" => {
+                    let _ = self.conn.reply(&h, &n.info());
+                }
+                "Get" => {
+                    let t = checked!(n.start(owner, parse!((u64, u64, String, String, bool))));
+                    if self.conn.reply(&h, &t).is_err() {
+                        let _ = n.cancel(owner, t);
+                    }
+                }
+                "Poll" => {
+                    let s = checked!(n.status(owner, parse!(Token)));
+                    let _ = self.conn.reply(&h, &s);
+                }
+                "Take" => {
+                    let reply = checked!(n.read(owner, parse!(Token)));
+                    let _ = self.conn.reply(&h, &reply);
+                }
+                "Cancel" | "Revoke" | "Background" => {
+                    checked!(n.cancel(owner, parse!(Token)));
+                    let _ = self.conn.reply(&h, &true);
+                }
+                _ => deny("Unsupported"),
+            }
+            return Ok(());
+        }
         let native = self.hub.kind == Kind::Audio && !cfg!(feature = "diagnostic");
         match method {
             "Focus" if native => {
@@ -242,6 +280,12 @@ pub fn run(args: &[String]) -> Result<()> {
         .into_iter()
         .find(|k| Some(k.spec().0) == args.first().map(String::as_str))
         .ok_or("unknown resource")?;
+    if kind == Kind::Network && args.len() == 4 && args[1] == "fetch" {
+        if fs::metadata("/proc/self")?.uid() != kind.spec().2 {
+            return Err("wrong worker user".into());
+        }
+        net::worker(args)
+    }
     #[cfg(feature = "diagnostic")]
     if args.len() > 1 {
         return probe::run(kind, args);
@@ -256,6 +300,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let epoch = u64::from_str_radix(&id[..16], 16)?;
     let (conn, rx) = register(BUS, name)?;
     let mut svc = Service {
+        network: (kind == Kind::Network && !cfg!(feature = "diagnostic"))
+            .then(|| net::Net::new(epoch)),
         player: audio::Player::default(),
         hub: Hub::new(kind, epoch),
         backend: if kind == Kind::Audio {

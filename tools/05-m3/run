@@ -1,0 +1,27 @@
+#!/bin/bash
+set -eu
+d=$PWD/out/05m3
+id=${1:?batch}
+mode=${2:?offline, idle or lab}
+[[ "$id" =~ ^[a-zA-Z0-9_-]+$ ]]
+case "$mode" in
+ offline) base=lab;;
+ idle|lab) base=a;;
+ *) exit 2;;
+esac
+mkdir "$d/$id"
+tmp=$(mktemp -d "$d/tls.XXXXXX")
+trap 'rm -f "$tmp"/{velox,wrong}.{pem,key}; rmdir "$tmp"' EXIT
+if [[ "$mode" == lab ]];then
+(
+ cd "$tmp"
+for name in velox wrong;do
+ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$name.test" \
+    -addext "subjectAltName=DNS:$name.test" -keyout "$name.key" -out "$name.pem" 2>/dev/null
+done
+)
+fi
+docker run -v "$tmp:/tls:ro" --init --rm --network none -v "$PWD/services/devices/resources:/svc:ro" \
+ -v "$PWD/tools:/tools:ro" -v "$d:/out:ro" -v "$PWD/out/04m7/$base:/src:ro" \
+ -v "$PWD/out/04m7/notes:/notes:ro" -v "$d/$id:/proof" "$(cat tools/04-m0/builder.id)" \
+ bash /tools/05-m3/guest "$mode" >"$d/$id/boot.log" 2>&1

@@ -11,3 +11,4 @@ serde="1"
 
 [features]
 diagnostic=[]
+network-lab=[]

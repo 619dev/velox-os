@@ -1,0 +1,49 @@
+set -Eeuo pipefail
+trap 'echo "M53 FAIL $LINENO"; ip -4 address || true; ip route || true; systemctl status velox-resource@network --no-pager || true; systemctl poweroff --no-block' ERR
+probe(){ /usr/bin/velox-resources resource network "$@"; }
+if ! test -e /etc/velox-lab.pem;then
+ modprobe virtio_snd
+ udevadm settle
+ systemctl restart velox-resource@audio
+ probe net-offline
+ /usr/bin/velox-resources resource audio pcm-ref
+ echo 'M53 offline'
+ exit
+fi
+modprobe virtio_net
+udevadm settle
+systemctl start systemd-networkd
+networkctl reload
+networkctl reconfigure eth0
+probe net-deny
+probe net-state Unverified
+/usr/bin/velox-resources resource network net-hold >/run/hold &
+pid=$!
+for i in {1..100};do test -s /run/hold && break;sleep .1;done
+grep 'M53 headers' /run/hold
+ip link set eth0 down
+wait "$pid"
+grep 'M53 discarded' /run/hold
+ip link set eth0 up
+networkctl reconfigure eth0
+probe net-state Unverified
+systemctl stop systemd-networkd.socket systemd-networkd.service
+for k in {1..30};do
+ ip link set eth0 down
+ probe net-state Down
+ ip link set eth0 up
+ ip route replace default via 10.0.2.2 dev eth0
+ probe net-state Unverified
+ echo "M53 link $k"
+ ip route del default
+ probe net-state Local
+ ip -4 addr flush dev eth0
+ probe net-state Configuring
+ ip addr add 10.0.2.15/24 dev eth0
+ ip route replace default via 10.0.2.2 dev eth0
+ probe net-state Unverified
+ echo "M53 config $k"
+done
+probe net-suite
+echo 'M53 PASS'
+systemctl poweroff --no-block

@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/05m3
+docker run --rm --network none -v "$PWD/services/devices:/source:ro" -v "$PWD/tools/04-m1:/work/tools/04-m1:ro" -v "$PWD/out/04m1/vendor:/vendor:ro" -v "$PWD/out/05m3:/proof" "$(cat tools/04-m0/builder.id)" bash -ec '
+mkdir -p /work/services/devices/.cargo
+cd /work/services/devices
+cp -R /source/{Cargo.*,src} .
+printf "[source.crates-io]\nreplace-with=\"offline\"\n[source.offline]\ndirectory=\"/vendor\"\n" >.cargo/config.toml
+export CARGO_TARGET_DIR=/proof/target
+for mode in normal diagnostic lab; do
+  args=()
+  if [[ $mode == diagnostic ]]; then args=(--features diagnostic); fi
+  if [[ $mode == lab ]]; then args=(--features network-lab); fi
+  cargo test --frozen --release "${args[@]}" -- --nocapture --test-threads=1
+  cargo build --frozen --release "${args[@]}"
+  cp /proof/target/release/velox-devices /proof/$mode
+done
+sha256sum /proof/{normal,diagnostic,lab}'
