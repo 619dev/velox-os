@@ -472,11 +472,16 @@ impl Counter {
                     let mut bar = Pixmap::new(w as u32, 98).unwrap();
                     bar.fill(color(if dark { 0x101418 } else { 0xf5f7fa }));
                     panel(&mut bar, 32., 0., (w - 64) as f32, 98., 26., 0x005bb8);
+                    let access_label = "Access active   ·   Stop all".to_string();
+                    #[cfg(feature = "web-test")]
+                    let access_label = std::fs::read_to_string("/run/m6/label")
+                        .map(|label| format!("OnePlus 12 · {label} · Stop"))
+                        .unwrap_or(access_label);
                     text(
                         &mut bar,
                         font,
                         if std::path::Path::new("/etc/velox-media").exists() {
-                            "Access active   ·   Stop all"
+                            &access_label
                         } else if std::path::Path::new("/etc/velox-test.jpg").exists() {
                             "Diagnostic  /  Battery + motion   ·   Stop"
                         } else {

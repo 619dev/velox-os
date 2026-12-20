@@ -1,0 +1,15 @@
+#!/bin/bash
+# Restore the headless development subset when the full M0 image isn't local.
+set -euo pipefail
+mkdir -p out/05m6
+cmp tools/m0/debs.lock out/m0/debs/debs.lock
+docker build --platform linux/arm64 --network none --build-arg "BASE=$(cat tools/m0/base.lock)" \
+    -t velox-m6-local -f tools/m0/Dockerfile out/m0/debs
+image=$(docker image inspect velox-m6-local --format '{{.Id}}')
+docker run --rm --network none -v "$PWD/tools:/tools:ro" "$image" bash -ec '
+rustc --version
+cargo --version
+qemu-system-aarch64 --version | head -1
+python3 -V
+grep -E "^[0-9a-f]{64}  /" /tools/05-m0/linux.lock | sha256sum -c -'
+echo "$image" >out/05m6/builder.id

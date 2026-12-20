@@ -79,6 +79,8 @@ sha256sum -c SHA256SUMS &&
 
 [0.5 M5 应用权限与原生授权](docs/05-m5.md) · [TypeScript SDK 接入指南](docs/05-m5-sdk.md)。React 和 Vue 签名应用各完成 10 轮音频、网络与相机调用，覆盖拒绝、撤权、冻结、回收、锁屏和跨应用凭据隔离。
 
+[0.5 M6 一加 12 公开接口实验](docs/05-m6.md)。通过 USB ADB 验证短音输出、手机网络状态和后置单拍，每项 3 轮独立配对。三项共通过 60 次故障测试。手机保留 Android，Velox 运行在 QEMU ARM64 中。
+
 **0.4 · [M7 本地交付复验通过](docs/04-m7.md)** · [离线手册](docs/04-m7-offline.md) · [候选版校验清单](https://github.com/619dev/velox-os/blob/v0.4.0-rc.2/docs/releases/v0.4.0-rc.2.sha256)。QEMU ARM64 完成 30 轮冷启动和 10 轮持久盘读回，一加 12 通过三轮公开 API 实时转发测试。尚未正式冻结或发布稳定版，未验证厂商 HAL 直接兼容。
 
 **0.4 · [M6 两小时压力测试与旧应用回归通过](docs/04-m6.md)** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。

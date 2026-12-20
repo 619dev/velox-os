@@ -1,0 +1,36 @@
+base debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+builder sha256:53d4164e859ca20a518a505a9776aae4f7c8b32ce2801766ea53d298633cfaca
+280663fce4e52bb7ec16abb92f4321f741f954608cf0bbc1fe370181ece3591e  out/05m6/lab.apk
+0d4a92f63380cc160eee527519060b7c01a9bdd3f349b9ad00f577f4cb3a6f4b  tools/05-m6/Lab.java
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+batch c
+2e5d47cf9fde24f3ef6ba032ac4064491512d29a193b747dfcf861b6463594e3  /out/lab
+e8724cb9d2dce69ececfabf417af71fea017d0955a9d9174f8a62333008c193e  /out/replay
+79059c9c6f4a1afb1523e90aedeecef9927c7ba70bc5ae5df87add9b61617065  /out/desktop
+9912ef52bad24ae52ac8d2e9580ebdc615a16f46e6b77d77647a4357bde19cdb  /out/counter
+577c85d7f1c659f2c57dfc60c3c3a33246a224f3a0a9f9e5fe58c087c17186bb  /out/developer.json
+4166654eba5812b0ac0be217e1a668b234c808af611ad397ee26c4c987570af3  /out/media/1.vapp
+1789d507a2d112de171b172e2c65967a18eda8d16f4e5c16f3217df72fd5c03b  /out/media/2.vapp
+24d1ad4767ec1f3ff9b36b650f4bb6e193929438bf2a8a968f23f76144bea623  /out/media/3.vapp
+PASS 1
+batch d
+2e5d47cf9fde24f3ef6ba032ac4064491512d29a193b747dfcf861b6463594e3  /out/lab
+d33b60223cb1cb3d1ec0ca8fbc710553b238faa1645338471e21ee360309211c  /out/replay
+79059c9c6f4a1afb1523e90aedeecef9927c7ba70bc5ae5df87add9b61617065  /out/desktop
+1d9ed99c35f5bb8cafedf865cd19562ac3b5712c9224d32c7270f0bd013b0e9d  /out/counter
+577c85d7f1c659f2c57dfc60c3c3a33246a224f3a0a9f9e5fe58c087c17186bb  /out/developer.json
+4166654eba5812b0ac0be217e1a668b234c808af611ad397ee26c4c987570af3  /out/media/1.vapp
+1789d507a2d112de171b172e2c65967a18eda8d16f4e5c16f3217df72fd5c03b  /out/media/2.vapp
+24d1ad4767ec1f3ff9b36b650f4bb6e193929438bf2a8a968f23f76144bea623  /out/media/3.vapp
+PASS 1
+batch e
+2e5d47cf9fde24f3ef6ba032ac4064491512d29a193b747dfcf861b6463594e3  /out/lab
+d33b60223cb1cb3d1ec0ca8fbc710553b238faa1645338471e21ee360309211c  /out/replay
+79059c9c6f4a1afb1523e90aedeecef9927c7ba70bc5ae5df87add9b61617065  /out/desktop
+1d9ed99c35f5bb8cafedf865cd19562ac3b5712c9224d32c7270f0bd013b0e9d  /out/counter
+577c85d7f1c659f2c57dfc60c3c3a33246a224f3a0a9f9e5fe58c087c17186bb  /out/developer.json
+4166654eba5812b0ac0be217e1a668b234c808af611ad397ee26c4c987570af3  /out/media/1.vapp
+1789d507a2d112de171b172e2c65967a18eda8d16f4e5c16f3217df72fd5c03b  /out/media/2.vapp
+24d1ad4767ec1f3ff9b36b650f4bb6e193929438bf2a8a968f23f76144bea623  /out/media/3.vapp
+PASS 1

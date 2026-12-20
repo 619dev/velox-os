@@ -6,18 +6,51 @@ use std::{
     process::{Child, Stdio},
 };
 const LOST: &str = "DISCONNECTED";
+fn pairing(op: &str) -> Check<Option<u32>> {
+    if !cfg!(feature = "phone-lab")
+        || !matches!(op, "audio.play" | "network.observe" | "camera.capture")
+    {
+        return Ok(None);
+    }
+    match fs::read_to_string("/run/m6/mode") {
+        Ok(body) => {
+            let (active, epoch) = body.split_once(' ').ok_or(LOST)?;
+            let epoch = epoch.parse::<u32>().map_err(|_| LOST)?;
+            ensure(epoch > 0, LOST)?;
+            Ok((active == op).then_some(epoch))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(LOST),
+    }
+}
 struct Link {
-    child: Child,
+    child: Option<Child>,
+    epoch: Option<u32>,
     io: BufReader<UnixStream>,
 }
 impl Drop for Link {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 impl Link {
-    fn new(camera: bool) -> Check<Self> {
+    fn new(op: &str, epoch: Option<u32>) -> Check<Self> {
+        let camera = op == "camera.capture";
+        #[cfg(feature = "phone-lab")]
+        if let Some(id) = epoch {
+            let mut a = UnixStream::connect("/run/m6/control").map_err(|_| LOST)?;
+            a.set_read_timeout(Some(Duration::from_secs(3))).disk()?;
+            a.set_write_timeout(Some(Duration::from_secs(1))).disk()?;
+            writeln!(a, "{id}").map_err(|_| LOST)?;
+            return Ok(Self {
+                child: None,
+                epoch,
+                io: BufReader::new(a),
+            });
+        }
         let (a, b) = UnixStream::pair().disk()?;
         a.set_read_timeout(Some(Duration::from_secs(3))).disk()?;
         a.set_write_timeout(Some(Duration::from_secs(1))).disk()?;
@@ -34,7 +67,8 @@ impl Link {
             .spawn()
             .map_err(|_| "UNAVAILABLE")?;
         Ok(Self {
-            child,
+            child: Some(child),
+            epoch,
             io: BufReader::new(a),
         })
     }
@@ -59,6 +93,7 @@ impl Link {
     }
 }
 struct Pending {
+    epoch: Option<u32>,
     op: String,
     cmd: String,
     wav: Vec<u8>,
@@ -84,7 +119,10 @@ impl Media {
     pub fn expire(&mut self) {
         self.grants.retain(|_, g| {
             g.start.elapsed() < Duration::from_secs(60)
-                && matches!(g.link.child.try_wait(), Ok(None))
+                && match &mut g.link.child {
+                    Some(child) => matches!(child.try_wait(), Ok(None)),
+                    None => g.link.epoch.is_some() && pairing(&g.op) == Ok(g.link.epoch),
+                }
         })
     }
     fn find(&mut self, h: &str, op: &str) -> Check<&mut Link> {
@@ -151,6 +189,7 @@ fn process(
         ensure(!s.media.grants.values().any(|g| g.op == op), BUSY)?;
         ensure(s.media.grants.len() < 4 && s.handles.len() < 10, BUSY)?;
         let mut ask = Pending {
+            epoch: pairing(op)?,
             op: op.into(),
             cmd: String::new(),
             name: a.name.clone(),
@@ -228,8 +267,13 @@ fn process(
         }
         "network.snapshot" => {
             let r = link.call("snapshot", &[])?;
+            let source = if link.child.is_none() {
+                "Phone"
+            } else {
+                "Guest"
+            };
             let (g, state) = r.split_once(' ').ok_or(LOST)?;
-            Ok(json!({"source":"Guest","generation":g,"state":state,"metered":null}))
+            Ok(json!({"source":source,"generation":g,"state":state,"metered":null}))
         }
         "network.poll" => {
             let state = link.call("poll", &[])?;
@@ -267,12 +311,13 @@ fn decide(s: &mut Session, a: &App, choice: &str) -> Check<Value> {
     if choice == "cancel" {
         return Err("CANCELLED");
     }
+    ensure(pairing(&op)? == ask.epoch, LOST)?;
     let h = token()?;
     let reply = if op == "camera.capture" {
         let link = match ask.link.take() {
             None => {
                 ensure(choice == "allow", "DENIED")?;
-                let mut l = Link::new(true)?;
+                let mut l = Link::new(&op, ask.epoch)?;
                 ask.source = l.call("camera", &[])?;
                 l
             }
@@ -290,6 +335,10 @@ fn decide(s: &mut Session, a: &App, choice: &str) -> Check<Value> {
                 ensure(choice == "allow", ARG)?;
                 let b = l.bytes("save", 4 * M)?;
                 let n = b.len();
+                #[cfg(feature = "phone-lab")]
+                if l.child.is_none() {
+                    eprintln!("M56 confirmed bytes={n} sha256={}", digest(&b));
+                }
                 s.handles.insert(h.clone(), (Instant::now(), b));
                 audit(s, a, &op, &h)?;
                 return Ok(
@@ -313,7 +362,7 @@ fn decide(s: &mut Session, a: &App, choice: &str) -> Check<Value> {
         return Ok(response);
     } else {
         ensure(choice == "allow", "DENIED")?;
-        let mut link = Link::new(false)?;
+        let mut link = Link::new(&op, ask.epoch)?;
         link.call(&ask.cmd, &ask.wav)?;
         s.media.grants.insert(
             h.clone(),

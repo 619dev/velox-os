@@ -1,0 +1,12 @@
+test_after_close (__main__.Protocol.test_after_close) ... ok
+test_audio_denied (__main__.Protocol.test_audio_denied) ... ok
+test_domains (__main__.Protocol.test_domains) ... ok
+test_oversize (__main__.Protocol.test_oversize) ... ok
+test_short (__main__.Protocol.test_short) ... ok
+test_wrong_reply_sequence (__main__.Protocol.test_wrong_reply_sequence) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK
+END 0 3 0

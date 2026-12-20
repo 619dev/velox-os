@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
+export PATH=$sdk/build-tools/36.0.0:$sdk/platform-tools:$PATH
+jar=$sdk/platforms/android-36/android.jar
+dir=$PWD/tools/05-m6
+mkdir -p out/05m6
+cd out/05m6
+tmp=$(mktemp -d build.XXXXXX)
+cd "$tmp"
+trap 'rm -f disposable.jks' EXIT
+cat >AndroidManifest.xml <<XML
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.velox.medialab">
+<uses-sdk android:minSdkVersion="35" android:targetSdkVersion="36"/>
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+<uses-permission android:name="android.permission.CAMERA"/>
+<application android:allowBackup="false" android:label="Velox M6">
+<activity android:name=".Lab" android:exported="true" android:excludeFromRecents="true" android:screenOrientation="portrait"/>
+</application>
+</manifest>
+XML
+aapt2 link -I "$jar" --manifest AndroidManifest.xml -o unsigned.apk
+mkdir classes
+javac -source 17 -target 17 -classpath "$jar" -d classes "$dir/Lab.java"
+jar cf code.jar -C classes .
+d8 --lib "$jar" --min-api 35 code.jar
+zip -q unsigned.apk classes.dex
+zipalign 4 unsigned.apk aligned.apk
+keytool -genkeypair -keystore disposable.jks -alias lab -storepass changeit -keypass changeit -keyalg RSA -dname CN=Disposable -validity 2
+apksigner sign --ks disposable.jks --ks-pass pass:changeit --out ../lab.apk aligned.apk
+apksigner verify ../lab.apk
+aapt2 dump permissions ../lab.apk

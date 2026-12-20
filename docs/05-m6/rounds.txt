@@ -1,0 +1,9 @@
+TONE 1 10 matched
+TONE 2 10 matched
+TONE 3 10 matched
+LINK 1 66 matched
+LINK 2 29 matched
+LINK 3 37 matched
+CAMERA 1 10 matched, confirmed 5, cancelled 5, unexpected delivery 0
+CAMERA 2 10 matched, confirmed 5, cancelled 5, unexpected delivery 0
+CAMERA 3 10 matched, confirmed 5, cancelled 5, unexpected delivery 0

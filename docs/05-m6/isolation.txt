@@ -1,0 +1,10 @@
+no phone; inputs match; QMP passed; shutdown verified
+rejected org.example.media audio.play 60
+rejected org.example.mediavue audio.play 20
+rejected org.example.media network.observe 60
+rejected org.example.mediavue network.observe 20
+rejected org.example.media network.get 60
+rejected org.example.mediavue network.get 20
+rejected org.example.media camera.capture 60
+rejected org.example.mediavue camera.capture 20
+rejections 320

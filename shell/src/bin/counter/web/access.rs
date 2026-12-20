@@ -125,6 +125,25 @@ impl Counter {
                     "camera.capture" => "Review before sharing",
                     _ => "Guest · no addresses",
                 });
+            #[cfg(feature = "web-test")]
+            let scope = if std::fs::read_to_string("/run/m6/mode")
+                .is_ok_and(|m| m.split_whitespace().next() == Some(kind.as_str()))
+            {
+                match kind.as_str() {
+                    "network.observe" => "OnePlus 12 · link only",
+                    "camera.capture" => "OnePlus 12 · single photo",
+                    "audio.play" => "OnePlus 12 · 10 short tones",
+                    _ => scope,
+                }
+            } else {
+                scope
+            };
+            #[cfg(feature = "web-test")]
+            let question = if kind == "audio.play" && scope.starts_with("OnePlus") {
+                "Play at low volume?"
+            } else {
+                question
+            };
             let ys = device_lines(h);
             for (i, line) in ["Velox permissions", id, question, scope]
                 .iter()
