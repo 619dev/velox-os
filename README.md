@@ -34,7 +34,7 @@ Linux ARM64 图形环境中先按[候选版清单](https://github.com/619dev/vel
 
 [候选版说明与启动指南](docs/releases/v0.3.0-rc.2.md) · [独立启动包](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.2/system.tar.gz) · [开发者 SDK](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.2/developer.tar.gz) · [复验材料](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.2/review.tar.gz) · [验收证据](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.2/evidence.tar.gz) · [SHA-256](https://github.com/619dev/velox-os/releases/download/v0.3.0-rc.2/SHA256SUMS)
 
-[离线环境与启动步骤](docs/releases/rc2-offline.md) · [rc.2 回下载复验](docs/releases/v0.4.0-rc.2-redownload/README.md) · [rc.1 问题记录](docs/releases/rc1-check/)。直接运行 `./start`，无需调整窗口。关机请使用 Machine → Power Down。
+[离线环境与启动步骤](docs/releases/rc2-offline.md) · [rc.1 问题记录](docs/releases/rc1-check/)。直接运行 `./start`，无需调整窗口。关机请使用 Machine → Power Down。
 
 仅供 QEMU ARM64 开发复验，不能刷机。请先校验归档，使用独立数据盘。普通系统未登记测试公钥，开发者需在副本中按复验手册登记。稳定版用户请继续使用 v0.2.0。
 
