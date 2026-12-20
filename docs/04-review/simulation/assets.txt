@@ -1,0 +1,8 @@
+system.tar.gz: OK
+developer.tar.gz: OK
+contracts.tar.gz: OK
+review.tar.gz: OK
+diagnostic.tar.gz: OK
+evidence.tar.gz: OK
+04-m7-offline.md: OK
+SHA256SUMS: OK

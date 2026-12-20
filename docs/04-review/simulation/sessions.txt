@@ -1,0 +1,22 @@
+wrong-fixture pairing material cleared
+Live 0 FAIL 141 Revoked 0
+3c20754d44768c955212a277ee12169fcfa39af7995e9d12973a3b8af1dc563a  batch.log
+50ae1dc8ccc9b9c2da581286657d510d264ff1843237fabb00f77187679deac6  1/serial.log
+4c4e7896f8fb0eddb1d5ed1c6d17793951af459f5c884544e8bd12df8c09f514  1/host.log
+0a6c94e7984b8a608bdfa005995e38519f772de869410d006938a59f4029d7a6  data.raw
+m7negative pairing material cleared
+Live 6 FAIL 0 Revoked 80
+e936ef575d8cb5fe5967561d381b0a8226a9458754445591925339056159e49f  batch.log
+94c84df2a82353e6e885ff3cf555f5cb580c7cf13fa4c18d82534cb6064e4233  1/serial.log
+1dd1b4afe57e44959bbb4334a6953aa683f4c8a09b48f610c089eaf1b75ef535  1/host.log
+4691c02cbca13996325b6c7b9a116570365199b5bbf17374b047513ebee3131b  data.raw
+m7lab pairing material cleared
+Live 31 FAIL 0 Revoked 5
+53a88f17ccbbae294b7353f13f00f4354fe8eba8b31c455db40b6b38b3a18da6  batch.log
+9a5381688da294f521d448658a9e28ffdcf481b17219d298cc52984444056933  1/serial.log
+0db7d82673fa41dc39933c3b3cd253f94b40664477e68a19831943c409db502e  1/host.log
+897ca367307fa3d0cf658c0cff230301124e92c997199d8ffcb5d51efb04411f  data.raw
+partial/kit/public.json ['org.example.motion'] 111b9ff7d151d91a631d738f553465832a33008551eae1215ca906745296f5f0
+partial/kit/public.json ['org.example.motionvue'] aff70a2a32f7bcd128151811727192591b60fa0300ce3382f75c0b6c76990844
+review/out/04m5/developer.json ['org.example.motion'] b2a3f481bde54dcb8068a67dbd7b588df3a6c02b654ce8c8ad7220d04551cd20
+review/out/04m5/developer.json ['org.example.motionvue'] 4084c912154bef681cef2b50f83ca7479d2ca4a90d3cb3194c5abfd15f4c9fb7

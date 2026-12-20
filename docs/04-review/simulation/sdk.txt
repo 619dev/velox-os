@@ -1,0 +1,3 @@
+PASS older host: unsupported x10, zero outgoing requests
+PASS revoked late batch discarded, no resubscription
+PASS cancelled late batch discarded, no resubscription

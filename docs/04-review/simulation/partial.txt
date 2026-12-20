@@ -1,0 +1,28 @@
+1 ['battery.read'] 111b9ff7d151d91a631d738f553465832a33008551eae1215ca906745296f5f0 47d121c6aebd39099eeca240ea03098adc407e59d7ea4dc78dc717f05253ae88
+2 ['sensors.accelerometer'] 111b9ff7d151d91a631d738f553465832a33008551eae1215ca906745296f5f0 ebe89c7223f203b5abf8265d4a4ed4df38aa644a022742903b21aafb57cd1d11
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 5070.371
+V4 desktop status 5070.372
+V4 desktop status 5072.495
+action=21 5073.513
+V4 desktop mode 5074.602
+V4 desktop preview 5076.113
+V4 desktop confirm Installed 5103.558
+action=0 5104.566
+V4 desktop open 5106.225
+V4 application frame 5119.742
+N6 test HAL React Start 5121.708
+V5 device.request NOT_DECLARED 5124.545
+T2 empty id=3 5125.29
+W1 present home 5125.291
+V4 desktop status 5126.806
+action=23 5127.816
+V4 desktop preview 5129.483
+V4 desktop confirm Installed 5146.909
+action=0 5147.916
+V4 desktop open 5149.571
+V4 application frame 5167.379
+N6 test HAL React Start 5169.922
+V5 device.request NOT_DECLARED 5172.669
+T2 empty id=3 5173.413
+W1 present home 5173.414

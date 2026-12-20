@@ -1,0 +1,51 @@
+[  101.403561] vappd[419]: V5 device.request NOT_DECLARED
+[  150.799132] vappd[419]: V5 device.request OK
+[  153.884681] vappd[419]: V5 decision DENIED
+[  155.970179] vappd[419]: V5 device.request OK
+[  157.820024] vappd[419]: V5 cancelSession NOT_FOREGROUND
+[  167.440447] vappd[419]: V5 device.request OK
+[  169.820669] vappd[419]: V5 decision OK
+[  179.175483] vappd[419]: V5 cancelSession OK
+[  180.403196] taskd[829]: N6 test HAL React Revoked
+[  181.338517] taskd[829]: N6 test HAL React Revoked
+[  182.595782] vappd[419]: V5 device.request OK
+[  183.798687] taskd[829]: N6 test HAL React Revoked
+[  184.505525] vappd[419]: V5 decision OK
+[  185.808281] taskd[829]: N6 test HAL React Revoked
+[  186.857889] taskd[829]: N6 test HAL React Revoked
+[  187.933643] taskd[829]: N6 test HAL React Revoked
+[  189.455614] taskd[829]: N6 test HAL React Revoked
+[  192.376474] vappd[419]: V5 sensors.cancel OK
+[  193.417631] vappd[419]: V5 sensors.cancel OK
+[  196.784367] taskd[829]: N6 test HAL React Cancelled
+[  262.618257] vappd[419]: V5 device.request OK
+[  264.878753] vappd[419]: V5 decision OK
+[  269.063146] vappd[419]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  270.418745] vappd[419]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  271.740084] vappd[419]: V44 replay app=org.example.motionvue op=battery.snapshot result=EXPIRED
+[  272.927569] vappd[419]: V44 replay app=org.example.motionvue op=sensors.drain result=EXPIRED
+[  277.570482] python3[438]: V44 distinct signers private records and UID isolation PASS
+[  279.771053] vappd[419]: V5 sensors.cancel OK
+[  280.797661] vappd[419]: V5 sensors.cancel OK
+[  284.265033] taskd[1136]: N6 test HAL Vue Cancelled
+[  316.700207] vappd[419]: V5 device.request OK
+[  318.982150] vappd[419]: V5 decision OK
+[  323.066363] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  324.163952] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  325.221626] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  326.268633] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  330.234418] vappd[419]: V5 cancelSession NOT_FOREGROUND
+[  339.756305] vappd[419]: V5 device.request OK
+[  341.706445] vappd[419]: V5 decision OK
+[  344.975530] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  345.992674] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  347.069374] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  348.139826] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  352.515537] vappd[419]: V5 cancelSession NOT_FOREGROUND
+[  381.891323] vappd[419]: V5 device.request OK
+[  384.276963] vappd[419]: V5 decision OK
+[  388.378806] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  389.413818] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  390.518157] vappd[419]: V44 replay app=org.example.motion op=battery.snapshot result=EXPIRED
+[  391.599418] vappd[419]: V44 replay app=org.example.motion op=sensors.drain result=EXPIRED
+[  409.328162] reboot: Power down

@@ -1,0 +1,27 @@
+interrupted=143
+true
+ready
+PASS deny, allow, replay in active session, silent timeout, EOF, re-pair without grant
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK
+[  139.714793] reboot: Power down
+interrupted=143
+true
+ready
+[  134.743007] taskd[575]: N6 test HAL React Revoked
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK
+[  142.750698] reboot: Power down
+out/04m5/m7negative/result: No such file or directory
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: FAILED
+data.raw: OK
+shasum: WARNING: 1 computed checksum did NOT match

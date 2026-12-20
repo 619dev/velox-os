@@ -1,0 +1,31 @@
+root.raw: OK
+start: OK
+volume.py: OK
+LICENSE: OK
+packages.txt: OK
+components.sha256: OK
+SHA256SUMS: OK
+Image: OK
+initrd.img: OK
+/etc/release.json
+debugfs 1.47.2 (1-Jan-2025)
+{"keys":[],"installed":{}}
+
+/etc/developer.json
+debugfs 1.47.2 (1-Jan-2025)
+{"keys":[],"installed":{}}
+
+/etc/velox-phone: File not found by ext2_lookup
+/etc/velox-notes-test: File not found by ext2_lookup
+/usr/lib/velox/pressure.py: File not found by ext2_lookup
+/etc/systemd/system/phone.service: File not found by ext2_lookup
+/etc/systemd/system/velox-pressure.service: File not found by ext2_lookup
+1 gtk 1797743853.9531195
+b'Window 2097161\n  Position: 0,0 (screen: 0)\n  Geometry: 640x505\n'
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 1 gtk
+b'44d211224012e092df4e99251e7b1d7adf8a4ee9e71acf106d85f28302e5f3fd  saved.raw\n44d211224012e092df4e99251e7b1d7adf8a4ee9e71acf106d85f28302e5f3fd  data.raw\n'
+2 gtk 1797743925.72991
+b'Window 2097161\n  Position: 0,0 (screen: 0)\n  Geometry: 640x505\n'
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 2 gtk

@@ -1,0 +1,38 @@
+write VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 3876.687
+V4 desktop status 3876.688
+V4 desktop status 3878.827
+action=21 3879.833
+V4 desktop mode 3880.92
+V4 desktop preview 3882.353
+V4 desktop confirm Installed 3909.494
+action=0 3910.509
+V4 desktop open 3912.263
+V4 application frame 3930.532
+V4 verified installed id="org.example.notes" version=1 3937.561
+V5 storage.get OK 3937.562
+V4 input delivered 3939.546
+N6 input focused 3942.87
+preedit=true 3945.373
+utf16=2 3947.558
+V5 storage.commit OK 3948.289
+W1 DOM verified 3951.054
+T2 empty id=3 3956.487
+e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499  media/1.vapp
+187e750a6e2316883216c24bfe48f9b001d5a9de8fe35d78b0406e4830c0dbdf  data.raw
+e4373887cbb401093620dc88b81187ae56b0eda80943a5f394cb874b824f6015  data.raw
+14d64716a41ea04df3abac7a05f1b292812d2c9306336291dead2610229171c5  /proof/write/serial.log
+read VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 4026.996
+V4 desktop status 4026.998
+V4 desktop open 4029.855
+V4 application frame 4059.819
+V4 verified installed id="org.example.notes" version=1 4066.847
+V5 storage.get OK 4066.852
+N6 input focused 4069.175
+utf16=2 4069.917
+T2 empty id=3 4073.456
+e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499  media/1.vapp
+e4373887cbb401093620dc88b81187ae56b0eda80943a5f394cb874b824f6015  data.raw
+11aa952787d8e37b8596dcd2441ebda9fb707b2ece7041d20005161323aa5c12  data.raw
+d16e0097f9d228109b200b8c198f8ad8ebf187db793472cff7dffe4615cf0b4e  /proof/read/serial.log
