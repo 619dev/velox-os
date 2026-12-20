@@ -92,6 +92,9 @@ impl Desktop {
         }
     }
     pub fn items(&self) -> Vec<Item> {
+        if matches!(self.overlay, 12 | 13) {
+            return self.camera_items();
+        }
         if velox_session::multi() && self.overlay == 2 {
             return self.recents();
         }
@@ -134,7 +137,11 @@ impl Desktop {
                     (102, "List"),
                     (2, "Settings"),
                     (3, "Lock"),
-                    (1, "Theme"),
+                    if Path::new("/etc/velox-camera").exists() {
+                        (42, "Camera")
+                    } else {
+                        (1, "Theme")
+                    },
                 ],
                 Page::Home => vec![
                     (

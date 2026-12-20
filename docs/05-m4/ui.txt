@@ -1,0 +1,45 @@
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+M54 UI permission
+M54 UI closed
+M54 UI permission
+M54 UI live Vivid 0
+VELOX-M3 frame=indicator mode=720x1440 pixel=510,44 rgb=008860
+M54 UI live Vivid 1
+M54 UI review
+VELOX-M3 frame=review mode=720x1440 pixel=510,44 rgb=ffffff
+M54 UI live Vivid 1
+M54 UI review
+M54 UI saved
+M54 UI permission
+M54 UI live Vivid 0
+M54 UI closed
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 1
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 2
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 3
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 4
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 5
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 6
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 7
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 8
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 9
+M54 UI permission
+M54 UI live Vivid 0
+PASS lock 10

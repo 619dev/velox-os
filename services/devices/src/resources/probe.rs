@@ -2,12 +2,15 @@
 use super::*;
 use std::{os::unix::process::CommandExt, thread};
 use zbus::blocking::connection::Builder;
+mod capture;
 mod network;
 mod playback;
 type Info = (u64, u64, bool, u32);
 pub fn run(kind: Kind, args: &[String]) -> Result<()> {
     let action = &args[1];
-    let uid = if action == "deny" || action == "net-deny" {
+    let uid = if action.starts_with("cam-") && action != "cam-deny" {
+        61002
+    } else if action == "deny" || action == "net-deny" {
         60002
     } else {
         60001
@@ -21,6 +24,9 @@ pub fn run(kind: Kind, args: &[String]) -> Result<()> {
             .gid(uid)
             .exec()
             .into());
+    }
+    if action.starts_with("cam-") {
+        return capture::run(args);
     }
     let (_, name, _, format, max) = kind.spec();
     let connect = || Builder::address(BUS)?.build();

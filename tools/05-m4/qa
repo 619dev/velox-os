@@ -1,0 +1,59 @@
+set -Eeuo pipefail
+u=velox-resource@camera.service
+trap 'echo "M54 FAIL $LINENO"; ls -l /dev/video*; systemctl status "$u" --no-pager || true; systemctl poweroff --no-block' ERR
+d=/var/lib/velox-camera
+mount /dev/vdd "$d"
+chown 61002 "$d"
+chmod 700 "$d"
+cd "$d"
+if test -s hashes;then
+ sha256sum -c hashes
+ echo "M54 PASS restart"
+ systemctl poweroff --no-block
+ exit
+fi
+modprobe vivid n_devs=1
+udevadm settle
+ls -l /dev/video0
+systemctl restart "$u"
+probe(){ /usr/bin/velox-resources resource camera "$@"; }
+probe cam-deny
+probe cam-suite
+pin(){
+ : >/run/token
+ /usr/bin/velox-resources resource camera cam-hold >/run/token &
+ pid=$!
+ for j in {1..140};do test -s /run/token && break;sleep .1;done
+ read -r id gen seq </run/token
+}
+for k in {1..10};do
+ pin
+ mv /dev/video0 /dev/hidden-camera-$k
+ wait "$pid"
+ modprobe -r vivid
+ modprobe vivid n_devs=1
+ udevadm settle
+ test -e /dev/video0
+ probe cam-recover "$id" "$gen" "$seq"
+ echo "M54 unplug $k"
+ systemctl reset-failed "$u"
+ pin
+ systemctl kill --kill-whom=main --signal=KILL "$u"
+ wait "$pid"
+ sleep 1
+ probe cam-recover "$id" "$gen" "$seq"
+ echo "M54 crash $k"
+done
+sha256sum a*.jpg >hashes
+sample(){
+ local pid
+ pid=$(systemctl show "$u" -p MainPID --value)
+ while test -e /proc/"$pid"/smaps_rollup;do
+  awk '/^Pss:/ {print "M54 pss",$2}' /proc/"$pid"/smaps_rollup
+  sleep 30
+ done
+}
+sample &
+probe cam-long
+echo "M54 PASS"
+systemctl poweroff --no-block

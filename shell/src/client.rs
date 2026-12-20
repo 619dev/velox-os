@@ -19,7 +19,11 @@ pub fn submit<
     if pixels.len() != (width * height * 4) as usize {
         return Err("invalid XRGB frame size".into());
     }
-    let mut file = tempfile::tempfile()?;
+    // Keep trusted surfaces, including camera preview, off filesystem-backed temp files.
+    let mut file = std::fs::File::from(rustix::fs::memfd_create(
+        "velox-frame",
+        rustix::fs::MemfdFlags::CLOEXEC,
+    )?);
     file.write_all(pixels)?;
     let shm = shm.as_ref().ok_or("no wl_shm")?;
     let surface = surface.as_ref().ok_or("no wl_surface")?;

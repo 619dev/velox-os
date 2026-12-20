@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eu
+id=${1:?device batch}
+[[ "$id" =~ ^[a-zA-Z0-9_-]+$ ]]
+d=$PWD/out/05m4/$id
+docker run --rm --network none -v "$PWD/tools:/tools:ro" -v "$PWD/out/04m7/a:/src:ro" -v "$d:/proof:ro" "$(cat tools/04-m0/builder.id)" bash -ec '
+debugfs -R "dump /usr/lib/aarch64-linux-gnu/libturbojpeg.so.0.2.0 /work/turbo.so" /src/root.raw
+python3 /tools/05-m4/decode.py' >"$d/decode.log"

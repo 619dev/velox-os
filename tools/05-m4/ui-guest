@@ -1,0 +1,25 @@
+set -euo pipefail
+cd /work
+sed '/^for name in serial/,$d;s@/05-m4/qa @/05-m4/ui-qa @' /tools/05-m4/guest >prepare
+source prepare
+touch enabled
+{
+ echo 'rm /usr/lib/velox/desktop'
+ echo 'write /out/desktop /usr/lib/velox/desktop'
+ echo 'write enabled /etc/velox-camera'
+ echo 'mkdir /etc/systemd/system/velox-desktop.service.d'
+ echo 'write /tools/05-m4/photos.conf /etc/systemd/system/velox-desktop.service.d/photos.conf'
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+export VELOX_PROOF=/proof PYTHONPATH=/tools/m3
+ln -s /proof/serial.log serial.log
+bash launch &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+timeout 300 python3 -Bu /tools/05-m4/ui.py
+wait "$pid"
+trap - EXIT
+grep 'reboot: Power down' serial.log
+e2fsck -fn photos.raw
+debugfs -R 'dump /photo.jpg /proof/photo.jpg' photos.raw
+test -s /proof/photo.jpg

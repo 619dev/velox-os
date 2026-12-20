@@ -11,6 +11,7 @@ use zbus::{
     Message,
 };
 mod audio;
+mod camera;
 mod data;
 mod hal;
 mod net;
@@ -77,6 +78,7 @@ impl Backend for LinuxAudio {
     }
 }
 struct Service {
+    camera: Option<camera::Camera>,
     network: Option<net::Net>,
     player: audio::Player,
     hub: Hub,
@@ -85,6 +87,9 @@ struct Service {
 }
 impl Service {
     fn refresh(&mut self) {
+        if let Some(cam) = &mut self.camera {
+            cam.refresh()
+        }
         if let Some(n) = &mut self.network {
             n.refresh()
         }
@@ -109,6 +114,9 @@ impl Service {
             let (name, _, next): (String, String, String) = m.body().deserialize()?;
             if next.is_empty() {
                 self.player.gone(&name);
+                if let Some(cam) = &mut self.camera {
+                    cam.gone(&name)
+                }
                 if let Some(n) = &mut self.network {
                     n.gone(&name)
                 }
@@ -119,6 +127,7 @@ impl Service {
         if h.message_type() != Type::MethodCall {
             return Ok(());
         }
+        self.refresh();
         let deny = |s: &str| {
             let _ = self.conn.reply_error(&h, "org.velox.ResourceError", &s);
         };
@@ -126,21 +135,13 @@ impl Service {
             || !h.interface().is_some_and(|x| x.as_str() == API)
             || !matches!(
                 DBusProxy::new(&self.conn)?.get_connection_unix_user(sender.clone().into()),
-                Ok(60001)
+                Ok(uid) if uid==if self.camera.is_some(){61002}else{60001}
             )
         {
             deny("Denied");
             return Ok(());
         }
         let method = h.member().map(|x| x.as_str()).unwrap_or("");
-        if let Some(n) = &mut self.network {
-            n.refresh()
-        }
-        let online = self.backend.present();
-        if !online {
-            self.player.clear()
-        }
-        self.hub.tick(online, Instant::now());
         let body = m.body();
         macro_rules! parse {
             ($t:ty) => {
@@ -163,6 +164,37 @@ impl Service {
                     }
                 }
             };
+        }
+        if let Some(cam) = &mut self.camera {
+            macro_rules! reply {
+                ($v:expr) => {{
+                    let v = $v;
+                    if self.conn.reply(&h, &v).is_err() {
+                        cam.gone(owner)
+                    }
+                }};
+            }
+            match method {
+                "Discover" => reply!(cam.info()),
+                "Open" => reply!(checked!(cam.open(owner, parse!((u64, u64, u32, bool))))),
+                "Preview" | "Shutter" => reply!(checked!(cam.frame(
+                    owner,
+                    parse!(Token),
+                    method == "Shutter"
+                ))),
+                "Confirm" => reply!(checked!(cam.confirm(owner, parse!(Token)))),
+                "Release" => {
+                    checked!(cam.release(owner, parse!(Token)));
+                    reply!(true);
+                }
+                "Photo" => reply!(checked!(cam.read(owner, parse!((Token, u32, u32))))),
+                "Close" | "Lock" | "Preempt" | "Retake" => {
+                    checked!(cam.close(owner, parse!(Token)));
+                    reply!(true);
+                }
+                _ => deny("Unsupported"),
+            }
+            return Ok(());
         }
         let now = Instant::now();
         if let Some(n) = &mut self.network {
@@ -280,6 +312,9 @@ pub fn run(args: &[String]) -> Result<()> {
         .into_iter()
         .find(|k| Some(k.spec().0) == args.first().map(String::as_str))
         .ok_or("unknown resource")?;
+    if kind == Kind::Camera && args.get(1).map(String::as_str) == Some("view") {
+        return camera::client::ui();
+    }
     if kind == Kind::Network && args.len() == 4 && args[1] == "fetch" {
         if fs::metadata("/proc/self")?.uid() != kind.spec().2 {
             return Err("wrong worker user".into());
@@ -300,6 +335,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let epoch = u64::from_str_radix(&id[..16], 16)?;
     let (conn, rx) = register(BUS, name)?;
     let mut svc = Service {
+        camera: (kind == Kind::Camera && !cfg!(feature = "diagnostic"))
+            .then(|| camera::Camera::new(epoch)),
         network: (kind == Kind::Network && !cfg!(feature = "diagnostic"))
             .then(|| net::Net::new(epoch)),
         player: audio::Player::default(),

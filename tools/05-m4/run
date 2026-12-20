@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+d=$PWD/out/05m4
+case_id=${1:?batch}
+[[ "$case_id" =~ ^[a-zA-Z0-9_-]+$ ]]
+mkdir "$d/$case_id"
+docker run --init --rm --network none -v "$PWD/services/devices/resources:/svc:ro" \
+ -v "$PWD/tools:/tools:ro" -v "$d:/out" -v "$PWD/out/04m7/a:/src:ro" \
+ -v "$d/$case_id:/proof" "$(cat tools/04-m0/builder.id)" bash /tools/05-m4/guest >"$d/$case_id/boot.log" 2>&1

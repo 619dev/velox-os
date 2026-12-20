@@ -1,0 +1,8 @@
+set -eu
+mount /dev/vdd /var/lib/velox-camera
+chown 61002 /var/lib/velox-camera
+chmod 700 /var/lib/velox-camera
+modprobe vivid n_devs=1
+udevadm settle
+systemctl restart velox-resource@camera
+echo 'M54 UI ready'

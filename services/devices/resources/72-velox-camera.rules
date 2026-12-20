@@ -1,0 +1,1 @@
+SUBSYSTEM=="video4linux", KERNEL=="video0", OWNER="vcamera", GROUP="root", MODE="0600"

@@ -3,7 +3,17 @@ use fontdue::{Font, FontSettings};
 use tiny_skia::*;
 use velox_shell::Result;
 
+type CameraKey = (
+    i32,
+    i32,
+    bool,
+    u8,
+    Option<usize>,
+    Option<usize>,
+    Option<(u8, bool, &'static str)>,
+);
 pub struct Canvas {
+    camera_background: Option<(CameraKey, Vec<u8>)>,
     regular: Font,
     bold: Font,
     wallpaper: Option<(bool, Pixmap)>,
@@ -171,10 +181,14 @@ impl Canvas {
             regular: font("")?,
             bold: font("-Bold")?,
             wallpaper: None,
+            camera_background: None,
         })
     }
     pub fn draw(&mut self, d: &Desktop, now: u64) -> Vec<u8> {
         let (w, h) = d.layout.size();
+        if matches!(d.overlay, 12 | 13) {
+            return self.capture_view(d, w, h);
+        }
         let night = d.settings.night;
         let (bg, surface, ink, accent, on) = if night {
             (0x101418, 0x1b222a, 0xf2f5f8, 0x8fc5ff, 0x092644)
@@ -451,7 +465,9 @@ impl Canvas {
                 text(
                     &mut p,
                     &self.bold,
-                    if velox_session::multi() {
+                    if id == 42 {
+                        "C"
+                    } else if velox_session::multi() {
                         ["+", "D", "≡", "⚙", "L", "◐", "A", "W"][index]
                     } else {
                         ["+", "◐", "⚙", "L"][index]
@@ -619,5 +635,192 @@ impl Canvas {
             }
         }
         eprintln!("Shell matrix PASS layouts={n}");
+    }
+}
+
+impl Canvas {
+    fn capture_view(&mut self, d: &Desktop, w: i32, h: i32) -> Vec<u8> {
+        let key = (
+            w,
+            h,
+            d.settings.night,
+            d.settings.font,
+            d.focus,
+            d.pressed,
+            d.camera.as_ref().map(|c| (c.angle, c.review, c.source)),
+        );
+        if self.camera_background.as_ref().map(|c| c.0) != Some(key) {
+            self.camera_background = Some((key, self.camera_chrome(d, w, h)));
+        }
+        // Cache only controls, never the captured image.
+        let mut b = self.camera_background.as_ref().unwrap().1.clone();
+        if let Some(c) = &d.camera {
+            if c.pixels.len() == 230404 {
+                let (pw, ph) = if c.angle % 2 == 0 {
+                    (320, 240)
+                } else {
+                    (240, 320)
+                };
+                let (w, h) = (w as usize, h as usize);
+                let scale = (w.saturating_sub(64) / pw)
+                    .min(h.saturating_sub(390) / ph)
+                    .min(2);
+                if scale > 0 {
+                    let (dx, dy) = ((w - pw * scale) / 2, 96 + (h - 390 - ph * scale) / 2);
+                    for (y, row) in c.pixels[4..].chunks_exact(pw * 3).enumerate() {
+                        let i = ((y * scale + dy) * w + dx) * 4;
+                        for (out, rgb) in b[i..i + pw * scale * 4]
+                            .chunks_exact_mut(scale * 4)
+                            .zip(row.chunks_exact(3))
+                        {
+                            let pixel = [rgb[2], rgb[1], rgb[0], 255];
+                            out[..4].copy_from_slice(&pixel);
+                            if scale == 2 {
+                                out[4..].copy_from_slice(&pixel)
+                            }
+                        }
+                        if scale == 2 {
+                            b.copy_within(i..i + pw * 8, i + w * 4)
+                        }
+                    }
+                } else if w >= 160 && h >= 480 {
+                    let fw = (w - 64).min((h - 390) * pw / ph);
+                    let fh = fw * ph / pw;
+                    for y in 0..fh {
+                        for x in 0..fw {
+                            let i = 4 + 3 * ((y * ph / fh) * pw + x * pw / fw);
+                            let j = 4 * ((96 + y) * w + (w - fw) / 2 + x);
+                            b[j..j + 4].copy_from_slice(&[
+                                c.pixels[i + 2],
+                                c.pixels[i + 1],
+                                c.pixels[i],
+                                255,
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+        b
+    }
+    fn camera_chrome(&self, d: &Desktop, w: i32, h: i32) -> Vec<u8> {
+        let mut p = Pixmap::new(w as _, h as _).unwrap();
+        let (bg, ink, card, accent, on) = if d.settings.night {
+            (0x101418, 0xf2f5f8, 0x1b222a, 0x8fc5ff, 0x092644)
+        } else {
+            (0xe6f1fa, 0x15202b, 0xffffff, 0x005bb8, 0xffffff)
+        };
+        let scale = 1. + 0.5 * d.settings.font as f32;
+        p.fill(color(bg));
+        panel(&mut p, 0., 0., w as f32, 88., 0., card);
+        text(
+            &mut p,
+            &self.bold,
+            "Camera",
+            128,
+            56,
+            27. * scale.min(1.7),
+            ink,
+        );
+        if let Some(c) = &d.camera {
+            let status = if c.review { "Review" } else { "In use" };
+            if !c.review {
+                circle(&mut p, (w - 210) as _, 44., 12., 0x008860)
+            }
+            text(
+                &mut p,
+                &self.bold,
+                status,
+                w - 110,
+                55,
+                25. * scale.min(1.6),
+                ink,
+            );
+            text(
+                &mut p,
+                &self.regular,
+                &format!(
+                    "{}  ·  640 × 480  ·  {}°",
+                    c.source,
+                    u16::from(c.angle) * 90
+                ),
+                w / 2,
+                h - 246,
+                22. * scale.min(1.6),
+                ink,
+            );
+        } else {
+            text(
+                &mut p,
+                &self.bold,
+                "Use the camera?",
+                w / 2,
+                h / 2 - 92,
+                36. * scale.min(1.7),
+                ink,
+            );
+            text(
+                &mut p,
+                &self.regular,
+                "Velox Camera",
+                w / 2,
+                h / 2 - 18,
+                28. * scale,
+                accent,
+            );
+            text(
+                &mut p,
+                &self.regular,
+                "Review before saving.",
+                w / 2,
+                h / 2 + 50,
+                26. * scale,
+                ink,
+            );
+        }
+        for (i, item) in d.items().iter().enumerate() {
+            let main = matches!(item.id, 43 | 44 | 46);
+            if d.focus == Some(i) {
+                panel(
+                    &mut p,
+                    (item.x - 5) as _,
+                    (item.y - 5) as _,
+                    (item.w + 10) as _,
+                    122.,
+                    33.,
+                    ink,
+                )
+            }
+            panel(
+                &mut p,
+                item.x as _,
+                item.y as _,
+                item.w as _,
+                112.,
+                28.,
+                if d.pressed == Some(item.id) {
+                    0x476786
+                } else if main {
+                    accent
+                } else {
+                    card
+                },
+            );
+            text(
+                &mut p,
+                &self.bold,
+                item.label,
+                item.x + item.w / 2,
+                item.y + 66,
+                (25. * scale).min(item.w as f32 / (0.68 * item.label.len() as f32)),
+                if main { on } else { ink },
+            );
+        }
+        panel(&mut p, (w / 2 - 70) as _, (h - 40) as _, 140., 10., 5., ink);
+        let mut b = p.take();
+        for px in b.chunks_exact_mut(4) {
+            px.swap(0, 2)
+        }
+        b
     }
 }

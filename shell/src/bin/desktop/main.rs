@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod camera;
 mod packages;
 mod paint;
 mod recent;
@@ -26,6 +27,7 @@ enum Page {
 }
 #[derive(Default)]
 struct Desktop {
+    camera: Option<camera::Camera>,
     packages: packages::Packages,
     cards: Vec<recent::Card>,
     layout: Layout,
@@ -67,6 +69,7 @@ impl Desktop {
         if self.page == Page::Locked {
             return;
         }
+        self.leave_camera();
         if matches!(action, 40 | 41) {
             self.notice = if action == 40 {
                 "Memory low"
@@ -110,6 +113,10 @@ impl Desktop {
         eprintln!("M2 desktop page={:?} overlay={}", self.page, self.overlay);
     }
     fn action(&mut self, n: usize) -> Result<()> {
+        if self.page != Page::Locked && (n == 42 || matches!(self.overlay, 12 | 13)) {
+            self.camera_action(n);
+            return Ok(());
+        }
         if self.page != Page::Locked
             && self.packages.enabled
             && (self.overlay >= 8 || (20..=30).contains(&n))
@@ -207,6 +214,7 @@ impl Desktop {
         Ok(())
     }
     fn lock(&mut self) -> Result<()> {
+        self.leave_camera();
         self.cards.clear();
         self.overlay = 0;
         self.busy = None;
@@ -324,6 +332,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Desktop {
         _: &QueueHandle<Self>,
     ) {
         if matches!(e, wl_keyboard::Event::Leave { .. }) {
+            s.leave_camera();
             s.busy = None;
             s.dirty = true;
         }
@@ -498,6 +507,7 @@ fn serve() -> Result<()> {
         }
         queue.dispatch_pending(&mut desktop)?;
         desktop.package_poll();
+        desktop.camera_poll();
         if check.elapsed() >= Duration::from_secs(1) {
             check = Instant::now();
             desktop.refresh();
