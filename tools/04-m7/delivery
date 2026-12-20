@@ -1,25 +1,36 @@
 #!/bin/bash
 set -euo pipefail
-d=$PWD/out/04m7
 export COPYFILE_DISABLE=1
-mkdir -p "$d/review/tools" "$d/review/out/04m5/media" "$d/review/docs" "$d/review/out/04m7"
-for t in 04-m7 04-m5 04-m4 04-m0 03-m7 03-m6 m3;do mkdir -p "$d/review/tools/$t";done
-cp tools/04-m7/{cycle.py,cycles,inject,lab,phone-check} "$d/review/tools/04-m7/"
-cp tools/04-m5/{apk,Collector.java,check.py,phone.service,run.py,relay.py,negative.py,smoke.py} "$d/review/tools/04-m5/"
-cp tools/04-m0/builder.id "$d/review/tools/04-m0/"
-cp tools/04-m4/test.py "$d/review/tools/04-m4/"
-cp tools/03-m7/{pressure.py,boot,volume.py} "$d/review/tools/03-m7/"
-cp tools/03-m6/ui.py "$d/review/tools/03-m6/"
-cp tools/m3/display.py "$d/review/tools/m3/"
-cp out/04m5/developer.json "$d/review/out/04m5/"
-cp out/04m5/media/2.vapp "$d/review/out/04m5/media/"
-cp docs/04-m7-offline.md "$d/review/docs/"
-cp LICENSE "$d/review/"
-cp tools/04-m7/REVIEW.md "$d/review/"
-tar --no-xattrs -czf "$d/review.tar.gz" -C "$d" review
-tar --no-xattrs -czf "$d/contracts.tar.gz" tools/04-m1/{protocol.json,types.ts,src/types.rs,vectors.txt,generate.py} tools/04-m3/contract.rs sdk/{core,contracts}.ts docs/04-m7-offline.md LICENSE
-tar --no-xattrs -czf "$d/evidence.tar.gz" docs/04-m7 docs/04-m7.md docs/04-m7-offline.md
+d=$PWD/out/${M7_OUT:-04m7}
+mkdir -p "$d"
+# Package the exact tracked snapshot, including linked historic docs and test sources.
+if [[ ${1:-} == evidence ]]; then
+    stage=$(mktemp -d "$d/evidence.XXXXXX")
+    git archive "${2:-HEAD}" | tar xf - -C "$stage"
+    (cd "$stage"; python3 tools/04-m7/check-links.py)
+    tar --no-xattrs -czf "$d/evidence.tar.gz" -C "$stage" .
+    exit
+fi
+stage=$(mktemp -d "$d/kits.XXXXXX")
+mkdir -p "$stage/review/tools" "$stage/review/out/04m5/media" "$stage/review/docs" "$stage/review/out/04m7"
+for t in 04-m7 04-m5 04-m4 04-m0 03-m7 03-m6 m3;do mkdir -p "$stage/review/tools/$t";done
+cp tools/04-m7/{cycle.py,cycles,inject,lab,phone-check,test-recovery.py} "$stage/review/tools/04-m7/"
+cp tools/04-m5/{apk,Collector.java,check.py,phone.service,run.py,relay.py,negative.py,smoke.py} "$stage/review/tools/04-m5/"
+cp tools/04-m0/builder.id "$stage/review/tools/04-m0/"
+cp tools/04-m4/test.py "$stage/review/tools/04-m4/"
+cp tools/03-m7/{pressure.py,boot,volume.py} "$stage/review/tools/03-m7/"
+cp tools/03-m6/ui.py "$stage/review/tools/03-m6/"
+cp tools/m3/display.py "$stage/review/tools/m3/"
+cp out/04m5/developer.json "$stage/review/out/04m5/"
+cp out/04m5/media/2.vapp "$stage/review/out/04m5/media/"
+cp docs/04-m7-offline.md "$stage/review/docs/"
+cp LICENSE "$stage/review/"
+cp tools/04-m7/REVIEW.md "$stage/review/"
+tar --no-xattrs -czf "$d/review.tar.gz" -C "$stage" review
+tar --no-xattrs -czf "$d/contracts.tar.gz" services/devices/src/{hal,linux}.rs tools/04-m0/builder.id tools/04-m7/check-contracts tools/04-m1/{protocol.json,types.ts,src/types.rs,vectors.txt,generate.py} tools/04-m3/contract.rs sdk/{core,contracts}.ts docs/04-m7-offline.md LICENSE
 cp docs/04-m7-offline.md "$d/"
+if [[ ${1:-} == kits ]]; then exit; fi
+bash tools/04-m7/delivery evidence
 cd "$d"
 shasum -a 256 system.tar.gz developer.tar.gz contracts.tar.gz review.tar.gz diagnostic.tar.gz evidence.tar.gz 04-m7-offline.md >SHA256SUMS
 shasum -a 256 -c SHA256SUMS

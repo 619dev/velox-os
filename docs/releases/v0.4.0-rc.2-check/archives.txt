@@ -1,0 +1,5 @@
+contracts 14 OK
+review 26 OK
+developer 2960 OK
+diagnostic 6 OK
+system 10 OK

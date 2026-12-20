@@ -1,6 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 mode=$1
+if [[ $mode == wait ]]; then
+    dir=$PWD/out/04m5/${2:-m7lab}
+    until test -s "$dir/result"; do
+        docker inspect -f '{{.State.Running}}' "$(cat "$dir/container")" 2>/dev/null | grep -qx true || break
+        sleep 2
+    done
+    test "$(cat "$dir/result")" = 0
+    grep -Fx 'PASS phone 1 exit=0' "$dir/batch.log"
+    exit
+fi
+[[ $mode == devices || $mode == phone ]]
 d=$PWD/out/04m7
 dir=$d/$mode
 net=(--network none)
@@ -12,7 +23,7 @@ sed '/^sha256sum -c SHA256SUMS/r tools/04-m7/inject
 s/timeout 3600/timeout 10800/
  /volume.py check/d' tools/03-m7/boot >"$dir/kit/boot"
 if [[ $mode == phone ]];then
- net=(-p 127.0.0.1:6425:6425)
+ net=(-d -p 127.0.0.1:6425:6425)
  cp tools/04-m5/{run.py,phone.service} "$dir/kit/"
  cp out/04m5/media/2.vapp "$dir/media/1.vapp"
  cp out/04m5/developer.json "$dir/kit/public.json"
@@ -23,4 +34,20 @@ else
  cp "$d"/check-kit.*/developer/out/04m4/developer.json "$dir/kit/public.json"
  cp tools/04-m4/test.py "$dir/kit/run.py"
 fi
-docker run --rm "${net[@]}" -e CASE="$mode" -e COUNT=1 -v "$d/lab:/bundle:ro" -v "$dir:/proof" -v "$dir/media:/apps:ro" "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1
+# The container owns the logs and exit record even if the client disconnects.
+args=(--rm "${net[@]}" -e CASE="$mode" -e COUNT=1 -v "$d/lab:/bundle:ro" -v "$dir:/proof" -v "$dir/media:/apps:ro" "$(cat tools/04-m0/builder.id)")
+if [[ $mode == phone ]]; then
+ docker run "${args[@]}" bash -c '
+    cd /proof || exit 1
+    bash kit/boot >batch.log 2>&1
+    rc=$?
+    if [[ $rc == 0 ]]; then
+        sha256sum batch.log 1/serial.log 1/host.log data.raw >complete.sha256 || exit 1
+    fi
+    echo "$rc" >result.tmp && mv result.tmp result
+    exit "$rc"
+ ' >"$dir/container"
+ echo "Detached. Follow $dir/1/host.log and wait for ready."
+else
+ docker run "${args[@]}" bash /proof/kit/boot >"$dir/batch.log" 2>&1
+fi

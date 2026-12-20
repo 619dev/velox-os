@@ -4,7 +4,7 @@
 
 Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们希望前端开发者能用熟悉的 React 和 TypeScript 开发应用，离线安装到手机上，并通过统一的系统 API 使用相机、文件和通知等能力。
 
-> **[Velox OS v0.4.0-rc.1 预发行版](https://github.com/619dev/velox-os/releases/tag/v0.4.0-rc.1)** · QEMU ARM64 开发复验
+> **[Velox OS v0.4.0-rc.2 预发行版](https://github.com/619dev/velox-os/releases/tag/v0.4.0-rc.2)** · QEMU ARM64 开发复验
 >
 > 新增 Rust 系统服务、D-Bus 通信、统一 HAL 和电池与加速度授权接口。已通过 30 轮冷启动、10 轮同盘重启读回及一加 12 公开 API 转发复验。**仅供模拟器使用，不能刷机。** 外部独立复验、权限与密钥管理评审和正式发布批准仍待完成。
 
@@ -12,19 +12,19 @@ Velox OS 是一个面向 ARM64 手机的独立移动操作系统项目。我们�
 
 <img src="docs/02-m6/home.png" alt="自适应桌面" width="30%"> <img src="docs/02-m6/recent.png" alt="最近任务" width="30%"> <img src="docs/02-m6/list.png" alt="列表应用" width="30%">
 
-## v0.4.0-rc.1 候选版下载
+## v0.4.0-rc.2 候选版下载
 
-[候选版说明与启动步骤](docs/releases/v0.4.0-rc.1.md) · [离线手册](docs/04-m7-offline.md) · [设备接口迁移](docs/04-m4-sdk.md) · [验收报告](docs/04-m7.md) · [公开附件复验报告](docs/releases/v0.4.0-rc.1-check/README.md)
+[候选版说明与启动步骤](docs/releases/v0.4.0-rc.2.md) · [离线手册](docs/04-m7-offline.md) · [设备接口迁移](docs/04-m4-sdk.md) · [验收报告](docs/04-m7.md) · [rc.2 复验结果](docs/releases/v0.4.0-rc.2-check/README.md) · [rc.1 问题记录](docs/releases/v0.4.0-rc.1-check/README.md)
 
-**复验提示**　普通启动包和签名应用已通过复验。单独编译 HAL 契约测试还需同标签的 `hal.rs` 和 `linux.rs`。手机转发工具的中断与恢复情况见复验报告。
+rc.2 补齐 HAL 契约源码和离线文档链接，修复诊断结果丢失和 USB 重试问题。已有 rc.1 的用户可校验后复用普通包、诊断镜像和 SDK。请更新契约包、复验工具、证据包、离线手册及 SHA256SUMS。
 
 | 用途 | 下载 |
 | --- | --- |
-| 首次启动 | [普通启动包](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/system.tar.gz) · [SHA256SUMS](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/SHA256SUMS) · [离线手册附件](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/04-m7-offline.md) |
-| 应用开发 | [开发者 SDK](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/developer.tar.gz) · [接口契约](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/contracts.tar.gz) |
-| 隔离测试 | [诊断包](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/diagnostic.tar.gz) · [复验工具](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/review.tar.gz) · [M0–M7 验收证据](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.1/evidence.tar.gz) |
+| 首次启动 | [普通启动包](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/system.tar.gz) · [SHA256SUMS](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/SHA256SUMS) · [离线手册附件](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/04-m7-offline.md) |
+| 应用开发 | [开发者 SDK](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/developer.tar.gz) · [接口契约](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/contracts.tar.gz) |
+| 隔离测试 | [诊断包](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/diagnostic.tar.gz) · [复验工具](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/review.tar.gz) · [M0–M7 验收证据](https://github.com/619dev/velox-os/releases/download/v0.4.0-rc.2/evidence.tar.gz) |
 
-Linux ARM64 图形环境中先按[候选版清单](docs/releases/v0.4.0-rc.1.sha256)校验普通包，解压到空目录并运行 `./start`。请使用独立数据盘。诊断包包含测试接口，仅用于隔离复验。一加 12 实验通过 ADB 转发，尚未验证厂商 HAL 直接兼容。
+Linux ARM64 图形环境中先按[候选版清单](https://github.com/619dev/velox-os/blob/v0.4.0-rc.2/docs/releases/v0.4.0-rc.2.sha256)校验普通包，解压到空目录并运行 `./start`。请使用独立数据盘。诊断包包含测试接口，仅用于隔离复验。一加 12 实验通过 ADB 转发，尚未验证厂商 HAL 直接兼容。
 
 ## 历史候选版 v0.3.0-rc.2
 
@@ -65,7 +65,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.4 · [M7 本地交付复验通过](docs/04-m7.md)** · [离线手册](docs/04-m7-offline.md) · [候选版校验清单](docs/releases/v0.4.0-rc.1.sha256)。QEMU ARM64 完成 30 轮冷启动和 10 轮持久盘读回，一加 12 通过三轮公开 API 实时转发测试。尚未正式冻结或发布稳定版，未验证厂商 HAL 直接兼容。
+**0.4 · [M7 本地交付复验通过](docs/04-m7.md)** · [离线手册](docs/04-m7-offline.md) · [候选版校验清单](https://github.com/619dev/velox-os/blob/v0.4.0-rc.2/docs/releases/v0.4.0-rc.2.sha256)。QEMU ARM64 完成 30 轮冷启动和 10 轮持久盘读回，一加 12 通过三轮公开 API 实时转发测试。尚未正式冻结或发布稳定版，未验证厂商 HAL 直接兼容。
 
 **0.4 · [M6 两小时压力测试与旧应用回归通过](docs/04-m6.md)** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。
 

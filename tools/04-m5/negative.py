@@ -7,7 +7,6 @@ from pathlib import Path
 
 root = Path("out/04m5") / sys.argv[1]
 serial = root / "1/serial.log"
-keys = (root / "keys").read_text().splitlines()
 host = ("127.0.0.1", 6425)
 
 
@@ -51,6 +50,7 @@ for _ in range(240):
 else:
     raise TimeoutError("guest")
 
+keys = (root / "keys").read_text().splitlines()
 with socket.create_connection(host) as s:
     pair(s, 0)
     frames(s, 1, 30)

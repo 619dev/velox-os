@@ -1,0 +1,10 @@
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK

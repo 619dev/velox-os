@@ -1,0 +1,28 @@
+{"session": 55, "observed": "usb"}
+.{"session": 55, "observed": "usb"}
+{"session": 56, "interrupted_before_display": true}
+{"session": 57, "observed": "usb"}
+{"session": 58, "interrupted_before_display": true}
+{"session": 59, "observed": "usb"}
+{"session": 60, "interrupted_before_display": true}
+{"session": 61, "observed": "usb"}
+{"session": 62, "interrupted_before_display": true}
+{"session": 63, "observed": "usb"}
+{"session": 64, "interrupted_before_display": true}
+.{"session": 55, "observed": "usb"}
+{"session": 56, "observed": "usb"}
+{"session": 57, "interrupted_before_display": true}
+{"session": 58, "interrupted_before_display": true}
+{"session": 59, "interrupted_before_display": true}
+{"session": 60, "interrupted_before_display": true}
+{"session": 61, "interrupted_before_display": true}
+{"session": 62, "interrupted_before_display": true}
+{"session": 63, "observed": "usb"}
+{"session": 64, "observed": "usb"}
+{"session": 65, "observed": "usb"}
+.
+----------------------------------------------------------------------
+Ran 3 tests in 0.011s
+
+OK
+already completed usb

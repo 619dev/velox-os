@@ -39,3 +39,9 @@ done
 | 诊断包 | 仅限隔离测试，包含测试输入与诊断接口，禁止作为普通系统使用 |
 
 Velox 源码按 AGPL-3.0 分发，见归档 LICENSE。Debian 组件名称、版本和架构见 packages.txt，许可见客体 /usr/share/doc 下各软件包 copyright 和 /usr/lib/velox/wqy-copyright。Chromium、字体、Rust crates、npm 与 Python 依赖保留各自许可，公开再分发前需审查对应源码与声明。
+
+## v0.4.0-rc.2 契约与离线资料
+
+校验附件后将 contracts.tar.gz 独立解压到空目录。在解压根目录执行 `bash tools/04-m7/check-contracts`。要求 Docker 中已预置 tools/04-m0/builder.id 指定的 Linux ARM64 构建器。脚本禁网并只读挂载契约包，校验协议和生成物，再以 diagnostic 配置编译并运行 HAL 测试。成功末行是 HAL contract PASS。无需另取仓库源码。
+
+evidence.tar.gz 含本版跟踪的源码与文档快照，请单独解压。在根目录打开 docs/releases/v0.4.0-rc.2-check/README.md 查看本次结果。执行 `python3 tools/04-m7/check-links.py` 复查本地相对链接。外部网站及 GitHub 下载链接仍需联网。复验工具的操作顺序和中断恢复见 review.tar.gz 中的 review/REVIEW.md。SDK 内随附的是原版环境说明，复验时以本独立手册为准。

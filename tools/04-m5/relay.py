@@ -1,5 +1,6 @@
 """One-shot lab relay. Persist aggregate observations only."""
 
+import fcntl
 import json
 import math
 import os
@@ -12,9 +13,6 @@ import sys
 import time
 from pathlib import Path
 
-root = Path("out/04m5") / sys.argv[1]
-mode = sys.argv[2]
-log = root / "1/serial.log"
 adb = (
     Path(os.getenv("ANDROID_HOME", Path.home() / "Library/Android/sdk"))
     / "platform-tools/adb"
@@ -89,6 +87,8 @@ def trial(index, kind, begin=None):
         begin = clock()
     assert usb("shell", "getprop", "ro.product.model") == "PJD110"
     key = (root / "keys").read_text().splitlines()[index]
+    # Never reuse a pairing slot after a host-side interruption.
+    (root / f"used-{index}").touch(exist_ok=False)
     password = secrets.token_hex(32)
     with (
         socket.socket() as server,
@@ -150,7 +150,9 @@ def observe(index, kind, src, client, guest, serial, begin):
         try:
             row = src.readline(192)
         except (TimeoutError, ConnectionResetError):
-            if not live or kind not in ("usb", "lock"):
+            if not live:
+                raise RuntimeError("incomplete")
+            if kind not in ("usb", "lock"):
                 raise
             break
         if not row:
@@ -310,24 +312,41 @@ def ready(kind):
 
 
 def faults(index, kind, count):
-    completed = 0
-    for i in range(count + 5):
-        begin = ready(kind)
-        offset = log.stat().st_size
-        phase = "probe" if completed == count else kind
-        try:
-            trial(index + i, phase, begin)
-        except RuntimeError as exc:
-            if kind != "usb" or str(exc) != "incomplete":
-                raise
-            report(session=index + i, interrupted_before_display=True)
-            time.sleep(3)
-            continue
+    if count < 0:
+        raise ValueError("negative count")
+    progress = root / f"progress-{kind}-{index}-{count}"
+    completed = int(progress.read_text()) if progress.exists() else 0
+    if not 0 <= completed <= count + 1:
+        raise ValueError("invalid progress")
+    if completed > count:
+        print("already completed", kind)
+        return
+    # Each disconnect and the final readback have independent retry budgets.
+    for step in range(completed, count + 1):
+        phase = "probe" if step == count else kind
+        for attempt in range(6):
+            while (root / f"used-{index}").exists():
+                index += 1
+            if index >= 100:
+                raise RuntimeError("pairing slots exhausted")
+            begin = ready(kind)
+            offset = log.stat().st_size
+            try:
+                trial(index, phase, begin)
+                break
+            except RuntimeError as exc:
+                if kind != "usb" or str(exc) != "incomplete":
+                    raise
+                report(session=index, interrupted_before_display=True)
+                if attempt == 5:
+                    raise RuntimeError(f"resume {kind} at step {step + 1}") from exc
+                time.sleep(3)
         if phase == "probe":
+            save_progress(progress, step + 1)
             return
         if kind in ("lock", "usb"):
             until("locked" if kind == "lock" else "absent", 4)
-            report(session=index + i, observed=kind)
+            report(session=index, observed=kind)
         time.sleep(3)
         with log.open("rb") as f:
             f.seek(offset)
@@ -338,12 +357,29 @@ def faults(index, kind, count):
                 evidence,
             )
         assert b"V5 sensors.drain EXPIRED" in evidence
-        completed += 1
-    raise RuntimeError("too many interrupted starts")
+        save_progress(progress, step + 1)
+
+
+def save_progress(path, completed):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(str(completed))
+    tmp.replace(path)
 
 
 if __name__ == "__main__":
-    if mode in ("exit", "revoke", "usb", "lock"):
-        faults(int(sys.argv[3]), mode, int(sys.argv[4]))
-    else:
-        trial(int(sys.argv[3]), mode)
+    if not __debug__:
+        raise SystemExit("assertions required")
+    root = Path("out/04m5") / sys.argv[1]
+    log = root / "1/serial.log"
+    mode = sys.argv[2]
+    with (root / "relay.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        index = int(sys.argv[3])
+        if not 1 <= index < 100:
+            raise ValueError("pairing index out of range")
+        if mode in ("exit", "revoke", "usb", "lock"):
+            faults(index, mode, int(sys.argv[4]))
+        elif mode in ("probe", "round"):
+            trial(index, mode)
+        else:
+            raise ValueError("unknown test")

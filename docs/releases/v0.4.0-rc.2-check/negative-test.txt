@@ -1,0 +1,1 @@
+PASS deny, allow, replay in active session, silent timeout, EOF, re-pair without grant

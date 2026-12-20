@@ -2,6 +2,12 @@
 set -euo pipefail
 d=docs/04-m7
 mkdir -p "$d"
-for name in m7negative m7lab;do grep -q 'PASS phone 1 exit=0' "out/04m5/$name/batch.log";done
+for name in m7negative m7lab; do
+ bash tools/04-m7/lab wait "$name"
+ (cd "out/04m5/$name"
+  test "$(awk '{print $2}' complete.sha256)" = "$(printf '%s\n' batch.log 1/serial.log 1/host.log data.raw)"
+  shasum -a 256 -c complete.sha256
+  grep -q 'reboot: Power down' 1/serial.log)
+done
 grep -E 'V45 (rejected|paired [0-9]+|closed [0-9]+ frames=[0-9]+)|V5 decision (OK|DENIED)|V5 sensors.drain EXPIRED|N6 test HAL React Live [0-9 ]+|reboot: Power down' out/04m5/m7negative/1/serial.log |tr -d '\r' >"$d/negative.txt"
 sed 's@docs/04-m5@docs/04-m7@; /^binder = /,/^rows = /{ /^rows = /!d; }' tools/04-m5/check.py |python3 - m7lab >"$d/phone.txt"

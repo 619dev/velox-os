@@ -1,0 +1,8 @@
+#!/bin/bash
+# From the contracts archive root, with the preloaded ARM64 builder.
+set -euo pipefail
+docker run --rm --network none -v "$PWD:/kit:ro" "$(cat tools/04-m0/builder.id)" bash -ec '
+(cd /kit/tools/04-m1 && python3 generate.py)
+rustc --edition 2021 --crate-type lib /kit/tools/04-m1/src/types.rs
+rustc --edition 2021 --cfg feature=\"diagnostic\" /kit/tools/04-m3/contract.rs
+./contract'
