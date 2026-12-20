@@ -1,0 +1,56 @@
+{"code":"OK","sha256":"881b5166216db08a54400ed1b4f2d9920719aed3fdc55096eebbf1ff633acb85","stage":"verify"}
+{"code":"OK","sha256":"85e5ab6b8cfc0c82582b196b564ce93c9a0889f63cc70ac30738d8479e6979a6","stage":"verify"}
+{"code":"OK","sha256":"2826307e39aecbec5ae9fae18034896cc9ba2179c3b7b9844e2d575915b0b44b","stage":"verify"}
+[  176.004004] vappd[423]: V5 battery.snapshot OK
+[  177.058204] vappd[423]: V5 sensors.subscribe OK
+[  182.007264] vappd[423]: V5 sensors.drain OK
+[  185.144182] taskd[837]: N6 test HAL React Diagnostic
+[  186.353808] taskd[837]: N6 test HAL React Diagnostic
+[  187.316997] taskd[837]: N6 test HAL React Diagnostic
+[  188.638049] taskd[837]: N6 test HAL React Revoked
+[  189.488040] taskd[837]: N6 test HAL React Revoked
+[  191.599591] taskd[837]: N6 test HAL React Revoked
+[  192.388700] taskd[837]: N6 test HAL React Revoked
+[  193.711610] vappd[423]: V5 battery.snapshot OK
+[  193.750967] taskd[837]: N6 test HAL React Revoked
+[  194.692913] vappd[423]: V5 sensors.subscribe OK
+[  194.720872] taskd[837]: N6 test HAL React Revoked
+[  195.731533] taskd[837]: N6 test HAL React Revoked
+[  196.728030] taskd[837]: N6 test HAL React Revoked
+[  197.818440] taskd[837]: N6 test HAL React Revoked
+[  198.811774] taskd[837]: N6 test HAL React Revoked
+[  199.873980] vappd[423]: V5 sensors.drain OK
+[  200.506660] taskd[837]: N6 test HAL React Revoked
+[  201.574739] taskd[837]: N6 test HAL React Diagnostic
+[  202.978756] vappd[423]: V5 sensors.cancel OK
+[  203.985336] vappd[423]: V5 sensors.cancel OK
+[  204.018275] taskd[837]: N6 test HAL React Diagnostic
+[  205.065937] taskd[837]: N6 test HAL React Diagnostic
+[  206.103397] taskd[837]: N6 test HAL React Diagnostic
+[  207.263554] taskd[837]: N6 test HAL React Cancelled
+[  264.867534] vappd[423]: V5 battery.snapshot OK
+[  266.297466] vappd[423]: V5 sensors.subscribe OK
+[  272.385931] vappd[423]: V5 sensors.drain OK
+[  274.996441] taskd[1122]: N6 test HAL Vue Diagnostic
+[  276.510908] taskd[1122]: N6 test HAL Vue Diagnostic
+[  278.102862] vappd[423]: V5 sensors.cancel OK
+[  279.099502] vappd[423]: V5 sensors.cancel OK
+[  279.117457] taskd[1122]: N6 test HAL Vue Diagnostic
+[  280.199244] taskd[1122]: N6 test HAL Vue Diagnostic
+[  281.470430] taskd[1122]: N6 test HAL Vue Diagnostic
+[  282.623627] taskd[1122]: N6 test HAL Vue Cancelled
+[  316.825195] vappd[423]: V5 battery.snapshot OK
+[  318.081814] vappd[423]: V5 sensors.subscribe OK
+[  323.631335] vappd[423]: V5 sensors.drain OK
+[  325.152064] taskd[1255]: N6 test HAL React Diagnostic
+[  339.870070] vappd[423]: V5 battery.snapshot OK
+[  340.914469] vappd[423]: V5 sensors.subscribe OK
+[  346.230035] vappd[423]: V5 sensors.drain OK
+[  347.791519] taskd[1255]: N6 test HAL React Diagnostic
+[  382.597391] vappd[423]: V5 battery.snapshot OK
+[  383.850170] vappd[423]: V5 sensors.subscribe OK
+[  389.233429] vappd[423]: V5 sensors.drain OK
+[  390.903841] taskd[1401]: N6 test HAL React Diagnostic
+[  403.384217] reboot: Power down
+708482252ee8c62fb3f0ce8b8e1595b3c3ab2aae923d4ca688b6c749877636e1  serial.log
+PASS devices 1 exit=0

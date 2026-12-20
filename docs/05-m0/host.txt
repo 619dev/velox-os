@@ -1,0 +1,16 @@
+v26.15.0
+uv 0.11.6 (65950801c 2026-04-09 aarch64-apple-darwin)
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+Docker version 29.8.2, build 7fc2dff
+platform-tools/adb: OK
+build-tools/36.0.0/aidl: OK
+platforms/android-36/android.jar: OK
+ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang: OK
+ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld.lld: OK
+  public int write(short[], int, int);
+  public int write(short[], int, int, int);
+  public void registerDefaultNetworkCallback(android.net.ConnectivityManager$NetworkCallback);
+  public void registerDefaultNetworkCallback(android.net.ConnectivityManager$NetworkCallback, android.os.Handler);
+  public java.lang.String[] getCameraIdList() throws android.hardware.camera2.CameraAccessException;
+  public void openCamera(java.lang.String, android.hardware.camera2.CameraDevice$StateCallback, android.os.Handler) throws android.hardware.camera2.CameraAccessException;
+  public void openCamera(java.lang.String, java.util.concurrent.Executor, android.hardware.camera2.CameraDevice$StateCallback) throws android.hardware.camera2.CameraAccessException;

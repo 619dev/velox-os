@@ -1,0 +1,33 @@
+#!/bin/bash
+# Existing cached lab and 0.3 source are read-only mount inputs.
+set -euo pipefail
+root=$PWD
+d=$(mktemp -d "$root/out/05m0-apps.XXXXXX")
+echo "Run directory: $d"
+lab=$root/out/post42/review/out/04m7/lab
+(cd out/post42; shasum -a 256 -c "$root/docs/04-review/inputs.sha256")
+(cd out/04m0; grep -E ' (system|developer).tar.gz$' "$root/tools/04-m0/rc2.sha256" | shasum -a 256 -c -)
+tar xOzf out/04m0/system.tar.gz SHA256SUMS | cmp - out/04m0/source/SHA256SUMS
+tar xOzf out/post42/diagnostic.tar.gz lab/SHA256SUMS | cmp - "$lab/SHA256SUMS"
+mkdir -p "$d/old/out/04m0/check-kit.local" "$d/old/out/04m7" "$d/motion"
+(
+    cd "$d/old"
+    tar xzf "$root/out/post42/evidence.tar.gz"
+    tar xzf "$root/out/04m0/developer.tar.gz" -C out/04m0/check-kit.local developer/examples
+    sed 's@source_dir=$old/source@source_dir=$PWD/../../04m0/source@;s@source_dir=$PWD/out/04m7/lab@source_dir=$PWD/../../post42/review/out/04m7/lab@' tools/04-m7/notes >run
+    bash run
+)
+cd "$d/motion"
+tar xzf "$root/out/post42/review.tar.gz"
+cd review
+mkdir out/04m7/check-kit.local
+tar xzf "$root/out/post42/developer.tar.gz" -C out/04m7/check-kit.local
+(
+    cd out/04m7/check-kit.local/developer
+    sed -n '/^shasum -a 256 -c SHA256SUMS$/,/^done$/p' ../../../../docs/04-m7-offline.md | bash -e
+) >sdk.log
+test "$(grep -c '"stage":"verify"' sdk.log)" = 3
+sed 's@"$d/lab:/bundle:ro"@"$PWD/../../../post42/review/out/04m7/lab:/bundle:ro"@' tools/04-m7/lab >run
+bash run devices
+grep 'HAL UI PASS' out/04m7/devices/1/host.log
+grep 'PASS devices 1 exit=0' out/04m7/devices/batch.log

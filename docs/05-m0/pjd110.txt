@@ -1,0 +1,36 @@
+model PJD110
+ro.build.version.release 16
+ro.build.version.sdk 36
+ro.vendor.api_level 34
+ro.product.cpu.abi arm64-v8a
+ro.soc.model SM8650
+kernel 6.1.174 Enforcing uid 2000
+vendor parsed 78 listed 78
+xml android.hardware.audio hidl implicit @7.1::IDevicesFactory/default
+xml android.hardware.audio.effect hidl implicit @7.0::IEffectsFactory/default
+xml android.hardware.camera.provider aidl 2 ICameraProvider/vendor_qti/0
+xml android.hardware.wifi aidl 3 IWifi/default
+xml android.hardware.wifi.hostapd aidl 3 IHostapd/default
+xml android.hardware.wifi.supplicant aidl 4 ISupplicant/default
+odm parsed 18 listed 18
+system parsed 11 listed 11
+system_ext parsed 3 listed 3
+product parsed 0 listed 0
+service list output
+visible android.hardware.camera.provider.ICameraProvider/vendor_qti/0
+visible android.hardware.wifi.IWifi/default
+visible android.hardware.wifi.supplicant.ISupplicant/default
+lshal -i unavailable
+Service audio: found
+Service media.camera: found
+Service connectivity: found
+Service netd: not found
+Service wifi: found
+Service dnsresolver: not found
+feature audio.output listed
+feature audio.low_latency listed
+feature camera.any listed
+feature camera.front listed
+feature camera.level.full listed
+feature wifi listed
+feature ethernet not observed

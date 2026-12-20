@@ -67,7 +67,7 @@ sha256sum -c SHA256SUMS &&
 
 ## 开发里程碑
 
-**0.5 · [音频、网络与相机开发计划](docs/plan-0.5.md)** · 尚未进入 M0。计划扩展 Rust 系统服务、统一 HAL、应用权限与 TypeScript SDK，在 QEMU ARM64 和一加 12 公开接口上分别验收。
+**0.5 · [音频、网络与相机开发计划](docs/plan-0.5.md)** · [M0 可行性与输入冻结通过](docs/05-m0.md)。QEMU ARM64 已验证音频回录、隔离网络和虚拟相机，一加 12 完成只读调查。
 
 **0.4 · [M7 本地交付复验通过](docs/04-m7.md)** · [离线手册](docs/04-m7-offline.md) · [候选版校验清单](https://github.com/619dev/velox-os/blob/v0.4.0-rc.2/docs/releases/v0.4.0-rc.2.sha256)。QEMU ARM64 完成 30 轮冷启动和 10 轮持久盘读回，一加 12 通过三轮公开 API 实时转发测试。尚未正式冻结或发布稳定版，未验证厂商 HAL 直接兼容。
 

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m0
+mkdir -p "$d/ordinary"
+tar xzf out/post42/system.tar.gz -C "$d/ordinary" start volume.py components.bundle components.sha256 packages.txt Image initrd.img SHA256SUMS LICENSE
+tar xOzf out/post42/system.tar.gz root.raw | shasum -a 256 |sed 's/  -$/  root.raw/' >"$d/ordinary/root.sha"
+sed 's/range(1,42)/range(1,7)/;s/n<=15/n<=3/' tools/04-m7/cycle.py >"$d/ordinary/run.py"
+docker run --init --rm --network none --tmpfs /work:size=512m,exec -v "$PWD/out/04m7/a/root.raw:/original:ro" -v "$d/ordinary:/proof" "$(cat tools/04-m0/builder.id)" bash -ec '
+cd /work
+cp /proof/{start,volume.py,components.bundle,components.sha256,packages.txt,Image,initrd.img,SHA256SUMS,LICENSE} .
+ln -s /original root.raw
+sha256sum -c /proof/root.sha
+sha256sum -c components.bundle
+xvfb-run -a python3 /proof/run.py'

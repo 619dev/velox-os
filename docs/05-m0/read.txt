@@ -1,0 +1,17 @@
+VELOX-M3 frame=lock mode=720x1440 pixel=175,1250 rgb=005bb8
+desktop page=Home 263.713
+V4 desktop status 263.715
+V4 desktop open 266.336
+V4 application frame 294.306
+V4 verified installed id="org.example.notes" version=1 301.338
+V5 storage.get OK 301.339
+N6 input focused 303.914
+utf16=2 304.646
+T2 empty id=3 308.172
+
+788a359ee63640f732ce39661a7af1402d2fda0cbd36e77d18dd5c2e97a37039 1 True
+dev-org.example.notes 1 dd51b39857111c27d16f8a557294ba5a0dcd3d596e446effe07796bfb482c776 e74e745d288cd16aa78ef29d9a1ebe2e695527fafd957f600c84a144826c7499
+e0370f3d842c472f0b8c17c3d2c5e17975322cfd1fa0582aa51e565f2762289d  data.raw
+f8cb8bd7946acff95757037e82dfc8aa1474b774a7ff2363c539e3af04b97c84  /proof/read/host.log
+f73330cec8f5f1d33bbf5974369a5323721f1fe09512a5780015ea9c1533e12d  /proof/read/serial.log
+PASS read

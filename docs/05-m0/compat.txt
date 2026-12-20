@@ -1,0 +1,6 @@
+developer.tar.gz: OK
+system.tar.gz: OK
+0.3 rc2 source manifest OK
+0.4 rc2 diagnostic manifest OK
+10.28.2
+Python 3.13.13

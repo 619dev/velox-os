@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" width="640" height="480">
+  <title>Velox 05 — 640 × 480 orientation and framing target</title>
+  <rect width="640" height="480" fill="white"/>
+  <path d="M4 4H636V476H4Z M32 32H608V448H32Z" fill="none" stroke="black" stroke-width="4"/>
+  <rect x="44" y="44" width="80" height="80" fill="#e11d48"/>
+  <circle cx="556" cy="84" r="40" fill="#16a34a"/>
+  <path fill="#1d4ed8" d="M44 436L84 356L124 436Z"/>
+  <path fill="#f59e0b" d="M556 356L596 396L556 436L516 396Z"/>
+  <path d="M320 60L239 158H291V268H349V158H401Z"/>
+  <g font-family="monospace" text-anchor="middle">
+    <text x="320" y="339" font-size="40">VELOX 05</text>
+    <text x="320" y="389" font-size="24">640 x 480</text>
+  </g>
+</svg>

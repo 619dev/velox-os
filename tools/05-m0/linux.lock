@@ -1,0 +1,70 @@
+13.8
+aarch64
+rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo 1.85.1 (d73d2caf9 2024-12-31)
+14.2.0
+Python 3.13.5
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+cpio	2.15+dfsg-2
+gzip	1.13-1+deb13u1
+kmod	34.2-2
+libasound2-data	1.2.14-1+deb13u1
+libasound2t64:arm64	1.2.14-1+deb13u1
+libc6:arm64	2.41-12+deb13u6
+libpipewire-0.3-0t64:arm64	1.4.2-1
+libslirp0:arm64	4.8.0-1+deb13u1
+libssl3t64:arm64	3.5.9-1~deb13u1
+linux-image-6.12.122+deb13-arm64	6.12.122-1
+linux-image-arm64	6.12.122-1
+linux-libc-dev	6.12.122-1
+python3.13	3.13.5-2+deb13u5
+qemu-system-arm	1:10.0.13+ds-0+deb13u1
+xvfb	2:21.1.16-1.3+deb13u4
+CONFIG_VIRTIO_NET=m
+CONFIG_VIDEO_DEV=m
+CONFIG_VIDEO_VIVID=m
+CONFIG_SND_ALOOP=m
+CONFIG_SND_VIRTIO=m
+CONFIG_VIRTIO_PCI=y
+Available audio drivers:
+none
+alsa
+dbus
+jack
+oss
+pa
+pipewire
+sdl
+wav
+name "virtio-sound-pci", bus PCI, alias "virtio-sound", desc "Virtio Sound"
+name "virtio-net-pci", bus PCI, alias "virtio-net"
+systemd 257.13-1~deb13u1
+pipewire daemon absent
+libcamera-tools absent
+libcamera-dev absent
+libasound2-dev absent
+e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  /boot/vmlinuz-6.12.122+deb13-arm64
+ede792dea2237947ab3c0e7351127a60b60ce5b3ec522d883c24d34820c35342  /boot/config-6.12.122+deb13-arm64
+0d486b3cf5dc1242dff321c96eecd6fd9925c4d495879ae0bc95481a78080765  /usr/bin/qemu-system-aarch64
+9f8d4335961d3cacb1329bf2b94ba04248dfd729e1c99cc12c49e14f078f5bde  /lib/aarch64-linux-gnu/libasound.so.2
+65cc604f70221b9fe70d12b6bd7645f49295cb5e1b4d5d3a0cc50091bb2bc562  /lib/modules/6.12.122+deb13-arm64/kernel/net/core/failover.ko.xz
+7b9a8b874c177e20e4b71f7535654cf46000c13216382482fd160411e64e0d7b  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/net/net_failover.ko.xz
+0e82a340bda0e15bb35b64a2e1f102181534ae2dfeaf4a1aacde1dde5bc74974  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/net/virtio_net.ko.xz
+99d515326fe9dfb471001029c416026e3aaa17a2a1a318075180ad99f55b6d7f  /lib/modules/6.12.122+deb13-arm64/kernel/sound/soundcore.ko.xz
+273eca417774ea578a3bfd3ef25a98edd0b1aba63d7e6275608c7961a598c0d9  /lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd.ko.xz
+8f3baae435c2fb5164f2ee3ccbec2dc07f5f09bb2f610ee1796543bf7fcdfd26  /lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd-timer.ko.xz
+cebb0dc210ce1dd7ae89be90d97b366713efac07d5daf984504b4ffa1b4411f7  /lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd-pcm.ko.xz
+6686fbe276f19cf49e36e09f4d12b6535f1c70a8c1f3b44c70928b60f5437f25  /lib/modules/6.12.122+deb13-arm64/kernel/sound/virtio/virtio_snd.ko.xz
+c341c4387153c5bdc1467334374ef356e5fd8682c13f68a991ca225976c6cf25  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/rc/rc-core.ko.xz
+0b24d45457fe3ffa99f46ac2c88fcff36122f17d37ee887a4fa392702b6a8fac  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/cec/core/cec.ko.xz
+9aa624a9bd64d3c11e302013548e38824cc389b624afb6133d8176f8d39c74cf  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/mc/mc.ko.xz
+56d975ecc960f2540b008f88ab72fc4c2d77f36d406e597667261dfedaefe3b5  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-common.ko.xz
+6f4f983a6b0c050712314039f806d0aded859ef9aa2e63563c1c5471e6cbdcdf  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/v4l2-core/videodev.ko.xz
+3cb4e24e106d56ceea61b8c2f76fad472b9cededaf126cfb7c93de175a4c60b5  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-v4l2.ko.xz
+c63be5743deec68e942407746d74bbbfc234fbb981804cc0dc154dff7c7d1e2a  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-memops.ko.xz
+c325ae440b46997e18a24c80d2980e4447310f8532008d8aadf1c5756d181dab  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-vmalloc.ko.xz
+8cfcff58738a87e55cdabf86656b039aa0c5432b0f53f6e56966c566fdbc3416  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-dma-contig.ko.xz
+609c9f5cfb9765af56f00a5fcb33a4773c33237926913a2839d4c08491517587  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/v4l2-core/v4l2-dv-timings.ko.xz
+62d114802b503028ba9ad4b7d3c33a0e800db7dd0dd4f234ff80fd91969bd947  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/v4l2-tpg/v4l2-tpg.ko.xz
+c4e5d8b46399ada4b3e4beae8dd0c533ad138ae508e7e9cffdb527a71a73adf4  /lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/test-drivers/vivid/vivid.ko.xz

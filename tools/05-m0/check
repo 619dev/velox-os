@@ -1,0 +1,23 @@
+#!/bin/bash
+# Run from the repository root with the verified, cached 0.4 inputs.
+set -euo pipefail
+t=$PWD/tools/05-m0
+kit=$(cd "${VELOX_RC_DIR:-out/post42}" && pwd)
+d=$(mktemp -d "$PWD/out/05m0-check.XXXXXX")
+echo "Run directory: $d"
+shasum -a 256 -c "$t/inputs.sha256"
+shasum -a 256 -c tools/04-m0/inputs.sha256
+python3 tools/04-m0/verify-vendor.py
+(cd out/04m0/aosp && shasum -a 256 -c "$t/../04-m0/aosp.sha256")
+(cd "${ANDROID_HOME:-$HOME/Library/Android/sdk}" && shasum -a 256 -c "$t/../04-m0/android.sha256")
+for n in a b; do
+    mkdir "$d/$n"
+    (cd "$kit"; shasum -a 256 -c "$t/../../docs/04-review/inputs.sha256")
+    (
+        cd "$d/$n"
+        tar xzf "$kit/contracts.tar.gz"
+        bash tools/04-m7/check-contracts
+    )
+done
+docker run --rm --network none -v "$t:/kit:ro" "$(cat tools/04-m0/builder.id)" \
+    bash -ec 'grep -E "^[a-f0-9]{64}  /" /kit/linux.lock | sha256sum -c -'

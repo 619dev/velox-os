@@ -1,0 +1,70 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+k=6.12.122+deb13-arm64
+r=/work/root
+mkdir -p "$r"/{bin,lib,dev,proc,sys,tmp,sbin,etc,usr/lib,usr/share}
+cp /tls/* .
+cp cert.pem /kit/guest.py "$r"
+gcc -Wall -Werror -O2 /kit/media.c -ldl -o "$r/media-test"
+cp -R /usr/lib/python3.13 "$r/usr/lib/"
+cp -R /usr/share/alsa "$r/usr/share/"
+cp /usr/bin/{dash,mount,python3,kmod} "$r/bin/"
+ln -s /bin/kmod "$r/sbin/modprobe"
+mkdir -p "$r/usr/bin"
+ln -s /bin/python3 "$r/usr/bin/python3"
+for f in "$r"/bin/* /usr/lib/python3.13/lib-dynload/{_ssl,_hashlib,_ctypes}*.so /lib/aarch64-linux-gnu/libasound.so.2; do
+    ldd "$f" | awk '$3~/^\//{print $3}'
+done |sort -u |xargs cp -L -t "$r/lib"
+cp -L /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/libasound.so.2 "$r/lib/"
+mkdir -p "$r/lib/modules/$k"
+cp /lib/modules/"$k"/modules.* "$r/lib/modules/$k/"
+for name in virtio_net virtio_snd vivid; do
+    modprobe -S "$k" --show-depends "$name" |awk '/^insmod/{print $2}' |
+    while read -r mod;do
+        file="$r/lib/modules/$k/${mod#*"$k"/}"
+        mkdir -p "$(dirname "$file")"
+        cp "$mod" "$file"
+    done
+done
+cat >"$r/init" <<'INIT'
+#!/bin/dash
+set -e
+export PATH=/bin:/sbin PYTHONHOME=/usr
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+exec /bin/python3 -Bu /guest.py
+INIT
+chmod +x "$r/init"
+(cd "$r"; find . -print0 |cpio --null -o -H newc |gzip -1 >../rd.gz)
+timeout 90 qemu-system-aarch64 -machine virt-9.2 -accel tcg -cpu cortex-a57 -m 2048 -smp 2 \
+    -nodefaults -no-reboot -display none -serial stdio -monitor none -nic none \
+    -kernel /boot/vmlinuz-"$k" -initrd rd.gz -append 'console=ttyAMA0 panic=1 loglevel=4 absent' |tee /proof/absent.log
+grep -q 'ABSENT PASS' /proof/absent.log
+python3 /kit/site.py &
+for i in {1..50}; do test -f ready && break; sleep .1;done
+test -f ready
+timeout 150 qemu-system-aarch64 -machine virt-9.2 -accel tcg -cpu cortex-a57 -m 2048 -smp 2 \
+    -nodefaults -no-reboot -display none -serial stdio -monitor none \
+    -kernel /boot/vmlinuz-"$k" -initrd rd.gz -append 'console=ttyAMA0 panic=1 loglevel=4' \
+    -audiodev wav,id=out,path=/work/tone.wav,out.frequency=48000,out.channels=2 \
+    -device virtio-sound-pci,audiodev=out \
+    -netdev user,id=n,restrict=on,guestfwd=tcp:10.0.2.100:8053-tcp:127.0.0.1:8053,guestfwd=tcp:10.0.2.100:8443-tcp:127.0.0.1:8443 \
+    -device virtio-net-pci,netdev=n,romfile= |tee /proof/guest.log
+grep -q 'M0 GUEST PASS' /proof/guest.log
+python3 - <<'PY'
+import wave,array
+with wave.open("tone.wav") as w:
+    assert w.getframerate()==48000 and w.getnchannels()==2 and w.getsampwidth()==2
+    raw=array.array("h",w.readframes(w.getnframes()))
+    assert raw[::2]==raw[1::2]
+    samples=raw[::2]
+    active=[x for x in samples if abs(x)>500]
+    edges=sum(a*b<0 for a,b in zip(active,active[1:]))
+    print("WAV active frames",len(active),"edges",edges)
+    start = samples.index(1024)
+    expected = array.array("h", ([1024]*24+[-1024]*24)*1000)
+    assert samples[start:start+48000]==expected and len(active)==48000
+    print("WAV exact stereo reference PASS")
+PY

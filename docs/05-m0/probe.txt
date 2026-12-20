@@ -1,0 +1,24 @@
+109267 blocks
+no drivers: audio camera net absent
+/dev/video0 ENOENT
+/dev/snd/pcmC0D0p ENOENT
+/sys/class/net/eth0 ENOENT
+ABSENT PASS
+[    6.085436] reboot: Power down
+audio: Could not create a backend for voice `virtio-sound.in'
+no drivers: audio camera net absent
+memfd sealed FD and 16x4096 bytes match
+ 0 [SoundCard      ]: virtio-snd - VirtIO SoundCard
+                      VirtIO SoundCard at pci/0000:00:01.0/virtio0
+
+virtio-net DNS/TCP velox.test 10.0.2.100
+TLSv1.3 200 65536 8e14eae96361f04f575976ac5a8be7f68c02552639e087fe4d5f613d4cf4aa2c
+TLSv1.3 503 5 ca00fccfb408989eddc401062c4d1219a6aceb6b9b55412357f1790862e8f178
+V4L2 vivid YUYV 640x480 bytes=614400 Y=16..179
+V4L2 vivid YUYV 640x480 bytes=614400 Y=16..179
+V4L2 vivid YUYV 640x480 bytes=614400 Y=16..179
+ALSA stereo S16_LE 48000 frames drained
+M0 GUEST PASS
+[    9.462957] reboot: Power down
+WAV active frames 48000 edges 1999
+WAV exact stereo reference PASS

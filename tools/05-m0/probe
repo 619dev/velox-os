@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m0
+mkdir -p "$d"
+tmp=$(mktemp -d "$d/tls.XXXXXX")
+trap 'rm -f "$tmp/key.pem" "$tmp/cert.pem"; rmdir "$tmp"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=velox.test \
+    -addext subjectAltName=DNS:velox.test -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null
+docker run --rm --network none -v "$PWD/tools/05-m0:/kit:ro" -v "$tmp:/tls:ro" \
+    -v "$d:/proof" "$(cat tools/04-m0/builder.id)" bash /kit/boot

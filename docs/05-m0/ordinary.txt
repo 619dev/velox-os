@@ -1,0 +1,28 @@
+root.raw: OK
+start: OK
+volume.py: OK
+LICENSE: OK
+packages.txt: OK
+components.sha256: OK
+SHA256SUMS: OK
+1 gtk 1797747205.5227113
+b'Window 2097161\n  Position: 0,0 (screen: 0)\n  Geometry: 640x505\n'
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 1 gtk
+2 gtk 1797747262.3436584
+b'Window 2097161\n  Position: 0,0 (screen: 0)\n  Geometry: 640x505\n'
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 2 gtk
+3 gtk 1797747320.7514956
+b'Window 2097161\n  Position: 0,0 (screen: 0)\n  Geometry: 640x505\n'
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 3 gtk
+4 none 1797747381.4372478
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 4 none
+5 none 1797747430.2148855
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 5 none
+6 none 1797747481.9120438
+e2fsck 1.47.2 (1-Jan-2025)
+PASS 6 none

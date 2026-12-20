@@ -1,0 +1,83 @@
+tools/04-m0/builder.id: OK
+tools/04-m0/inputs.sha256: OK
+tools/04-m0/vendor.sha256: OK
+tools/04-m0/android.sha256: OK
+tools/04-m0/aosp.sha256: OK
+tools/04-m0/android-16.0.0_r1.json: OK
+tools/04-m0/rc2.sha256: OK
+docs/04-review/inputs.sha256: OK
+tools/05-m0/linux.lock: OK
+tools/05-m0/card.svg: OK
+tools/05-m0/guest.py: OK
+tools/05-m0/media.c: OK
+tools/05-m0/site.py: OK
+tools/05-m0/boot: OK
+tools/05-m0/probe: OK
+tools/05-m0/ordinary: OK
+tools/05-m0/survey.py: OK
+tools/05-m0/check: OK
+tools/05-m0/apps: OK
+Cargo.lock: OK
+tools/03-m3/verifier/Cargo.lock: OK
+tools/03-m3/uv.lock: OK
+sdk/pnpm-lock.yaml: OK
+tools/m0/base.lock: OK
+tools/m0/debs.lock: OK
+tools/03-m0/debs.lock: OK
+tools/03-m0/inputs.lock: OK
+tools/03-m0/host.lock: OK
+tools/03-m0/repos.lock: OK
+tools/03-m1/inputs.lock: OK
+tools/04-m0/builder-packages.lock: OK
+189 manifests, 9869 files OK
+platform-tools/adb: OK
+build-tools/36.0.0/aidl: OK
+platforms/android-36/android.jar: OK
+ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/clang: OK
+ndk/27.0.12077973/toolchains/llvm/prebuilt/darwin-x86_64/bin/ld.lld: OK
+system.tar.gz: OK
+developer.tar.gz: OK
+contracts.tar.gz: OK
+review.tar.gz: OK
+diagnostic.tar.gz: OK
+evidence.tar.gz: OK
+04-m7-offline.md: OK
+SHA256SUMS: OK
+HAL battery vectors=40 shared-parser+linux-fixture PASS
+HAL axes faces=6 mounts=6 vectors=36 invalid=9 PASS
+HAL contract PASS
+system.tar.gz: OK
+developer.tar.gz: OK
+contracts.tar.gz: OK
+review.tar.gz: OK
+diagnostic.tar.gz: OK
+evidence.tar.gz: OK
+04-m7-offline.md: OK
+SHA256SUMS: OK
+HAL battery vectors=40 shared-parser+linux-fixture PASS
+HAL axes faces=6 mounts=6 vectors=36 invalid=9 PASS
+HAL contract PASS
+/boot/vmlinuz-6.12.122+deb13-arm64: OK
+/boot/config-6.12.122+deb13-arm64: OK
+/usr/bin/qemu-system-aarch64: OK
+/lib/aarch64-linux-gnu/libasound.so.2: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/net/core/failover.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/net/net_failover.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/net/virtio_net.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/sound/soundcore.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd-timer.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/sound/core/snd-pcm.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/sound/virtio/virtio_snd.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/rc/rc-core.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/cec/core/cec.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/mc/mc.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-common.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/v4l2-core/videodev.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-v4l2.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-memops.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-vmalloc.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/videobuf2/videobuf2-dma-contig.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/v4l2-core/v4l2-dv-timings.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/common/v4l2-tpg/v4l2-tpg.ko.xz: OK
+/lib/modules/6.12.122+deb13-arm64/kernel/drivers/media/test-drivers/vivid/vivid.ko.xz: OK
