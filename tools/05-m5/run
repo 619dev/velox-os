@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m5
+id=${1:?batch}
+count=${2:-1}
+[[ "$id" =~ ^[a-zA-Z0-9_-]+$ && "$count" =~ ^[1-9][0-9]*$ ]]
+mkdir "$d/$id" "$d/$id/kit"
+cp tools/05-m5/{test.py,boot,setup} tools/m3/display.py "$d/$id/kit/"
+if [[ ${3:-} == layout ]];then cp tools/05-m5/layout.py "$d/$id/kit/test.py";fi
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/$id/kit/driver.py"
+tmp=$(mktemp -d "$d/tls.XXXXXX")
+trap 'rm -f "$tmp"/velox.{pem,key};rmdir "$tmp"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=velox.test" -addext "subjectAltName=DNS:velox.test" -keyout "$tmp/velox.key" -out "$tmp/velox.pem" 2>/dev/null
+docker run --init --rm --network none -v "$tmp:/tls:ro" -v "$PWD/services/devices/resources:/svc:ro" \
+ -v "$PWD/tools:/tools:ro" -v "$d:/out:ro" -v "$PWD/out/04m7/lab:/src:ro" -v "$d/$id:/proof" \
+ "$(cat tools/04-m0/builder.id)" bash /proof/kit/boot "$count" >"$d/$id/boot.log" 2>&1

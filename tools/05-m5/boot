@@ -1,0 +1,89 @@
+set -euo pipefail
+cd /work
+cp --sparse=always /src/{Image,initrd.img,root.raw,SHA256SUMS} .
+sha256sum -c SHA256SUMS
+debugfs -R 'dump /etc/passwd passwd' root.raw
+for pair in vaudio:60014 vnetwork:60015 vcamera:60016 vrbus:60017;do
+    name=${pair%:*};id=${pair#*:}
+    if grep -Eq "^($name:|[^:]*:[^:]*:$id:)" passwd;then exit 1;fi
+    echo "$name:x:$id:65534::/:/usr/sbin/nologin" >>passwd
+done
+cat >qa.service <<'UNIT'
+[Unit]
+After=systemd-user-sessions.service
+[Service]
+Type=simple
+ExecStart=/bin/bash /qa
+TimeoutStartSec=1800
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+{
+ echo 'rm /etc/passwd'
+ echo 'write passwd /etc/passwd'
+ echo 'write /svc/velox-resbus.conf /etc/velox-resbus.conf'
+ echo 'write /out/diagnostic /usr/bin/velox-resources'
+ echo 'write /out/lab /usr/bin/velox-normal'
+ echo 'write /proof/kit/setup /qa'
+ echo 'mkdir /etc/systemd/system/velox-resource@audio.service.d'
+ echo 'write /svc/audio.conf /etc/systemd/system/velox-resource@audio.service.d/native.conf'
+ echo 'write /svc/71-velox-audio.rules /etc/udev/rules.d/71-velox-audio.rules'
+ echo "mkdir /etc/systemd/system/velox-resource@camera.service.d"
+ echo "write /svc/camera.conf /etc/systemd/system/velox-resource@camera.service.d/native.conf"
+ echo "write /svc/72-velox-camera.rules /etc/udev/rules.d/72-velox-camera.rules"
+ echo "mkdir /var/lib/velox-camera"
+ echo 'write qa.service /etc/systemd/system/qa.service'
+ for file in /svc/*.service /svc/*.target;do echo "write $file /etc/systemd/system/${file##*/}";done
+ echo 'symlink /etc/systemd/system/multi-user.target.wants/velox-resources.target ../velox-resources.target'
+} |debugfs -w -f - root.raw
+cp /tls/* .
+touch media
+{
+ echo 'write media /etc/velox-media'
+ echo "write /tools/03-m7/pressure.py /m5-pressure.py"
+ echo "write media /etc/velox-notes-test"
+ echo 'write velox.pem /etc/velox-lab.pem'
+ echo 'write /tools/05-m3/80-velox.network /etc/systemd/network/80-velox.network'
+ echo 'mkdir /etc/systemd/system/velox-resource@network.service.d'
+ echo 'write /svc/network.conf /etc/systemd/system/velox-resource@network.service.d/native.conf'
+ echo 'rm /etc/developer.json'
+ echo 'write /out/developer.json /etc/developer.json'
+ for pair in web-host:counter counter:counter desktop:desktop vappd:replay;do
+   echo "rm /usr/lib/velox/${pair%:*}"
+   echo "write /out/${pair#*:} /usr/lib/velox/${pair%:*}"
+ done
+} |debugfs -w -f - root.raw
+e2fsck -fn root.raw
+sha256sum /out/{lab,replay,desktop,counter,developer.json,media/*.vapp}
+net=user,id=n,restrict=on
+for port in 8053 8443;do
+ printf '#!/bin/sh\nexec python3 /tools/05-m3/site.py %s\n' "$port" >"/work/f$port"
+ chmod +x "/work/f$port"
+ net="$net,guestfwd=tcp:10.0.2.100:$port-cmd:/work/f$port"
+done
+mkdir seed
+python3 -B /tools/03-m7/volume.py init
+truncate -s 256M initial.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed initial.raw
+truncate -s 32M import.raw
+mkfs.ext4 -q -m0 -d /out/media import.raw
+export VELOX_QMP=/work/qmp CASE=devices PYTHONPATH=/proof/kit
+sed '/^pid=/,$d' /tools/04-m0/qemu |sed 's/" \&$/"/;s/systemd.unit=/systemd.wants=qa.service net.ifnames=0 systemd.unit=/' >launch
+sed -i "s@-nic none@-netdev $net -device virtio-net-pci,netdev=n,romfile= -audiodev wav,id=out,path=/work/tone.wav,out.frequency=48000,out.channels=2 -device virtio-sound-pci,audiodev=out@" launch
+for n in $(seq 1 "$1"); do
+ export VELOX_PROOF=/proof/$n ROUND=$n
+ mkdir "$VELOX_PROOF"
+ cp --sparse=always initial.raw data.raw
+ ln -sfn "$VELOX_PROOF/serial.log" serial.log
+ bash launch &
+ pid=$!
+ trap 'kill "$pid" || true' EXIT
+ timeout 1600 python3 -Bu /proof/kit/test.py >"$VELOX_PROOF/host.log" 2>&1
+ wait "$pid"
+ trap - EXIT
+ grep 'reboot: Power down' serial.log
+ e2fsck -fn data.raw
+ cp tone.wav "$VELOX_PROOF/"
+ sha256sum data.raw >"$VELOX_PROOF/data.sha256"
+ echo "PASS $n"
+done

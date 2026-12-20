@@ -50,6 +50,7 @@ fn media(s: &str) -> Option<&'static str> {
         "js" | "mjs" => "text/javascript",
         "json" => "application/json",
         "wasm" => "application/wasm",
+        "wav" => "audio/wav",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
@@ -268,7 +269,10 @@ impl Manifest {
                 && m.target_api > 0,
             INVALID,
         )?;
-        ensure(m.min_api == 1 && m.target_api == 1, "UNSUPPORTED_API")?;
+        ensure(
+            m.min_api == m.target_api && matches!(m.target_api, 1 | 2),
+            "UNSUPPORTED_API",
+        )?;
         let id = &m.app_id;
         ensure(
             (3..=128).contains(&id.len())
@@ -284,16 +288,36 @@ impl Manifest {
             display(&m.name, 48)
                 && display(&m.version_name, 32)
                 && hex(&m.signer_id)
-                && m.origins.is_empty(),
+                && m.origins.len() <= 1
+                && (m.permissions.iter().any(|v| v == "network.request") == !m.origins.is_empty())
+                && m.origins.iter().all(|o| {
+                    o == "https://velox.test:8443"
+                        || (o.len() <= 52
+                            && o.strip_prefix("https://").is_some_and(|h| {
+                                h.contains('.')
+                                    && h.split('.').all(|l| {
+                                        !l.is_empty()
+                                            && l.bytes().all(|b| {
+                                                b.is_ascii_lowercase() || b.is_ascii_digit()
+                                            })
+                                    })
+                            }))
+                }),
             INVALID,
         )?;
         let mut seen = BTreeSet::new();
         for p in &m.permissions {
             ensure(
-                matches!(
-                    p.as_str(),
-                    "files.pick" | "camera.capture" | "battery.read" | "sensors.accelerometer"
-                ) && seen.insert(p),
+                ((m.target_api == 2
+                    && matches!(
+                        p.as_str(),
+                        "audio.playback" | "network.observe" | "network.request"
+                    ))
+                    || matches!(
+                        p.as_str(),
+                        "files.pick" | "camera.capture" | "battery.read" | "sensors.accelerometer"
+                    ))
+                    && seen.insert(p),
                 INVALID,
             )?;
         }
@@ -316,6 +340,13 @@ impl Manifest {
                     && media(&r.path) == Some(r.media_type.as_str()),
                 INVALID,
             )?;
+            if r.media_type == "audio/wav" {
+                ensure(
+                    m.permissions.iter().any(|v| v == "audio.playback")
+                        && (46..=192044).contains(&r.size),
+                    INVALID,
+                )?
+            }
             ensure(r.size <= 32 * M, LIMIT)?;
             total += r.size;
             ensure(total <= 256 * M, LIMIT)?;

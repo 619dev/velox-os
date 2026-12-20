@@ -77,6 +77,8 @@ sha256sum -c SHA256SUMS &&
 
 [0.5 M4 系统相机与拍摄界面通过虚拟设备验收](docs/05-m4.md)。QEMU ARM64 已验证 V4L2 vivid 采集、可信桌面确认、四向 JPEG、15 分钟预览和故障恢复。
 
+[0.5 M5 应用权限与原生授权](docs/05-m5.md) · [TypeScript SDK 接入指南](docs/05-m5-sdk.md)。React 和 Vue 签名应用各完成 10 轮音频、网络与相机调用，覆盖拒绝、撤权、冻结、回收、锁屏和跨应用凭据隔离。
+
 **0.4 · [M7 本地交付复验通过](docs/04-m7.md)** · [离线手册](docs/04-m7-offline.md) · [候选版校验清单](https://github.com/619dev/velox-os/blob/v0.4.0-rc.2/docs/releases/v0.4.0-rc.2.sha256)。QEMU ARM64 完成 30 轮冷启动和 10 轮持久盘读回，一加 12 通过三轮公开 API 实时转发测试。尚未正式冻结或发布稳定版，未验证厂商 HAL 直接兼容。
 
 **0.4 · [M6 两小时压力测试与旧应用回归通过](docs/04-m6.md)** · [系统服务、IPC 与统一 HAL 开发计划](docs/plan-0.4.md)。以电池和加速度为首批能力，用一加 12 原厂系统验证公开接口和可选厂商适配，不刷机、不引入 APK 兼容层。

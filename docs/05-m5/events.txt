@@ -1,0 +1,2611 @@
+--- f/1
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=158
+W1 group frozen=false members=15 beats=158
+V5 native prompt audio.play
+V5 audio.play OK
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=267
+W1 group frozen=false members=15 beats=267
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=375
+W1 group frozen=false members=15 beats=375
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=598
+W1 group frozen=false members=15 beats=598
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=256
+W1 group frozen=false members=15 beats=256
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=391
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 8640.6
+N6 test Media React Start 8702.303
+N6 test Media React DENIED 8709.748
+N6 test Media React CANCELLED 8715.852
+lost before confirmation audio.play
+N6 test Media React Audio 8735.048
+N6 test Media React DENIED 8740.37
+N6 test Media React CANCELLED 8745.204
+lost before confirmation network.observe
+N6 test Media React Link 8763.955
+N6 test Media React DENIED 8769.23
+N6 test Media React CANCELLED 8773.931
+lost before confirmation network.get
+N6 test Media React HTTPS 8822.989
+N6 test Media React DENIED 8827.915
+N6 test Media React CANCELLED 8832.755
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 8860.414
+N6 test Media React Held Audio 8866.182
+N6 test Media React Held Link 8870.992
+N6 test Media React Held HTTPS 8875.806
+N6 test Media React Held JPEG 8885.704
+N6 test Media React Revoked 8889.806
+N6 test Media Vue Start 8940.113
+N6 test Media Vue Audio 8949.265
+N6 test Media Vue Link 8957.123
+N6 test Media Vue HTTPS 8994.373
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 9011.153
+N6 test Media React Start 9048.719
+N6 test Media React Held Audio 9057.006
+N6 test Media React Held Link 9063.068
+N6 test Media React Held HTTPS 9069.215
+N6 test Media React Held JPEG 9080.351
+N6 test Media React Revoked 9090.514
+N6 test Media React Held Audio 9095.214
+N6 test Media React Held Link 9100.029
+N6 test Media React Held HTTPS 9104.932
+N6 test Media React Held JPEG 9115.233
+N6 test Media React Start 9140.839
+N6 test Media React Held Audio 9146.672
+N6 test Media React Held Link 9151.503
+N6 test Media React Held HTTPS 9156.258
+N6 test Media React Held JPEG 9167.074
+M55 PASS 1
+--- f/2
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=154
+W1 group frozen=false members=15 beats=154
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=261
+W1 group frozen=false members=15 beats=261
+V5 native prompt network.observe
+V5 network.observe OK
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=367
+W1 group frozen=false members=15 beats=367
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=582
+W1 group frozen=false members=15 beats=582
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=178
+W1 group frozen=false members=15 beats=178
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=305
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 9298.665
+N6 test Media React Start 9363.787
+N6 test Media React DENIED 9370.611
+N6 test Media React CANCELLED 9375.694
+lost before confirmation audio.play
+N6 test Media React Audio 9394.528
+N6 test Media React DENIED 9399.891
+N6 test Media React CANCELLED 9404.566
+lost before confirmation network.observe
+N6 test Media React Link 9422.678
+N6 test Media React DENIED 9427.716
+N6 test Media React CANCELLED 9432.496
+lost before confirmation network.get
+N6 test Media React HTTPS 9480.018
+N6 test Media React DENIED 9485.085
+N6 test Media React CANCELLED 9489.606
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 9516.886
+N6 test Media React Held Audio 9522.489
+N6 test Media React Held Link 9527.124
+N6 test Media React Held HTTPS 9531.938
+N6 test Media React Held JPEG 9541.883
+N6 test Media React Revoked 9545.934
+N6 test Media Vue Start 9596.295
+N6 test Media Vue Audio 9605.671
+N6 test Media Vue Link 9612.704
+N6 test Media Vue HTTPS 9648.449
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 9664.811
+N6 test Media React Start 9685.723
+N6 test Media React Held Audio 9691.689
+N6 test Media React Held Link 9696.433
+N6 test Media React Held HTTPS 9701.174
+N6 test Media React Held JPEG 9711.234
+N6 test Media React Revoked 9722.03
+N6 test Media React Held Audio 9726.002
+N6 test Media React Held Link 9730.745
+N6 test Media React Held HTTPS 9735.582
+N6 test Media React Held JPEG 9745.338
+N6 test Media React Start 9769.422
+N6 test Media React Held Audio 9775.073
+N6 test Media React Held Link 9779.815
+N6 test Media React Held HTTPS 9784.657
+N6 test Media React Held JPEG 9794.874
+M55 PASS 2
+--- f/3
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=119
+W1 group frozen=false members=15 beats=119
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=215
+W1 group frozen=false members=15 beats=215
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=312
+W1 group frozen=false members=15 beats=312
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=529
+W1 group frozen=false members=15 beats=529
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=206
+W1 group frozen=false members=15 beats=206
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=333
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 9907.884
+N6 test Media React Start 9953.073
+N6 test Media React DENIED 9958.613
+N6 test Media React CANCELLED 9962.819
+lost before confirmation audio.play
+N6 test Media React Audio 9979.897
+N6 test Media React DENIED 9984.449
+N6 test Media React CANCELLED 9988.413
+lost before confirmation network.observe
+N6 test Media React Link 10004.924
+N6 test Media React DENIED 10009.651
+N6 test Media React CANCELLED 10013.852
+lost before confirmation network.get
+N6 test Media React HTTPS 10060.973
+N6 test Media React DENIED 10066.148
+N6 test Media React CANCELLED 10070.56
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 10097.761
+N6 test Media React Held Audio 10103.456
+N6 test Media React Held Link 10108.192
+N6 test Media React Held HTTPS 10113.002
+N6 test Media React Held JPEG 10122.935
+N6 test Media React Revoked 10126.94
+N6 test Media Vue Start 10175.397
+N6 test Media Vue Audio 10184.98
+N6 test Media Vue Link 10192.696
+N6 test Media Vue HTTPS 10230.59
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 10247.052
+N6 test Media React Start 10273.929
+N6 test Media React Held Audio 10281.186
+N6 test Media React Held Link 10286.961
+N6 test Media React Held HTTPS 10292.445
+N6 test Media React Held JPEG 10301.839
+N6 test Media React Revoked 10312.464
+N6 test Media React Held Audio 10316.527
+N6 test Media React Held Link 10321.188
+N6 test Media React Held HTTPS 10326.186
+N6 test Media React Held JPEG 10335.519
+N6 test Media React Start 10365.923
+N6 test Media React Held Audio 10373.038
+N6 test Media React Held Link 10378.873
+N6 test Media React Held HTTPS 10384.149
+N6 test Media React Held JPEG 10394.534
+M55 PASS 3
+--- f/4
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=118
+W1 group frozen=false members=15 beats=118
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=215
+W1 group frozen=false members=15 beats=215
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=311
+W1 group frozen=false members=15 beats=311
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=527
+W1 group frozen=false members=15 beats=527
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=175
+W1 group frozen=false members=15 beats=175
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=302
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 10503.141
+N6 test Media React Start 10549.812
+N6 test Media React DENIED 10555.58
+N6 test Media React CANCELLED 10559.618
+lost before confirmation audio.play
+N6 test Media React Audio 10576.529
+N6 test Media React DENIED 10581.09
+N6 test Media React CANCELLED 10585.129
+lost before confirmation network.observe
+N6 test Media React Link 10601.896
+N6 test Media React DENIED 10606.469
+N6 test Media React CANCELLED 10610.421
+lost before confirmation network.get
+N6 test Media React HTTPS 10657.252
+N6 test Media React DENIED 10662.199
+N6 test Media React CANCELLED 10666.89
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 10694.272
+N6 test Media React Held Audio 10700.138
+N6 test Media React Held Link 10704.791
+N6 test Media React Held HTTPS 10709.611
+N6 test Media React Held JPEG 10719.548
+N6 test Media React Revoked 10723.613
+N6 test Media Vue Start 10773.681
+N6 test Media Vue Audio 10783.118
+N6 test Media Vue Link 10790.701
+N6 test Media Vue HTTPS 10827.113
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 10843.518
+N6 test Media React Start 10864.603
+N6 test Media React Held Audio 10870.175
+N6 test Media React Held Link 10874.834
+N6 test Media React Held HTTPS 10879.568
+N6 test Media React Held JPEG 10889.953
+N6 test Media React Revoked 10900.259
+N6 test Media React Held Audio 10904.322
+N6 test Media React Held Link 10908.984
+N6 test Media React Held HTTPS 10913.735
+N6 test Media React Held JPEG 10923.537
+N6 test Media React Start 10947.168
+N6 test Media React Held Audio 10952.9
+N6 test Media React Held Link 10957.566
+N6 test Media React Held HTTPS 10962.229
+N6 test Media React Held JPEG 10972.325
+M55 PASS 4
+--- f/5
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=118
+W1 group frozen=false members=15 beats=118
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=221
+W1 group frozen=false members=15 beats=221
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=317
+W1 group frozen=false members=15 beats=317
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=546
+W1 group frozen=false members=15 beats=546
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=183
+W1 group frozen=false members=15 beats=183
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 native prompt network.get https://velox.test:8443
+V5 network.get OK
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=319
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 native prompt network.get https://velox.test:8443
+V5 network.get OK
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+M55 panel camera.review Vivid
+V5 decision OK
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 11084.298
+N6 test Media React Start 11129.211
+N6 test Media React DENIED 11135.232
+N6 test Media React CANCELLED 11139.015
+lost before confirmation audio.play
+N6 test Media React Audio 11156.34
+N6 test Media React DENIED 11160.821
+N6 test Media React CANCELLED 11166.275
+lost before confirmation network.observe
+N6 test Media React Link 11183.281
+N6 test Media React DENIED 11188.179
+N6 test Media React CANCELLED 11192.052
+lost before confirmation network.get
+N6 test Media React HTTPS 11241.605
+N6 test Media React DENIED 11246.576
+N6 test Media React CANCELLED 11251.584
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 11279.051
+N6 test Media React Held Audio 11284.819
+N6 test Media React Held Link 11289.48
+N6 test Media React Held HTTPS 11294.218
+N6 test Media React Held JPEG 11304.147
+N6 test Media React Revoked 11308.19
+N6 test Media Vue Start 11357.834
+N6 test Media Vue Audio 11366.586
+N6 test Media Vue Link 11373.767
+N6 test Media Vue HTTPS 11410.295
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 11426.496
+N6 test Media React Start 11448.453
+N6 test Media React Held Audio 11454.004
+N6 test Media React Held Link 11458.744
+N6 test Media React Held HTTPS 11463.579
+N6 test Media React Held JPEG 11474.354
+N6 test Media React Revoked 11485.702
+N6 test Media React Held Audio 11490.091
+N6 test Media React Held Link 11495.239
+N6 test Media React Held HTTPS 11500.703
+N6 test Media React Held JPEG 11510.7
+N6 test Media React Start 11541.578
+N6 test Media React Held Audio 11548.583
+N6 test Media React Held Link 11553.724
+N6 test Media React Held HTTPS 11559.111
+N6 test Media React Held JPEG 11569.366
+M55 PASS 5
+--- f/6
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=114
+W1 group frozen=false members=15 beats=114
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=208
+W1 group frozen=false members=15 beats=208
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=302
+W1 group frozen=false members=15 beats=302
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=515
+W1 group frozen=false members=15 beats=515
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=208
+W1 group frozen=false members=15 beats=208
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=346
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 11677.032
+N6 test Media React Start 11720.963
+N6 test Media React DENIED 11726.652
+N6 test Media React CANCELLED 11730.602
+lost before confirmation audio.play
+N6 test Media React Audio 11747.422
+N6 test Media React DENIED 11751.907
+N6 test Media React CANCELLED 11755.941
+lost before confirmation network.observe
+N6 test Media React Link 11772.194
+N6 test Media React DENIED 11776.673
+N6 test Media React CANCELLED 11780.554
+lost before confirmation network.get
+N6 test Media React HTTPS 11826.571
+N6 test Media React DENIED 11831.327
+N6 test Media React CANCELLED 11835.753
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 11862.828
+N6 test Media React Held Audio 11868.515
+N6 test Media React Held Link 11873.153
+N6 test Media React Held HTTPS 11877.979
+N6 test Media React Held JPEG 11887.519
+N6 test Media React Revoked 11891.424
+N6 test Media Vue Start 11939.576
+N6 test Media Vue Audio 11948.639
+N6 test Media Vue Link 11955.89
+N6 test Media Vue HTTPS 11992.059
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 12008.159
+N6 test Media React Start 12035.764
+N6 test Media React Held Audio 12042.835
+N6 test Media React Held Link 12048.575
+N6 test Media React Held HTTPS 12053.79
+N6 test Media React Held JPEG 12064.501
+N6 test Media React Revoked 12075.074
+N6 test Media React Held Audio 12079.67
+N6 test Media React Held Link 12085.152
+N6 test Media React Held HTTPS 12090.632
+N6 test Media React Held JPEG 12100.695
+N6 test Media React Start 12130.621
+N6 test Media React Held Audio 12137.919
+N6 test Media React Held Link 12143.367
+N6 test Media React Held HTTPS 12148.724
+N6 test Media React Held JPEG 12158.951
+M55 PASS 6
+--- f/7
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=115
+W1 group frozen=false members=15 beats=115
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=212
+W1 group frozen=false members=15 beats=212
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=306
+W1 group frozen=false members=15 beats=306
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=524
+W1 group frozen=false members=15 beats=524
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=207
+W1 group frozen=false members=15 beats=207
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=338
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 12267.931
+N6 test Media React Start 12312.375
+N6 test Media React DENIED 12317.655
+N6 test Media React CANCELLED 12321.525
+lost before confirmation audio.play
+N6 test Media React Audio 12338.507
+N6 test Media React DENIED 12343.058
+N6 test Media React CANCELLED 12347.345
+lost before confirmation network.observe
+N6 test Media React Link 12363.712
+N6 test Media React DENIED 12368.269
+N6 test Media React CANCELLED 12372.221
+lost before confirmation network.get
+N6 test Media React HTTPS 12418.003
+N6 test Media React DENIED 12423.131
+N6 test Media React CANCELLED 12427.922
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 12455.847
+N6 test Media React Held Audio 12461.597
+N6 test Media React Held Link 12466.247
+N6 test Media React Held HTTPS 12471.071
+N6 test Media React Held JPEG 12481.048
+N6 test Media React Revoked 12485.027
+N6 test Media Vue Start 12533.81
+N6 test Media Vue Audio 12543.046
+N6 test Media Vue Link 12550.481
+N6 test Media Vue HTTPS 12586.818
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 12603.146
+N6 test Media React Start 12630.922
+N6 test Media React Held Audio 12638.441
+N6 test Media React Held Link 12643.766
+N6 test Media React Held HTTPS 12649.238
+N6 test Media React Held JPEG 12658.739
+N6 test Media React Revoked 12669.523
+N6 test Media React Held Audio 12673.582
+N6 test Media React Held Link 12678.247
+N6 test Media React Held HTTPS 12683.091
+N6 test Media React Held JPEG 12693.084
+N6 test Media React Start 12717.635
+N6 test Media React Held Audio 12723.036
+N6 test Media React Held Link 12727.709
+N6 test Media React Held HTTPS 12732.543
+N6 test Media React Held JPEG 12742.606
+M55 PASS 7
+--- f/8
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=167
+W1 group frozen=false members=15 beats=167
+V5 native prompt audio.play
+V5 audio.play OK
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 native prompt network.observe
+V5 network.observe OK
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=278
+W1 group frozen=false members=15 beats=278
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=384
+W1 group frozen=false members=15 beats=384
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=603
+W1 group frozen=false members=15 beats=603
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=208
+W1 group frozen=false members=15 beats=208
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=334
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 12863.828
+N6 test Media React Start 12936.258
+N6 test Media React DENIED 12943.701
+N6 test Media React CANCELLED 12949.406
+lost before confirmation audio.play
+N6 test Media React Audio 12968.593
+N6 test Media React DENIED 12973.65
+N6 test Media React CANCELLED 12979.199
+lost before confirmation network.observe
+N6 test Media React Link 12998.51
+N6 test Media React DENIED 13003.32
+N6 test Media React CANCELLED 13007.54
+lost before confirmation network.get
+N6 test Media React HTTPS 13055.48
+N6 test Media React DENIED 13060.497
+N6 test Media React CANCELLED 13065.298
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 13092.972
+N6 test Media React Held Audio 13098.675
+N6 test Media React Held Link 13103.316
+N6 test Media React Held HTTPS 13108.059
+N6 test Media React Held JPEG 13117.86
+N6 test Media React Revoked 13121.705
+N6 test Media Vue Start 13170.987
+N6 test Media Vue Audio 13180.532
+N6 test Media Vue Link 13187.844
+N6 test Media Vue HTTPS 13226.126
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 13242.936
+N6 test Media React Start 13270.83
+N6 test Media React Held Audio 13278.517
+N6 test Media React Held Link 13284.169
+N6 test Media React Held HTTPS 13289.348
+N6 test Media React Held JPEG 13298.896
+N6 test Media React Revoked 13309.683
+N6 test Media React Held Audio 13313.75
+N6 test Media React Held Link 13318.329
+N6 test Media React Held HTTPS 13323.07
+N6 test Media React Held JPEG 13332.76
+N6 test Media React Start 13356.469
+N6 test Media React Held Audio 13362.13
+N6 test Media React Held Link 13366.802
+N6 test Media React Held HTTPS 13371.548
+N6 test Media React Held JPEG 13381.802
+M55 PASS 8
+--- f/9
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=149
+W1 group frozen=false members=15 beats=149
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=257
+W1 group frozen=false members=15 beats=257
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=362
+W1 group frozen=false members=15 beats=362
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=579
+W1 group frozen=false members=15 beats=579
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 native prompt camera.capture
+V5 camera.capture OK
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=178
+W1 group frozen=false members=15 beats=178
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=317
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 13497.794
+N6 test Media React Start 13554.995
+N6 test Media React DENIED 13561.785
+N6 test Media React CANCELLED 13566.735
+lost before confirmation audio.play
+N6 test Media React Audio 13585.248
+N6 test Media React DENIED 13590.614
+N6 test Media React CANCELLED 13595.112
+lost before confirmation network.observe
+N6 test Media React Link 13613.701
+N6 test Media React DENIED 13618.855
+N6 test Media React CANCELLED 13623.701
+lost before confirmation network.get
+N6 test Media React HTTPS 13670.309
+N6 test Media React DENIED 13675.352
+N6 test Media React CANCELLED 13680.141
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 13707.333
+N6 test Media React Held Audio 13713.048
+N6 test Media React Held Link 13717.696
+N6 test Media React Held HTTPS 13722.44
+N6 test Media React Held JPEG 13732.336
+N6 test Media React Revoked 13736.336
+N6 test Media Vue Start 13785.197
+N6 test Media Vue Audio 13794.045
+N6 test Media Vue Link 13801.294
+N6 test Media Vue HTTPS 13837.534
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 13853.908
+N6 test Media React Start 13875.034
+N6 test Media React Held Audio 13880.6
+N6 test Media React Held Link 13885.423
+N6 test Media React Held HTTPS 13890.494
+N6 test Media React Held JPEG 13901.176
+N6 test Media React Revoked 13912.053
+N6 test Media React Held Audio 13916.801
+N6 test Media React Held Link 13922.106
+N6 test Media React Held HTTPS 13927.6
+N6 test Media React Held JPEG 13937.8
+N6 test Media React Start 13962.864
+N6 test Media React Held Audio 13968.512
+N6 test Media React Held Link 13973.195
+N6 test Media React Held HTTPS 13977.937
+N6 test Media React Held JPEG 13988.426
+M55 PASS 9
+--- f/10
+M55 ready
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision DENIED
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision CANCELLED
+V5 native prompt audio.play
+V5 audio.play OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=151
+W1 group frozen=false members=15 beats=151
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision DENIED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision CANCELLED
+V5 network.observe OK
+V5 native prompt network.observe
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=259
+W1 group frozen=false members=15 beats=259
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision DENIED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision CANCELLED
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=364
+W1 group frozen=false members=15 beats=364
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision DENIED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision CANCELLED
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=581
+W1 group frozen=false members=15 beats=581
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+V5 decision OK
+V5 cancelSession OK
+V4 desktop confirm Installed installed=true dev=true
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.mediavue audio.play 20
+V5 decision OK
+V5 audio.status OK
+V5 audio.stop OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.mediavue network.observe 20
+V5 decision OK
+V5 network.snapshot OK
+V5 network.unwatch OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.mediavue network.get 20
+V5 decision OK
+V5 network.poll OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.read OK
+V5 network.cancel OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.mediavue camera.capture 20
+V5 decision OK
+V5 files.read OK
+V5 storage.commit OK
+V5 files.release OK
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=213
+W1 group frozen=false members=15 beats=213
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+V5 cancelSession NOT_FOREGROUND
+W1 group frozen=true members=15 beats=340
+T2 trim=72 victim=3
+V5 audio.play OK
+V5 native prompt audio.play
+M55 isolated org.example.media audio.play 20
+V5 decision OK
+V5 network.observe OK
+V5 native prompt network.observe
+M55 isolated org.example.media network.observe 20
+V5 decision OK
+V5 network.get OK
+V5 native prompt network.get https://velox.test:8443
+M55 isolated org.example.media network.get 20
+V5 decision OK
+V5 camera.capture OK
+V5 native prompt camera.capture
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+M55 isolated org.example.media camera.capture 20
+V5 decision OK
+M6 presented plane=locked slot=0
+M6 presented plane=locked slot=0
+V4 desktop remove Removed installed=true dev=true
+V4 desktop remove Removed installed=false dev=true
+reboot: Power down
+N6 test Media React Start 14112.135
+N6 test Media React Start 14169.286
+N6 test Media React DENIED 14176.817
+N6 test Media React CANCELLED 14182.39
+lost before confirmation audio.play
+N6 test Media React Audio 14200.616
+N6 test Media React DENIED 14205.806
+N6 test Media React CANCELLED 14210.863
+lost before confirmation network.observe
+N6 test Media React Link 14229.172
+N6 test Media React DENIED 14233.91
+N6 test Media React CANCELLED 14238.829
+lost before confirmation network.get
+N6 test Media React HTTPS 14286.218
+N6 test Media React DENIED 14291.156
+N6 test Media React CANCELLED 14295.886
+lost before confirmation camera.capture
+scanout ReactPreview 8 bars
+scanout ReactReview 8 bars
+N6 test Media React JPEG 14323.486
+N6 test Media React Held Audio 14329.18
+N6 test Media React Held Link 14333.831
+N6 test Media React Held HTTPS 14338.64
+N6 test Media React Held JPEG 14348.578
+N6 test Media React Revoked 14352.557
+N6 test Media Vue Start 14402.471
+N6 test Media Vue Audio 14411.362
+N6 test Media Vue Link 14418.27
+N6 test Media Vue HTTPS 14454.424
+scanout VuePreview 8 bars
+scanout VueReview 8 bars
+N6 test Media Vue JPEG 14470.48
+N6 test Media React Start 14499.409
+N6 test Media React Held Audio 14506.562
+N6 test Media React Held Link 14511.912
+N6 test Media React Held HTTPS 14517.329
+N6 test Media React Held JPEG 14527.258
+N6 test Media React Revoked 14538.057
+N6 test Media React Held Audio 14542.281
+N6 test Media React Held Link 14546.953
+N6 test Media React Held HTTPS 14551.728
+N6 test Media React Held JPEG 14561.547
+N6 test Media React Start 14585.78
+N6 test Media React Held Audio 14591.428
+N6 test Media React Held Link 14596.099
+N6 test Media React Held HTTPS 14600.949
+N6 test Media React Held JPEG 14611.535
+M55 PASS 10

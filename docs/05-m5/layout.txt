@@ -1,0 +1,28 @@
+[   77.562664] desktop[490]: desktop page=Home night=true probe=false
+[   78.509691] desktop[490]: desktop page=Home night=true probe=false
+[   78.578672] desktop[490]: desktop page=System night=true probe=false
+[   80.522251] desktop[490]: desktop page=System night=true probe=false
+[   80.617924] desktop[490]: desktop page=System night=true probe=false
+[   81.563378] desktop[490]: desktop page=System night=true probe=false
+[   81.601039] desktop[490]: Shell saved Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   81.629728] desktop[490]: Shell frame Settings focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   81.655313] desktop[490]: desktop page=System night=true probe=false
+[   81.820915] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   81.848350] desktop[490]: desktop page=Home night=true probe=false
+[   83.820449] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   83.835834] desktop[490]: desktop page=Home night=true probe=false
+[   83.896953] desktop[490]: Shell frame Applications focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   83.926301] desktop[490]: desktop page=Home night=true probe=false
+[   84.482728] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   84.498347] desktop[490]: desktop page=Home night=true probe=false
+[   84.793058] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   84.851871] desktop[490]: desktop page=Home night=true probe=false
+[   86.386918] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[   86.407374] desktop[490]: desktop page=Home night=true probe=false
+[  105.166153] taskd[670]: V5 native prompt audio.play
+[  107.105325] compositor[488]: M1 rotate rev=2 turn=1
+[  107.176893] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[  107.193710] desktop[490]: desktop page=Home night=true probe=false
+[  107.706893] desktop[490]: Shell frame Velox focus=None Settings { night: true, buttons: false, rotation: false, reduce: false, font: 2 }
+[  107.759972] desktop[490]: desktop page=Home night=true probe=false
+[  118.131404] reboot: Power down

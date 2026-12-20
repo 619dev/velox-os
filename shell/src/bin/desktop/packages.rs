@@ -162,8 +162,14 @@ impl Packages {
                     .into_iter()
                     .flatten()
                     .filter_map(|p| {
-                        p.as_str()
-                            .map(|s| s.split('.').next().unwrap_or("").to_owned())
+                        p.as_str().map(|s| {
+                            match s {
+                                "network.observe" => "Link",
+                                "network.request" => "GET",
+                                other => other.split('.').next().unwrap_or(""),
+                            }
+                            .to_owned()
+                        })
                     })
                     .collect::<Vec<_>>()
                     .join(", ")

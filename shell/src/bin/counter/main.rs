@@ -25,6 +25,7 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 struct Counter {
     web: Option<web::Web>,
     web_font: u32,
+    media_pixels: Vec<u8>,
     device_active: bool,
     prompt: Option<(String, String)>,
     decision: (u64, usize),
@@ -474,7 +475,9 @@ impl Counter {
                     text(
                         &mut bar,
                         font,
-                        if std::path::Path::new("/etc/velox-test.jpg").exists() {
+                        if std::path::Path::new("/etc/velox-media").exists() {
+                            "Access active   ·   Stop all"
+                        } else if std::path::Path::new("/etc/velox-test.jpg").exists() {
                             "Diagnostic  /  Battery + motion   ·   Stop"
                         } else {
                             "Battery + motion   ·   Stop"

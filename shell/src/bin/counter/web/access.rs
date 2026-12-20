@@ -1,6 +1,36 @@
 //! Native-only surface. The renderer never receives panel taps or the choice RPC.
 use super::*;
-pub(super) const OPS: [&str; 14] = [
+pub(super) fn media() -> bool {
+    std::path::Path::new("/etc/velox-media").exists()
+}
+pub(super) fn frame(epoch: u64, sid: &str) -> Result<Vec<u8>> {
+    let mut socket = UnixStream::connect("/run/vapp/data")?;
+    socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+    if rustix::net::sockopt::socket_peercred(&socket)?.uid.as_raw() != 0 {
+        return Err("data uid".into());
+    }
+    writeln!(
+        socket,
+        "{}",
+        json!({"epoch":epoch,"sid":sid,"op":"native.frame","params":{}})
+    )?;
+    let mut pixels = vec![0; 230400];
+    socket.read_exact(&mut pixels)?;
+    Ok(pixels)
+}
+pub(super) const OPS: [&str; 26] = [
+    "audio.play",
+    "audio.pause",
+    "audio.resume",
+    "audio.status",
+    "audio.stop",
+    "network.observe",
+    "network.snapshot",
+    "network.unwatch",
+    "network.get",
+    "network.poll",
+    "network.read",
+    "network.cancel",
     "device.request",
     "device.release",
     "battery.snapshot",
@@ -43,7 +73,76 @@ impl Counter {
         };
         p.fill(color(bg));
         let (id, kind) = self.prompt.as_ref().unwrap();
-        if kind.starts_with("device.request") {
+        let live = kind.starts_with("camera.live ");
+        let review = kind.starts_with("camera.review ");
+        let scale = (self.web_font.max(16) as f32 / 16.).clamp(1., 2.);
+        if live || review {
+            let source = kind.split_whitespace().nth(1).unwrap_or("V4L2");
+            let lines = if live {
+                "Camera in use"
+            } else {
+                "Review photo"
+            };
+            if live {
+                velox_shell::ui::circle(&mut p, 68., 100., 13., 0x008860)
+            }
+            text(
+                &mut p,
+                font,
+                &format!("{lines} · {source}"),
+                w / 2,
+                112,
+                26. * scale.min(1.6),
+                fg,
+            );
+            if self.media_pixels.len() == 230400 {
+                let height = (h - 610).min(480);
+                let width = height * 4 / 3;
+                for y in 0..height {
+                    for x in 0..width {
+                        let j = 3 * ((y * 240 / height) * 320 + x * 320 / width) as usize;
+                        let i = 4 * ((y + 130) * w + (w - width) / 2 + x) as usize;
+                        p.data_mut()[i..i + 3].copy_from_slice(&self.media_pixels[j..j + 3]);
+                    }
+                }
+            }
+        } else if media()
+            && (kind.starts_with("network.") || kind == "audio.play" || kind == "camera.capture")
+        {
+            let question = if kind == "audio.play" {
+                "Play audio at 25%?"
+            } else if kind == "network.observe" {
+                "Read network state?"
+            } else if kind == "camera.capture" {
+                "Open the camera?"
+            } else {
+                "Read from this site?"
+            };
+            let scope = kind
+                .strip_prefix("network.get ")
+                .unwrap_or(match kind.as_str() {
+                    "audio.play" => "Local output · foreground",
+                    "camera.capture" => "Review before sharing",
+                    _ => "Guest · no addresses",
+                });
+            let ys = device_lines(h);
+            for (i, line) in ["Velox permissions", id, question, scope]
+                .iter()
+                .enumerate()
+            {
+                let size = (if i == 2 { 32. } else { 25. }) * scale;
+                text(
+                    &mut p,
+                    font,
+                    line,
+                    w / 2,
+                    ys[i].max(96 + (i as i32) * 45),
+                    size.min((w - 72) as f32 / line.chars().count().max(1) as f32)
+                        .min(if h < 1008 { 34. } else { 44. }),
+                    if i == 0 { accent } else { fg },
+                )
+            }
+        } else if kind.starts_with("device.request") {
             let cx = w / 2;
             // Reserve the top system inset and end above the first action at h - 460.
             let [title, owner, question, scope] = device_lines(h);
@@ -112,7 +211,14 @@ impl Counter {
                 fg,
             );
         }
-        for (i, label) in ["Allow once", "Deny", "Cancel"].iter().enumerate() {
+        let labels = if review {
+            ["Share photo", "Retake", "Cancel"]
+        } else if live {
+            ["Shutter", "Stop camera", "Cancel"]
+        } else {
+            ["Allow once", "Deny", "Cancel"]
+        };
+        for (i, label) in labels.iter().enumerate() {
             let y = h - 460 + i as i32 * 120;
             panel(&mut p, 32., y as f32, (w - 64) as f32, 104., 28., paper);
             text(
@@ -121,7 +227,7 @@ impl Counter {
                 label,
                 w / 2,
                 y + 63,
-                32.,
+                (32. * scale).min(44.),
                 if i == 0 { accent } else { fg },
             );
         }

@@ -84,6 +84,7 @@ pub(super) struct Bridge {
     enabled: bool,
     grants: std::collections::BTreeMap<String, String>,
     requested: String,
+    camera_panel: bool,
     activation: Option<Instant>,
     exchange: String,
     sid: String,
@@ -103,7 +104,10 @@ impl Bridge {
         let mut c = capabilities();
         if self.enabled {
             for op in access::OPS {
-                if matches!(op, "camera.capture" | "files.pick")
+                if (op.starts_with("audio.") || op.starts_with("network.")) && !access::media() {
+                    continue;
+                }
+                if (op == "files.pick" || op == "camera.capture" && !access::media())
                     && !std::path::Path::new("/etc/velox-test.jpg").exists()
                 {
                     continue;
@@ -147,7 +151,7 @@ impl Bridge {
                 continue;
             }
             self.grants.remove(&handle);
-            if capability == "device.request" {
+            if self.grants.is_empty() {
                 if let Some(tx) = &self.panels {
                     let _ = tx.send(Update::Device(false));
                 }
@@ -169,7 +173,15 @@ impl Bridge {
         if let Some((_, deadline)) = &self.pending {
             let expired = Instant::now() >= *deadline;
             let gone = lost || check["ok"]["pending"] != true;
+            if self.camera_panel && !gone && !expired && !fresh {
+                if let (Some(tx), Ok(pixels)) = (&self.panels, access::frame(self.epoch, &self.sid))
+                {
+                    let _ = tx.try_send(Update::Preview(pixels));
+                }
+            }
             if gone || expired || fresh {
+                let deadline = *deadline;
+                self.camera_panel = false;
                 let (base, _) = self.pending.take().unwrap();
                 let r = if gone {
                     json!({"error":"CANCELLED"})
@@ -192,9 +204,33 @@ impl Bridge {
                         r
                     }
                 };
+                // Never expose the shutter or share action before its corresponding image.
+                let r = if let Some(prompt) = r["ok"]["prompt"].as_str() {
+                    if let (Some(tx), Ok(pixels)) =
+                        (&self.panels, access::frame(self.epoch, &self.sid))
+                    {
+                        let panel = (r["ok"]["app"].as_str().unwrap_or("").into(), prompt.into());
+                        if tx.send(Update::Camera(panel, pixels)).is_ok() {
+                            self.pending = Some((base, deadline));
+                            self.camera_panel = prompt.starts_with("camera.live ");
+                            eprintln!("M55 panel {prompt}");
+                            return;
+                        }
+                    }
+                    access::rpc(
+                        self.epoch,
+                        &self.sid,
+                        "decision",
+                        &json!({"choice":"cancel"}),
+                        false,
+                    );
+                    json!({"error":"DISCONNECTED"})
+                } else {
+                    r
+                };
                 if let Some(h) = r["ok"]["handle"].as_str() {
                     self.grants.insert(h.into(), self.requested.clone());
-                    if self.requested == "device.request" {
+                    if self.requested != "files.pick" {
                         if let Some(tx) = &self.panels {
                             let _ = tx.send(Update::Device(true));
                         }
@@ -219,6 +255,7 @@ impl Bridge {
                 .as_ref()
                 .is_some_and(|(r, _)| r["requestId"] == id)
         {
+            self.camera_panel = false;
             self.pending = None;
             access::rpc(
                 self.epoch,
@@ -257,7 +294,15 @@ impl Bridge {
             && m.as_object()?.len() == 7
             && m["params"].is_object()
         {
-            let interactive = matches!(op, "camera.capture" | "files.pick" | "device.request");
+            let interactive = matches!(
+                op,
+                "camera.capture"
+                    | "files.pick"
+                    | "device.request"
+                    | "audio.play"
+                    | "network.observe"
+                    | "network.get"
+            );
             let max = if interactive {
                 120000
             } else if op == "storage.commit" {
@@ -292,14 +337,27 @@ impl Bridge {
                 eprintln!("V5 native prompt {prompt}");
                 return None;
             }
-            if op == "device.release" && r["error"].is_null() {
+            if op == "device.release" && self.grants.len() == 1 && r["error"].is_null() {
                 if let Some(tx) = &self.panels {
                     let _ = tx.send(Update::Device(false));
                 }
             }
-            if matches!(op, "files.release" | "device.release") && r["error"].is_null() {
+            if matches!(
+                op,
+                "files.release"
+                    | "device.release"
+                    | "network.cancel"
+                    | "network.unwatch"
+                    | "audio.stop"
+            ) && r["error"].is_null()
+            {
                 if let Some(h) = m["params"]["handle"].as_str() {
                     self.grants.remove(h);
+                    if self.grants.is_empty() {
+                        if let Some(tx) = &self.panels {
+                            let _ = tx.send(Update::Device(false));
+                        }
+                    }
                 }
             }
             return Some(self.result(response, r));

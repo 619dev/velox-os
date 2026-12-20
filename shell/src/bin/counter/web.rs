@@ -5,8 +5,8 @@ pub(super) use package::trial;
 mod access;
 mod bridge;
 use super::*;
-use base64::{engine::general_purpose::STANDARD, Engine};
-use serde_json::{json, Value};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Cursor, Read, Write},
     process::{ChildStdin, ChildStdout, Command, Stdio},
@@ -363,6 +363,8 @@ impl Scene {
     }
 }
 enum Update {
+    Camera((String, String), Vec<u8>),
+    Preview(Vec<u8>),
     Device(bool),
     Field(draft::Field),
     Panel(Option<(String, String)>),
@@ -542,7 +544,20 @@ impl Counter {
                     self.device_active = active;
                     self.dirty = true;
                 }
+                Ok(Update::Camera(panel, bytes)) => {
+                    self.prompt = Some(panel);
+                    self.media_pixels = bytes;
+                    self.dirty = true;
+                    pulse = true;
+                }
+                Ok(Update::Preview(bytes)) => {
+                    if self.prompt.is_some() {
+                        self.media_pixels = bytes;
+                        self.dirty = true;
+                    }
+                }
                 Ok(Update::Panel(p)) => {
+                    self.media_pixels.clear();
                     self.prompt = p;
                     self.dirty = true;
                     pulse = true;

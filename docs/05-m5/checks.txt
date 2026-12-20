@@ -1,0 +1,11 @@
+PASS unsupported 12, outgoing 0
+PASS late callback suppressed and cancellation idempotent
+PASS playback detach, aborted GET releases once and ignores late poll
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+31121fae5e2db9ef4e503aed2a48d9b2fe1c65a6f395022270a2824709de7b00  /proof/normal
+0664be3d587415189433e37cdd48c6a7545a36509ca9ea8b78e2807807687c28  /proof/diagnostic
+2e5d47cf9fde24f3ef6ba032ac4064491512d29a193b747dfcf861b6463594e3  /proof/lab
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

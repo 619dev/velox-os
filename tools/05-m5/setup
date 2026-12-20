@@ -1,0 +1,11 @@
+set -eu
+modprobe virtio_net
+modprobe virtio_snd
+modprobe vivid n_devs=1
+udevadm settle
+systemctl start systemd-networkd
+networkctl reload
+networkctl reconfigure eth0
+systemctl restart velox-resource@{audio,network,camera}
+echo 'M55 ready'
+exec python3 -I /m5-pressure.py

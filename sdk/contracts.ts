@@ -76,3 +76,24 @@ export interface DeviceOperations {
   "sensors.cancel": [Subscription, null];
   "device.release": [Access, null];
 }
+
+export type MediaAccess = { handle: string; expiresInMs: number };
+export type AudioState = { playing: boolean; paused: boolean; volume: number; frames: number };
+export type LinkState = {
+  source: "Guest"; generation: string; metered: null;
+  state: "Absent"|"Unknown"|"Down"|"Configuring"|"Local"|"Unverified"|"Verified"|"Restricted";
+};
+export interface MediaOperations {
+  "audio.play": [{resource:string},MediaAccess];
+  "audio.pause": [Access,AudioState];
+  "audio.resume": [Access,AudioState];
+  "audio.status": [Access,AudioState];
+  "audio.stop": [Access,null];
+  "network.observe": [Record<string,never>,MediaAccess];
+  "network.snapshot": [Access,LinkState];
+  "network.unwatch": [Access,null];
+  "network.get": [{origin:string;path:string},MediaAccess];
+  "network.poll": [Access,{ready:false}|{ready:true;status:200;size:number}];
+  "network.read": [Access & {offset:number;length:number},{bytes:number[]}];
+  "network.cancel": [Access,null];
+}

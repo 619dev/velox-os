@@ -39,6 +39,7 @@ MEDIA = dict(
     mjs="text/javascript",
     json="application/json",
     wasm="application/wasm",
+    wav="audio/wav",
     png="image/png",
     jpg="image/jpeg",
     jpeg="image/jpeg",
@@ -146,7 +147,7 @@ def manifest(data):
     for k in ["formatVersion", "minApi", "targetApi", "versionCode"]:
         require(type(v[k]) is int and 1 <= v[k] <= 2147483647, INVALID)
     require(v["formatVersion"] == 1, INVALID)
-    require(v["minApi"] == v["targetApi"] == 1, "UNSUPPORTED_API")
+    require(v["minApi"] == v["targetApi"] in (1,2), "UNSUPPORTED_API")
     app = v["appId"]
     require(
         isinstance(app, str)
@@ -164,11 +165,16 @@ def manifest(data):
             INVALID,
         )
     p = v["permissions"]
+    extra = ["audio.playback","network.observe","network.request"] if v["targetApi"] == 2 else []
+    targets = v["origins"]
+    require(type(targets) is list and len(targets)<=1 and all(
+        type(o) is str and len(o)<=52 and re.fullmatch(r"https://[a-z0-9]+(?:[.][a-z0-9]+)+(?:[:][8]443)?",o)
+        and (":" not in o[8:] or o=="https://velox.test:8443") for o in targets), INVALID)
     require(
         type(p) is list
-        and all(x in ["camera.capture", "files.pick", "battery.read", "sensors.accelerometer"] for x in p)
+        and all(x in extra + ["camera.capture", "files.pick", "battery.read", "sensors.accelerometer"] for x in p)
         and len(set(p)) == len(p)
-        and v["origins"] == [],
+        and bool(targets) == ("network.request" in p),
         INVALID,
     )
     require(valid_hash(v["signerId"]), INVALID)
@@ -189,6 +195,7 @@ def manifest(data):
             path_ok(path)
             and last < path
             and media(path)
+            and (media(path)!="audio/wav" or ("audio.playback" in p and type(r["size"]) is int and 46<=r["size"]<=192044))
             and r["mediaType"] == media(path),
             INVALID,
         )

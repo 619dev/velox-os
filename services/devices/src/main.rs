@@ -459,6 +459,9 @@ fn main() -> Result<()> {
     if args.get(1).map(String::as_str) == Some("proxy") {
         return proxy::run();
     }
+    if args.get(1).map(String::as_str) == Some("delegate") {
+        return resources::delegate::run();
+    }
     if args.get(1).map(String::as_str) == Some("resource") {
         return resources::run(&args[2..]);
     }

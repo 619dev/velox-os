@@ -1,0 +1,26 @@
+"""Native prompt with the highest desktop text preference and dark theme."""
+import time
+from driver import install,click,wait,key,capture,command,log
+
+install(2)
+click(1028,"night=true",580)
+click(1028,"desktop page=System",136)
+capture("settings")
+click(572,"font: 1")
+click(572,"font: 2")
+p=len(log())
+key("esc")
+wait("desktop page=Home",p)
+capture("large")
+p=click(1292,"V4 desktop open",528)
+wait("V4 application frame",p,90)
+wait("N6 test Media React Start",p)
+time.sleep(2)
+capture("app")
+p=click(270,"V5 native prompt audio.play")
+capture("dark")
+key("f6")
+wait("turn=1",p)
+time.sleep(3)
+capture("wide")
+command("system_powerdown")

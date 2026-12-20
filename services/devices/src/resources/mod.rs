@@ -13,6 +13,7 @@ use zbus::{
 mod audio;
 mod camera;
 mod data;
+pub(super) mod delegate;
 mod hal;
 mod net;
 #[cfg(feature = "diagnostic")]

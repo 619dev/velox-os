@@ -1,6 +1,7 @@
 //! One checksummed index per installed generation. Blobs are durable before publication.
 use super::*;
 mod device;
+mod media;
 #[cfg(feature = "replay-test")]
 mod replay;
 use std::time::Instant;
@@ -238,6 +239,7 @@ struct Session {
     epoch: u64,
     identity: String,
     device: Option<device::Device>,
+    media: media::Media,
     pending: Option<(String, Instant)>,
     handles: BTreeMap<String, (Instant, Vec<u8>)>,
     last: String,
@@ -249,6 +251,7 @@ impl Session {
         Ok(b)
     }
     fn reset(&mut self) {
+        self.media = Default::default();
         self.device = None;
         self.pending = None;
         self.handles.clear();
@@ -355,7 +358,7 @@ pub(super) fn reset() {
         }
     }
 }
-fn rpc(msg: &Value) -> Check<Value> {
+fn rpc(msg: &Value, pixels: &mut Vec<u8>) -> Check<Value> {
     let stamp = REVOKES.load(Ordering::SeqCst);
     let _lock = Lock::acquire()?;
     disk_id()?;
@@ -389,6 +392,16 @@ fn rpc(msg: &Value) -> Check<Value> {
     s.handles
         .retain(|_, (t, _)| t.elapsed() < Duration::from_secs(60));
     let dir = a.dir().join("private");
+    if Path::new("/etc/velox-media").exists() {
+        if let Some(r) = media::dispatch(s, a, msg, op, p, pixels) {
+            guard().inspect_err(|_| s.reset())?;
+            if op == "decision" {
+                replace(&dir.join("decision"), s.last.as_bytes(), 0o600)
+                    .inspect_err(|_| s.reset())?;
+            }
+            return r;
+        }
+    }
     match op {
         "device.request" => {
             let declared = ["battery.read", "sensors.accelerometer"]
@@ -518,7 +531,7 @@ fn rpc(msg: &Value) -> Check<Value> {
             Ok(Value::Null)
         }
         "check" => Ok(
-            json!({"handles":s.handles.keys().chain(s.device.as_ref().and_then(|d|d.valid())).collect::<Vec<_>>(),"pending":s.pending.is_some()}),
+            json!({"handles":s.handles.keys().chain(s.media.grants.keys()).chain(s.device.as_ref().and_then(|d|d.valid())).collect::<Vec<_>>(),"pending":s.pending.is_some()}),
         ),
         _ => s.execute(&dir, op, p, guard),
     }
@@ -540,7 +553,8 @@ pub(super) fn details(a: &App) -> Value {
             .is_some_and(|x| x.as_ref().is_some_and(|s| s
                 .owner
                 .starts_with(&format!("{}/", a.dir().display()))
-                && (s.device.as_ref().and_then(|d| d.valid()).is_some()
+                && (!s.media.grants.is_empty()
+                    || s.device.as_ref().and_then(|d| d.valid()).is_some()
                     || s.handles
                         .values()
                         .any(|(t, _)| t.elapsed() < Duration::from_secs(60)))))
@@ -554,6 +568,15 @@ pub(super) fn start() -> Check<()> {
             std::thread::sleep(Duration::from_millis(200));
             if let Ok(mut session) = SESSION.try_lock() {
                 if let Some(s) = session.as_mut() {
+                    if (s.media.active() || !s.handles.is_empty())
+                        && (task(s.epoch).ok().as_ref() != Some(&s.identity)
+                            || s.pending
+                                .as_ref()
+                                .is_some_and(|(_, t)| t.elapsed() >= Duration::from_secs(120)))
+                    {
+                        s.reset()
+                    }
+                    s.media.expire();
                     if let Some(d) = s.device.as_mut() {
                         if d.expired() || task(s.epoch).ok().as_ref() != Some(&s.identity) {
                             s.reset()
@@ -582,7 +605,14 @@ pub(super) fn start() -> Check<()> {
             let Ok(msg) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
-            let res = rpc(&msg);
+            let mut pixels = Vec::new();
+            let res = rpc(&msg, &mut pixels);
+            if msg["op"] == "native.frame" {
+                if res.is_ok() && pixels.len() == 230400 {
+                    let _ = stream.write_all(&pixels);
+                }
+                continue;
+            }
             let op = msg["op"].as_str().unwrap_or("-");
             if op != "check" {
                 eprintln!("V5 {op} {}", res.as_ref().err().copied().unwrap_or("OK"))

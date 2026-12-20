@@ -1,5 +1,5 @@
-import type { DataOperations, DeviceOperations } from "./contracts";
-type Operations = DataOperations & DeviceOperations;
+import type { DataOperations, DeviceOperations, MediaOperations } from "./contracts";
+type Operations = DataOperations & DeviceOperations & MediaOperations;
 export type { DeviceOperations, DeviceGrant, BatterySnapshot, Acceleration, Rate, Stream } from "./contracts";
 export type Code =
   | "NOT_DECLARED"
@@ -155,7 +155,7 @@ const eventFields = {
 } as const;
 export type EventName = keyof typeof eventFields;
 function deadline(operation: string) {
-  if (operation === "device.request" || operation === "camera.capture" || operation === "files.pick") return 120000;
+  if (["audio.play","network.observe","network.get"].includes(operation) || operation === "device.request" || operation === "camera.capture" || operation === "files.pick") return 120000;
   return operation === "storage.commit" ? 15000 : 5000;
 }
 
@@ -387,7 +387,7 @@ export class Session {
     options?: Options
   ): Promise<Operations[K][1]> {
     if (!this.capabilities.operations.includes(op))
-      return Promise.reject(new BridgeError(/^(device|battery|sensors)\./.test(op) ? "UNSUPPORTED" : "UNAVAILABLE"));
+      return Promise.reject(new BridgeError(/^(device|battery|sensors|audio|network)\./.test(op) ? "UNSUPPORTED" : "UNAVAILABLE"));
     return this.call(op, options, params);
   }
   async readFile(params: DataOperations["files.read"][0], options?: Options) {
@@ -468,4 +468,74 @@ export async function watchMotion(
     finish("cancelled");
     await session.request("sensors.cancel", key);
   };
+}
+
+export type { MediaOperations, LinkState, AudioState, MediaAccess } from "./contracts";
+
+// Poll only while subscribed. A late response cannot call the unmounted view.
+export async function watchNetwork(s: Session, changed:(v:import("./contracts").LinkState)=>void,
+  failed:(reason:string)=>void, signal?:AbortSignal) {
+  const {handle}=await s.request("network.observe",{},{signal});
+  let timer:ReturnType<typeof setTimeout>|undefined, stopped=false, previous="";
+  const detach=s.onRevoked(op=>{if(op==="network.observe"&&!stopped){void stop(); failed("EXPIRED");}});
+  async function stop(){
+    if(stopped)return;
+    stopped=true;
+    clearTimeout(timer);detach();signal?.removeEventListener("abort",stop);
+    await s.request("network.unwatch",{handle}).catch(()=>{});
+  }
+  async function poll(){
+    try{
+      const v=await s.request("network.snapshot",{handle},{signal});
+      if(stopped)return;
+      const key=v.generation+":"+v.state;
+      if(previous!==key){previous=key;changed(v);}
+      if(!stopped)timer=setTimeout(poll,400);
+    }catch(e){if(!stopped){void stop();failed(e instanceof BridgeError?e.code:"DISCONNECTED");}}
+  }
+  if(signal?.aborted)await stop();
+  else {signal?.addEventListener("abort",stop,{once:true});void poll();}
+  return stop;
+}
+
+export async function readNetwork(s:Session,handle:string,signal?:AbortSignal){
+  const start=Date.now();
+  try{
+    for(;;){
+      if(Date.now()-start>=10000)throw new BridgeError("TIMEOUT");
+      const r=await s.request("network.poll",{handle},{signal});
+      if(!r.ready){await new Promise(resolve=>setTimeout(resolve,50));continue;}
+      if(!Number.isSafeInteger(r.size)||r.size<1||r.size>1048576)invalid();
+      const b=new Uint8Array(r.size);
+      for(let offset=0;offset<b.length;){
+        const length=Math.min(8192,b.length-offset);
+        const {bytes}=await s.request("network.read",{handle,offset,length},{signal});
+        if(bytes.length!==length)invalid();
+        b.set(bytes,offset);offset+=length;
+      }
+      return b;
+    }
+  }finally{await s.request("network.cancel",{handle}).catch(()=>{});}
+}
+
+// The caller owns playback. Detaching this observer does not resume or replay it.
+export function watchPlayback(s:Session,handle:string,
+  changed:(state:import("./contracts").AudioState)=>void, failed:(reason:string)=>void) {
+  let active=true,timer:ReturnType<typeof setTimeout>|undefined;
+  const detach=s.onRevoked(op=>{if(active&&op==="audio.play"){stop();failed("EXPIRED");}});
+  function stop(){
+    if(!active)return;
+    active=false;clearTimeout(timer);detach();
+  }
+  async function poll(){
+    try{
+      const state=await s.request("audio.status",{handle});
+      if(!active)return;
+      changed(state);
+      if(!state.playing&&!state.paused)stop();
+      if(active)timer=setTimeout(poll,300);
+    }catch(e){if(active){stop();failed(e instanceof BridgeError?e.code:"DISCONNECTED");}}
+  }
+  void poll();
+  return stop;
 }
