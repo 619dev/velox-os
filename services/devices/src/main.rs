@@ -31,6 +31,7 @@ mod phone;
 #[cfg(feature = "diagnostic")]
 mod probe;
 mod proxy;
+mod resources;
 mod runtime;
 mod shutdown;
 #[cfg(feature = "diagnostic")]
@@ -334,6 +335,41 @@ impl Service {
         Ok(())
     }
 }
+fn register(
+    address: &str,
+    name: &str,
+) -> Result<(Connection, mpsc::Receiver<zbus::Result<Message>>)> {
+    let started = Instant::now();
+    let conn = loop {
+        match Builder::address(address)?.max_queued(64).build() {
+            Ok(c) => break c,
+            Err(_)
+                if started.elapsed() < Duration::from_secs(9) && !STOP.load(Ordering::Relaxed) =>
+            {
+                thread::sleep(Duration::from_millis(150))
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
+    let rule = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")?
+        .interface("org.freedesktop.DBus")?
+        .member("NameOwnerChanged")?
+        .build();
+    DBusProxy::new(&conn)?.add_match_rule(rule)?;
+    let it = MessageIterator::from(&conn);
+    conn.request_name(name)?;
+    let (tx, rx) = mpsc::sync_channel(32);
+    thread::spawn(move || {
+        for m in it {
+            if tx.send(m).is_err() {
+                break;
+            }
+        }
+    });
+    Ok((conn, rx))
+}
 fn serve(d: Device) -> Result<()> {
     shutdown::install()?;
     let epoch = epoch()?;
@@ -361,35 +397,7 @@ fn serve(d: Device) -> Result<()> {
         "V42 event=starting service={} epoch={} uid={}",
         d.key, epoch, uid
     );
-    let started = Instant::now();
-    let conn = loop {
-        match connect() {
-            Ok(c) => break c,
-            Err(_)
-                if started.elapsed() < Duration::from_secs(9) && !STOP.load(Ordering::Relaxed) =>
-            {
-                thread::sleep(Duration::from_millis(150))
-            }
-            Err(e) => return Err(e.into()),
-        }
-    };
-    let rule = MatchRule::builder()
-        .msg_type(Type::Signal)
-        .sender("org.freedesktop.DBus")?
-        .interface("org.freedesktop.DBus")?
-        .member("NameOwnerChanged")?
-        .build();
-    DBusProxy::new(&conn)?.add_match_rule(rule)?;
-    let it = MessageIterator::from(&conn);
-    conn.request_name(d.name)?;
-    let (tx, rx) = mpsc::sync_channel(32);
-    thread::spawn(move || {
-        for m in it {
-            if tx.send(m).is_err() {
-                break;
-            }
-        }
-    });
+    let (conn, rx) = register(ADDRESS, d.name)?;
     let mut svc = Service {
         d,
         state: wire::State::new(epoch),
@@ -450,6 +458,9 @@ fn main() -> Result<()> {
     }
     if args.get(1).map(String::as_str) == Some("proxy") {
         return proxy::run();
+    }
+    if args.get(1).map(String::as_str) == Some("resource") {
+        return resources::run(&args[2..]);
     }
     let d = device(args.get(1).ok_or("missing device")?)?;
     #[cfg(feature = "diagnostic")]

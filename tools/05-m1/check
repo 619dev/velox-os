@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+d=out/05m1
+sdk/node_modules/.bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir "$d/ts" tools/05-m1/contract.ts
+node "$d/ts/contract.js" >"$d/vectors"
+grep -o 'VECTOR [a-z]* [0-9]* [A-Za-z]*' "$d/build.log" >"$d/rust"
+cat "$d/vectors" "$d/vectors" | cmp - "$d/rust"

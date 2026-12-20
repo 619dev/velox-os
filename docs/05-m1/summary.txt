@@ -1,0 +1,13 @@
+desktop_pid=706
+poweroff=ok
+rust_tests=7+7
+vectors=108
+systemd_start_refusals=5+5+5
+per_domain={'audit': 1, 'detach': 10, 'consumer': 10, 'crash': 10, 'bus': 10, 'watchdog': 1, 'limit': 5, 'window': 5, 'ordinary': 1}
+7e742425ca50e3ed3d09f5823aef15cdd93a6518ea2c67797928f0c6049e18d7  normal
+7f59c9067b55f30ea2ff760d65cfaa35ead7e34e3cc0e696ad112103f5dd4a2b  diagnostic
+84d84c184b9dad028739982a15a730b8230f2e8f0fc950914c2993072447b56d  build.log
+e97b09044fc532cc4ccf262c4071dd866bb24ba32fa65d55657ae41e9d3eae8c  serial.log
+3c467ec6645fbc84e864d4fc345677d94999cdf8e0d81ebc42b455194d1074a9  boot.log
+f6eb8dc90705e94c9288a8158b2f0b92d3c5508bc79cbdb7e8da5a7f8a6dacf4  events.txt
+81b2caf5ebf6ba4c9877244944703d0c7d706b622364be9718367670dcef74ef  vectors.txt

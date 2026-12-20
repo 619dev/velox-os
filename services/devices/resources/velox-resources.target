@@ -1,0 +1,6 @@
+[Unit]
+Description=Velox resource services
+Wants=velox-resbus.service velox-resource@audio.service velox-resource@network.service velox-resource@camera.service
+
+[Install]
+WantedBy=multi-user.target

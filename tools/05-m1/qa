@@ -1,0 +1,98 @@
+set -Eeuo pipefail
+trap 'echo "M51 FAIL line=$LINENO cmd=$BASH_COMMAND"; systemctl --no-pager status velox-resbus "${units[@]}" || true; systemctl poweroff --no-block' ERR
+units=(velox-resource@{audio,network,camera}.service)
+domains=(audio network camera)
+p=/usr/bin/velox-resources
+call(){ timeout 22 "$p" resource "$d" "$@"; }
+ready(){ now=$(call empty "$@"); }
+pin(){
+    call_file=/run/hold-$d
+    : >"$call_file"
+    "$p" resource "$d" hold >"$call_file" &
+    holder=$!
+    for j in {1..150};do test -s "$call_file" && break; sleep .05;done
+    read -r old <"$call_file"
+}
+release(){ kill -KILL "$holder"; wait "$holder" 2>/dev/null || true; }
+for d in "${domains[@]}";do
+    ready
+    call deny
+    call audit
+    echo "M51 audit $d $now"
+done
+for d in "${domains[@]}";do
+    for i in {1..10};do
+        pin
+        touch "/run/absent-$d"
+        call absent
+        rm "/run/absent-$d"
+        ready $old
+        release
+        echo "M51 detach $d $i $old $now"
+        pin
+        release
+        ready
+        echo "M51 consumer $d $i $old $now"
+    done
+done
+for i in {1..10};do
+    systemctl reset-failed "${units[@]}"
+    for d in "${domains[@]}";do
+        u=velox-resource@$d.service
+        pin
+        systemctl kill --kill-whom=main --signal=KILL "$u"
+        ready $old
+        release
+        echo "M51 crash $d $i $old $now"
+    done
+done
+declare -A ids
+for i in {1..10};do
+    systemctl reset-failed velox-resbus.service "${units[@]}"
+    for d in "${domains[@]}";do ready;ids[$d]=$now;done
+    systemctl restart velox-resbus
+    for d in "${domains[@]}";do
+        ready ${ids[$d]}
+        echo "M51 bus $d $i ${ids[$d]} $now"
+    done
+done
+systemctl reset-failed "${units[@]}"
+for d in "${domains[@]}";do
+    ready;old=$now
+    systemctl kill --kill-whom=main --signal=STOP velox-resource@$d.service
+    sleep 6
+    ready $old
+    echo "M51 watchdog $d $old $now"
+done
+for i in {1..5};do
+    systemctl reset-failed "${units[@]}"
+    systemctl restart "${units[@]}"
+    for j in 2 3; do
+        systemctl kill --kill-whom=main --signal=KILL "${units[@]}"
+        for d in "${domains[@]}"; do ready;ids[$d]=$now;done
+    done
+    systemctl kill --kill-whom=main --signal=KILL "${units[@]}"
+    sleep 3
+    for d in "${domains[@]}";do
+        u=velox-resource@$d.service
+        systemctl is-failed --quiet "$u"
+        test "$(systemctl show "$u" -p MainPID --value)" = 0
+        echo "M51 limit $d $i $(systemctl show "$u" -p Result --value)"
+    done
+    sleep 61
+    systemctl start "${units[@]}"
+    for d in "${domains[@]}";do
+        ready ${ids[$d]}
+        echo "M51 window $d $i ${ids[$d]} $now"
+    done
+done
+mkdir -p /run/systemd/system/velox-resource@.service.d
+printf '[Service]\nExecStart=\nExecStart=/usr/bin/velox-normal resource %%i\n' >/run/systemd/system/velox-resource@.service.d/test.conf
+systemctl daemon-reload
+systemctl restart "${units[@]}"
+for d in "${domains[@]}";do
+    call absent
+    echo "M51 ordinary $d absent"
+done
+echo 'M51 PASS'
+systemctl poweroff --no-block
