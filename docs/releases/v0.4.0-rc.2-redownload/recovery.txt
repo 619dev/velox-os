@@ -1,0 +1,20 @@
+interrupted=143
+true
+ready
+PASS deny, allow, replay in active session, silent timeout, EOF, re-pair without grant
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK
+[  148.045065] reboot: Power down
+interrupted=143
+true
+ready
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: OK
+data.raw: OK
+[  183.804239] reboot: Power down
+[  178.154417] taskd[577]: N6 test HAL React Revoked

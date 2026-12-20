@@ -1,0 +1,7 @@
+out/04m5/m7negative/result: No such file or directory
+PASS phone 1 exit=0
+batch.log: OK
+1/serial.log: OK
+1/host.log: FAILED
+data.raw: OK
+shasum: WARNING: 1 computed checksum did NOT match

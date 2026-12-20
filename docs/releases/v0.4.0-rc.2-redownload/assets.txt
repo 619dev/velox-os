@@ -1,0 +1,9 @@
+04-m7-offline.md 4894 SHA256 OK
+contracts.tar.gz 29032 SHA256 OK
+developer.tar.gz 25769277 SHA256 OK
+diagnostic.tar.gz 826159947 SHA256 OK
+evidence.tar.gz 4810305 SHA256 OK
+review.tar.gz 106839 SHA256 OK
+SHA256SUMS 575 SHA256 OK
+system.tar.gz 826015776 SHA256 OK
+https://github.com/619dev/velox-os/releases/tag/v0.4.0-rc.2 2026-12-20T03:15:56Z
