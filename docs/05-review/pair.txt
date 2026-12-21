@@ -1,0 +1,21 @@
+V4 verified installed id="org.example.notes"
+V4 verified installed id="org.example.notesvue"
+V4 verified installed id="org.example.notes"
+PAIR seed restart PASS
+V5 files.read EXPIRED
+V5 files.read OK
+V4 verified installed id="org.example.notesvue"
+V5 storage.get NOT_FOREGROUND
+V5 files.read EXPIRED
+PAIR directory epoch foreign-blob restart PASS
+V5 files.read EXPIRED
+V5 files.read OK
+V4 verified installed id="org.example.notes"
+V5 storage.get NOT_FOREGROUND
+V5 files.read EXPIRED
+PAIR directory epoch foreign-blob restart PASS
+V5 files.read EXPIRED
+V5 files.read OK
+reboot: Power down
+PASS pair private indexes and blobs
+PASS pair 1 exit=0

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Reuse the signed 0.3 isolation clients against the 0.5 Vivid camera.
+set -euo pipefail
+d=$(mktemp -d "$PWD/out/05m7/pair-review.XXXXXX")
+echo "$d"
+mkdir "$d/kit"
+cp tools/m3/display.py tools/03-m7/run.py "$d/kit/"
+cp out/03m7/pair2/out/03m6/developer.json "$d/kit/public.json"
+cp tools/03-m7/observer.py "$d/kit/pressure.py"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
+sed 's/range(21)/range(3)/; /p=click(1032,"V5 decision OK")/a\
+        wait("M55 panel camera.live",p)\
+        time.sleep(1)\
+        click(1032,"M55 panel camera.review")\
+        time.sleep(1)\
+        click(1032,"V5 decision OK")
+' tools/03-m7/dual.py >"$d/kit/dual.py"
+sed 's/A11/A2/;s/B10/B1/' tools/03-m7/volume.py >"$d/kit/volume.py"
+sed 's/CASE == devices/CASE == pair/; /ExecStart=\/usr\/bin\/python3/i\
+ExecStartPre=/usr/sbin/modprobe vivid n_devs=1\
+ExecStartPre=/usr/bin/udevadm settle\
+ExecStartPre=/usr/bin/systemctl restart velox-resource@camera
+' tools/04-m7/inject >"$d/inject"
+sed -e "/^sha256sum -c SHA256SUMS/r $d/inject" \
+    -e '/^if \[\[ \$CASE == pair ||/,/^fi$/d' -e 's/-eq 22/-eq 4/' tools/03-m7/boot >"$d/kit/boot"
+docker run --rm --init --network none -e CASE=pair -e COUNT=1 \
+  -v "$PWD/out/05m7/lab:/bundle:ro" -v "$PWD/out/03m7/pair2/media:/apps:ro" \
+  -v "$d:/proof" "$(cat out/05m6/builder.id)" bash /proof/kit/boot >"$d/batch.log" 2>&1
+grep '^PASS ' "$d/batch.log"
