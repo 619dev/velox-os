@@ -24,6 +24,10 @@ sed -i.bak -e '/^debugfs -R/,/^done$/d' \
  -e '/^ echo .*mkdir/d;/^ for file in /d;/^ echo .*symlink/d;/^ echo .*\/etc\/velox-media/d' \
  -e '/^ for pair in web-host/,/^ done/d;s@/out/{lab,replay,desktop,counter,@/out/{@' "$kit/boot"
 if [[ ${2:-} == soak ]];then source tools/05-m7/soak;fi
+if [[ ${2:-} == privacy ]]; then
+    sed '/^install(1)$/,$d' tools/05-m5/test.py >"$kit/test.py"
+    cat tools/05-m7/privacy.py >>"$kit/test.py"
+fi
 tmp=$(mktemp -d "$d/tls.XXXXXX")
 trap 'rm -f "$tmp"/velox.{pem,key};rmdir "$tmp"' EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=velox.test" -addext "subjectAltName=DNS:velox.test" -keyout "$tmp/velox.key" -out "$tmp/velox.pem" 2>/dev/null

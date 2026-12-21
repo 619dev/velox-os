@@ -50,3 +50,11 @@ For each idle phase we summed PSS across the three services and the bus at each 
 [Compatibility checks](../../05-review/m7rerun/compat.csv) used a copy of the supplied powered-off synthetic disk. Ten rounds verified legacy note bodies and JPEG attachments. Another ten covered React and Vue motion permissions, freezing and resumption. All [12 installation policy cases](../../05-review/m7rerun/keys.txt) passed. Independent sign-off and phone tests remain open.
 
 From the repository root, run `python3 -B tools/05-m7/check_records.py --rerun docs/05-review/m7rerun` to check the archive. With local logs available, use `python3 -B tools/05-m7/rerun.py out/recheck05 m7rerun out/m7-export` to export to a new directory.
+
+## Additional permission checks · 2026-12-21 UTC (P02–P04)
+
+The [local record](../../05-review/permissions.txt) covers an offline ARM64 container and diagnostic guest. Seven verifier tests and eight device tests per build passed for standard and diagnostic builds. Service cases cover cross-owner access, expiry, disconnects and stale requests. SDK checks verified zero outbound requests for 12 unsupported operations, suppression of late callbacks, idempotent cancellation and a single release after aborting a read.
+
+Batch `m7privacy` requested audio playback, network observation, HTTPS reads and camera capture from a React package without declarations. All four returned NOT_DECLARED without a native prompt. After upgrading the app, the driver cancelled once during Vivid preview and once during photo review. No successful attachment read, storage commit or JPEG completion appeared before explicit sharing on the third attempt. Sharing produced exactly one successful read and one commit. Shutdown and filesystem checks passed.
+
+See the [rerun instructions](../tools/05-m7/README.md). Coverage is limited to the tested interfaces. End-to-end app provenance, independent key custody checks, authorized phone testing and approval remain open. The 18-case independent worksheet is unchanged.

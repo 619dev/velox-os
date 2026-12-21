@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run against the checkout, not inside the frozen M7 delivery.
+set -euo pipefail
+bash tools/05-m5/check-sdk
+docker run --rm --network none -v "$PWD:/src:ro" "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+mkdir -p services/devices/.cargo tools verifier/.cargo
+cp -R /src/services/devices/{Cargo.*,src} services/devices/
+cp -R /src/tools/04-m1 tools/
+cp -R /src/tools/03-m3/{vectors,verifier} .
+sed "s@out/m3@out/03m3@" /src/tools/m3/cargo.toml >verifier/.cargo/config.toml
+sed "s@out/m3@out/04m1@" /src/tools/m3/cargo.toml >services/devices/.cargo/config.toml
+(cd verifier && cargo test --frozen)
+cd services/devices
+cargo test --frozen
+cargo test --frozen --features diagnostic'

@@ -1,0 +1,21 @@
+m7privacy
+V5 audio.play NOT_DECLARED
+V5 network.observe NOT_DECLARED
+V5 network.get NOT_DECLARED
+V5 camera.capture NOT_DECLARED
+M55 panel camera.live Vivid
+V5 decision CANCELLED
+M55 panel camera.live Vivid
+M55 panel camera.review Vivid
+V5 decision CANCELLED
+M55 panel camera.live Vivid
+M55 panel camera.review Vivid
+V5 files.read OK
+V5 storage.commit OK
+N6 test Media React JPEG
+M57 privacy PASS
+shutdown and fsck PASS
+
+verifier test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+devices test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+diagnostic test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
