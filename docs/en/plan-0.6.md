@@ -2,7 +2,7 @@
 
 [中文](../plan-0.6.md) · [Architecture](architecture.md) · [Roadmap](plan-0.4.md) · [0.5 review](05-review/README.md)
 
-**[M1 guest power tests](06-m1.md) passed locally.** Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
+**[M1 guest power tests](06-m1.md) and [M2 offline update experiments](06-m2.md) passed locally.** Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 
 ## M0 experiment
 

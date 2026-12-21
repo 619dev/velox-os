@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M2 · Offline update experiments](06-m2.md)
 - [M1 · Guest power management experiments](06-m1.md)
 
 ## 0.5

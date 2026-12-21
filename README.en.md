@@ -16,6 +16,6 @@ On a graphical ARM64 Linux host, download `system.tar.gz` from [v0.4.0-rc.2](htt
 
 Version 0.5 passed [local integration tests](docs/en/05-m7.md) for audio playback, controlled network requests and single-photo capture. [Independent testing and permission and key reviews](docs/en/05-review/README.md) are pending. The build remains unfrozen and unpublished.
 
-- [Architecture](docs/en/architecture.md) · [Development](docs/en/development.md) · [0.5 plan](docs/en/plan-0.5.md) · [0.6 M1 power tests](docs/en/06-m1.md)
+- [Architecture](docs/en/architecture.md) · [Development](docs/en/development.md) · [0.5 plan](docs/en/plan-0.5.md) · [0.6 M2 offline updates](docs/en/06-m2.md)
 - [App SDK](docs/en/sdk.md) · [VAPP format](docs/en/vapp.md) · [Media APIs](docs/en/05-m5-sdk.md)
 - [Version history and test reports](docs/en/README.md) · [AGPL-3.0](LICENSE). Third-party components retain their own licenses.

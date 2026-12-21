@@ -1,0 +1,15 @@
+aarch64
+test tests::power_boundary_and_staleness ... ok
+test tests::power_transitions_require_fresh_consistent_measurements ... ok
+test tests::corrupted_readback_falls_back ... ok
+test tests::corruption_after_trial_cannot_be_confirmed ... ok
+test tests::reject_other_key_changed_manifest_or_missing_power ... ok
+test tests::only_current_healthy_trial_can_commit ... ok
+test tests::two_failed_trials_roll_back_and_invalidate_old_receipts ... ok
+test tests::rejection_leaves_confirmed_slot_intact ... ok
+test damage_truncation_and_capacity ... ok
+test app_key_cannot_authorize_system_update ... ok
+test incomplete_or_corrupt_writes_preserve_previous_slot ... ok
+test publishes_only_inactive_slot ... ok
+test signed_wrong_target_version_type_and_encoding ... ok
+test filesystem_exhaustion ... ok

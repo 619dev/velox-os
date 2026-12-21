@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+docker run --init --rm --network none --tmpfs /limited:rw,size=1536k \
+  -v "$PWD/tools:/src/tools:ro" -v "$PWD/services/devices/src:/src/services/devices/src:ro" \
+  -v "$PWD/out/03m3/vendor:/src/out/03m3/vendor:ro" "$(cat out/05m6/builder.id)" bash -ec '
+  cd /work
+  mkdir -p tools services/devices .cargo
+  cp -R /src/tools/{06-m0,06-m2} tools/
+  ln -s /src/services/devices/src services/devices/src
+  sed "s@out/m3@out/03m3@" /src/tools/m3/cargo.toml >.cargo/config.toml
+  uname -m
+  cargo test --frozen --manifest-path tools/06-m0/Cargo.toml
+  TMPDIR=/limited cargo test --frozen --manifest-path tools/06-m0/Cargo.toml --test offline -- --ignored --exact filesystem_exhaustion
+  test -z "$(ls -A /limited)"'
