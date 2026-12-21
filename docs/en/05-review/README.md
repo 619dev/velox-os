@@ -58,3 +58,15 @@ The [local record](../../05-review/permissions.txt) covers an offline ARM64 cont
 Batch `m7privacy` requested audio playback, network observation, HTTPS reads and camera capture from a React package without declarations. All four returned NOT_DECLARED without a native prompt. After upgrading the app, the driver cancelled once during Vivid preview and once during photo review. No successful attachment read, storage commit or JPEG completion appeared before explicit sharing on the third attempt. Sharing produced exactly one successful read and one commit. Shutdown and filesystem checks passed.
 
 See the [rerun instructions](../tools/05-m7/README.md). Coverage is limited to the tested interfaces. End-to-end app provenance, independent key custody checks, authorized phone testing and approval remain open. The 18-case independent worksheet is unchanged.
+
+## Debian component inventory · 2026-12-21 UTC (A01)
+
+The [inventory](../../05-review/debian.csv) lists binary packages, architectures, source package identifiers and versions, resolved copyright paths and SHA-256 digests. We verified both root images and exported their dpkg status and documentation directories read-only. The standard and diagnostic inventories matched each other and all 444 entries in the [M7 package list](../../05-m7/packages.txt). They cover 301 distinct source package and version pairs. Every package resolved to a nonempty notice. Nine shared another package’s notice, leaving 435 distinct paths.
+
+From the repository root run `bash tools/05-m7/inventory > out/debian-check.csv` and compare with `cmp out/debian-check.csv docs/05-review/debian.csv`. This requires local A and lab images, the M6 builder and Docker. The tool executes no programs from the images. Coverage is limited to Debian installation records. Retrieving corresponding sources, checking additional integrated components and completing license review remain open.
+
+## Lock during photo review · 2026-12-21 UTC (P03, P04)
+
+[Fresh batch m7lockreview2](../../05-review/lock-review.txt) locked the desktop after capturing a Vivid test card and before sharing. The system cleared task generation 2. Unlocking returned to Home. The app entered the foreground as generation 3 and then closed. From photo review through shutdown, the trace showed zero successful decisions, attachment reads, storage commits or JPEG completion events. The guest shut down cleanly and the data disk passed its filesystem check. Coverage is limited to this diagnostic guest and the observed interfaces.
+
+The first batch, m7lockreview, failed a driver assertion that counted opening the camera and pressing the shutter as a single decision. That run is excluded. The corrected driver requires two decisions before review and zero delivery afterward. Follow the [permission test instructions](../tools/05-m7/README.md), also copying the current lock-review.py and phone from tools/05-m7. Run `bash tools/05-m7/phone m7lockreview2 lock-review` with a fresh ID each time. Independent review, phone tests and release decisions still await sign-off.

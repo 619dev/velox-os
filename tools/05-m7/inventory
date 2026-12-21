@@ -1,0 +1,16 @@
+#!/bin/bash
+# Offline inventory of installed Debian packages. No target binaries are run.
+set -euo pipefail
+docker run --rm --network none -v "$PWD/out/05m7/a:/a:ro" \
+  -v "$PWD/out/05m7/lab:/lab:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
+  -v "$PWD/tools/05-m7:/tools:ro" "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+for build in a lab; do
+    (cd "/$build"; sha256sum -c "/baseline/$build.sha256") >&2
+    mkdir "$build"
+    debugfs -R "dump /var/lib/dpkg/status $build/status" "/$build/root.raw"
+    debugfs -R "rdump /usr/share/doc $build" "/$build/root.raw"
+    python3 -B /tools/inventory.py "$build" >"$build.csv"
+done
+cmp a.csv lab.csv
+cat a.csv'

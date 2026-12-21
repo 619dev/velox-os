@@ -1,0 +1,22 @@
+m7lockreview2
+V5 decision OK
+M55 panel camera.live Vivid
+V5 decision OK
+M55 panel camera.review Vivid
+T2 empty id=3 epoch=2 reason=clear
+M6 presented plane=locked
+desktop page=Home
+M6 presented plane=locked
+desktop page=Home
+desktop page=Home
+desktop page=Home
+M6 foreground slot=3 epoch=3
+T2 empty id=3 epoch=3 reason=closed
+desktop page=Home
+reboot: Power down
+after_review V5 decision OK count=0
+after_review V5 files.read OK count=0
+after_review V5 storage.commit OK count=0
+after_review N6 test Media React JPEG count=0
+M57 lock-review PASS
+shutdown and fsck PASS
