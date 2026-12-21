@@ -1,0 +1,41 @@
+set -euo pipefail
+cd /work
+mkdir -p tools services/devices .cargo
+cp -R /src/tools/{06-m0,06-m2} tools/
+ln -s /src/services/devices/src services/devices/src
+sed "s@out/m3@out/03m3@" /src/tools/m3/cargo.toml >.cargo/config.toml
+cargo build --release --frozen --manifest-path tools/06-m0/Cargo.toml --example acceptance
+cp tools/06-m0/target/release/examples/acceptance .
+lab=/src/tools/06-m5
+cp /old/{Image,initrd.img} .
+gzip -dc /old/root.raw.gz | dd bs=1M conv=sparse status=none of=root.raw
+sha256sum -c /old/SHA256SUMS
+mv root.raw A.raw
+cp --sparse=always /new/root.raw root.raw
+sha256sum -c /baseline
+touch notes-test
+cat >m5.service <<'UNIT'
+[Unit]
+After=velox-packages.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /reader.py
+StandardOutput=journal+console
+StandardError=journal+console
+UNIT
+{
+ echo 'write notes-test /etc/velox-notes-test'
+ echo 'rm /etc/developer.json'
+ echo 'write /old/developer.json /etc/developer.json'
+ echo 'write m5.service /etc/systemd/system/m5.service'
+ echo "write $lab/reader.py /reader.py"
+} | debugfs -w -f - root.raw
+debugfs -R 'cat /etc/developer.json' root.raw |cmp - /old/developer.json
+e2fsck -fn root.raw
+mv root.raw incoming.raw
+e2fsck -fn /source
+sed '/^if case in ("react"/,$d' /src/tools/03-m6/ui.py >driver.py
+export PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/m3
+export VELOX_QMP=/work/control CASE=journey
+qemu-system-aarch64 --version
+python3 -Bu "$lab/accept.py"

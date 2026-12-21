@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m5
+proof=$(mktemp -d "$PWD/out/06m5/run.XXXXXX")
+echo "$proof"
+docker run --init --rm --network none -v "$proof:/proof" \
+  -v "$PWD/tools:/src/tools:ro" -v "$PWD/services/devices/src:/src/services/devices/src:ro" \
+  -v "$PWD/out/03m3/vendor:/src/out/03m3/vendor:ro" \
+  -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+  -v "$PWD/out/03m7/lab:/old:ro" -v "$PWD/out/05m7/lab:/new:ro" \
+  -v "$PWD/docs/05-m7/lab.sha256:/baseline:ro" \
+  "$(cat out/05m6/builder.id)" bash /src/tools/06-m5/prepare >"$proof/boot.log" 2>&1
+python3 -B tools/06-m5/report.py "$proof"

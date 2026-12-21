@@ -17,7 +17,7 @@ printf '%s\n' "$revision" >"$d/REVISION"
     cd velox
     python3 -B tools/check-docs.py
     python3 -B tools/05-m7/check_records.py --rerun docs/05-review/m7rerun
-    for suite in 05-m7 06-m3 06-m4; do
+    for suite in 05-m7 06-m3 06-m4 06-m5; do
         python3 -B -m unittest discover -s "tools/$suite"
     done
     cargo test --manifest-path tools/06-m0/Cargo.toml --frozen --target-dir "$d/target"

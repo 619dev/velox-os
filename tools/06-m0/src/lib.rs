@@ -87,17 +87,16 @@ impl Model {
         }
     }
 
-    pub fn stage(
-        &mut self,
+    /// Verify the digest computed over a bounded, streamed slot image.
+    pub fn verify_image(
+        &self,
         body: &[u8],
         signature: &Signature,
-        image: &[u8],
+        length: u64,
+        digest: [u8; 32],
         battery: &Battery,
         now: u64,
-    ) -> Result<(), Reject> {
-        if self.trial.is_some() {
-            return Err(Reject::Busy);
-        }
+    ) -> Result<u64, Reject> {
         if body.len() > 4096 {
             return Err(Reject::Manifest);
         }
@@ -111,18 +110,31 @@ impl Model {
         if manifest.version <= self.confirmed.version {
             return Err(Reject::Version);
         }
-        if image.is_empty()
-            || manifest.bytes != image.len() as u64
-            || manifest.bytes > self.capacity
-        {
+        if length == 0 || manifest.bytes != length || manifest.bytes > self.capacity {
             return Err(Reject::Size);
         }
-        if Sha256::digest(image)[..] != manifest.sha256 {
+        if digest != manifest.sha256 {
             return Err(Reject::Content);
         }
         if !ready(battery, now) {
             return Err(Reject::Power);
         }
+        Ok(manifest.version)
+    }
+
+    pub fn stage(
+        &mut self,
+        body: &[u8],
+        signature: &Signature,
+        image: &[u8],
+        battery: &Battery,
+        now: u64,
+    ) -> Result<(), Reject> {
+        if self.trial.is_some() {
+            return Err(Reject::Busy);
+        }
+        let digest = Sha256::digest(image).into();
+        let version = self.verify_image(body, signature, image.len() as u64, digest, battery, now)?;
         let slot = match self.confirmed.slot {
             Slot::A => Slot::B,
             Slot::B => Slot::A,
@@ -132,11 +144,11 @@ impl Model {
         self.trial = Some(Trial {
             boot: Boot {
                 slot,
-                version: manifest.version,
+                version,
                 attempt: 0,
                 generation: self.generation,
             },
-            digest: manifest.sha256,
+            digest,
         });
         Ok(())
     }
