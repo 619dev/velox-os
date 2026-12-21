@@ -1,0 +1,24 @@
+idle_seconds tick_hz pss_before_KiB pss_after_KiB cpu_ticks
+15 100 566 566 0
+event decision age_ms open_fds
+online Locked -1 3
+unlock Absent -1 3
+absent Absent -1 3
+unknown Unknown 0 3
+online Ready 0 4
+offline Unplugged 0 3
+low LowCharge 0 3
+online Ready 0 4
+lock Locked -1 3
+tick Locked -1 3
+online Locked -1 3
+sleep Sleeping -1 3
+wake Locked -1 3
+unlock Absent -1 3
+online Ready 0 4
+restart Absent -1 3
+online Ready 0 4
+tick Locked -1 3
+unlock Absent -1 3
+online Ready 0 4
+tick Stale 32015 3

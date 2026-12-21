@@ -24,6 +24,10 @@ Each English page links to its Chinese source. Both editions use the same test e
 - [0.5 · Audio, networking and camera](plan-0.5.md)
 - [0.6 · Power management and trusted updates (proposal)](plan-0.6.md)
 
+## 0.6
+
+- [M1 · Guest power management experiments](06-m1.md)
+
 ## 0.5
 
 - [0.5 independent review kit](05-review/README.md)

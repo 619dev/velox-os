@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+lab=${1:-out/recheck05/out/05m7/lab}
+mkdir -p out/06m1
+proof=$(mktemp -d "$PWD/out/06m1/run.XXXXXX")
+echo "$proof"
+docker run -e M1_RTC="${M1_RTC:-0}" --rm --init --network none -v "$PWD/$lab:/src:ro" \
+  -v "$PWD/tools:/repo/tools:ro" -v "$PWD/services/devices/src:/repo/services/devices/src:ro" \
+  -v "$proof:/proof" "$(cat out/05m6/builder.id)" bash /repo/tools/06-m1/boot >"$proof/boot.log" 2>&1
+if [[ ${M1_RTC:-0} == 1 ]]; then
+    python3 -B tools/06-m1/report.py "$proof" --rtc
+else
+    python3 -B tools/06-m1/report.py "$proof"
+fi
