@@ -27,6 +27,10 @@ def check_cycles(root):
     rows = records(root / "cycles.csv", "round mode locked home settings powerdown fsck")
     expected = [[str(n), mode] + ["1"] * 5 for n, mode in enumerate(BOOT_MODES, 1)]
     require(rows == expected, "cycles: expected all 42 ordered boots and checkpoints")
+    check_compatibility(root)
+
+
+def check_compatibility(root):
     rows = records(root / "compat.csv",
                    "case round freeze resume attachment_read device_grants clean_shutdown")
     expected = [[case, str(n), *checks.split()]
@@ -109,7 +113,13 @@ def check_faults(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?", type=Path, default=BASE)
-    root = parser.parse_args().directory
+    parser.add_argument("--rerun", action="store_true", help="Check a local compatibility, keys and load batch")
+    args = parser.parse_args()
+    root = args.directory
+    if args.rerun:
+        check_compatibility(root)
+        print("Load (cycles, seconds, initial and final KiB):", check_load(root))
+        raise SystemExit(0)
     check_cycles(root)
     cycles, seconds, before, after = check_load(root)
     check_faults(root)

@@ -1,0 +1,11 @@
+system.tar.gz root_4KiB_blocks 147237 147238 166221
+system.tar.gz files 10 flagged_names 0 pem_hits 11
+diagnostic.tar.gz root_4KiB_blocks 147367 147368 166351
+diagnostic.tar.gz files 6 flagged_names 0 pem_hits 11
+developer.tar.gz files 2966 flagged_names 0 pem_hits 0
+contracts.tar.gz files 37 flagged_names 0 pem_hits 0
+review.tar.gz files 246 flagged_names 0 pem_hits 0
+evidence.tar.gz files 1076 flagged_names 0 pem_hits 0
+05-m7-offline.md files 1 flagged_names 0 pem_hits 0
+Standard kernel, initrd, root and launcher match
+Manual inspection required

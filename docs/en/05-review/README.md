@@ -25,3 +25,28 @@ We tested the original local M7 artifacts in a separate directory on an Apple M1
 To reproduce the CSV, run `python3 -B tools/05-m7/boot_summary.py out/recheck05/out/05m7/cycles` with the local run directory. The exporter checks the driver’s PASS records against the sequence of serial events. The driver checks the filesystem and marker. Raw logs stay local. The [0.6 inventory](../plan-0.6.md) matched the original run.
 
 **Review of existing records.** From the repository root run `python3 -B tools/05-m7/check_records.py`. Optionally append the extracted `docs/05-m7` path. Both sets of records passed checks covering the original 42 boots, 20 legacy app rounds, 12 key policy cases, 30 concurrent scenarios, 80 fault recoveries and 60 phone faults. The original load test ran for 7,222.68 uninterrupted seconds over 163 cycles. Median combined idle PSS rose from 7,225 to 9,489 KiB. We did not repeat the two-hour load, restore legacy notes and attachments or rerun phone experiments. Permissions, keys and release decisions still require independent sign-off.
+
+## Second local batch · 2026-12-21 UTC
+
+### Standard image and delivery inspection (P01, K03)
+
+Run `python3 -B tools/05-m7/inspect_delivery.py out/recheck05/out/05m7` to verify each digest and scan archive filenames and PEM headers. The [scan](../../05-review/inspection.txt) exited with code 2, requesting manual inspection. The standard kernel, initrd, root and launcher matched the baseline. The standard image contained zero entries in both keys and installed in `/etc/developer.json`. Its launcher disables networking and the monitor by default. An explicit `VELOX_TEST_QMP=1` enables a local QMP control socket.
+
+Each root image contained 11 PEM headers. Read-only `debugfs icheck` and `ncheck` mapped every reported 4 KiB block to the two Debian libraries below. Each library matched its local dpkg inventory and had the same SHA-256 digest on both disks.
+
+| File | inode | SHA-256 |
+| --- | --- | --- |
+| libgnutls.so.30.40.3 | 1810 | `560c04722d04d0331b0eeda8a249491139ba46bf0e294897ebceb04993380596` |
+| libmbedcrypto.so.3.6.6 | 1992 | `56f934d75fb16ee6bd1370ab1a3b6547616050e1d8aeea756316348cd52211d3` |
+
+The other five deliverables had no hits. The scan skips recursive decompression and cannot exclude other key formats. On-disk manifests establish internal consistency only. Independent reviewers still need to check upstream provenance, the purpose of embedded markers, trust policy and fallback behavior. Keep key material out of reports.
+
+### Continuous load and compatibility (D03, D06, K02)
+
+**The second local run passed.** Batch `m7rerun` completed [154 cycles](../../05-review/m7rerun/load.csv) in 7,202.38 uninterrupted seconds on one diagnostic guest, with 30 screen locks, no interrupted captures and no activation retries. Before the timed phase, the guest completed 30 concurrent scenarios and 80 service recoveries. The [events](../../05-review/m7rerun/service-events.txt) show 20 recoveries each for audio and networking and 40 for the camera. The guest shut down cleanly and the data disk passed a read-only filesystem check.
+
+For each idle phase we summed PSS across the three services and the bus at each of five sample points and took the median. [Combined PSS](../../05-review/m7rerun/stress.txt) rose from 7,216 to 9,506 KiB. The total and the 2,290 KiB increase stayed below the 80 MiB and 10 MiB limits respectively. QEMU reported that the audio input backend was unavailable at startup. This run covered playback only.
+
+[Compatibility checks](../../05-review/m7rerun/compat.csv) used a copy of the supplied powered-off synthetic disk. Ten rounds verified legacy note bodies and JPEG attachments. Another ten covered React and Vue motion permissions, freezing and resumption. All [12 installation policy cases](../../05-review/m7rerun/keys.txt) passed. Independent sign-off and phone tests remain open.
+
+From the repository root, run `python3 -B tools/05-m7/check_records.py --rerun docs/05-review/m7rerun` to check the archive. With local logs available, use `python3 -B tools/05-m7/rerun.py out/recheck05 m7rerun out/m7-export` to export to a new directory.
