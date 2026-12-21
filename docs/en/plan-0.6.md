@@ -1,0 +1,40 @@
+# Velox OS 0.6 proposal · Power management and trusted updates
+
+[中文](../plan-0.6.md) · [Architecture](architecture.md) · [Roadmap](plan-0.4.md) · [0.5 review](05-review/README.md)
+
+**M0 feasibility work is in progress.** Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
+
+## M0 experiment
+
+The [in-memory model](../../tools/06-m0/src/lib.rs) uses the battery HAL's monotonic clock and 30-second freshness limit. The provisional policy stages updates on external power at 50% charge or higher while charging or full. Missing, future-dated, stale or contradictory readings defer staging. Recovery remains available regardless of power. QEMU guests without reliable battery telemetry need a separate policy. The model reports why staging was deferred. A simulated unplug and reconnect sequence checks for inconsistent readings, a missing percentage, low charge and stale data before accepting a fresh sample.
+
+A dedicated system public key checks an Ed25519 signature over the original manifest bytes. The manifest specifies the experiment type, qemu-arm64 target, increasing version, image length and SHA-256 digest. The model writes only the simulated inactive slot and verifies readback before trial boot and confirmation. It counts each attempt before handoff and allows two attempts in this experiment. Confirmation requires a writable data volume, ready services, a visible desktop and functioning input for the current boot. Exhausted attempts or corrupt readback select the last confirmed slot. Restaging the same version creates a fresh generation to invalidate old receipts.
+
+Run from the repository root with locked dependencies cached for offline use.
+
+```sh
+cargo test --manifest-path tools/06-m0/Cargo.toml --frozen --target-dir out/06m0/target
+cargo clippy --manifest-path tools/06-m0/Cargo.toml --frozen --target-dir out/06m0/target --all-targets -- -D warnings
+```
+
+[Tests](../../tools/06-m0/src/tests.rs) cover power and freshness boundaries, signature and target failures, capacity, altered content, downgrades, readback corruption, missing health signals, stale receipts and consecutive failures. Test keys are for synthetic inputs only. The harness supplies the public key and health signals. State disappears on process exit. The boot chain, durability across power cuts, trusted time, production keys and hardware rollback protection remain unverified.
+
+## M0 read-only inventory
+
+The [inventory tool](../../tools/06-m0/inventory.py) reads the retained 0.5 M7 standard serial logs and build A filesystem metadata. The [redacted output](../06-m0/inventory.txt) shows a degraded battery event in every one of 42 boots. Starting the battery service cannot establish external power. With missing telemetry the current staging policy defers updates. M1 should test simulated power and missing readings separately. The standard image must never assume external power.
+
+The root disk is 8 GiB and the data volume is 256 MiB. Two equal root slots plus the data volume and one full data backup require at least 16.5 GiB of logical capacity. Allow additional space for the kernel, initrd, boot metadata, staging and independent recovery. Free blocks inside the root filesystem include reserved blocks and cannot serve as another slot. The current launcher loads the kernel and initrd directly and uses a root snapshot. Independent boot rollback remains unimplemented.
+
+Recompute locally with `python3 tools/06-m0/inventory.py out/05m7/cycles out/05m7/a/fs.txt`. Raw logs are excluded from the source tree.
+
+## Proposed next steps
+
+| Stage | Experiment | Evidence required |
+| --- | --- | --- |
+| M0 follow-up | Inventory ARM64 guest devices, power sources, disk layout and free space | Document missing capabilities, read-only observations and capacity for both slots and a recovery copy |
+| M1 power | Simulate unplugging, low charge, lock, wake and service restart in an isolated guest | Record sample age, transitions, resource release and idle overhead. Test absent batteries and unknown charge separately |
+| M2 offline updates | Define manifest encoding, key provisioning and signing. Separate app and system trust | Wrong target, wrong key, damaged content, older versions, truncation and insufficient space leave the active slot and data volume intact |
+| M3 trial boot | Implement persistent slot selection, bounded attempts and independent recovery on disposable QEMU disks | Cut power at each stage. On restart choose a complete slot, reject obsolete receipts and bound reboot loops |
+| M4 data and delivery | Rehearse migration and recovery on synthetic copies | Keep old data readable during rollback. Delay destructive migration until confirmation and backup. Review keys, permissions and release separately |
+
+The experiment excludes physical device writes, flashing, production signing and publication.

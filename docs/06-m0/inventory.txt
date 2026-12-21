@@ -1,0 +1,9 @@
+boots 42
+boots_with_battery_event degraded 42
+boots_with_battery_event draining 42
+boots_with_battery_event starting 42
+boots_with_battery_event stopped 42
+root_bytes 8589934592
+data_bytes 268435456
+root_free_bytes_including_reserved 6697902080
+two_root_slots_plus_data_and_data_backup_bytes 17716740096

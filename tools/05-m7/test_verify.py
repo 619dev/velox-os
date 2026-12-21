@@ -35,4 +35,6 @@ class Recovery(unittest.TestCase):
             self.assertEqual(set(run()),set(items))
             self.assertEqual(set(json.loads(log.read_text())),set(items))
 
-unittest.main()
+
+if __name__ == "__main__":
+    unittest.main()

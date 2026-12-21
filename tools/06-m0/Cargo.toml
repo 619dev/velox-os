@@ -1,0 +1,16 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "velox-update-lab"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["std", "fast"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.149"
+sha2 = "=0.10.9"

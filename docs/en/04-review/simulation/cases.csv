@@ -1,0 +1,33 @@
+ID,Simulated role,Status,Evidence type,Observation or pending action,Evidence
+D01,D,partial,local test,Eight local archives matched without independent retrieval,assets.txt
+D02,D,passed,local test,Fresh workspace and virtual environment reused warm cache,README.md
+D03,D,passed,local test,Offline contracts compiled and disconnect passed,hal.txt
+D04,D,passed,local test,All 798 references resolved,links.txt
+D05,D,partial,local test,GTK and restore passed pending independent manual run,backup.txt
+D06,D,passed,local test,41 runs on 31 volumes,cycles.csv
+D07,D,passed,local test,2959 entries and three signatures,apps.txt
+D08,D,passed,local test,Full original diagnostic flow passed,apps.txt
+D09,D,passed,local test,Originally signed Notes text matched,legacy.txt
+D10,D,passed,unit test,Three cases passed,retry.txt
+D11,D,passed,local test,Incorrect example failed then both batches passed on fresh disks,diagnostic.txt
+D12,D,passed,local test,Missing results and modified logs rejected,diagnostic.txt
+P01,S,partial,local test,Empty trust and five diagnostic paths checked pending runtime listener review,backup.txt
+P02,S,partial,history and tests,UID isolation and M6 relay audit await independent review,README.md
+P03,S,passed,local test,All missing and single missing declarations rejected and native consent passed,partial.txt
+P04,S,partial,local test,25 Hz app and HAL vectors passed without testing every UI tier,hal.txt
+P05,S,partial,local test,Revocation background lock cleanup and delayed batches tested without repeating every service fault,sdk.txt
+P06,S,passed,extended diagnostics,160 reuse attempts invalid across ten rounds,isolation.csv
+P07,S,partial,local inspection,Redacted export awaits second review,README.md
+K01,S,passed,local test,Distinct fingerprints and exact scopes,host.txt
+K02,S,partial,local inspection,Temporary in-process signing without independent custody witness,sessions.txt
+K03,S,passed,local test,Same key upgraded and different key overwrite failed and new key on fresh disk succeeded,keys.jsonl
+K04,S,partial,local drill,Offline install upgrade and launch denied without organization-wide drill,keys.jsonl
+K05,S,partial,local inspection,Pairing and disks cleared without production access review,sessions.txt
+A01,C,blocked,external signature pending,Local simulation cannot sign independently,README.md
+04-05B,C,awaiting review,historical evidence,Candidate evidence only with no phone connected,README.md
+04-05C,S,N/A,scope,No vendor backend or L3 verification,README.md
+A02,S,blocked,independent signature pending,Permissions keys and licenses unapproved,README.md
+A03,O,pending,future approval,Final release assets unspecified,README.md
+A04-F,A,unapproved,not run,Freeze pending,README.md
+A04-R,A,unapproved,not run,Unpublished,README.md
+A05,O,pending,after release,Second reviewer pending,README.md
