@@ -1,0 +1,3 @@
+truncated backup rejected, prior target preserved
+modified backup rejected, prior target preserved
+full restore matches original and guest restore input 268435456

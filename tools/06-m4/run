@@ -1,0 +1,16 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m4
+d=$(mktemp -d "$PWD/out/06m4/run.XXXXXX")
+echo "$d"
+builder=$(cat out/05m6/builder.id)
+source_disk=$PWD/out/03m7/serial1-journey/data.raw
+test -f "$source_disk"
+docker run --rm --network none -v "$source_disk:/source:ro" \
+    -v "$PWD/tools/06-m4:/m4:ro" -v "$d:/proof" "$builder" bash -ec '
+    cd /work
+    e2fsck -fn /source
+    python3 -B /m4/migrate.py prepare' >"$d/prepare.log" 2>&1
+bash tools/06-m4/readback "$d"
+python3 -B tools/06-m4/report.py "$d"
+python3 -B tools/06-m4/recovery.py "$d" "$source_disk"

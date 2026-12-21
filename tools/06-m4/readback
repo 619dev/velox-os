@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+d=${1:?absolute path to prepared run}
+builder=$(cat out/05m6/builder.id)
+mkdir "$d/kit"
+cp tools/03-m7/volume.py tools/m3/display.py "$d/kit/"
+cp out/03m7/frontend-a/out/03m6/developer.json "$d/kit/public.json"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
+sed '/^def cycle()/,$d' tools/03-m7/run.py >"$d/kit/run.py"
+cat >>"$d/kit/run.py" <<'PY'
+p=launch()
+wait("V5 storage.get OK",p)
+click(1144,"V5 files.read OK",355)
+time.sleep(2)
+close()
+command("system_powerdown")
+PY
+for mode in current rollback restored;do
+    dest="$d/$mode"
+    mkdir "$dest"
+    cp -R "$d/kit" "$dest/"
+    disk=$d/candidate.raw
+    check=migrated
+    bundle=$PWD/out/05m7/lab
+    if [[ $mode == current ]];then
+        sed '/^sha256sum -c SHA256SUMS/r tools/04-m7/inject' tools/03-m7/boot >"$dest/kit/base"
+    else
+        bundle=$PWD/out/03m7/lab
+        disk=$d/current/data.raw
+        if [[ $mode == restored ]];then disk=$d/restore.raw; check=restored; fi
+        sed 's@/bundle/{Image,initrd.img,root.raw,SHA256SUMS} .@/bundle/{Image,initrd.img,SHA256SUMS} .; gzip -dc /bundle/root.raw.gz | dd bs=1M conv=sparse status=none of=root.raw@' tools/03-m7/boot >"$dest/kit/base"
+    fi
+    sed '/^for n in/i\
+cp --sparse=always /input initial.raw; debugfs -R "dump /volume seed/volume" initial.raw
+    s/python3 -B \/proof\/kit\/volume.py check/ROUND=10 python3 -B \/proof\/kit\/volume.py check; python3 -B \/m4\/migrate.py "$CHECK"/' "$dest/kit/base" >"$dest/kit/boot"
+    docker run --rm --init --network none -e CASE=journey -e COUNT=1 -e CHECK="$check" \
+        -v "$bundle:/bundle:ro" -v "$disk:/input:ro" -v "$d/backup.raw:/backup.raw:ro" \
+        -v "$PWD/out/03m7/frontend-a/out/03m6/public:/apps:ro" -v "$PWD/tools/06-m4:/m4:ro" \
+        -v "$dest:/proof" "$builder" bash /proof/kit/boot >"$dest/boot.log" 2>&1
+    grep '^PASS journey' "$dest/boot.log"
+done
+cmp "$d/backup.raw" "$d/restore.raw"

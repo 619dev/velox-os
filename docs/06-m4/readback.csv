@@ -1,0 +1,4 @@
+case,system,notes,jpeg_refs,v2_present,ui_read,fsck
+current,0.5,10,10,1,PASS,PASS
+rollback,0.3,10,10,1,PASS,PASS
+restored,0.3,10,10,0,PASS,PASS

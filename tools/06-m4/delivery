@@ -1,0 +1,24 @@
+#!/bin/bash
+# Prepare a local, unsigned source and evidence kit from a committed Git tree.
+set -euo pipefail
+revision=$(git rev-parse --verify "${1:-HEAD}^{commit}")
+mkdir -p out/06m4
+d=$(mktemp -d "$PWD/out/06m4/delivery.XXXXXX")
+echo "$d"
+git archive --format=tar --prefix=velox/ "$revision" | gzip -n >"$d/source.tar.gz"
+printf '%s\n' "$revision" >"$d/REVISION"
+(
+    cd "$d"
+    shasum -a 256 source.tar.gz REVISION > SHA256SUMS
+    shasum -a 256 -c SHA256SUMS
+    gzip -dc source.tar.gz > source.tar
+    test "$(git get-tar-commit-id < source.tar)" = "$revision"
+    tar xzf source.tar.gz
+    cd velox
+    python3 -B tools/check-docs.py
+    python3 -B tools/05-m7/check_records.py --rerun docs/05-review/m7rerun
+    for suite in 05-m7 06-m3 06-m4; do
+        python3 -B -m unittest discover -s "tools/$suite"
+    done
+    cargo test --manifest-path tools/06-m0/Cargo.toml --frozen --target-dir "$d/target"
+)
