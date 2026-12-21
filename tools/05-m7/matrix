@@ -1,0 +1,12 @@
+seed base blank K1R1
+update base seed K1R2
+dual dual seed K2R2
+unknown base seed K2R2
+conflict base update K1R1 K1R2
+old revoked seed K1R2
+rev revoked blank K1R1
+fresh fresh blank K2R2
+scope scope blank K1R1
+empty empty blank K1R1
+closed closed blank K2R2
+damaged base seed truncated

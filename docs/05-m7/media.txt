@@ -1,0 +1,150 @@
+N6 test Media React Start 1169.109
+V5 audio.play NOT_DECLARED 1174.534
+V5 network.observe NOT_DECLARED 1183.033
+V5 network.get NOT_DECLARED 1191.472
+V5 camera.capture NOT_DECLARED 1194.958
+N6 test Media React Start 1251.062
+V5 native prompt audio.play 1254.712
+V5 decision DENIED 1257.253
+N6 test Media React DENIED 1259.189
+V5 native prompt audio.play 1262.1
+V5 decision CANCELLED 1264.372
+N6 test Media React CANCELLED 1265.885
+V5 native prompt audio.play 1268.54
+W1 group frozen=true 1275.703
+W1 group frozen=false 1276.865
+lost before confirmation audio.play
+V5 native prompt audio.play 1280.787
+V5 decision OK 1283.748
+N6 test Media React Audio 1285.818
+V5 native prompt network.observe 1287.758
+V5 decision DENIED 1289.452
+N6 test Media React DENIED 1290.792
+V5 native prompt network.observe 1292.532
+V5 decision CANCELLED 1294.468
+N6 test Media React CANCELLED 1295.558
+V5 native prompt network.observe 1297.316
+W1 group frozen=true 1303.483
+W1 group frozen=false 1304.996
+lost before confirmation network.observe
+V5 native prompt network.observe 1308.773
+V5 decision OK 1311.899
+N6 test Media React Link 1315.58
+V5 native prompt network.get 1318.296
+V5 decision DENIED 1320.586
+N6 test Media React DENIED 1321.951
+V5 native prompt network.get 1323.946
+V5 decision CANCELLED 1325.973
+N6 test Media React CANCELLED 1327.233
+V5 native prompt network.get 1328.9
+W1 group frozen=true 1334.846
+W1 group frozen=false 1336.432
+lost before confirmation network.get
+V5 native prompt network.get 1340.268
+V5 decision OK 1346.268
+N6 test Media React HTTPS 1377.503
+V5 native prompt camera.capture 1379.523
+V5 decision DENIED 1381.133
+N6 test Media React DENIED 1382.312
+V5 native prompt camera.capture 1384.215
+V5 decision CANCELLED 1385.991
+N6 test Media React CANCELLED 1387.33
+V5 native prompt camera.capture 1388.665
+W1 group frozen=true 1395.444
+W1 group frozen=false 1396.707
+lost before confirmation camera.capture
+V5 native prompt camera.capture 1400.461
+V5 decision OK 1403.434
+M55 panel camera.live 1404.446
+scanout ReactPreview 8 bars
+M55 panel camera.review 1408.883
+scanout ReactReview 8 bars
+V5 decision OK 1411.878
+N6 test Media React JPEG 1417.068
+V5 native prompt audio.play 1420.288
+V5 decision OK 1422.552
+N6 test Media React Held Audio 1423.9
+V5 native prompt network.observe 1426.086
+V5 decision OK 1428.101
+N6 test Media React Held Link 1429.359
+V5 native prompt network.get 1431.544
+V5 decision OK 1433.563
+N6 test Media React Held HTTPS 1434.82
+V5 native prompt camera.capture 1436.843
+V5 decision OK 1438.866
+M55 panel camera.live 1439.715
+M55 panel camera.review 1442.222
+V5 decision OK 1443.393
+N6 test Media React Held JPEG 1444.734
+V5 cancelSession OK 1447.455
+N6 test Media React Revoked 1448.774
+N6 test Media Vue Start 1523.13
+V5 native prompt audio.play 1526.483
+V5 decision OK 1530.637
+N6 test Media Vue Audio 1534.469
+V5 native prompt network.observe 1537.157
+V5 decision OK 1540.626
+N6 test Media Vue Link 1544.371
+V5 native prompt network.get 1546.389
+V5 decision OK 1549.813
+N6 test Media Vue HTTPS 1579.694
+V5 native prompt camera.capture 1582.548
+V5 decision OK 1585.604
+M55 panel camera.live 1586.291
+scanout VuePreview 8 bars
+M55 panel camera.review 1590.27
+scanout VueReview 8 bars
+V5 decision OK 1593.067
+N6 test Media Vue JPEG 1597.027
+N6 test Media React Start 1624.157
+V5 native prompt audio.play 1626.9
+V5 decision OK 1629.167
+N6 test Media React Held Audio 1630.671
+V5 native prompt network.observe 1632.774
+V5 decision OK 1634.879
+N6 test Media React Held Link 1635.971
+V5 native prompt network.get 1638.079
+V5 decision OK 1640.016
+N6 test Media React Held HTTPS 1641.275
+V5 native prompt camera.capture 1643.215
+V5 decision OK 1645.15
+M55 panel camera.live 1645.835
+M55 panel camera.review 1648.089
+V5 decision OK 1649.423
+N6 test Media React Held JPEG 1650.432
+W1 group frozen=true 1657.643
+W1 group frozen=false 1658.721
+N6 test Media React Revoked 1661.14
+V5 native prompt audio.play 1662.563
+V5 decision OK 1664.668
+N6 test Media React Held Audio 1665.849
+V5 native prompt network.observe 1667.874
+V5 decision OK 1669.812
+N6 test Media React Held Link 1671.151
+V5 native prompt network.get 1673.09
+V5 decision OK 1675.194
+N6 test Media React Held HTTPS 1676.369
+V5 native prompt camera.capture 1678.307
+V5 decision OK 1680.24
+M55 panel camera.live 1681.007
+M55 panel camera.review 1683.345
+V5 decision OK 1684.518
+N6 test Media React Held JPEG 1685.779
+W1 group frozen=true 1693.151
+N6 test Media React Start 1715.954
+V5 native prompt audio.play 1718.953
+V5 decision OK 1721.721
+N6 test Media React Held Audio 1723.232
+V5 native prompt network.observe 1725.505
+V5 decision OK 1727.704
+N6 test Media React Held Link 1728.969
+V5 native prompt network.get 1730.906
+V5 decision OK 1732.923
+N6 test Media React Held HTTPS 1734.016
+V5 native prompt camera.capture 1735.952
+V5 decision OK 1738.052
+M55 panel camera.live 1738.738
+M55 panel camera.review 1740.993
+V5 decision OK 1742.247
+N6 test Media React Held JPEG 1743.425
+M55 PASS 1

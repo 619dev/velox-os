@@ -1,0 +1,8 @@
+cp -R sdk/{motion,media} "$dest/sdk/"
+mkdir -p "$dest/tools/"{04-m4,05-m5} "$dest/out/03m7/frontend-a/out/03m6/dist/"{5,6}
+for pair in 04-m4:motion 05-m5:media; do
+ cp "tools/${pair%:*}/sign.py" "$dest/tools/${pair%:*}/"
+ cp "tools/${pair%:*}/media" "$dest/${pair#*:}"
+done
+for n in 5 6;do cp out/05m7/frontend-a/out/03m6/dist/$n/icon.png "$dest/out/03m7/frontend-a/out/03m6/dist/$n/";done
+cp tools/05-m7/SDK.md "$dest/README.md"

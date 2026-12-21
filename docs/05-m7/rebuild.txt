@@ -1,0 +1,10 @@
+files=21557 changed=9
+./var/cache/apt/pkgcache.bin
+./var/cache/fontconfig/0bd3dc0958fa2205aaaa8ebb13e2872b-le64.cache-9
+./var/cache/fontconfig/3830d5c3ddfd5cd38a049b759396e72e-le64.cache-9
+./var/cache/fontconfig/4c599c202bc5c08e2d34565a40eac3b2-le64.cache-9
+./var/cache/fontconfig/7ef2298fde41cc6eeb7af42e48b7d293-le64.cache-9
+./var/cache/fontconfig/99e8ed0e538f840c565b6ed5dad60d56-le64.cache-9
+./var/cache/fontconfig/d589a48862398ed80a3d6066f4f56f4c-le64.cache-9
+./var/cache/ldconfig/aux-cache
+./var/log/dpkg.log

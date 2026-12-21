@@ -1,0 +1,12 @@
+seed base blank K1R1 PASS
+update base seed K1R2 PASS
+dual dual seed K2R2 PASS
+unknown base seed K2R2 PASS
+conflict base update K1R1 K1R2 PASS
+old revoked seed K1R2 PASS
+rev revoked blank K1R1 PASS
+fresh fresh blank K2R2 PASS
+scope scope blank K1R1 PASS
+empty empty blank K1R1 PASS
+closed closed blank K2R2 PASS
+damaged base seed truncated PASS

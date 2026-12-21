@@ -1,0 +1,72 @@
+m7c 14 network revoke samples 5 closed
+m7c 15 network revoke samples 7 closed
+m7c 16 network revoke samples 8 closed
+m7c 17 network revoke samples 6 closed
+m7c 18 network revoke samples 7 closed
+m7c 19 network exit samples 4 interrupted
+m7c 20 network exit samples 5 interrupted
+m7c 21 network exit samples 3 interrupted
+m7c 22 network exit samples 4 interrupted
+m7c 23 network exit samples 4 interrupted
+m7e 33 audio revoke samples 4 closed
+m7e 34 audio revoke samples 3 closed
+m7e 35 audio revoke samples 3 closed
+m7e 36 audio revoke samples 4 closed
+m7e 37 audio revoke samples 4 closed
+m7e 38 audio exit samples 2 interrupted
+m7e 39 audio exit samples 1 interrupted
+m7e 40 audio exit samples 2 interrupted
+m7e 41 audio exit samples 2 interrupted
+m7e 42 audio exit samples 2 interrupted
+m7e 43 audio lock samples 2 interrupted
+m7e 44 audio lock samples 2 interrupted
+m7e 45 audio lock samples 3 interrupted
+m7e 46 audio lock samples 3 interrupted
+m7e 47 audio lock samples 3 interrupted
+m7e 48 audio usb samples 2 interrupted
+m7e 49 audio usb samples 3 interrupted
+m7e 50 audio usb samples 3 interrupted
+m7e 51 audio usb samples 3 interrupted
+m7e 52 audio usb samples 2 interrupted
+m7e 12 camera revoke samples 0 closed
+m7e 13 camera revoke samples 0 closed
+m7e 14 camera revoke samples 0 closed
+m7e 15 camera revoke samples 0 closed
+m7e 16 camera revoke samples 0 closed
+m7e 17 camera exit samples 0 interrupted
+m7e 18 camera exit samples 0 interrupted
+m7e 19 camera exit samples 0 interrupted
+m7e 20 camera exit samples 0 interrupted
+m7e 21 camera exit samples 0 interrupted
+m7e 22 camera lock samples 0 interrupted
+m7e 23 camera lock samples 0 interrupted
+m7e 24 camera lock samples 0 interrupted
+m7e 26 camera lock samples 0 interrupted
+m7e 27 camera lock samples 0 interrupted
+m7e 28 camera usb samples 0 interrupted
+m7e 29 camera usb samples 0 interrupted
+m7e 30 camera usb samples 0 interrupted
+m7e 31 camera usb samples 0 interrupted
+m7e 32 camera usb samples 0 interrupted
+m7e 1 network lock samples 85 interrupted
+m7e 2 network lock samples 17 interrupted
+m7e 3 network lock samples 18 interrupted
+m7e 4 network lock samples 18 interrupted
+m7e 5 network lock samples 16 interrupted
+m7e 6 network usb samples 20 interrupted
+m7e 8 network usb samples 20 interrupted
+m7e 9 network usb samples 15 interrupted
+m7e 10 network usb samples 28 interrupted
+m7e 11 network usb samples 18 interrupted
+PASS audio revoke 5
+PASS audio exit 5
+PASS audio lock 5
+PASS audio usb 5
+PASS network revoke 5
+PASS network exit 5
+PASS network lock 5
+PASS network usb 5
+PASS camera revoke 5
+PASS camera exit 5
+PASS camera lock 5
+PASS camera usb 5

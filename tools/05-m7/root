@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+mkdir -p device/services/devices/.cargo device/tools
+cp -R /src/services/devices/. device/services/devices/
+cp -R /src/tools/04-m1 device/tools/
+(
+ cd device/services/devices
+ sed 's@out/m3@out/04m1@' /src/tools/m3/cargo.toml >.cargo/config.toml
+ flags=()
+ if [[ $MODE == lab ]];then flags+=(--features diagnostic);fi
+ cargo build --release --frozen "${flags[@]}"
+ cargo test --release --frozen "${flags[@]}"
+)
+sed '/^if .*MODE/,$d' /src/tools/03-m7/root | bash -e
+lib=root/usr/lib/velox
+units=root/etc/systemd/system
+if [[ $MODE == lab ]];then
+ (cd verifier && cargo build --release --frozen --features phone-lab)
+ install -m755 verifier/target/release/vapp-verify "$lib/vappd"
+ cargo build --release --frozen -p velox-shell --features web-test,touch-test
+fi
+sed -i 's/0.3 M7 candidate/0.5 M7/g;s/VERSION_ID=0.3/VERSION_ID=0.5/' root/etc/velox-release
+sed -i 's/0.3 M1/0.5 M7/g' "$lib"/check-{root,display}
+cp root/etc/passwd passwd
+source <(tail -n +2 /src/tools/04-m2/accounts | sed "s/vbus:60013/vbus:60013 vaudio:60014 vnetwork:60015 vcamera:60016 vrbus:60017/")
+cp passwd root/etc/passwd
+svc=/src/services/devices/systemd
+install -m755 device/services/devices/target/release/velox-devices root/usr/bin/
+install -m644 "$svc/velox-bus.conf" root/etc/
+install -m644 "$svc"/*.{service,target} "$units/"
+ln -s ../velox-devices.target "$units/multi-user.target.wants/"
+svc=/src/services/devices/resources
+install -m644 "$svc"/velox-resbus.conf root/etc/
+install -m644 "$svc"/*.{service,target} "$units/"
+install -Dm644 -t root/etc/udev/rules.d "$svc"/*.rules
+for kind in audio camera network;do
+ install -Dm644 "$svc/$kind.conf" "$units/velox-resource@$kind.service.d/native.conf"
+done
+mkdir -p root/var/lib/velox-camera
+ln -s ../velox-resources.target "$units/multi-user.target.wants/"
+touch root/etc/velox-media
+cp root/usr/bin/velox-devices root/usr/bin/velox-resources
+if [[ $MODE == lab ]];then
+ (cd device/services/devices && cargo build --release --frozen --features network-lab)
+fi
+install -m755 device/services/devices/target/release/velox-devices root/usr/bin/velox-normal
+sed -n '/^chroot root/,$p' /src/tools/03-m7/root | sed 's/find usr/find usr\/bin\/velox-* etc\/velox-*.conf etc\/systemd\/system etc\/udev usr/' | bash -eo pipefail

@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m7
+(cd "$d/gui"; shasum -a 256 -c "$OLDPWD/docs/05-m7/gui.sha256")
+test "$(find "$d/gui" -maxdepth 1 -name '*.deb'|wc -l)" -eq "$(wc -l <docs/05-m7/gui.sha256)"
+test "$(docker image inspect velox-m6-local --format '{{.Id}}')" = "$(cat out/05m6/builder.id)"
+docker build --network none --build-arg BASE=velox-m6-local -f tools/05-m7/Dockerfile -t velox-m7-gui "$d/gui"
+docker image inspect velox-m7-gui --format '{{.Id}}' >"$d/gui.id"

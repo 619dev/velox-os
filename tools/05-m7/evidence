@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+d=out/05m7
+e=docs/05-m7
+for name in Image initrd.img packages.txt components.sha256;do cmp "$d"/{a,b}/"$name";done
+cp "$d/a/components.sha256" "$d/frontend-a/"{frontend.sha256,media.sha256} "$e"
+for t in a b lab;do cp "$d/$t/SHA256SUMS" "$e/$t.sha256";done
+python3 - <<'PY'
+from pathlib import Path
+import re
+d=Path('out/05m7')
+e=Path('docs/05-m7')
+def files(tag):
+    return {s[66:]:s[:64] for s in (d/tag/'files.txt').read_text().splitlines()}
+a,b=map(files,'ab')
+assert a.keys()==b.keys() and len(a)>20000
+diff=[x for x in a if a[x]!=b[x]]
+assert all(x.startswith('./var/cache/') or x=='./var/log/dpkg.log' for x in diff)
+(e/'rebuild.txt').write_text(f'files={len(a)} changed={len(diff)}\n'+'\n'.join(diff)+'\n')
+r=(d/'cycles/report').read_text()
+with (e/'cycles.csv').open('w') as f:
+    print('round,mode,locked,home,settings,powerdown,fsck',file=f)
+    for i in range(1,43):
+        mode='gtk' if i<=15 else 'none' if i<=30 else 'persistent' if i<=41 else 'restore'
+        assert r.count(f'PASS {i} {mode}\n')==1
+        s=(d/f'cycles/{i}.log').read_bytes()
+        for token in [b'page=Locked',b'page=Home',b'page=System',b'reboot: Power down']:
+            assert token in s
+        print(f'{i},{mode},1,1,1,1,1',file=f)
+with (e/'keys.txt').open('w') as f:
+    for line in Path('tools/05-m7/matrix').read_text().splitlines():
+        name=line.split()[0]
+        assert f'PASS {name}\n' in (d/f'keys/{name}.log').read_text()
+        print(line,'PASS',file=f)
+g=Path('out/05m6/m7reg')
+assert 'PASS 1' in (g/'boot.log').read_text()
+lines=(g/'1/host.log').read_text().splitlines()
+assert lines[-1]=='M55 PASS 1'
+(e/'media.txt').write_text('\n'.join(x for x in lines if x.startswith(('M55','V5 ','N6 ','scanout','W1 group','lost before')))+'\n')
+PY
+python3 -B tools/05-m7/report.py m7c m7c 11 12 13 >"$e/phone-rounds.txt"
+python3 -B tools/05-m6/audit.py m7c m7e >"$e/phone-faults.txt"
+python3 -B tools/05-m7/finish.py m7e >"$e/reconnect.txt"
+python3 - <<'PY'
+from pathlib import Path
+d=Path("out/05m7")
+with Path("docs/05-m7/compat.csv").open("w") as f:
+    print("case,round,freeze,resume,attachment_read,device_grants,clean_shutdown",file=f)
+    for folder,case in (("notes","journey"),("motion","devices")):
+        batch=(d/folder/"batch.log").read_text()
+        if case=="journey":
+            assert batch.count("verified bodies and JPEG 1 ")==10
+        for i in range(1,11):
+            assert f"PASS {case} {i} exit=0" in batch
+            root=d/folder/str(i)
+            h=(root/"host.log").read_text()
+            s=(root/"serial.log").read_text(errors="replace")
+            assert "reboot: Power down" in s
+            a,b,c,g=[h.count(x) for x in ("W1 group frozen=true","W1 group frozen=false","V5 files.read OK","V5 decision OK")]
+            if case=="journey":
+                assert a==b==c==1
+            else:
+                assert a==b==2 and g>=4
+                for app in ("React","Vue"):
+                    assert h.count("N6 test HAL "+app+" Diagnostic")==2
+            print(f"{case},{i},{a},{b},{c},{g},1",file=f)
+PY
+python3 -B tools/05-m7/load-report.py m7load5 >"$e/stress.txt"
+python3 - <<'PY'
+from pathlib import Path
+import re
+from collections import Counter
+root=Path("out/05m6/m7load5/1")
+e=Path("docs/05-m7")
+s=(root/"serial.log").read_text(errors="replace")
+h=(root/"host.log").read_text()
+assert "reboot: Power down" in s
+events=[line for line in s.splitlines() if "Scheduled restart job" in line]
+assert len(events)==80
+for name,n in (("audio",20),("camera",40),("network",20)):
+    assert sum(f"velox-resource@{name}.service:" in x for x in events)==n
+rows=re.findall(r"^M57 cycle (\d+) ([\d.]+)$",h,re.M)
+assert [int(i) for i,t in rows]==list(range(1,len(rows)+1))
+for marker in ["W1 group frozen=true","W1 group frozen=false","N6 test Media React Revoked"]+["N6 test Media React Held "+x for x in ("Audio","Link","HTTPS","JPEG")]:
+    assert h.count(marker)==len(rows),marker
+(e/"load.csv").write_text("cycle,elapsed_seconds\n"+"".join(f"{i},{t}\n" for i,t in rows))
+(e/"service-events.txt").write_text("".join(x+"\n" for x in re.findall(r"M57 (?:mem (?:before|after)|overlap|recovered) [^\n]+",s)))
+PY

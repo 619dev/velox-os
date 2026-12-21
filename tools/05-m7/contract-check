@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m7
+for n in a b;do
+ dir=$(mktemp -d "$d/contract-$n.XXXXXX")
+ tar xzf "$d/contracts.tar.gz" -C "$dir"
+ docker run --rm --network none -v "$dir:/kit:ro" "$(cat out/05m6/builder.id)" bash -ec '
+ cd /work
+ cp -R /kit/. .
+ (cd tools/04-m1 && python3 generate.py)
+ rustc --edition 2021 --crate-type lib tools/04-m1/src/types.rs
+ rustc --edition 2021 --cfg feature=\"diagnostic\" tools/04-m3/contract.rs
+ ./contract
+ find services sdk tools -type f | LC_ALL=C sort | xargs sha256sum' >"$d/contract-$n.txt"
+done
+cmp "$d"/contract-{a,b}.txt
+cp "$d/contract-a.txt" docs/05-m7/contracts.txt

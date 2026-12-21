@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+if (( !$# )); then set -- a b lab; fi
+for run in "$@"; do
+ dir=$PWD/out/05m7/$run
+ mkdir "$dir"
+ cp out/03m1/fonts-noto-color-emoji_*.deb "$dir/"
+ docker run --rm --network none -v "$PWD:/src:ro" -v "$dir:/proof" -e MODE="$run" "$(cat out/05m6/builder.id)" bash /src/tools/05-m7/root >"$dir/log" 2>&1
+done

@@ -18,6 +18,15 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         thread::sleep(Duration::from_millis(100));
     }
+    if op == "cam-pending" {
+        let (t, _) = c.open(0, true)?;
+        c.frame(t, true)?;
+        assert!(c.read(t, 0, 1).is_err());
+        println!("{} {} {}", t.0, t.1, t.2);
+        thread::sleep(Duration::from_secs(5));
+        assert!(c.confirm(t).is_err());
+        return Ok(());
+    }
     if op == "cam-hold" || op == "cam-recover" {
         let (t, _) = c.open(0, true)?;
         c.frame(t, false)?;

@@ -1,0 +1,13 @@
+rounds 163 seconds 7222.677830707 locks 32
+audio KILL 10
+audio STOP 10
+network KILL 10
+network STOP 10
+camera KILL 30
+camera STOP 10
+idle KiB 7225 9489 delta 2264
+velox-resource@audio peak KiB PSS/shared clean/shared dirty, fd, tasks 2827 6008 0 8 5
+velox-resource@network peak KiB PSS/shared clean/shared dirty, fd, tasks 2219 5820 0 9 5
+velox-resource@camera peak KiB PSS/shared clean/shared dirty, fd, tasks 3987 5756 0 9 5
+velox-resbus peak KiB PSS/shared clean/shared dirty, fd, tasks 1083 3380 0 36 1
+capture interruptions 0 activation retries 0

@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+export COPYFILE_DISABLE=1
+d=$PWD/out/05m7
+dir=$(mktemp -d "$d/stage.XXXXXX")
+mkdir -p "$dir"/out/{05m6,05m7,05m5,sim04,04m7/devices/kit,03m7/frontend-a/out/03m6/public}
+cp out/05m6/builder.id "$dir/out/05m6/"
+cp "$d/gui.id" "$dir/out/05m7/"
+cp -R out/05m5/{developer.json,media} "$dir/out/05m5/"
+cp -R out/sim04/public "$dir/out/sim04/"
+cp -R out/04m7/devices/media "$dir/out/04m7/devices/"
+cp out/04m7/devices/kit/public.json "$dir/out/04m7/devices/kit/"
+cp out/03m7/frontend-a/out/03m6/{developer.json,public/1.vapp} "$dir/out/03m7/frontend-a/out/03m6/public/"
+mv "$dir/out/03m7/frontend-a/out/03m6/public/developer.json" "$dir/out/03m7/frontend-a/out/03m6/"
+cp -R "$d/seed/data.raw" "$dir/out/05m7/"
+mkdir "$dir/out/05m7/seed"
+mv "$dir/out/05m7/data.raw" "$dir/out/05m7/seed/"
+tar --no-xattrs -cf - tools/{05-m7,05-m6,05-m5,05-m3,04-m7,04-m5,04-m4,04-m0,03-m7,03-m6,m3} services/devices/resources docs/05-m5/summary.txt LICENSE | tar xf - -C "$dir"
+tar --no-xattrs --exclude='__pycache__' --exclude='*.pyc' -czf "$d/review.tar.gz" -C "$dir" .
+tar --no-xattrs -czf "$d/contracts.tar.gz" services/devices/src/{hal,linux}.rs services/devices/src/resources services/devices/resources tools/04-m1/{protocol.json,types.ts,src/types.rs,vectors.txt,generate.py} tools/04-m3/contract.rs tools/05-m1/contract.ts sdk/{core,contracts}.ts LICENSE
+docker run --rm --network none -v "$d:/delivery" "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+tar xzf /delivery/contracts.tar.gz
+(cd tools/04-m1 && python3 generate.py)
+rustc --edition 2021 --crate-type lib tools/04-m1/src/types.rs
+rustc --edition 2021 --cfg feature=\"diagnostic\" tools/04-m3/contract.rs
+./contract
+cd /delivery
+tar cf - lab/{Image,initrd.img,root.raw,packages.txt,components.sha256,SHA256SUMS} | gzip -1 >diagnostic.tar.gz'

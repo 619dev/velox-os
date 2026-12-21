@@ -1,0 +1,13 @@
+Image: OK
+initrd.img: OK
+root.raw: OK
+Ran 1 test in 0.004s
+OK
+Ran 3 tests in 0.011s
+OK
+out/05m5/developer.json: OK
+out/05m5/media/1.vapp: OK
+out/05m5/media/2.vapp: OK
+out/05m5/media/3.vapp: OK
+M55 PASS 1
+PASS 1

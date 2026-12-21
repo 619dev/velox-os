@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+mode=${1:?seed, notes or motion}
+dir=$PWD/out/05m7/$mode
+mkdir "$dir" "$dir/kit" "$dir/media"
+cp tools/03-m7/{pressure.py,volume.py} tools/m3/display.py "$dir/kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$dir/kit/driver.py"
+bundle=$PWD/out/05m7/lab
+count=10
+case $mode in
+ seed)
+  bundle=$PWD/out/03m7/lab
+  count=1
+  cp out/03m7/frontend-a/out/03m6/public/1.vapp "$dir/media/"
+  cp tools/03-m7/{boot,run.py} "$dir/kit/"
+  sed -i.bak "s@/bundle/{Image,initrd.img,root.raw,SHA256SUMS} .@/bundle/{Image,initrd.img,SHA256SUMS} .; gzip -dc /bundle/root.raw.gz | dd bs=1M conv=sparse status=none of=root.raw@" "$dir/kit/boot"
+  mode=journey;;
+ notes)
+  cp out/03m7/frontend-a/out/03m6/public/1.vapp "$dir/media/"
+  cp out/03m7/frontend-a/out/03m6/developer.json "$dir/kit/public.json"
+  sed '/^sha256sum -c SHA256SUMS/r tools/04-m7/inject
+  /^for n in/i\
+cp --sparse=always /proof/kit/seed.raw initial.raw; debugfs -R "dump /volume seed/volume" initial.raw
+  s/python3 -B \/proof\/kit\/volume.py check/ROUND=1 python3 -B \/proof\/kit\/volume.py check/' tools/03-m7/boot >"$dir/kit/boot"
+  cp out/05m7/seed/data.raw "$dir/kit/seed.raw"
+  sed '/^def cycle()/,$d' tools/03-m7/run.py >"$dir/kit/run.py"
+  cat >>"$dir/kit/run.py" <<'PY'
+pos=launch()
+wait("V5 storage.get OK",pos)
+click(1144,"V5 files.read OK",355)
+time.sleep(2)
+p=step("f2","W1 present home")
+wait("W1 group frozen=true",p)
+q=step("f12","M6 foreground slot=3")
+wait("W1 group frozen=false",q)
+wait("W1 present 3",q)
+time.sleep(2)
+capture("notes")
+close()
+command("system_powerdown")
+PY
+  mode=journey;;
+ motion)
+  cp out/04m7/devices/media/*.vapp "$dir/media/"
+  cp out/04m7/devices/kit/public.json "$dir/kit/"
+  sed '/^sha256sum -c SHA256SUMS/r tools/04-m7/inject
+  /volume.py check/d' tools/03-m7/boot >"$dir/kit/boot"
+  sed '/^install(1)/,$d' tools/04-m4/test.py >"$dir/kit/run.py"
+  cat >>"$dir/kit/run.py" <<'PY'
+if os.environ["ROUND"]=="1":
+    install(1)
+    start("React")
+    click(266,"V5 device.request NOT_DECLARED")
+    close()
+    upgrade(452)
+    upgrade(332)
+for app in ("React","Vue"):
+    start(app)
+    allow(app)
+    p=step("f2","W1 present home")
+    wait("W1 group frozen=true",p)
+    q=step("f12","M6 foreground slot=3")
+    wait("W1 group frozen=false",q)
+    wait("W1 present 3",q)
+    time.sleep(2)
+    allow(app)
+    cancel(app)
+    close()
+    switch()
+command("system_powerdown")
+PY
+  mode=devices;;
+ *) exit 2;;
+esac
+docker run --rm --network none -e CASE="$mode" -e COUNT="$count" -v "$bundle:/bundle:ro" -v "$dir:/proof" -v "$dir/media:/apps:ro" "$(cat out/05m6/builder.id)" bash /proof/kit/boot >"$dir/batch.log" 2>&1

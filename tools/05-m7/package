@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m7
+mkdir "$d/system"
+cp tools/05-m7/start tools/03-m7/volume.py LICENSE "$d/system/"
+docker run --rm --network none -v "$d:/delivery" "$(cat out/05m7/gui.id)" bash -ec '
+cd /delivery/system
+cp ../a/{Image,initrd.img,packages.txt,components.sha256,SHA256SUMS} .
+sha256sum start volume.py LICENSE packages.txt components.sha256 SHA256SUMS >components.bundle
+tar cf - * -C ../a root.raw | gzip -1 >/delivery/system.tar.gz
+cd ..
+sha256sum system.tar.gz >system.sha256'

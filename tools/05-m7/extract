@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m7
+dir=$(mktemp -d "$d/extract.XXXXXX")
+tar xzf "$d/review.tar.gz" -C "$dir"
+tar xzf "$d/diagnostic.tar.gz" -C "$dir/out/05m7"
+cd "$dir"
+(cd out/05m7/lab && shasum -a 256 -c SHA256SUMS)
+python3 -B tools/05-m7/test_verify.py
+python3 -B tools/04-m7/test-recovery.py
+bash tools/05-m7/phone m7extract regression
+grep '^M55 PASS' out/05m6/m7extract/1/host.log
+grep '^PASS 1' out/05m6/m7extract/boot.log

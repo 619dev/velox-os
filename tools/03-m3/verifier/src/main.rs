@@ -289,7 +289,7 @@ impl Manifest {
                 && display(&m.version_name, 32)
                 && hex(&m.signer_id)
                 && m.origins.len() <= 1
-                && (m.permissions.iter().any(|v| v == "network.request") == !m.origins.is_empty())
+                && (m.permissions.iter().any(|v| v == "network.request") != m.origins.is_empty())
                 && m.origins.iter().all(|o| {
                     o == "https://velox.test:8443"
                         || (o.len() <= 52

@@ -1,0 +1,84 @@
+set -Eeuo pipefail
+trap 'echo "M57 FAIL $LINENO"; exit 1' ERR
+units=(velox-resource@{audio,network,camera} velox-resbus velox-tasks velox-packages velox-desktop)
+pidofunit(){ systemctl show -p MainPID --value "$1"; }
+declare -A startpid
+for u in "${units[@]}"; do
+ startpid[$u]=$(pidofunit "$u")
+ test "${startpid[$u]}" -gt 0
+done
+check(){
+ for u in "${units[@]}"; do test "${startpid[$u]}" = "$(pidofunit "$u")";done
+}
+sample(){
+ for u in "${units[@]:0:4}";do
+  p=/proc/${startpid[$u]}
+  echo "M57 mem $1 $u $(awk '/^Pss:|^Shared_Clean:|^Shared_Dirty:/{printf "%s ",$2}' "$p/smaps_rollup") $(ls "$p/fd"|wc -l) $(ls "$p/task"|wc -l)"
+ done
+}
+idle(){
+ sleep 60
+ for i in {1..5};do sample "$1";sleep 1;done
+}
+probe(){ /usr/bin/velox-resources resource "$@"; }
+recover(){
+ local i
+ local target=velox-resource@$1 new
+ systemctl reset-failed "$target"
+ systemctl kill --kill-whom=main --signal="$2" "$target"
+ for i in {1..100};do
+  new=$(pidofunit "$target")
+  if [[ $new != 0 && $new != "${startpid[$target]}" ]] && systemctl is-active --quiet "$target";then
+   startpid[$target]=$new
+   check
+   echo "M57 recovered $1 $2 $new"
+   return
+  fi
+  sleep .2
+ done
+ return 1
+}
+idle before
+for i in {1..30};do
+ : >/run/play; : >/run/photo; : >/run/link
+ /usr/bin/velox-resources resource audio pcm-start >/run/play &
+ a=$!
+ for j in {1..150};do test -s /run/play && break;sleep .1;done
+ test -s /run/play
+ /usr/bin/velox-resources resource camera cam-pending >/run/photo &
+ c=$!
+ for j in {1..150};do test -s /run/photo && break;sleep .1;done
+ read -r id gen seq </run/photo
+ kill -KILL "$a"
+ wait "$a" || test $? = 137
+ recover camera KILL
+ wait "$c"
+ probe camera cam-recover "$id" "$gen" "$seq"
+ /usr/bin/velox-resources resource network net-hold >/run/link &
+ n=$!
+ for j in {1..100};do grep -q 'M53 headers' /run/link && break;sleep .1;done
+ grep -q 'M53 headers' /run/link
+ ip link set eth0 down
+ wait "$n"
+ grep -q 'M53 discarded' /run/link
+ ip link set eth0 up
+ networkctl reconfigure eth0
+ probe network net-state Unverified
+ if ((i<=10));then
+  for k in audio network camera;do
+   if [[ $k != camera ]];then recover "$k" KILL;fi
+   recover "$k" STOP
+  done
+ fi
+ sample load
+ echo "M57 overlap $i"
+done
+while [[ $(cat /sys/class/net/eth0/carrier) == 1 ]];do
+ check
+ sample load
+ sleep 15
+done
+echo "M57 stopping"
+idle after
+check
+echo "M57 done"

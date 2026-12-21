@@ -1,0 +1,16 @@
+20401f4bf41fbdfd1f340b20c7cb776daff61b910bcda8edf3bbd32e75510e3d  developer.tar.gz
+{"code":"OK","sha256":"0a539be9743adfc0434d0eefc196f1378abf5f145e55cb2a7177238bb8ae3b71","stage":"verify"}
+{"code":"OK","sha256":"7c529a596e3fcec4e6b229e6c04e028e2c9eea0840aac4910bdba13bbc4b4b0d","stage":"verify"}
+{"code":"OK","sha256":"966ad75960d476dbba63bf2a47a1dcf38a3c2c783ad4e2f09bd95408798462b6","stage":"verify"}
+{"code":"OK","sha256":"8d96bf287402454c49189526ce6cd2ae0be8cb2d07d6e9655f574fe261c12d6f","stage":"verify"}
+{"code":"OK","stage":"init"}
+{"code":"OK","stage":"build"}
+{"code":"OK","stage":"init"}
+{"code":"OK","stage":"build"}
+kit author check PASS
+{"code":"OK","sha256":"6bd9a9f5a6715102ce48361e042f13dd4ab8bd6afac62723917229e2f3f9f1e9","stage":"verify"}
+{"code":"OK","sha256":"4a02bc54832bb466d2fa5dbf5c06403eb2543e062e45e971de01c73665091d4b","stage":"verify"}
+{"code":"OK","sha256":"aa040aeafe711bdb9c135f67e7776e2e9e9bdeaded060457bd884b098e350a8a","stage":"verify"}
+{"code":"OK","sha256":"fc8f865aadc3be2008629651ccb8ff1fefe218fd2a17ec9a8390c941d736a280","stage":"verify"}
+{"code":"OK","sha256":"5fb49d4b985e093d2df9cae7edff9c37febf39e58e2af8810b1ba18d8db33f4b","stage":"verify"}
+{"code":"OK","sha256":"de55beaf4809206d6f377e0f2f6cb530952110aa7a5ac35b22dbde515839d563","stage":"verify"}

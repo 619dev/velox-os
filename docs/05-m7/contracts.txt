@@ -1,0 +1,99 @@
+HAL battery vectors=40 shared-parser+linux-fixture PASS
+HAL axes faces=6 mounts=6 vectors=36 invalid=9 PASS
+HAL cycle source=Linux iteration=1 generation=5 old=0
+HAL cycle source=Linux iteration=2 generation=9 old=0
+HAL cycle source=Linux iteration=3 generation=13 old=0
+HAL cycle source=Linux iteration=4 generation=17 old=0
+HAL cycle source=Linux iteration=5 generation=21 old=0
+HAL cycle source=Linux iteration=6 generation=25 old=0
+HAL cycle source=Linux iteration=7 generation=29 old=0
+HAL cycle source=Linux iteration=8 generation=33 old=0
+HAL cycle source=Linux iteration=9 generation=37 old=0
+HAL cycle source=Linux iteration=10 generation=41 old=0
+HAL cycle source=Linux iteration=11 generation=45 old=0
+HAL cycle source=Linux iteration=12 generation=49 old=0
+HAL cycle source=Linux iteration=13 generation=53 old=0
+HAL cycle source=Linux iteration=14 generation=57 old=0
+HAL cycle source=Linux iteration=15 generation=61 old=0
+HAL cycle source=Linux iteration=16 generation=65 old=0
+HAL cycle source=Linux iteration=17 generation=69 old=0
+HAL cycle source=Linux iteration=18 generation=73 old=0
+HAL cycle source=Linux iteration=19 generation=77 old=0
+HAL cycle source=Linux iteration=20 generation=81 old=0
+HAL cycle source=Linux iteration=21 generation=85 old=0
+HAL cycle source=Linux iteration=22 generation=89 old=0
+HAL cycle source=Linux iteration=23 generation=93 old=0
+HAL cycle source=Linux iteration=24 generation=97 old=0
+HAL cycle source=Linux iteration=25 generation=101 old=0
+HAL cycle source=Linux iteration=26 generation=105 old=0
+HAL cycle source=Linux iteration=27 generation=109 old=0
+HAL cycle source=Linux iteration=28 generation=113 old=0
+HAL cycle source=Linux iteration=29 generation=117 old=0
+HAL cycle source=Linux iteration=30 generation=121 old=0
+HAL cycle source=Controlled iteration=1 generation=5 old=0
+HAL cycle source=Controlled iteration=2 generation=9 old=0
+HAL cycle source=Controlled iteration=3 generation=13 old=0
+HAL cycle source=Controlled iteration=4 generation=17 old=0
+HAL cycle source=Controlled iteration=5 generation=21 old=0
+HAL cycle source=Controlled iteration=6 generation=25 old=0
+HAL cycle source=Controlled iteration=7 generation=29 old=0
+HAL cycle source=Controlled iteration=8 generation=33 old=0
+HAL cycle source=Controlled iteration=9 generation=37 old=0
+HAL cycle source=Controlled iteration=10 generation=41 old=0
+HAL cycle source=Controlled iteration=11 generation=45 old=0
+HAL cycle source=Controlled iteration=12 generation=49 old=0
+HAL cycle source=Controlled iteration=13 generation=53 old=0
+HAL cycle source=Controlled iteration=14 generation=57 old=0
+HAL cycle source=Controlled iteration=15 generation=61 old=0
+HAL cycle source=Controlled iteration=16 generation=65 old=0
+HAL cycle source=Controlled iteration=17 generation=69 old=0
+HAL cycle source=Controlled iteration=18 generation=73 old=0
+HAL cycle source=Controlled iteration=19 generation=77 old=0
+HAL cycle source=Controlled iteration=20 generation=81 old=0
+HAL cycle source=Controlled iteration=21 generation=85 old=0
+HAL cycle source=Controlled iteration=22 generation=89 old=0
+HAL cycle source=Controlled iteration=23 generation=93 old=0
+HAL cycle source=Controlled iteration=24 generation=97 old=0
+HAL cycle source=Controlled iteration=25 generation=101 old=0
+HAL cycle source=Controlled iteration=26 generation=105 old=0
+HAL cycle source=Controlled iteration=27 generation=109 old=0
+HAL cycle source=Controlled iteration=28 generation=113 old=0
+HAL cycle source=Controlled iteration=29 generation=117 old=0
+HAL cycle source=Controlled iteration=30 generation=121 old=0
+HAL contract PASS
+9fdcb3a3ded5a92f04c074baea4816968b22c5defc05219a869622b00d641af6  sdk/contracts.ts
+8ca369bdb4cde46b7531b94c457cac199c52019fb4a77142cbaaad1d7396da1b  sdk/core.ts
+4e1a880dc8f2cccc9adf6966a887b9ceb05b37d5c017c114a6de170445f23b16  services/devices/resources/71-velox-audio.rules
+a34d2a0ed16c220149cf3f6000ab321c6be060af547cc8f02aa2d1af9c269e81  services/devices/resources/72-velox-camera.rules
+1c7abdd5450a63245e559cc4b89ac4179736d6daa4ced7bf4389ee51b835884e  services/devices/resources/audio.conf
+ad869f1b9094a501fab658359be2f1a57d4efe1983b14bb680f66b4acb35dd62  services/devices/resources/camera.conf
+74e47626f838872903b676b1dd3c0015d73873b37c86d004c337be7197b7d059  services/devices/resources/network.conf
+7614923db1eddb16179303630e9d651d68634ba4fe6f153f93e73f3e8643805b  services/devices/resources/velox-resbus.conf
+c6043fd25be8bd2797f99df9b021d74efc3d31573b2f6a1e34d756695ec78ea4  services/devices/resources/velox-resbus.service
+9d028801bc8af3f44964d004c475f2bd5e038002e1c9e37b879c3716c42b0be1  services/devices/resources/velox-resource@.service
+8ebd444c6d18a936094a7aa56fa75244b7c946d352187e57d5d15279d133c156  services/devices/resources/velox-resources.target
+465d0359234da4c985f751a24a411986fd0180bbd4d40b03f21b2bf4c1173415  services/devices/src/hal.rs
+ec89e50bec5a24be0ce8c5460cd2bb8db3d5aa48fbe52e67a577e635b16c6b46  services/devices/src/linux.rs
+f4c7a54fe53b457a5b849c6f96a1f8acb2165383c6ac59ddc12e2c872f55c820  services/devices/src/resources/audio.rs
+96104760a0db64f2ca5aa280fbede37ede9645da93aca5ab40e82bec2da6229d  services/devices/src/resources/camera/client.rs
+688a729386c1507176ca53d123c6b6cf4cfd9ae79e0d39adfab655cde7b955ab  services/devices/src/resources/camera/jpeg.rs
+7477f7ae001f2551bb1d7a16b4c10d2b81f5557f3326d5d1262c7bdc24677cf6  services/devices/src/resources/camera/linux.rs
+b8937860b567f7d139384aaba8eda1e456aa3d508568cc4218464150ccff8442  services/devices/src/resources/camera/mod.rs
+6851e70d24dfa052769089ae0622c47238172228c14975ab3ff554a153825dcb  services/devices/src/resources/data.rs
+7a011d464589db70fec123abcb1864a166ffbe4a78bd8e75dcddb091f16dfed9  services/devices/src/resources/delegate.rs
+c4a72a7a1464d7a541605e58739f7f5d892b4bc26f29a0061fb2edf48885eb86  services/devices/src/resources/hal.rs
+f21762cb0f6ae8495b02974355876b9da324c85b32bed6053163c47488d657a9  services/devices/src/resources/mod.rs
+d366631df5c731ea5704f3799c3ed4a31c27fe08083448ba7855f3f85e87e109  services/devices/src/resources/net/mod.rs
+84cff5560d5732801f7ad824886f3443b53718730adeddd909a5e0edcd5489ec  services/devices/src/resources/net/transport.rs
+f099222931942e5c03e28d2fba91631aad020ed5781f45bcbe83c7bbe5fec024  services/devices/src/resources/probe.rs
+1961ff8d636891bf766280be1c13755d77544a83d1dddb229c39903fd84cffde  services/devices/src/resources/probe/capture.rs
+fba942d09ff1769e4c747c0491d569c3f5f33c335983ff159ac44c7973b56596  services/devices/src/resources/probe/network.rs
+026d51995cfa32683856a799a7272e6b22b2eaf9413c27ea2ccb75a9b0b6746d  services/devices/src/resources/probe/playback.rs
+d2489c43764b4cdbb4b4d670e5d7de856cf332112bfa517beb72224ec1b9294d  services/devices/src/resources/tests.rs
+059006d0e21ea8cc4f7d3d8d5003bb7b11654b4772593c3652070eab58ff340c  tools/04-m1/generate.py
+5c4c29b75ef4b39a824a66ab5502d24688616a5fc001bb8856a592582afffbf5  tools/04-m1/protocol.json
+89db32f0cefaf69dd1d7e42080d44f6a4d470ad8dd676611b0a2992eb065356e  tools/04-m1/src/types.rs
+2597d4e849f3e3c498637f8040723cac694cb85d0a96bdff16f2b37b304a82a3  tools/04-m1/types.ts
+dc95fd29d745b5a44d6debd7969ebcce64a8580761f1f848eaf3a760164b959b  tools/04-m1/vectors.txt
+834bd023da07fe971d24d33dacaa3bc7060bca5ac273e4d990def69f6b4f15c3  tools/04-m3/contract.rs
+22789d894ebb88a042357bcd27858732eb0f6589c16836cff2c9a28ba69d3686  tools/05-m1/contract.ts

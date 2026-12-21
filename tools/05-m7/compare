@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+d=$PWD/out/05m7
+cmp "$d"/frontend-{a,b}/frontend.sha256
+for tag in a b; do
+ dir=$d/frontend-$tag
+ cp -R sdk/media "$dir/sdk/"
+ cp -R tools/05-m5 "$dir/tools/"
+ cp tools/05-m1/contract.ts "$dir/"
+ mkdir -p "$dir/out/03m7/frontend-a/out/03m6"
+ cp -R "$dir/out/03m6/dist" "$dir/out/03m7/frontend-a/out/03m6/"
+ (
+   cd "$dir"
+   export npm_config_offline=true
+   sed '/^out\/03m3/,$d' tools/05-m5/media | bash -eo pipefail
+   sed '/^    meta=/,$d' tools/05-m5/sign.py | "$OLDPWD/out/03m3/venv/bin/python" -B
+   sdk/node_modules/.bin/tsc --strict --skipLibCheck --target es2022 --module commonjs --outDir ts contract.ts
+   node ts/contract.js >vectors
+   find sdk/media out/05m5/dist -type f | LC_ALL=C sort | xargs shasum -a 256 >media.sha256
+   shasum -a 256 sdk/*.{ts,tsx,json,css,yaml} vectors >>media.sha256
+ )
+done
+cmp "$d"/frontend-{a,b}/media.sha256
+(cd "$d/frontend-a"; sed -n '/out\/05m5\/dist/p' media.sha256) | shasum -a 256 -c -

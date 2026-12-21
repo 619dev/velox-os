@@ -1,0 +1,9 @@
+sed '/^exec python3/,$d' tools/05-m5/setup >"$kit/setup"
+sed -i.bak "s/def command(name, /def command(operation, /;s/\"execute\": name/\"execute\": operation/" "$kit/display.py"
+cat tools/05-m7/stress >>"$kit/setup"
+sed '/^suite("React",negative=True)/,$d' tools/05-m5/test.py >"$kit/test.py"
+cat tools/05-m7/soak.py >>"$kit/test.py"
+sed -i.bak 's/timeout 3600/timeout 15000/;s/timeout 1600/timeout 14000/;s/cp tone.wav .*/true/' "$kit/boot"
+sed -i.bak '/^for n in/i\
+sed -i "s/timeout 3600/timeout 15000/" launch; grep -q "^timeout 15000 " launch
+' "$kit/boot"

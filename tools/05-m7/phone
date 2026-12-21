@@ -1,0 +1,32 @@
+#!/bin/bash
+# Keep the M6 relay's batch namespace, use only the new diagnostic root.
+set -euo pipefail
+[[ ${1:-} =~ ^m7[a-z0-9]+$ ]]
+d=$PWD/out/05m6
+id=${1:?batch}
+[[ "$id" =~ ^[a-z0-9]+$ ]]
+mkdir "$d/$id" "$d/$id/kit"
+kit="$d/$id/kit"
+cp tools/05-m6/{test.py,guest.py} tools/m3/display.py "$kit/"
+sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$kit/driver.py"
+sed '/^exec python3/,$d' tools/05-m5/setup >"$kit/setup"
+echo 'modprobe virtio_console; udevadm settle; ls -l /sys/class/virtio-ports/ /dev/vport* || true; exec python3 -I /m6.py' >>"$kit/setup"
+sed -e 's@/tools/03-m7/pressure.py /m5-pressure.py@/proof/kit/guest.py /m6.py@' \
+ -e '/^for n in/i\
+sed -i "s@timeout 3600@timeout 14400@;s@-monitor none@-monitor none -device virtio-serial-pci -chardev socket,id=phone,path=/work/phone,server=on,wait=off -device virtserialport,nr=1,chardev=phone,name=org.velox.m6@" launch
+' -e 's/timeout 1600/timeout 14000/' -e 's@cp tone.wav.*@true@' tools/05-m5/boot >"$kit/boot"
+if [[ ${2:-} != "" ]]; then
+    cp tools/05-m5/{test.py,boot,setup} "$kit/"
+fi
+grep ' /out/media/\| /out/developer.json' docs/05-m5/summary.txt |sed 's@ /out/@ out/05m5/@'|shasum -a 256 -c -
+sed -i.bak -e '/^debugfs -R/,/^done$/d' \
+ -e '/^ echo .*passwd/d;/^ echo .*\/svc\//d;/^ echo .*\/out\/diagnostic/d;/^ echo .*\/out\/lab/d' \
+ -e '/^ echo .*mkdir/d;/^ for file in /d;/^ echo .*symlink/d;/^ echo .*\/etc\/velox-media/d' \
+ -e '/^ for pair in web-host/,/^ done/d;s@/out/{lab,replay,desktop,counter,@/out/{@' "$kit/boot"
+if [[ ${2:-} == soak ]];then source tools/05-m7/soak;fi
+tmp=$(mktemp -d "$d/tls.XXXXXX")
+trap 'rm -f "$tmp"/velox.{pem,key};rmdir "$tmp"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=velox.test" -addext "subjectAltName=DNS:velox.test" -keyout "$tmp/velox.key" -out "$tmp/velox.pem" 2>/dev/null
+docker run --name "velox-m6-$id" --init --rm --network none -v "$tmp:/tls:ro" -v "$PWD/services/devices/resources:/svc:ro" \
+ -v "$PWD/tools:/tools:ro" -v "$PWD/out/05m5:/out:ro" -v "$PWD/out/05m7/lab:/src:ro" -v "$d/$id:/proof" \
+ "$(cat "$d/builder.id")" bash /proof/kit/boot 1 >"$d/$id/boot.log" 2>&1

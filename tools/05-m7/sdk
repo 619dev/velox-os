@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+export M7_OUT=05m7 npm_config_offline=true
+d=$PWD/out/05m7
+sed -e "/^cp docs/d" -e "/^cp LICENSE/r tools/05-m7/extra" tools/03-m7/kit >tools/05-m7/.kit
+bash tools/05-m7/.kit
+mv tools/05-m7/.kit "$d/"
+bash tools/03-m7/check-kit
+cd "$(ls -td "$d"/check-kit.* | head -1)/developer"
+(cd sdk && ../out/03m0/web/node_modules/.bin/pnpm install --offline --frozen-lockfile --ignore-scripts --store-dir ../out/03m0/store)
+bash motion
+for f in out/04m4/media/*.vapp;do tools/03-m3/vapp verify "$f" out/04m4/developer.json;done
+bash media
+for f in out/05m5/media/*.vapp;do tools/03-m3/vapp verify "$f" out/05m5/developer.json;done
