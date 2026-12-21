@@ -76,3 +76,17 @@ The first batch, m7lockreview, failed a driver assertion that counted opening th
 The [local guest record](../../05-review/pair.txt) covers signed clients in A, B, A order. Each turn checked app origin, cross-origin restrictions and private directories, shared a Vivid test card through native camera confirmation and terminated the package service after saving. After all three restarts the previous temporary handle returned EXPIRED and each app could read its JPEG through its own persistent attachment ID. On the last two turns the previous session returned NOT_FOREGROUND and foreign attachment requests returned EXPIRED. Both private indexes, distinct attachment IDs, content digests and the filesystem passed checks after shutdown.
 
 Run `bash tools/05-m7/pair-review` with local out/03m7/pair2 signed examples, the out/05m7/lab diagnostic disk and the M6 builder. The [driver](../../../tools/05-m7/pair-review) injects the sample public policy and observer into a disposable copy only. Coverage is limited to the two clients and observed paths. Independent witnessing, authorized phone tests, key and license reviews, freeze and publication remain open.
+
+## Temporary signing identities · 2026-12-21 UTC (K01–K03)
+
+[Five guest runs](../../05-review/rotation.csv) used one fresh pair of test identities, K1 and K2. The tool verified the original public fixtures, retained their resources, updated signer IDs and signed them again. Only public policies and signed packages entered the guests. Private keys stayed in the signing process until it exited. No independent custodian witnessed the run or verified memory erasure.
+
+| Input | Observation |
+| --- | --- |
+| Empty disk trusting K1 | K1 version 1 installed and launched |
+| Copy of the first disk trusting K1 | Same-signer upgrade to version 2 launched |
+| Copy of the first disk trusting both keys | K2 replacement returned SIGNER_MISMATCH. K1 version 1 still launched |
+| Copy of the first disk with K1 revoked | Upgrade preview and installed app launch returned UNTRUSTED_SIGNER. The installation record remained on disk |
+| Empty disk trusting only K2 | K2 version 2 installed and launched |
+
+Run `bash tools/05-m7/keys fresh` from the checkout with the local 0.5 diagnostic image, M6 builder, out/sim04/public and out/03m3/venv. Run `python3 -B tools/05-m7/rotation_report.py <batch-directory>` to check policies, signers, powered-off installation records, UI and serial outcomes. Each run used its own disk. The last four cases did not inherit the preceding case’s state. A clean install cannot establish safe signer migration with existing data. Production custody, protection against policy rollback, independent verification, phone tests and approval remain open.

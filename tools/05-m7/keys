@@ -1,8 +1,19 @@
 #!/bin/bash
 set -euo pipefail
+matrix=tools/05-m7/matrix
 d=$PWD/out/05m7/keys
+if [[ ${1:-} == fresh ]]; then
+ d=$(mktemp -d "$PWD/out/05m7/rotation.XXXXXX")
+ echo "$d"
+ matrix=$d/cases
+ grep -E '^(seed|update|dual|old|fresh) ' tools/05-m7/matrix >"$matrix"
+fi
 mkdir -p "$d"/{kit,blank,public}
-cp out/sim04/public/{*.json,*.vapp} "$d/public/"
+if [[ ${1:-} == fresh ]]; then
+ out/03m3/venv/bin/python -B tools/05-m7/fresh_keys.py "$d/public"
+else
+ cp out/sim04/public/{*.json,*.vapp} "$d/public/"
+fi
 cp tools/04-m0/{boot,qemu} tools/m3/display.py tools/03-m7/volume.py "$d/kit/"
 sed '/^if case in ("react"/,$d' tools/03-m6/ui.py >"$d/kit/driver.py"
 cp tools/05-m7/keys.py "$d/kit/run.py"
@@ -11,4 +22,4 @@ while read -r CASE policy previous packages;do
  mkdir "$d/$CASE"
  docker run --rm --network none -v "$PWD/out/05m7/lab:/src:ro" -v "$d/public:/public:ro" -v "$d/kit:/proof/kit:ro" -v "$d/$CASE:/proof/$CASE" -v "$d/$previous:/proof/$previous:ro" -e CASE -e policy -e previous -e packages "$(cat out/05m6/builder.id)" bash /proof/kit/boot >"$d/$CASE.log" 2>&1
  grep "^PASS $CASE" "$d/$CASE.log"
-done <tools/05-m7/matrix
+done <"$matrix"

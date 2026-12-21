@@ -1,0 +1,6 @@
+case,installed_after,outcome,status
+seed,K1R1,install,PASS
+update,K1R2,upgrade,PASS
+dual,K1R1,keep_original,PASS
+old,K1R1,block_launch,PASS
+fresh,K2R2,clean_install,PASS
