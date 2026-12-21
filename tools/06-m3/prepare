@@ -1,0 +1,20 @@
+set -euo pipefail
+cd /work
+(cd /base && sha256sum -c /baseline)
+ln -s /base/root.raw A.raw
+cp --sparse=always /base/root.raw B.raw
+cat >slot.service <<'UNIT'
+[Service]
+Type=oneshot
+ExecStart=/bin/echo M63 candidate B
+StandardOutput=journal+console
+UNIT
+debugfs -w -R 'write slot.service /etc/systemd/system/slot.service' B.raw
+e2fsck -fn B.raw
+mkdir seed
+python3 -B /tools/03-m7/volume.py init
+echo 'M63 persistent notes' >seed/sentinel
+truncate -s 256M data.raw
+mkfs.ext4 -q -L VELOX_DATA -m0 -d seed data.raw
+qemu-system-aarch64 --version
+python3 -Bu /tools/06-m3/guest_run.py

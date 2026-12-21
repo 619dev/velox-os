@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m3
+proof=$(mktemp -d "$PWD/out/06m3/run.XXXXXX")
+echo "$proof"
+docker run --init --network none --rm -v "$PWD/out/05m7/a:/base:ro" \
+    -v "$PWD/docs/05-m7/a.sha256:/baseline:ro" -v "$PWD/tools:/tools:ro" \
+    -v "$proof:/proof" "$(cat out/05m6/builder.id)" bash /tools/06-m3/prepare >"$proof/boot.log" 2>&1
+python3 -B tools/06-m3/report.py "$proof"
