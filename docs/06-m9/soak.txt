@@ -1,0 +1,1 @@
+600.053 seconds, 595 generations, 3570 SIGKILL, 1190 replay denials

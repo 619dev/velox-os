@@ -14,10 +14,10 @@ mv root.raw A.raw
 cp --sparse=always /new/root.raw root.raw
 sha256sum -c /baseline
 reader=$lab/reader.py
-if [[ ${1:-} == m7 || ${1:-} == m8 ]]; then
+if [[ ${1:-} == m7 || ${1:-} == m8 || ${1:-} == m9 ]]; then
     cat "$reader" /src/tools/06-m7/checkpoint.py > /work/reader.py
     reader=/work/reader.py
-    if [[ $1 == m8 ]]; then
+    if [[ $1 == m8 || $1 == m9 ]]; then
         cat /src/tools/06-m8/probe.py >>"$reader"
     fi
 fi
@@ -32,6 +32,12 @@ StandardOutput=journal+console
 StandardError=journal+console
 UNIT
 {
+ if [[ ${1:-} == m9 ]]; then
+     echo 'write /src/tools/06-m9/browser-passwd /usr/lib/velox/browser-passwd'
+     echo 'rm /usr/lib/velox/web-host'
+     echo 'write /web-host /usr/lib/velox/web-host'
+     echo 'set_inode_field /usr/lib/velox/web-host mode 0100755'
+ fi
  echo 'write notes-test /etc/velox-notes-test'
  echo 'rm /etc/developer.json'
  echo 'write /old/developer.json /etc/developer.json'
@@ -46,7 +52,11 @@ sed '/^if case in ("react"/,$d' /src/tools/03-m6/ui.py >driver.py
 export PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/m3
 export VELOX_QMP=/work/control CASE=journey
 qemu-system-aarch64 --version
-if [[ ${1:-} == m8 ]]; then
+if [[ ${1:-} == m9 ]]; then
+    debugfs -R 'cat /usr/lib/velox/web-host' incoming.raw | cmp - /web-host
+    export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m8:/src/tools/06-m6:/src/tools/06-m7
+    python3 -Bu /src/tools/06-m9/cycle.py prepare
+elif [[ ${1:-} == m8 ]]; then
     export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m6:/src/tools/06-m7
     python3 -Bu /src/tools/06-m8/exercise.py
 elif [[ ${1:-} == m7 ]]; then

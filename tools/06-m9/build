@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m9
+d=$(mktemp -d "$PWD/out/06m9/web.XXXXXX")
+echo "$d"
+docker run --rm --network none -v "$d:/proof" -v "$PWD:/src:ro" \
+ "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+mkdir -p .cargo tools services
+sed "s@out/m3@out/03m1@" /src/tools/m3/cargo.toml >.cargo/config.toml
+cp -R /src/{Cargo.toml,Cargo.lock,tests,shell} .
+cp -R /src/services/session services/
+cp -R /src/tools/03-m0 tools/
+cargo build --release --frozen -p velox-shell --bin counter --features web-test,touch-test,private-bus
+cp target/release/counter /proof/web-host
+cargo test --release --frozen -p velox-shell --bin counter --features web-test,touch-test,private-bus
+cargo check --frozen -p velox-shell --bin counter' >"$d/build.log" 2>&1
+tail -3 "$d/build.log"

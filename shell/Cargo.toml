@@ -31,3 +31,4 @@ wayland-server = "=0.31.14"
 mobile-probe = []
 touch-test = []
 web-test = []
+private-bus = []

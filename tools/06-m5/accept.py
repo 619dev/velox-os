@@ -88,14 +88,16 @@ def guest(n, root, append, event, ui, dtb=None):
     return raw
 
 
-def boot(n, slot, event, root=None, append=None, dtb=None):
+def boot(n, slot, event, root=None, append=None, dtb=None, journal=None):
     cut = event.endswith("-cut")
     if append is None:
         append = ("console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait "
              "systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console "
              "systemd.unit=multi-user.target" + (" systemd.wants=m5.service" if slot == "B" else ""))
     raw = guest(n, root or f"{slot}.raw", append, event, lab / "ui.py", dtb)
-    assert (b"EXT4-fs (vdb): recovery complete" in raw) == (root is None and n in (2, 3))
+    if journal is None:
+        journal = root is None and n in (2, 3)
+    assert (b"EXT4-fs (vdb): recovery complete" in raw) == journal
     assert (b"M65 B schema=2 notes=10 jpeg=10" in raw) == (slot == "B")
     health = dict(data=any(b"EXT4-fs (vdb)" in line and b" r/w " in line for line in raw.splitlines()),
                   services=b"V4 ready volume=" in raw, desktop=b"desktop page=Home" in raw,

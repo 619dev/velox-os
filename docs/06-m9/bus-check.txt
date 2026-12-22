@@ -1,0 +1,3 @@
+original account table, UID 61008, session query received no reply
+private account table, UID 61008, session and system ListNames succeeded
+both private buses refused service name ownership

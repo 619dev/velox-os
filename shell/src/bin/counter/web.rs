@@ -375,11 +375,20 @@ fn browser(
     origin: &'static str,
     package: Option<package::Package>,
 ) -> Result<(std::process::Child, Pipe)> {
-    // The child receives only two private CDP descriptors. No listener or Wayland socket.
+    // Only the two CDP descriptors cross the sandbox. Never mount the guest bus.
+    let passwd = if cfg!(feature = "private-bus") {
+        "/usr/lib/velox/browser-passwd"
+    } else {
+        "/etc/passwd"
+    };
+    let mut launcher = String::new();
+    #[cfg(feature = "private-bus")]
+    launcher.push_str(include_str!("web/private-bus.sh"));
+    launcher.push_str("exec /usr/lib/chromium/chromium --headless --disable-gpu --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --password-store=basic --user-data-dir=/tmp/profile --remote-debugging-pipe about:blank 3<&0 4>&1 </dev/null >/dev/null");
     let mut child=Command::new("/usr/bin/bwrap")
         .env_clear().env("HOME","/tmp").env("LANG","C.UTF-8").env("PATH","/usr/bin")
-        .args(["--unshare-all","--die-with-parent","--new-session","--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--proc","/proc","--dev","/dev","--tmpfs","/tmp","--ro-bind","/etc/fonts","/etc/fonts","--ro-bind","/etc/passwd","/etc/passwd","--ro-bind","/etc/group","/etc/group","--ro-bind","/etc/ld.so.cache","/etc/ld.so.cache","--ro-bind","/var/cache/fontconfig","/var/cache/fontconfig","--chdir","/tmp",
-        "/bin/sh","-c","exec /usr/lib/chromium/chromium --headless --disable-gpu --disable-background-networking --disable-component-update --disable-sync --no-first-run --no-default-browser-check --password-store=basic --user-data-dir=/tmp/profile --remote-debugging-pipe about:blank 3<&0 4>&1 </dev/null >/dev/null"])
+        .args(["--unshare-all","--die-with-parent","--new-session","--ro-bind","/usr","/usr","--symlink","usr/bin","/bin","--symlink","usr/lib","/lib","--proc","/proc","--dev","/dev","--tmpfs","/tmp","--ro-bind","/etc/fonts","/etc/fonts","--ro-bind",passwd,"/etc/passwd","--ro-bind","/etc/group","/etc/group","--ro-bind","/etc/ld.so.cache","/etc/ld.so.cache","--ro-bind","/var/cache/fontconfig","/var/cache/fontconfig","--chdir","/tmp",
+        "/bin/sh","-c",&launcher])
         .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let mut pipe = Pipe {
         origin: package

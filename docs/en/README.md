@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M9 · Release candidate preparation and cold boot](06-m9.md)
 - [M8 · Persistent recovery and delivery checks](06-m8.md)
 - [M7 · Integrated recovery and application readback](06-m7.md)
 - [M6 · Migration recovery, incremental backup and ARM64 boot](06-m6.md)

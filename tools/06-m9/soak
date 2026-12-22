@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m9
+d=$(mktemp -d "$PWD/out/06m9/soak.XXXXXX")
+echo "$d"
+docker run --init --rm --network none -v /media -v /anchor -v "$PWD/tools:/tools:ro" \
+ -e PYTHONPATH=/tools/06-m3:/tools/06-m4:/tools/06-m6:/tools/06-m8 \
+ "$(cat out/05m6/builder.id)" python3 -Bu /tools/06-m9/soak.py "${1:-600}" >"$d/cycles.csv"
+tail -1 "$d/cycles.csv"

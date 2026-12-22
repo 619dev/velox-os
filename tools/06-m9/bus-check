@@ -1,0 +1,35 @@
+#!/bin/bash
+# Disposable offline reproducer. Account table changes affect only this container.
+set -euo pipefail
+docker run --init --rm --network none -v "$PWD/out/05m7/lab:/lab:ro" \
+ -v "$PWD/docs/05-m7:/baseline:ro" -v "$PWD/tools/06-m9/browser-passwd:/minimal:ro" \
+ -v "$PWD/shell/src/bin/counter/web/private-bus.sh:/bus:ro" \
+ "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+(cd /lab && sha256sum -c /baseline/lab.sha256) >&2
+for bin in dbus-daemon dbus-send; do
+    debugfs -R "dump /usr/bin/$bin $bin" /lab/root.raw
+    chmod +x "$bin"
+done
+lib=$(debugfs -R "ls -p /usr/lib/aarch64-linux-gnu" /lab/root.raw | cut -d/ -f6 | grep "^libdbus-1.so.3\.")
+debugfs -R "dump /usr/lib/aarch64-linux-gnu/$lib libdbus-1.so.3" /lab/root.raw
+debugfs -R "dump /etc/passwd original" /lab/root.raw
+test -s original
+export LD_LIBRARY_PATH=/work
+sed "s|/usr/bin/dbus-daemon|/work/dbus-daemon|g" /bus >probe
+echo "/work/dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames" >>probe
+echo "/work/dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames" >>probe
+for kind in session system; do
+    echo "if /work/dbus-send --$kind --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.RequestName string:org.example.Denied uint32:0; then exit 1; fi" >>probe
+done
+chmod 755 /work
+cp original /etc/passwd
+if setpriv --reuid 61008 --regid 61008 --clear-groups sh probe >before 2>&1; then exit 1; fi
+grep -q "Did not receive a reply" before
+echo "original account table, UID 61008, session query received no reply"
+cp /minimal /etc/passwd
+setpriv --reuid 61008 --regid 61008 --clear-groups sh probe >after 2>&1
+test "$(grep -c ^method after)" = 2
+echo "private account table, UID 61008, session and system ListNames succeeded"
+test "$(grep -c org.freedesktop.DBus.Error.AccessDenied after)" = 2
+echo "both private buses refused service name ownership"'
