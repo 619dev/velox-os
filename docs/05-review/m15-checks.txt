@@ -1,0 +1,14 @@
+verified system.tar.gz
+verified diagnostic.tar.gz
+verified developer.tar.gz
+verified contracts.tar.gz
+verified review.tar.gz
+verified evidence.tar.gz
+verified 05-m7-offline.md
+Local inputs verified. Independent review and approval remain pending.
+PASS unsupported 12, outgoing 0
+PASS late callback suppressed and cancellation idempotent
+PASS playback detach, aborted GET releases once and ignores late poll
+test result: ok. 7 passed; 0 failed; 0 ignored
+test result: ok. 8 passed; 0 failed; 0 ignored
+test result: ok. 8 passed; 0 failed; 0 ignored

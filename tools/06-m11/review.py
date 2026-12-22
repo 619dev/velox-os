@@ -45,7 +45,7 @@ def verify(root):
 if __name__ == "__main__":
     root = Path.cwd()
     binaries, paths = verify(root)
-    if sys.argv[1:] in (["receipt"], ["m12"], ["m13"], ["m14"]):
+    if sys.argv[1:] in (["receipt"], ["m12"], ["m13"], ["m14"], ["m15"]):
         verify_m10 = runpy.run_path(str(root / "tools/06-m10/kit.py"))["verify"]
         summary, _, _ = verify_m10(root)
         result = receipt(root.parent)
@@ -54,25 +54,31 @@ if __name__ == "__main__":
                       tested_power_view_sha256=binaries["power-view"], included_power_view=False,
                       standard_root_sha256=binaries["standard.raw"], included_standard_root=False,
                       trusted_storage="swtpm only", physical_power_cut="pending")
-        if sys.argv[1:] in (["m12"], ["m13"], ["m14"]):
+        if sys.argv[1:] in (["m12"], ["m13"], ["m14"], ["m15"]):
             check = runpy.run_path(str(root / "tools/06-m12/release.py"))["check"]
             check(root)
             result.update(kind="velox-0.6-m12-source-review", regression_boot_count=10,
                           trusted_storage="swtpm digest and counter only", standard_policy="empty",
                           physical_board="pending", independent_approval="pending")
-        if sys.argv[1:] in (["m13"], ["m14"]):
+        if sys.argv[1:] in (["m13"], ["m14"], ["m15"]):
             evidence = runpy.run_path(str(root / "tools/06-m13/records.py"))
             _, root_hash, campaign, shutdowns = evidence["check"](root)
             result.update(kind="velox-0.6-m13-source-review", standard_root_sha256=root_hash,
                           fault_campaign=campaign, fault_campaign_version="M13",
                           standard_boot_campaign=shutdowns, service_startup="ordered after logind",
                           trusted_storage="swtpm alternating digests and counter only")
-        if sys.argv[1:] == ["m14"]:
+        if sys.argv[1:] in (["m14"], ["m15"]):
             gate = runpy.run_path(str(root / "tools/06-m14/evidence.py"))
             waits, _ = gate["validate"](root)
             result.update(kind="velox-0.6-m14-source-review", standard_root_version="M13",
                           tpm_lockout_wait_seconds=waits, physical_reset_validation="pending",
                           regression_version="M14", permission_turns=5)
+        if sys.argv[1:] == ["m15"]:
+            validate = runpy.run_path(str(root / "tools/06-m15/preflight.py"))["validate"]
+            _, boots, workers, recovery = validate(root)
+            result.update(kind="velox-0.6-m15-source-review", standard_boot_campaign=boots,
+                          fault_campaign=workers, fault_campaign_version="M15",
+                          swtpm_recovery=recovery)
         print(json.dumps(result, indent=2))
     else:
         for path in paths:

@@ -1,0 +1,12 @@
+threshold 3 interval 1000
+clean-1 0 0 2 0
+clean-2 0 0 3 0
+clean-3 0 0 4 0
+cut-1 1 0 5 0
+cut-2 2 0 6 0
+cut-3 3 1 7 0
+protected read deferred
+observed_wait_s 1000
+recovered 2 0 7 0
+extra-cut 3 1 8 0
+control relocked

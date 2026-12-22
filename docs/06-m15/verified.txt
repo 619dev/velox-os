@@ -1,0 +1,16 @@
+threshold 3 interval 1000
+clean-1 0 0 2 0
+clean-2 0 0 3 0
+clean-3 0 0 4 0
+cut-1 1 0 5 0
+cut-2 2 0 6 0
+cut-3 3 1 7 0
+protected read deferred
+observed_wait_s 1000
+recovered 2 0 7 0
+residual deferred
+total_wait_s 3002
+drained 0 0 7 0
+extra-cut 1 0 8 0
+clean-final 1 0 9 0
+generation 2 NV, data and slot state verified

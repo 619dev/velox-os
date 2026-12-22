@@ -4,6 +4,8 @@
 
 **[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** [M6](06-m6.md) covers offline recovery and the ARM64 boot handoff. [M7](06-m7.md) boots the restored volume and checks application reads. [M8](06-m8.md) adds persistent recovery across processes and replay checks. [M9](06-m9.md) covers isolated storage, guest cold boots and fault endurance. Physical validation remains open. Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 
+**[M15 validation](06-m15.md)** covers residual TPM failures and two fresh two-hour campaigns.
+
 **[M14 checks](06-m14.md)** cover recovery after TPM lockout and ten standard guest boots.
 
 **[M13 acceptance](06-m13.md)** verifies the final QEMU root under a CPU quota and repeated forced stops.
@@ -56,5 +58,6 @@ Recompute locally with `python3 tools/06-m0/inventory.py out/05m7/cycles out/05m
 | M12 release preparation | Ten guest boots, service timing, dual NV checks and local bundle | Hardware and independent approval remain open |
 | M13 pre-release acceptance | Ordered startup, two-hour standard guest campaign and alternating TPM records | Physical power loss and independent review pending |
 | M14 pre-release checks | TPM lockout recovery and standard regression | Physical power cuts and independent review pending |
+| M15 pre-release validation | Restart preflight and two-hour campaigns | Physical evidence and independent review pending |
 
 The experiment excludes physical device writes, flashing, production signing and publication.

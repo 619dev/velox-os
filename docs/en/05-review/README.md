@@ -140,3 +140,7 @@ Run `bash tools/06-m12/quota ordered` and pass the printed directory to `python3
 ## M14 permission regression
 
 The [ordered diagnostic copy](../../05-review/pair-ordered.txt) ran A/B/A/B/A across five package service restarts. Five reads succeeded, nine expired handles were rejected and four background storage requests were denied. Both private indexes and attachments matched. All 18 independent reviews remain open.
+
+## M15 local verification
+
+The [local checks](../../05-review/m15-checks.txt) matched all seven M7 inputs. Three SDK checks and 23 tests passed (7 verifier, 8 standard device service, 8 diagnostic device service). Run `python3 -B tools/05-m7/review.py out/05m7` and `bash tools/05-m7/permission-check`. All 18 independent decisions remain open.

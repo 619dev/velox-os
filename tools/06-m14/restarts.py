@@ -9,6 +9,10 @@ from alternate import TRANSPORT, COUNTER, INDEX, ODD, active, stage
 from tpm_status import status, Locked
 from board_gate import wait_ready, clock_info
 
+mode = sys.argv[1] if len(sys.argv) > 1 else "original"
+if mode not in ("original", "control", "drain"):
+    raise ValueError("expected control or drain")
+del sys.argv[1:]
 state_dir = Path("/tmp/chip")
 state_dir.mkdir()
 
@@ -93,7 +97,37 @@ else:
 begin = time.monotonic()
 wait_ready(TRANSPORT, baseline.interval + 120)
 print("observed_wait_s", int(time.monotonic()-begin))
-check("recovered")
+unlocked = check("recovered")
+if mode != "original":
+    if unlocked.locked or unlocked.count != baseline.limit - 1:
+        raise ValueError("unexpected residual count")
+    if mode == "drain":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "06-m15"))
+        from ready import ready
+        try:
+            ready(TRANSPORT, 0)
+        except Locked:
+            print("residual deferred")
+        else:
+            raise RuntimeError("residual accepted")
+        ready(TRANSPORT, 2 * baseline.interval + 120)
+        print("total_wait_s", int(time.monotonic()-begin))
+        if check("drained").count or active(2).ready(2) != record:
+            raise ValueError("drained checkpoint mismatch")
+    else:
+        if active(2).ready(2) != record:
+            raise ValueError("control checkpoint mismatch")
+    stop(chip, False)
+    chip = start()
+    post = check("extra-cut")
+    if mode == "control":
+        if not post.locked:
+            raise RuntimeError("control did not relock")
+        stop(chip, True)
+        print("control relocked")
+        sys.exit(0)
+    if post.locked or post.count != 1:
+        raise ValueError("unexpected post-cut state")
 if active(2).ready(2) != record:
     raise ValueError("generation mismatch")
 stop(chip, True)

@@ -14,17 +14,22 @@ from nv_guard import DEVICE
 from tpm_status import Locked, status
 
 
-def wait_ready(transport, budget, *, now=time.monotonic, sleep=time.sleep, read=status):
+def wait_ready(transport, budget, *, drain=False, now=time.monotonic, sleep=time.sleep, read=status):
     if type(budget) is not int or not 0 <= budget <= 3600:
         raise ValueError("wait must be 0 to 3600 seconds")
     deadline = now() + budget
+    policy = None
     while True:
         state = read(transport)
-        if not state.locked:
+        current = (state.limit, state.interval)
+        if policy is not None and current != policy:
+            raise ValueError("lockout policy changed during wait")
+        policy = current
+        if not state.locked and (not drain or state.count == 0):
             return state
         left = deadline - now()
         if left <= 0 or state.interval == 0:
-            raise Locked("TPM still locked. No protected operation attempted.")
+            raise Locked("TPM recovery incomplete. No protected operation attempted.")
         sleep(min(10, left))
 
 
@@ -82,9 +87,25 @@ def series(profile, captures, media, authority):
     return unsafe
 
 
+def clean_policy(state):
+    if state.locked or state.count:
+        raise Locked("Residual TPM failures. Keep power stable.")
+    return {"count": 0, "limit": state.limit, "interval": state.interval, "locked": False}
+
+
+def check_observations(captures, policy):
+    for capture, _ in captures:
+        for obs in capture["observations"]:
+            recorded = obs.get("lockout")
+            if (recorded != policy or any(type(recorded[k]) is not type(v)
+                                          for k, v in policy.items())):
+                raise ValueError("missing or inconsistent TPM recovery observation")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", type=int, default=0, help="public status polling budget in seconds")
+    parser.add_argument("--drain", action="store_true", help="require zero residual failures before authorization")
     commands = parser.add_subparsers(dest="mode", required=True)
     commands.add_parser("status")
     commands.add_parser("observe").add_argument("profile", type=Path)
@@ -97,13 +118,23 @@ def main():
         print(json.dumps(vars(status(DEVICE)), sort_keys=True))
         return
     profile = json.loads(args.profile.read_text())
-    state = wait_ready(DEVICE, args.wait)
+    state = wait_ready(DEVICE, args.wait, drain=args.drain)
+    policy = clean_policy(state) if args.drain else None
     if args.mode == "observe":
-        print(json.dumps(observe(profile), sort_keys=True))
+        observation = observe(profile)
+        if args.drain:
+            if clean_policy(status(DEVICE)) != policy:
+                raise ValueError("lockout policy changed during observation")
+            observation["lockout"] = policy
+        print(json.dumps(observation, sort_keys=True))
         return
     captures = [(json.loads((d / "capture.json").read_text()),
                  [(d / name).read_bytes() for name in ("before.log", "after.log")]) for d in args.runs]
+    if args.drain:
+        check_observations(captures, policy)
     unsafe = series(profile, captures, args.media, args.authority)
+    if args.drain and clean_policy(status(DEVICE)) != policy:
+        raise ValueError("lockout policy changed during review")
     print(json.dumps(dict(captures=len(captures), unsafe_clock_observations=unsafe,
                           lockout_count=state.count, release_approved=False, independent_review="pending")))
 
