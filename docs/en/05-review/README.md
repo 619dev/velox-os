@@ -118,3 +118,15 @@ Run `bash tools/05-m7/policy-cycle` for three cold boots on one copy of the 0.3 
 ## Forced stop after rejection and recovery across policies
 
 Run `bash tools/05-m7/policy-cycle cut`. On one copy of the 0.3 volume the diagnostic root read the note and JPEG. The standard root rejected the signer without a frame, handshake or successful read. QEMU was killed at that point. The diagnostic root replayed the ext4 journal and repeated both reads. Both clean shutdowns passed fsck and preserved ten records and attachment references. The [record](../../05-review/policy-cut.txt) covers the isolated rerun. Device services timed out during the first run alongside compilation. The three isolated boots did not reproduce the timeout. Its cause remains open, as do the 18 independent reviews.
+
+## Device startup timeout comparison
+
+In the first M11 diagnostic run alongside compilation, battery, sensor, audio, camera and network logged start operation timed out. systemd scheduled restarts. Both templates use Type=notify with a 12-second startup deadline. Battery and sensor log starting after the process self-check and ready or degraded after notifying the manager. Measuring only between those application messages misses scheduling, process startup and self-check costs.
+
+M12 ran two sets of three cold boots on the same verified standard root, compiling during the middle boot. [Compiling from boot](../../05-review/startup.csv) gave maximum service intervals of 2.77, 4.10 and 3.86 seconds. [Compiling after journald startup](../../05-review/startup-journal.csv) gave 2.89, 6.83 and 3.75 seconds. All six boots rejected the sample signer and passed fsck and data comparisons without startup timeouts.
+
+In a [separate CPU quota comparison](../../05-review/quota.csv), all five first attempts succeeded without a quota. Limiting the disposable container to 0.5 CPU after journald started resulted in throttling in all 563 quota periods. All five first attempts timed out. Both observation boots used disposable data copies and stopped QEMU after collecting results. Neither counts as a clean shutdown. A preliminary 0.35 CPU limit from boot failed to produce all five results within 255 seconds and was excluded. CSV intervals measure kernel log timestamps. Scheduling and logging delays prevent inferring the internal systemd timer start from these intervals.
+
+CPU constraints reproduced the failure pattern. The original run lacked quota telemetry, so its sole cause remains uncertain. Release regression separates compilation from boot and fails any B startup timeout even after a successful restart. Startup and watchdog deadlines remain unchanged. The 18 independent reviews remain open.
+
+Run `bash tools/06-m12/timing boot`, `bash tools/06-m12/timing journal` and `bash tools/06-m12/quota` in sequence. Pass each of the first two directories to `python3 -B tools/06-m12/startup.py DIR` and the last to `python3 -B tools/06-m12/quota_report.py DIR`.

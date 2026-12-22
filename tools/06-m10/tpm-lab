@@ -24,7 +24,8 @@ kill -TERM "$chip"
 wait "$chip"
 start_chip
 python3 -B /tools/06-m10/simulator.py "$name" reopen
-if [ "$M11" = interruptions ]; then
+if [[ $M11 == interruptions || $M11 == counter ]]; then
+    cp /tmp/trust/head /tmp/trust/generation-one
     python3 -B /tools/06-m11/nv_test.py "$name" faults
     kill -KILL "$chip"
     wait "$chip" || test "$?" = 137
@@ -32,5 +33,19 @@ if [ "$M11" = interruptions ]; then
     unlink /tmp/tpm.ctrl
     start_chip
     python3 -B /tools/06-m11/nv_test.py "$name" reopen
+fi
+if [[ $M11 == counter ]]; then
+    tpm2_nvdefine 0x1500021 -C o -s 8 -a 'ownerwrite|authread|nt=counter'
+    tpm2_nvincrement 0x1500021 -C o
+    count=$(tpm2_nvreadpublic 0x1500021 | awk '/^  name: / { print $2 }')
+    python3 -B /tools/06-m12/counter_test.py "$name" "$count" lag
+    tpm2_nvincrement 0x1500021 -C o
+    python3 -B /tools/06-m12/counter_test.py "$name" "$count" rollback
+    kill -KILL "$chip"
+    wait "$chip" || test "$?" = 137
+    unlink /tmp/tpm
+    unlink /tmp/tpm.ctrl
+    start_chip
+    python3 -B /tools/06-m12/counter_test.py "$name" "$count" reopen
 fi
 LAB

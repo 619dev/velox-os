@@ -1,0 +1,11 @@
+nv-index: 0x1500020
+swtpm NV verified restore and readback, denied two unpublished transitions, replay and changed head
+swtpm restart retained NV and verified recovered data in a new process
+M611 saved restoring
+M611 replaced restoring
+M611 published consumed
+M611 generation 2 verified after abrupt simulator restart
+nv-index: 0x1500021
+M612 counter lag denied
+M612 matching old head and NV digest rejected by counter
+M612 dual NV readback after abrupt restart

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Three independent boots, with a real offline compiler job only during the middle boot.
+set -euo pipefail
+trigger=${1:-boot}
+[[ $trigger == boot || $trigger == journal ]] || exit 2
+mkdir -p out/06m12
+d=$(mktemp -d "$PWD/out/06m12/timing.XXXXXX")
+echo "$d"
+for name in before build after; do
+    mkdir "$d/$name"
+    docker run --init --rm --network none -v "$d/$name:/proof" -v "$PWD/tools:/tools:ro" \
+     -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+     -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
+     -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
+     -e VELOX_QMP=/work/control -e CASE=journey "$(cat out/05m6/builder.id)" bash -ec '
+    cd /work
+    (cd /a && sha256sum -c /baseline/a.sha256)
+    ln -s /a/Image .
+    ln -s /a/initrd.img .
+    sed "/^if case in (/,$ d" /tools/03-m6/ui.py >driver.py
+    python3 -Bu /tools/06-m12/timing.py' >"$d/$name/run.log" 2>&1 &
+    vm=$!
+    if [[ $name == build ]]; then
+        while [[ ! -f $d/build/1/serial.log ]]; do
+            kill -0 "$vm" || exit 1
+            sleep .2
+        done
+        if [[ $trigger == journal ]]; then
+            until grep -q "Started systemd-journald.service" "$d/build/1/serial.log"; do
+                kill -0 "$vm" || exit 1
+                sleep .2
+            done
+        fi
+        date +%s >"$d/build/start"
+        bash tools/06-m9/build standard >"$d/build/compiler.txt"
+        date +%s >"$d/build/end"
+    fi
+    wait "$vm"
+    tail -1 "$d/$name/run.log"
+done

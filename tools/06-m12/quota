@@ -1,0 +1,33 @@
+#!/bin/bash
+# Restrict only the disposable QEMU process group, never the host.
+set -euo pipefail
+mkdir -p out/06m12
+d=$(mktemp -d "$PWD/out/06m12/quota.XXXXXX")
+echo "$d"
+for name in control constrained; do
+    mkdir "$d/$name"
+    extra=()
+    if [[ $name == constrained ]]; then extra=(--cidfile "$d/constrained/id"); fi
+    docker run --init --rm --network none ${extra[@]+"${extra[@]}"} -v "$d/$name:/proof" -v "$PWD/tools:/tools:ro" \
+      -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" -v "$PWD/out/05m7/a:/a:ro" \
+      -v "$PWD/docs/05-m7:/baseline:ro" -e VELOX_QMP=/work/control \
+      -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
+      "$(cat out/05m6/builder.id)" bash -ec '
+      cd /work
+      (cd /a && sha256sum -c /baseline/a.sha256)
+      ln -s /a/Image .
+      ln -s /a/initrd.img .
+      python3 -Bu /tools/06-m12/quota.py
+      cat /sys/fs/cgroup/cpu.max
+      cat /sys/fs/cgroup/cpu.stat' >"$d/$name/run.log" 2>&1 &
+    vm=$!
+    if [[ $name == constrained ]]; then
+        until [[ -f "$d/$name/1/serial.log" ]] && grep -q "Started systemd-journald.service" "$d/$name/1/serial.log"; do
+            kill -0 "$vm" || exit 1
+            sleep .2
+        done
+        docker update --cpus=0.50 "$(cat "$d/constrained/id")" >/dev/null
+    fi
+    wait "$vm"
+    tail -8 "$d/$name/run.log"
+done

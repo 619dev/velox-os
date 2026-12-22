@@ -13,6 +13,11 @@ sha256sum -c /old/SHA256SUMS
 mv root.raw A.raw
 cp --sparse=always /new/root.raw root.raw
 sha256sum -c /baseline
+if [[ ${M12:-} == stock || ${M12:-} == readback ]]; then
+    gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
+    sha256sum -c /standard.sha256
+    mv standard.raw root.raw
+fi
 reader=$lab/reader.py
 if [[ ${1:-} == m7 || ${1:-} == m8 || ${1:-} == m9 ]]; then
     cat "$reader" /src/tools/06-m7/checkpoint.py > /work/reader.py
@@ -31,8 +36,9 @@ ExecStart=/usr/bin/python3 -I -B /reader.py
 StandardOutput=journal+console
 StandardError=journal+console
 UNIT
+if [[ ${M12:-} != stock ]]; then
 {
- if [[ ${1:-} == m9 ]]; then
+ if [[ ${1:-} == m9 && ${M12:-} != readback ]]; then
      echo 'write /src/tools/06-m9/browser-passwd /usr/lib/velox/browser-passwd'
      if [[ ${M10:-} == 1 ]]; then
          echo 'write /power-view /usr/lib/velox/power-view'
@@ -42,13 +48,14 @@ UNIT
      echo 'write /web-host /usr/lib/velox/web-host'
      echo 'set_inode_field /usr/lib/velox/web-host mode 0100755'
  fi
- echo 'write notes-test /etc/velox-notes-test'
+ if [[ ${M12:-} != readback ]]; then echo 'write notes-test /etc/velox-notes-test'; fi
  echo 'rm /etc/developer.json'
  echo 'write /old/developer.json /etc/developer.json'
  echo 'write m5.service /etc/systemd/system/m5.service'
  echo "write $reader /reader.py"
 } | debugfs -w -f - root.raw
 debugfs -R 'cat /etc/developer.json' root.raw |cmp - /old/developer.json
+fi
 e2fsck -fn root.raw
 mv root.raw incoming.raw
 e2fsck -fn /source
@@ -60,7 +67,9 @@ if [[ ${1:-} == m9 ]]; then
     if [[ ${M10:-} == 1 ]]; then
         debugfs -R 'cat /usr/lib/velox/power-view' incoming.raw | cmp - /power-view
     fi
-    debugfs -R 'cat /usr/lib/velox/web-host' incoming.raw | cmp - /web-host
+    if [[ ${M12:-} != stock && ${M12:-} != readback ]]; then
+        debugfs -R 'cat /usr/lib/velox/web-host' incoming.raw | cmp - /web-host
+    fi
     export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m8:/src/tools/06-m6:/src/tools/06-m7
     python3 -Bu /src/tools/06-m9/cycle.py prepare
 elif [[ ${1:-} == m8 ]]; then

@@ -1,0 +1,2 @@
+M612 cut stock signer denied forced stop
+M612 restart stock signer denied journal, data and fsck OK

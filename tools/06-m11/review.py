@@ -45,7 +45,7 @@ def verify(root):
 if __name__ == "__main__":
     root = Path.cwd()
     binaries, paths = verify(root)
-    if sys.argv[1:] == ["receipt"]:
+    if sys.argv[1:] in (["receipt"], ["m12"]):
         verify_m10 = runpy.run_path(str(root / "tools/06-m10/kit.py"))["verify"]
         summary, _, _ = verify_m10(root)
         result = receipt(root.parent)
@@ -54,6 +54,12 @@ if __name__ == "__main__":
                       tested_power_view_sha256=binaries["power-view"], included_power_view=False,
                       standard_root_sha256=binaries["standard.raw"], included_standard_root=False,
                       trusted_storage="swtpm only", physical_power_cut="pending")
+        if sys.argv[1:] == ["m12"]:
+            check = runpy.run_path(str(root / "tools/06-m12/release.py"))["check"]
+            check(root)
+            result.update(kind="velox-0.6-m12-source-review", regression_boot_count=10,
+                          trusted_storage="swtpm digest and counter only", standard_policy="empty",
+                          physical_board="pending", independent_approval="pending")
         print(json.dumps(result, indent=2))
     else:
         for path in paths:

@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M12 · Release preparation](06-m12.md)
 - [M11 · Candidate closeout](06-m11.md)
 - [M10 · Release candidate acceptance](06-m10.md)
 - [M9 · Release candidate preparation and cold boot](06-m9.md)

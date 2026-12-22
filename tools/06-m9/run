@@ -1,11 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 web=${1:?pass the build directory}
-test -x "$web/web-host"
-extra=()
+variant=lab
+mode=${2:-private}
+case "$mode" in
+    stock|readback) variant=a; test -f "$web/standard.raw.gz" ;;
+    private|compat) test -x "$web/web-host" ;;
+    *) exit 2 ;;
+esac
+extra=(-v "$web/web-host:/web-host:ro")
 if [[ ${2:-} == compat ]]; then
     test -x "$web/power-view"
-    extra=(-e M10=1 -v "$web/power-view:/power-view:ro")
+    extra+=(-e M10=1 -v "$web/power-view:/power-view:ro")
+elif [[ $variant == a ]]; then
+    extra=(-v "$web/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/06-m11/root.sha256:/standard.sha256:ro")
 fi
 mkdir -p out/06m9
 d=$(mktemp -d "$PWD/out/06m9/run.XXXXXX")
@@ -15,20 +23,24 @@ builder=$(cat out/05m6/builder.id)
 # Only the disposable workspace is shared between the four containers.
 holder=$(docker create --network none -v /work "$builder" true)
 trap 'docker rm -v "$holder" >/dev/null' EXIT
-common=(--init --rm --network none --volumes-from "$holder" -v "$d:/proof"
+common=(-e M12="$mode" --init --rm --network none --volumes-from "$holder" -v "$d:/proof"
  -v "$PWD/tools:/src/tools:ro" -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro"
  -e PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/06-m5:/src/tools/06-m8:/src/tools/06-m6:/src/tools/06-m7:/src/tools/m3
  -e VELOX_QMP=/work/control -e CASE=journey -w /work)
 {
-docker run "${common[@]}" ${extra[@]+"${extra[@]}"} -v "$anchor:/authority" -v "$web/web-host:/web-host:ro" \
+docker run "${common[@]}" ${extra[@]+"${extra[@]}"} -v "$anchor:/authority" \
  -v "$PWD/services/devices/src:/src/services/devices/src:ro" \
  -v "$PWD/out/03m3/vendor:/src/out/03m3/vendor:ro" \
- -v "$PWD/out/03m7/lab:/old:ro" -v "$PWD/out/05m7/lab:/new:ro" \
- -v "$PWD/docs/05-m7/lab.sha256:/baseline:ro" \
+ -v "$PWD/out/03m7/lab:/old:ro" -v "$PWD/out/05m7/$variant:/new:ro" \
+ -v "$PWD/docs/05-m7/$variant.sha256:/baseline:ro" \
  "$builder" bash /src/tools/06-m5/prepare m9
 docker run "${common[@]}" -v "$anchor:/authority" "$builder" python3 -Bu /src/tools/06-m9/cycle.py recover
 for phase in cut restart; do
     docker run "${common[@]}" -v "$anchor:/authority:ro" "$builder" python3 -Bu /src/tools/06-m9/cycle.py "$phase"
 done
 } >"$d/boot.log" 2>&1
-python3 -B tools/06-m9/report.py "$d"
+if [[ $mode == stock ]]; then
+    grep "^M612" "$d/boot.log"
+else
+    python3 -B tools/06-m9/report.py "$d"
+fi

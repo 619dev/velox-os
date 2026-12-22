@@ -1,0 +1,94 @@
+"""Create and independently read back a local, unsigned QEMU review bundle."""
+import argparse
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tarfile
+
+FILES = ("Image", "initrd.img", "standard.raw.gz", "source.tar.gz", "REVISION",
+         "EVIDENCE.sha256", "RC-CHECKS.json", "SHA256SUMS")
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def digest(stream):
+    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def pins(revision):
+    def show(path):
+        return subprocess.check_output(["git", "show", revision + ":" + path], cwd=ROOT).decode()
+    data = [line.split() for line in show("docs/05-m7/a.sha256").splitlines()]
+    source = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=velox/", revision], cwd=ROOT)
+    return {name: value for value, name in data[:2]} | {
+        "source.tar": hashlib.sha256(source).hexdigest(),
+        "standard.raw": show("docs/06-m11/root.sha256").split()[0]}
+
+
+def verify(path, revision, expected):
+    with tarfile.open(path, "r:") as tar:
+        entries = tar.getmembers()
+        require(tuple(e.name for e in entries) == FILES and all(e.isfile() for e in entries),
+                "unexpected bundle layout")
+
+        def stream(name):
+            return tar.extractfile(name)
+
+        def small(name):
+            require(tar.getmember(name).size < 65536, "metadata too large")
+            return stream(name).read().decode()
+
+        require(small("REVISION").strip() == revision, "wrong revision")
+        receipt = json.loads(small("RC-CHECKS.json"))
+        require(receipt["revision"] == revision and receipt["kind"] == "velox-0.6-m12-source-review"
+                and receipt["release_approved"] is False and receipt["signature"] is None
+                and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
+                "unexpected approval or version")
+        sums = [line.split() for line in small("SHA256SUMS").splitlines()]
+        require([name for _, name in sums] == list(FILES[3:-1]), "source manifest")
+        for value, name in sums:
+            require(digest(stream(name)) == value, "source kit " + name)
+        require(receipt["archive_sha256"] == sums[0][0] and receipt["evidence_sha256"] == sums[2][0],
+                "receipt digests")
+        with gzip.GzipFile(fileobj=stream("source.tar.gz")) as raw:
+            require(digest(raw) == expected["source.tar"], "source tree differs from Git")
+        for name in ("Image", "initrd.img"):
+            require(digest(stream(name)) == expected[name], name)
+        with gzip.GzipFile(fileobj=stream("standard.raw.gz")) as raw:
+            require(digest(raw) == expected["standard.raw"] == receipt["standard_root_sha256"],
+                    "standard root digest")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--create", nargs=2, metavar=("SOURCE_KIT", "STANDARD_DIR"), type=Path)
+    parser.add_argument("--revision", default="HEAD")
+    args = parser.parse_args()
+    revision = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                        args.revision + "^{commit}"], cwd=ROOT).decode().strip()
+    expected = pins(revision)
+    if args.create:
+        kit, standard = args.create
+        with tarfile.open(args.archive, "x:") as tar:
+            for name in FILES:
+                folder = ROOT / "out/05m7/a" if name in FILES[:2] else standard if name == FILES[2] else kit
+                source = folder / name
+                require(source.is_file() and not source.is_symlink(), name)
+                entry = tarfile.TarInfo(name)
+                entry.size = source.stat().st_size
+                with source.open("rb") as src:
+                    tar.addfile(entry, src)
+    verify(args.archive, revision, expected)
+    with args.archive.open("rb") as stream:
+        print(digest(stream), " " + args.archive.name)
+
+
+if __name__ == "__main__":
+    main()

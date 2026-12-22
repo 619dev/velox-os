@@ -54,10 +54,28 @@ def main(phase):
     pins.write_text("".join(f"{record['files'][k]}  {k}\n"
                             for k in ("Image", "initrd.img", "board.dtb")))
     config = with_dtb(config, Path("."), pins).rstrip()
-    config += " systemd.wants=m5.service velox.checkpoint=" + record["marker"]
+    if os.getenv("M12") != "stock":
+        config += " systemd.wants=m5.service"
+    config += " velox.checkpoint=" + record["marker"]
     n = 1 if phase == "cut" else 2
     (proof / f"{n}.conf").write_text(config + "\n")
     print("M69 verified", phase, "read-only anchor, signed GPT B and DTB")
+    if os.getenv("M12") == "stock":
+        from accept import guest
+        trace = guest(n, "gpt.raw", config.split("APPEND ")[1],
+                      "deny-cut" if n == 1 else "deny", Path("/src/tools/05-m7/legacy_ui.py"), "board.dtb")
+        assert b"V4 open UNTRUSTED_SIGNER" in trace and b"EXT4-fs (vda2): mounted filesystem" in trace
+        assert not any(x in trace for x in (b"V4 application frame", b"W2 handshake",
+                                           b"V5 storage.get OK", b"V5 files.read OK"))
+        assert (b"EXT4-fs (vdb): recovery complete" in trace) == (n == 2)
+        assert store.read() == head
+        if n == 2:
+            fsck(volume)
+            m.verify(volume, True)
+            assert m.digest(m.raw(volume, "/checkpoint.bin")) == record["marker"]
+            assert m.checksum(m.SOURCE) == m.checksum(m.BACKUP)
+        print("M612", phase, "stock signer denied", "journal, data and fsck OK" if n == 2 else "forced stop")
+        return
     boot(n, "B", "read-cut" if n == 1 else "restart", "gpt.raw",
          config.split("APPEND ")[1], "board.dtb", journal=n == 2)
     trace = (proof / str(n) / "serial.log").read_bytes()

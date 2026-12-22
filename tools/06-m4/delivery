@@ -20,13 +20,14 @@ printf '%s\n' "$revision" >"$d/REVISION"
     python3 -B tools/06-m9/kit.py >>"$d/EVIDENCE.sha256"
     python3 -B tools/06-m10/kit.py >>"$d/EVIDENCE.sha256"
     python3 -B tools/06-m11/review.py >>"$d/EVIDENCE.sha256"
+    python3 -B tools/06-m12/release.py >>"$d/EVIDENCE.sha256"
     shasum -a 256 -c "$d/EVIDENCE.sha256"
     python3 -B tools/05-m7/check_records.py --rerun docs/05-review/m7rerun
-    for suite in 05-m7 06-m3 06-m4 06-m5 06-m6 06-m7 06-m8 06-m9 06-m10 06-m11; do
+    for suite in 05-m7 06-m3 06-m4 06-m5 06-m6 06-m7 06-m8 06-m9 06-m10 06-m11 06-m12; do
         python3 -B -m unittest discover -s "tools/$suite"
     done
     cargo test --manifest-path tools/06-m0/Cargo.toml --frozen --target-dir "$d/target"
-    python3 -B tools/06-m11/review.py receipt >"$d/RC-CHECKS.json"
+    python3 -B tools/06-m11/review.py m12 >"$d/RC-CHECKS.json"
     cd "$d"
     shasum -a 256 EVIDENCE.sha256 RC-CHECKS.json >> SHA256SUMS
     shasum -a 256 -c SHA256SUMS
