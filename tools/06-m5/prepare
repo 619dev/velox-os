@@ -14,9 +14,12 @@ mv root.raw A.raw
 cp --sparse=always /new/root.raw root.raw
 sha256sum -c /baseline
 reader=$lab/reader.py
-if [[ ${1:-} == m7 ]]; then
+if [[ ${1:-} == m7 || ${1:-} == m8 ]]; then
     cat "$reader" /src/tools/06-m7/checkpoint.py > /work/reader.py
     reader=/work/reader.py
+    if [[ $1 == m8 ]]; then
+        cat /src/tools/06-m8/probe.py >>"$reader"
+    fi
 fi
 touch notes-test
 cat >m5.service <<'UNIT'
@@ -43,7 +46,10 @@ sed '/^if case in ("react"/,$d' /src/tools/03-m6/ui.py >driver.py
 export PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/m3
 export VELOX_QMP=/work/control CASE=journey
 qemu-system-aarch64 --version
-if [[ ${1:-} == m7 ]]; then
+if [[ ${1:-} == m8 ]]; then
+    export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m6:/src/tools/06-m7
+    python3 -Bu /src/tools/06-m8/exercise.py
+elif [[ ${1:-} == m7 ]]; then
     export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m6
     python3 -Bu /src/tools/06-m7/integration.py
 else

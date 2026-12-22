@@ -1,0 +1,11 @@
+M68 sealed generations 1 and 2
+M68 rejected generation 1
+M68 SIGKILL volume
+M68 SIGKILL synced
+M68 SIGKILL renamed
+M68 SIGKILL committed
+M68 rejected consumed generation 2
+M68 persisted pins, signed B, GPT and boot files verified
+M68 external DTB boot, Notes, JPEG, shutdown and fsck OK
+M68 PASS
+guest socket=1, chromium socket=0, session address=0

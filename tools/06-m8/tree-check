@@ -1,0 +1,25 @@
+#!/bin/bash
+# Compare early serial output only. This deliberately supplies no root or data disk.
+set -euo pipefail
+docker run --init --rm --network none -v "$PWD/tools/06-m8:/m8:ro" \
+ -v "$PWD/out/05m7/lab:/lab:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
+ -e PYTHONPATH=/m8 "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+(cd /lab && head -2 /baseline/lab.sha256 | sha256sum -c -) >&2
+machine=virt-9.2,gic-version=3
+base=(-nodefaults -cpu cortex-a57 -smp 2 -m 3072 -display none -nic none -accel tcg)
+qemu-system-aarch64 "${base[@]}" -machine "$machine,dumpdtb=raw.dtb"
+cp raw.dtb packed.dtb
+python3 -B -c "from pack import pack; from pathlib import Path; pack(Path(\"packed.dtb\"))" >&2
+echo "tree,bytes,seconds,linux_banner"
+for kind in raw packed; do
+    rc=0
+    timeout 12 qemu-system-aarch64 "${base[@]}" -machine "$machine" -no-reboot \
+        -kernel /lab/Image -initrd /lab/initrd.img -serial file:$kind.log \
+        -dtb "$kind.dtb" -append console=ttyAMA0 || rc=$?
+    test "$rc" = 124
+    banner=0
+    if grep -q "Linux version " "$kind.log"; then banner=1; fi
+    echo "$kind,$(stat -c %s "$kind.dtb"),12,$banner"
+done
+test "$banner" = 1'
