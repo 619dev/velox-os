@@ -37,7 +37,7 @@ def flip():
         f.write(bytes([byte ^ 1]))
 
 
-def boot(n, slot, event):
+def guest(n, root, append, event, ui):
     directory = proof / str(n)
     directory.mkdir()
     log = directory / "serial.log"
@@ -50,12 +50,10 @@ def boot(n, slot, event):
     -qmp unix:control,server=on,wait=off -device virtio-gpu-pci,xres=720,yres=1440
     -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-multitouch-pci,id=panel
     -kernel Image -initrd initrd.img -serial file:serial.log""".split()
-    args += ["-drive", f"if=none,id=root,file={slot}.raw,format=raw,snapshot=on",
+    args += ["-drive", f"if=none,id=root,file={root},format=raw,snapshot=on",
              "-device", "virtio-blk-pci,drive=root", "-drive", "if=none,id=data,file=data.raw,format=raw",
              "-device", "virtio-blk-pci,drive=data,serial=velox-data",
-             "-append", "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait "
-             "systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console "
-             "systemd.unit=multi-user.target" + (" systemd.wants=m5.service" if slot == "B" else "")]
+             "-append", append]
     proc = subprocess.Popen(args)
     cut = event.endswith("-cut")
     try:
@@ -71,7 +69,7 @@ def boot(n, slot, event):
         else:
             env = dict(os.environ, VELOX_PROOF=str(directory), EVENT=event)
             with (directory / "host.log").open("w") as host:
-                subprocess.run(["python3", "-Bu", lab / "ui.py"], check=True, timeout=270,
+                subprocess.run(["python3", "-Bu", ui], check=True, timeout=270,
                                stdout=host, stderr=subprocess.STDOUT, env=env)
         if cut:
             proc.kill()
@@ -85,7 +83,17 @@ def boot(n, slot, event):
     raw = log.read_bytes()
     assert not any(t in raw for t in (b"Kernel panic", b"EXT4-fs error", b"Traceback (", b"layout timed out"))
     assert (b"reboot: Power down" in raw) == (not cut)
-    assert (b"EXT4-fs (vdb): recovery complete" in raw) == (n in (2, 3))
+    return raw
+
+
+def boot(n, slot, event, root=None, append=None):
+    cut = event.endswith("-cut")
+    if append is None:
+        append = ("console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait "
+             "systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console "
+             "systemd.unit=multi-user.target" + (" systemd.wants=m5.service" if slot == "B" else ""))
+    raw = guest(n, root or f"{slot}.raw", append, event, lab / "ui.py")
+    assert (b"EXT4-fs (vdb): recovery complete" in raw) == (root is None and n in (2, 3))
     assert (b"M65 B schema=2 notes=10 jpeg=10" in raw) == (slot == "B")
     health = dict(data=any(b"EXT4-fs (vdb)" in line and b" r/w " in line for line in raw.splitlines()),
                   services=b"V4 ready volume=" in raw, desktop=b"desktop page=Home" in raw,

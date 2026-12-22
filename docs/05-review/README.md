@@ -96,3 +96,9 @@
 执行 `bash tools/05-m7/root-review`。禁网容器只读打开 out/05m7/a，先核对内核、initrd 和根盘，再从 ext4 提取文件。[复核记录](root-review.txt)中 61 个组件均与仓库清单一致。developer.json 和 release.json 的密钥列表与安装映射都为空，未发现 velox-notes-test、velox-test.jpg 或 velox/audit。首次脚本漏提取 Chromium 目录，18 个文件无法读取。补齐目录后全量重跑通过。检查范围限于清单和上述路径。
 
 [M6](../06-m6.md) 用同一普通版根盘挂载 0.3 合成旧卷时，包服务报告 `seq=1 dev=true apps=1`。原空盘首轮为 `seq=0 dev=false apps=0`。旧卷的开发模式状态与根盘信任策略应分开核对。此次只到锁屏，没有验证该旧应用能否启动。独立复验和发布签署继续保留。
+
+## 旧卷开发模式与启动授权 · 2026-12-22 UTC（P01、K02）
+
+[普通版实测](legacy.txt)使用未经修改的 0.5 普通根盘和 0.3 合成卷副本。包服务报告 `dev=true apps=1`。解锁后点击已安装的笔记应用，服务返回 `UNTRUSTED_SIGNER`，桌面也提示签名者不受信任。从开机至关机，未观察到应用画面、握手或成功读取记录与附件的事件。正常关机后文件系统检查通过，10 条笔记及 JPEG 引用与源卷一致。
+
+在仓库根目录运行 `bash tools/05-m7/legacy`。需禁网 ARM64 Docker 构建器 out/05m6/builder.id、out/05m7/a 和 out/03m7/serial1-journey/data.raw。旧卷保留的开发模式未使这份普通版信任样例签名者。结果只覆盖本次策略与样例，独立复验、授权实机实验及放行签署仍待完成。
