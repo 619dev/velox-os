@@ -1,0 +1,8 @@
+Image: OK
+initrd.img: OK
+root.raw: OK
+Image: OK
+initrd.img: OK
+root.raw: OK
+A checkpoint repaired, GPT root 1 volume ready, locked, powered down
+B checkpoint repaired, GPT root 2 volume ready, locked, powered down

@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M6 · Migration recovery, incremental backup and ARM64 boot](06-m6.md)
 - [M5 · Integrated signed update and recovery](06-m5.md)
 - [M4 · Data migration, full backup and legacy readback](06-m4.md)
 - [M3 · Dual-slot trial boots and recovery](06-m3.md)

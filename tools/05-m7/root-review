@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+docker run --rm --network none -v "$PWD/out/05m7/a:/a:ro" \
+ -v "$PWD/docs/05-m7:/baseline:ro" "$(cat out/05m6/builder.id)" bash -ec '
+cd /a
+sha256sum -c /baseline/a.sha256
+cd /work
+debugfs -R "rdump /etc ." /a/root.raw
+mkdir usr
+debugfs -R "rdump /usr/bin usr" /a/root.raw
+mkdir usr/lib
+debugfs -R "rdump /usr/lib/velox usr/lib" /a/root.raw
+debugfs -R "rdump /usr/lib/chromium usr/lib" /a/root.raw
+sha256sum -c /baseline/components.sha256
+for policy in developer release; do
+  echo "{\"keys\":[],\"installed\":{}}" | cmp - "etc/$policy.json"
+  echo "$policy policy empty"
+done
+for name in etc/velox-notes-test etc/velox-test.jpg usr/lib/velox/audit; do
+  test ! -e "$name" && test ! -L "$name" || exit 1
+  echo "$name absent"
+done'

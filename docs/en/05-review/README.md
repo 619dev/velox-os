@@ -90,3 +90,9 @@ Run `bash tools/05-m7/pair-review` with local out/03m7/pair2 signed examples, th
 | Empty disk trusting only K2 | K2 version 2 installed and launched |
 
 Run `bash tools/05-m7/keys fresh` from the checkout with the local 0.5 diagnostic image, M6 builder, out/sim04/public and out/03m3/venv. Run `python3 -B tools/05-m7/rotation_report.py <batch-directory>` to check policies, signers, powered-off installation records, UI and serial outcomes. Each run used its own disk. The last four cases did not inherit the preceding case’s state. A clean install cannot establish safe signer migration with existing data. Production custody, protection against policy rollback, independent verification, phone tests and approval remain open.
+
+## Standard root audit · 2026-12-22 UTC (P01)
+
+Run `bash tools/05-m7/root-review`. An offline container reads out/05m7/a without modifying it, checks the kernel, initrd and root disk, then extracts files from ext4. All 61 components in the [record](../../05-review/root-review.txt) match the repository manifest. Both developer.json and release.json contain empty key lists and installation maps. The audit found no velox-notes-test, velox-test.jpg or velox/audit. The first extraction omitted the Chromium directory and missed 18 files. A full rerun including that directory passed. Coverage is limited to the manifest and named paths.
+
+With the same standard root and a synthetic 0.3 volume, [M6](../06-m6.md) reported `seq=1 dev=true apps=1` at the package service. The original empty-volume boot reported `seq=0 dev=false apps=0`. Review persisted developer mode separately from root trust policy. This boot stopped at the lock screen and did not test launching the legacy app. Independent review and release sign-off remain open.

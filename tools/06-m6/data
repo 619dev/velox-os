@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+docker run --init --rm --network none -v "$PWD/tools:/tools:ro" \
+ -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+ -w /work -e PYTHONPATH=/tools/06-m4 "$(cat out/05m6/builder.id)" \
+ python3 -Bu /tools/06-m6/exercise.py

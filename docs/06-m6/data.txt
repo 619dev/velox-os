@@ -1,0 +1,7 @@
+copy SIGKILL restart OK, 10 notes and JPEG references intact
+partial-v2 SIGKILL restart OK, 10 notes and JPEG references intact
+synced SIGKILL restart OK, 10 notes and JPEG references intact
+published SIGKILL restart OK, 10 notes and JPEG references intact
+migration retry preserved later file
+checkpoint bytes 262252 base bytes 268435456
+4 KiB truncated volume restored byte-for-byte including post-migration file

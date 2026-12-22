@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m6
+d=$(mktemp -d "$PWD/out/06m6/run.XXXXXX")
+echo "$d"
+docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+ -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/out/05m7/lab:/lab:ro" \
+ -v "$PWD/docs/05-m7:/baseline:ro" -e PYTHONPATH=/tools/06-m3:/tools/06-m4 \
+ "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+for build in a lab; do
+ (cd "/$build"; sha256sum -c "/baseline/$build.sha256")
+done
+python3 -Bu /tools/06-m6/boot.py' | tee "$d/results.txt"

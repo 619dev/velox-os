@@ -2,7 +2,7 @@
 
 [中文](../plan-0.6.md) · [Architecture](architecture.md) · [Roadmap](plan-0.4.md) · [0.5 review](05-review/README.md)
 
-**[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
+**[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** [M6](06-m6.md) covers offline recovery and the ARM64 boot handoff. Physical validation remains open. Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 
 ## M0 experiment
 
@@ -37,5 +37,6 @@ Recompute locally with `python3 tools/06-m0/inventory.py out/05m7/cycles out/05m
 | M3 trial boot | Implement persistent slot selection, bounded attempts and independent recovery on disposable QEMU disks | Cut power at each stage. On restart choose a complete slot, reject obsolete receipts and bound reboot loops |
 | M4 data and delivery | Rehearse migration and recovery on synthetic copies | Keep old data readable during rollback. Delay destructive migration until confirmation and backup. Review keys, permissions and release separately |
 | M5 integration | Exercise signed updates across six boots | Verify automatic rollback, confirmation, restart and full restore |
+| M6 recovery and boot | Interrupt migration, repair state and restore changed blocks | Validate GPT slot selection in QEMU. Check firmware, device tree and storage on a named board separately |
 
 The experiment excludes physical device writes, flashing, production signing and publication.

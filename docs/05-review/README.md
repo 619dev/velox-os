@@ -90,3 +90,9 @@
 | 空盘，仅信任 K2 | K2 版本 2 安装并启动成功 |
 
 从仓库根目录运行 `bash tools/05-m7/keys fresh`，需本地 0.5 诊断盘、M6 构建器、out/sim04/public 和 out/03m3/venv。用 `python3 -B tools/05-m7/rotation_report.py <批次目录>` 核对公开策略、签名者、关机后安装记录、界面和串口结果。每轮使用独立测试盘，后四轮没有串联继承上轮状态。空盘安装成功不能证明旧应用数据可安全换签。正式身份托管、旧策略回退防护、独立复验、实机测试及放行决定仍待完成。
+
+## 普通版根盘复核 · 2026-12-22 UTC（P01）
+
+执行 `bash tools/05-m7/root-review`。禁网容器只读打开 out/05m7/a，先核对内核、initrd 和根盘，再从 ext4 提取文件。[复核记录](root-review.txt)中 61 个组件均与仓库清单一致。developer.json 和 release.json 的密钥列表与安装映射都为空，未发现 velox-notes-test、velox-test.jpg 或 velox/audit。首次脚本漏提取 Chromium 目录，18 个文件无法读取。补齐目录后全量重跑通过。检查范围限于清单和上述路径。
+
+[M6](../06-m6.md) 用同一普通版根盘挂载 0.3 合成旧卷时，包服务报告 `seq=1 dev=true apps=1`。原空盘首轮为 `seq=0 dev=false apps=0`。旧卷的开发模式状态与根盘信任策略应分开核对。此次只到锁屏，没有验证该旧应用能否启动。独立复验和发布签署继续保留。
