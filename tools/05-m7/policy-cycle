@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+d=$(mktemp -d "$PWD/out/05m7/policy.XXXXXX")
+echo "$d"
+docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+ -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/out/05m7/lab:/lab:ro" \
+ -v "$PWD/out/03m7/lab/developer.json:/policy:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
+ -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
+ -e VELOX_QMP=/work/control -e CASE=journey "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+for variant in a lab; do (cd /$variant && sha256sum -c /baseline/$variant.sha256); done
+cmp /lab/Image /a/Image
+cmp /lab/initrd.img /a/initrd.img
+ln -s /a/Image .
+ln -s /a/initrd.img .
+sed "/^if case in (/,$ d" /tools/03-m6/ui.py >driver.py
+cp --sparse=always /lab/root.raw trusted.raw
+touch notes
+debugfs -w -R "rm /etc/developer.json" trusted.raw
+debugfs -w -R "write /policy /etc/developer.json" trusted.raw
+debugfs -w -R "write notes /etc/velox-notes-test" trusted.raw
+debugfs -R "cat /etc/developer.json" trusted.raw | cmp - /policy
+e2fsck -fn trusted.raw
+python3 -Bu /tools/05-m7/policy_cycle.py' >"$d/run.log" 2>&1
+grep "^P05 " "$d/run.log"

@@ -110,3 +110,7 @@ The [new two-boot run](../../05-review/legacy-restart.txt) uses the command abov
 ## Forced stop after launch denial · 2026-12-22 UTC (P01, K02)
 
 Run `bash tools/05-m7/legacy cut`. The [three-boot record](../../05-review/legacy-cut.txt) uses an unmodified standard root and one copy of the synthetic legacy volume. The driver killed QEMU immediately after the first UNTRUSTED_SIGNER response. The second boot replayed the data journal. A third boot followed a clean shutdown. All three retained developer mode and one installation, rejected launch and logged no application frame, handshake or successful record or attachment read. Filesystem checks after both clean shutdowns passed. Ten notes and their JPEG references matched the source. The first forced stop does not count as a clean shutdown. The default command still runs two clean boots. The fault affected only the emulator. Independent sign-off and authorized physical tests remain open.
+
+## Switching signer policy on one data volume
+
+Run `bash tools/05-m7/policy-cycle` for three cold boots on one copy of the 0.3 data volume. The [record](../../05-review/policy-cycle.txt) shows that a diagnostic root with the sample public key could read a note and JPEG. The unmodified standard root returned `UNTRUSTED_SIGNER` without an application frame, handshake or read event. Both reads worked again after switching back. After each clean shutdown, fsck passed and all ten records and attachment references matched the initial export. The source digest stayed unchanged. The 18 independent reviews remain open.
