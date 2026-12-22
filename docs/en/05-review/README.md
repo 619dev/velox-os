@@ -114,3 +114,7 @@ Run `bash tools/05-m7/legacy cut`. The [three-boot record](../../05-review/legac
 ## Switching signer policy on one data volume
 
 Run `bash tools/05-m7/policy-cycle` for three cold boots on one copy of the 0.3 data volume. The [record](../../05-review/policy-cycle.txt) shows that a diagnostic root with the sample public key could read a note and JPEG. The unmodified standard root returned `UNTRUSTED_SIGNER` without an application frame, handshake or read event. Both reads worked again after switching back. After each clean shutdown, fsck passed and all ten records and attachment references matched the initial export. The source digest stayed unchanged. The 18 independent reviews remain open.
+
+## Forced stop after rejection and recovery across policies
+
+Run `bash tools/05-m7/policy-cycle cut`. On one copy of the 0.3 volume the diagnostic root read the note and JPEG. The standard root rejected the signer without a frame, handshake or successful read. QEMU was killed at that point. The diagnostic root replayed the ext4 journal and repeated both reads. Both clean shutdowns passed fsck and preserved ten records and attachment references. The [record](../../05-review/policy-cut.txt) covers the isolated rerun. Device services timed out during the first run alongside compilation. The three isolated boots did not reproduce the timeout. Its cause remains open, as do the 18 independent reviews.

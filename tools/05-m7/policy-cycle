@@ -1,8 +1,10 @@
 #!/bin/bash
 set -euo pipefail
+mode=${1:-clean}
+[[ $mode == clean || $mode == cut ]] || exit 2
 d=$(mktemp -d "$PWD/out/05m7/policy.XXXXXX")
 echo "$d"
-docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+docker run -e POLICY_MODE="$mode" --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
  -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
  -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/out/05m7/lab:/lab:ro" \
  -v "$PWD/out/03m7/lab/developer.json:/policy:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
