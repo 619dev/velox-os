@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-docker run --rm -i --network none -v "$PWD/tools:/tools:ro" \
+docker run -e M11="${1:-}" --rm -i --network none -v "$PWD/tools:/tools:ro" \
  -e PYTHONPATH=/tools/06-m3:/tools/06-m4:/tools/06-m6:/tools/06-m8 \
  velox-m10-tpm bash -es <<'LAB'
 mkdir /tmp/chip
@@ -24,4 +24,13 @@ kill -TERM "$chip"
 wait "$chip"
 start_chip
 python3 -B /tools/06-m10/simulator.py "$name" reopen
+if [ "$M11" = interruptions ]; then
+    python3 -B /tools/06-m11/nv_test.py "$name" faults
+    kill -KILL "$chip"
+    wait "$chip" || test "$?" = 137
+    unlink /tmp/tpm
+    unlink /tmp/tpm.ctrl
+    start_chip
+    python3 -B /tools/06-m11/nv_test.py "$name" reopen
+fi
 LAB

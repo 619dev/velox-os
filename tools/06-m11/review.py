@@ -1,0 +1,59 @@
+"""Check the standard candidate, interrupted publication and M11 boot records."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+from compare import validate
+from report import STEPS, require
+from kit import verify as verify_m10
+from manifest import receipt
+
+
+def verify(root):
+    docs = root / "docs"
+    lab = docs / "06-m11"
+    policy = docs / "05-review/policy-cut.txt"
+    normal = (docs / "05-review/policy-cycle.txt").read_text().splitlines()
+    require(policy.read_text().splitlines() == [
+        normal[0], "P05 2 standard UNTRUSTED_SIGNER, no read, forced stop",
+        "P05 3 journal replay complete", normal[2]], "legacy cut")
+    require((lab / "standard.txt").read_text().splitlines() == [
+        "M611 standard root verified, empty policies and no Notes fixtures",
+        "M611 1 standard signer denied fsck and data OK",
+        "M611 2 trusted read and closed fsck and data OK",
+        "M611 3 standard signer denied fsck and data OK"], "standard root")
+    require((lab / "nv.txt").read_text().splitlines() ==
+            (docs / "06-m10/swtpm.txt").read_text().splitlines() + [
+                "M611 saved restoring", "M611 replaced restoring", "M611 published consumed",
+                "M611 generation 2 verified after abrupt simulator restart"], "NV restart")
+    with (lab / "diagnostics.csv").open(newline="") as stream:
+        validate(list(csv.reader(stream)))
+    require((lab / "results.txt").read_text().splitlines() == STEPS, "signed recovery")
+    binaries = {}
+    for file in ("root.sha256", "binaries.sha256"):
+        for line in (lab / file).read_text().splitlines():
+            digest, name = line.split()
+            require(re.fullmatch("[a-f0-9]{64}", digest) and name not in binaries, "digest")
+            binaries[name] = digest
+    require(set(binaries) == {"standard.raw", "web-host", "power-view"}, "candidate hashes")
+    return binaries, [*sorted(lab.iterdir()), policy, docs / "06-m11.md", docs / "en/06-m11.md"]
+
+
+if __name__ == "__main__":
+    root = Path.cwd()
+    binaries, paths = verify(root)
+    if sys.argv[1:] == ["receipt"]:
+        summary, _, _ = verify_m10(root)
+        result = receipt(root.parent)
+        result.update(kind="velox-0.6-m11-source-review", fault_campaign=summary,
+                      fault_campaign_version="M10", tested_web_host_sha256=binaries["web-host"],
+                      tested_power_view_sha256=binaries["power-view"], included_power_view=False,
+                      standard_root_sha256=binaries["standard.raw"], included_standard_root=False,
+                      trusted_storage="swtpm only", physical_power_cut="pending")
+        print(json.dumps(result, indent=2))
+    else:
+        for path in paths:
+            print(hashlib.sha256(path.read_bytes()).hexdigest(), " " + str(path.relative_to(root)))

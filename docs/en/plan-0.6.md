@@ -4,6 +4,8 @@
 
 **[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** [M6](06-m6.md) covers offline recovery and the ARM64 boot handoff. [M7](06-m7.md) boots the restored volume and checks application reads. [M8](06-m8.md) adds persistent recovery across processes and replay checks. [M9](06-m9.md) covers isolated storage, guest cold boots and fault endurance. Physical validation remains open. Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 
+**[M11 closeout](06-m11.md)** adds a standard QEMU candidate and read-only board checks. Hardware sign-off remains open.
+
 **[M10 acceptance](06-m10.md)** separates QEMU, software TPM and hardware evidence. Physical validation is pending.
 
 ## M0 experiment
@@ -44,5 +46,6 @@ Recompute locally with `python3 tools/06-m0/inventory.py out/05m7/cycles out/05m
 | M8 persistent recovery | Restart after consecutive failures and reject stale checkpoints | Check boot inputs, D-Bus visibility and exported evidence. Keep physical board validation separate |
 | M9 candidate preparation | Separate trusted state and exercise cold boot, repeated faults and private D-Bus | Check evidence in a source archive. Keep physical board validation and approval open |
 | M10 candidate acceptance | Two-hour campaign, TPM NV checks and browser compatibility | Require physical power loss, board evidence and independent approval before release |
+| M11 candidate closeout | Standard browser build, orderly exit and interrupted NV publication | Verify physical power loss and board identity before approval |
 
 The experiment excludes physical device writes, flashing, production signing and publication.

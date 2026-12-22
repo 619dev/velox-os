@@ -1,0 +1,4 @@
+M611 standard root verified, empty policies and no Notes fixtures
+M611 1 standard signer denied fsck and data OK
+M611 2 trusted read and closed fsck and data OK
+M611 3 standard signer denied fsck and data OK

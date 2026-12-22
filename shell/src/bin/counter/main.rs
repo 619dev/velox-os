@@ -842,6 +842,9 @@ fn main() -> Result<()> {
         queue.flush()?;
         std::thread::sleep(Duration::from_millis(16));
     }
+    if let Some(web) = app.web.take() {
+        web.shutdown()?;
+    }
     top.destroy();
     x.destroy();
     surface.destroy();

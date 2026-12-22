@@ -429,6 +429,27 @@ fn browser(
     Ok((child, pipe))
 }
 
+fn close_browser(child: &mut std::process::Child, pipe: &mut Pipe) -> Result<()> {
+    // Keep both CDP descriptors alive until Chromium has finished shutting down.
+    pipe.send("Browser.close", json!({}))?;
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if !status.success() {
+                return Err("browser close failed".into());
+            }
+            eprintln!("W1 browser closed cleanly");
+            return Ok(());
+        }
+        if start.elapsed() >= Duration::from_secs(3) {
+            child.kill()?;
+            child.wait()?;
+            return Err("browser close timed out".into());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
     let package = if std::path::Path::new("/etc/velox-vapp").exists() {
         Some(package::Package::open(
@@ -473,7 +494,7 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
                 }
                 output.send(Update::Paint(s, pixels))?;
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return close_browser(&mut child, &mut pipe),
             Err(_) => {
                 if let Some(s) = &current {
                     pipe.pump(s)?;
@@ -517,6 +538,7 @@ fn engine(input: Receiver<Scene>, output: SyncSender<Update>) -> Result<()> {
     }
 }
 pub(super) struct Web {
+    worker: std::thread::JoinHandle<bool>,
     tx: SyncSender<Scene>,
     rx: Receiver<Update>,
     requested: Option<Scene>,
@@ -525,15 +547,46 @@ pub(super) struct Web {
     started: std::time::Instant,
 }
 impl Web {
+    pub(super) fn shutdown(self) -> Result<()> {
+        drop(self.tx);
+        // Drain the bounded queue so a pending frame cannot block shutdown.
+        let limit = std::time::Instant::now() + Duration::from_secs(4);
+        loop {
+            let remaining = limit.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                return Err("web worker shutdown timed out".into());
+            }
+            match self.rx.recv_timeout(remaining) {
+                Ok(_) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    while !self.worker.is_finished() {
+                        if std::time::Instant::now() >= limit {
+                            return Err("web worker shutdown timed out".into());
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    return match self.worker.join() {
+                        Ok(true) => Ok(()),
+                        _ => Err("web worker shutdown failed".into()),
+                    };
+                }
+                Err(_) => return Err("web worker shutdown timed out".into()),
+            }
+        }
+    }
+
     pub fn start() -> Self {
         let (tx, rx) = mpsc::sync_channel(1);
         let (out, events) = mpsc::sync_channel(2);
-        std::thread::spawn(move || {
-            if let Err(e) = engine(rx, out) {
-                eprintln!("W1 engine failure {e}")
+        let worker = std::thread::spawn(move || match engine(rx, out) {
+            Ok(()) => true,
+            Err(e) => {
+                eprintln!("W1 engine failure {e}");
+                false
             }
         });
         Self {
+            worker,
             tx,
             rx: events,
             requested: None,
@@ -712,9 +765,7 @@ pub(super) fn audit() -> Result<()> {
         break;
     }
     eprintln!("W1 isolation uid={uid} directory origin cache cookie device PASS");
-    child.kill()?;
-    child.wait()?;
-    Ok(())
+    close_browser(&mut child, &mut pipe)
 }
 
 #[cfg(test)]

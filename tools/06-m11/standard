@@ -1,0 +1,16 @@
+#!/bin/bash
+# Keep the pinned 0.5 image immutable. Only the second test copy trusts the fixture.
+set -euo pipefail
+web=${1:?absolute path from build standard}
+grep -qx browser-compat "$web/features"
+mkdir -p out/06m11
+d=$(mktemp -d "$PWD/out/06m11/standard.XXXXXX")
+echo "$d"
+docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+ -v "$web:/web:ro" -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7/a.sha256:/baseline:ro" \
+ -v "$PWD/out/03m7/lab/developer.json:/policy:ro" \
+ -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
+ -e VELOX_QMP=/work/control -e CASE=journey "$(cat out/05m6/builder.id)" \
+ bash /tools/06-m11/assemble >"$d/run.log" 2>&1
+grep '^M611 ' "$d/run.log"

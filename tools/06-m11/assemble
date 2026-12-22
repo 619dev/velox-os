@@ -1,0 +1,37 @@
+set -euo pipefail
+cd /work
+(cd /a && sha256sum -c /baseline)
+ln -s /a/Image .
+ln -s /a/initrd.img .
+sed '/^if case in (/,$d' /tools/03-m6/ui.py >driver.py
+cp --sparse=always /a/root.raw standard.raw
+lib=/usr/lib/velox
+debugfs -w -R "rm $lib/web-host" standard.raw
+for name in web-host power-view browser-passwd; do
+    src=/web/$name
+    mode=0100755
+    if [[ $name == browser-passwd ]]; then src=/tools/06-m9/$name; mode=0100644; fi
+    debugfs -w -R "write $src $lib/$name" standard.raw
+    debugfs -w -R "set_inode_field $lib/$name mode $mode" standard.raw
+    debugfs -R "cat $lib/$name" standard.raw | cmp - "$src"
+done
+for policy in release developer; do
+    debugfs -R "cat /etc/$policy.json" standard.raw | grep -Fx '{"keys":[],"installed":{}}'
+done
+for name in velox-notes-test velox-test.jpg; do
+    debugfs -R "stat /etc/$name" standard.raw 2>&1 | grep -F 'File not found'
+done
+e2fsck -fn standard.raw
+sha256sum standard.raw >/proof/root.sha256
+(cd /web && sha256sum web-host power-view) >/proof/binaries.sha256
+echo 'M611 standard root verified, empty policies and no Notes fixtures'
+cp --sparse=always standard.raw trusted.raw
+debugfs -w -R "rm /etc/developer.json" trusted.raw
+debugfs -w -R "write /policy /etc/developer.json" trusted.raw
+debugfs -R "cat /etc/developer.json" trusted.raw | cmp - /policy
+e2fsck -fn trusted.raw
+python3 -Bu /tools/06-m11/standard.py
+sha256sum -c /proof/root.sha256
+gzip -1n -c standard.raw >/proof/standard.raw.gz
+gzip -dc /proof/standard.raw.gz | sha256sum | cut -d" " -f1 >actual
+cut -d" " -f1 /proof/root.sha256 | cmp - actual

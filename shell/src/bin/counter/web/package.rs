@@ -74,8 +74,7 @@ pub(crate) fn trial(dir: PathBuf) -> Result<()> {
     pipe.pump(&s)?;
     if pipe.eval("window===top && document.readyState==='complete' && JSON.parse(window.veloxPort.hello('1.0')).capabilities.api===1 && document.body.childElementCount>0 && (!document.querySelector('#app')||document.querySelector('#app').childElementCount>0)")?!=true||pipe.broken{return Err("trial handshake".into())}
     pipe.render(&s)?;
-    child.kill()?;
-    child.wait()?;
+    close_browser(&mut child, &mut pipe)?;
     eprintln!("V4 trial verified document bridge frame");
     Ok(())
 }
