@@ -54,6 +54,8 @@ def main(phase):
     pins.write_text("".join(f"{record['files'][k]}  {k}\n"
                             for k in ("Image", "initrd.img", "board.dtb")))
     config = with_dtb(config, Path("."), pins).rstrip()
+    if os.getenv("ROOT_PIN") == "06-m13":
+        config = config.replace("systemd.log_target=console", "systemd.log_target=kmsg")
     if os.getenv("M12") != "stock":
         config += " systemd.wants=m5.service"
     config += " velox.checkpoint=" + record["marker"]

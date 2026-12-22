@@ -1,0 +1,11 @@
+PASS installed 0 A 1
+PASS installed 1 B 1
+PASS installed 2 A 2
+PASS installed 3 B 2
+PASS installed 4 A 3
+V4 ready volume= 6
+V5 files.read EXPIRED 9
+V5 files.read OK 5
+V5 storage.get NOT_FOREGROUND 4
+PASS pair private indexes and blobs
+PASS pair 1 exit=0

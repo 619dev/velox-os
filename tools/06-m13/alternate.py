@@ -66,29 +66,30 @@ def denied(n):
     raise RuntimeError("unexpected generation admitted")
 
 
-phase = sys.argv[4]
-if phase == "prepare":
-    stage(2)
-    active(2).ready(2)
-    stage(3)
-    denied(3)
-    print("M613 staged odd, uncommitted generation 3 denied")
-elif phase == "commit":
-    active(2).ready(2)
-    denied(3)
-    write("tpm2_nvincrement", COUNTER)
-    print("M613 restart retained generation 2, advanced counter")
-elif phase == "reuse":
-    active(3).ready(3)
-    denied(2)
-    stage(4)
-    active(3).ready(3)
-    denied(4)
-    write("tpm2_nvincrement", COUNTER)
-    print("M613 restart selected generation 3, reused even index")
-elif phase == "verify":
-    active(4).ready(4)
-    denied(3)
-    print("M613 restart selected generation 4, stale generation 3 denied")
-else:
-    raise ValueError("phase")
+if __name__ == "__main__":
+    phase = sys.argv[4]
+    if phase == "prepare":
+        stage(2)
+        active(2).ready(2)
+        stage(3)
+        denied(3)
+        print("M613 staged odd, uncommitted generation 3 denied")
+    elif phase == "commit":
+        active(2).ready(2)
+        denied(3)
+        write("tpm2_nvincrement", COUNTER)
+        print("M613 restart retained generation 2, advanced counter")
+    elif phase == "reuse":
+        active(3).ready(3)
+        denied(2)
+        stage(4)
+        active(3).ready(3)
+        denied(4)
+        write("tpm2_nvincrement", COUNTER)
+        print("M613 restart selected generation 3, reused even index")
+    elif phase == "verify":
+        active(4).ready(4)
+        denied(3)
+        print("M613 restart selected generation 4, stale generation 3 denied")
+    else:
+        raise ValueError("phase")

@@ -23,6 +23,20 @@ ExecStartPre=/usr/bin/systemctl restart velox-resource@camera
 ' tools/04-m7/inject >"$d/inject"
 sed -e "/^sha256sum -c SHA256SUMS/r $d/inject" \
     -e '/^if \[\[ \$CASE == pair ||/,/^fi$/d' -e 's/-eq 22/-eq 4/' tools/03-m7/boot >"$d/kit/boot"
+if [[ ${1:-} == ordered ]]; then
+    # Five A/B turns on an ordered diagnostic copy. The pinned lab stays read-only.
+    sed 's/range(3)/range(5)/' "$d/kit/dual.py" >"$d/dual"
+    mv "$d/dual" "$d/kit/dual.py"
+    sed 's/"A2"/"A3"/;s/"B1"/"B2"/' "$d/kit/volume.py" >"$d/volume"
+    mv "$d/volume" "$d/kit/volume.py"
+    {
+        echo 'mv root.raw standard.raw'
+        cat tools/06-m13/order
+        echo 'mv standard.raw root.raw'
+    } >"$d/order"
+    sed -e "/^sha256sum -c SHA256SUMS/r $d/order" -e 's/-eq 4$/-eq 6/;s/systemd.log_target=console/systemd.log_target=kmsg/' "$d/kit/boot" >"$d/boot"
+    mv "$d/boot" "$d/kit/boot"
+elif [[ $# != 0 ]]; then exit 2; fi
 docker run --rm --init --network none -e CASE=pair -e COUNT=1 \
   -v "$PWD/out/05m7/lab:/bundle:ro" -v "$PWD/out/03m7/pair2/media:/apps:ro" \
   -v "$d:/proof" "$(cat out/05m6/builder.id)" bash /proof/kit/boot >"$d/batch.log" 2>&1

@@ -28,9 +28,14 @@ def pins(revision):
     source = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=velox/", revision], cwd=ROOT)
     m13 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m13/root.sha256"],
                          cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
+    m14 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m14/clock.txt"],
+                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
+    version = "m14" if m14 else "m13" if m13 else "m12"
     return {name: value for value, name in data[:2]} | {
+        "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
+                  for name in ("da.txt", "clock.txt")] if m14 else [],
         "campaigns": show("docs/06-m13/summary.txt").splitlines()[1:] if m13 else [],
-        "kind": "velox-0.6-m13-source-review" if m13 else "velox-0.6-m12-source-review",
+        "kind": f"velox-0.6-{version}-source-review",
         "source.tar": hashlib.sha256(source).hexdigest(),
         "standard.raw": show("docs/06-m13/root.sha256" if m13 else "docs/06-m11/root.sha256").split()[0]}
 
@@ -54,7 +59,11 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        if receipt["kind"] == "velox-0.6-m13-source-review":
+        if receipt["kind"] == "velox-0.6-m14-source-review":
+            require(receipt["standard_root_version"] == "M13" and receipt["regression_version"] == "M14"
+                    and receipt["permission_turns"] == 5 and receipt["physical_reset_validation"] == "pending"
+                    and receipt["tpm_lockout_wait_seconds"] == expected["waits"], "M14 evidence")
+        if receipt["kind"] in ("velox-0.6-m13-source-review", "velox-0.6-m14-source-review"):
             require(receipt["physical_board"] == receipt["independent_approval"] == "pending"
                     and receipt["fault_campaign_version"] == "M13"
                     and [receipt["standard_boot_campaign"], receipt["fault_campaign"]] == expected["campaigns"]

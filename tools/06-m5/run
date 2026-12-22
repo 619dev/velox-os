@@ -10,7 +10,7 @@ if [[ $# == 2 && $2 == m13 ]]; then pin=06-m13; fi
 if [[ $# == 1 || $pin == 06-m13 ]]; then
     variant=a
     test -f "$1/standard.raw.gz"
-    extra=(-e M12=readback -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/$pin/root.sha256:/standard.sha256:ro")
+    extra=(-e ROOT_PIN="$pin" -e M12=readback -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/$pin/root.sha256:/standard.sha256:ro")
 elif [[ $# != 0 ]]; then exit 2; fi
 docker run ${extra[@]+"${extra[@]}"} --init --rm --network none -v "$proof:/proof" \
   -v "$PWD/tools:/src/tools:ro" -v "$PWD/services/devices/src:/src/services/devices/src:ro" \

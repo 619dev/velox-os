@@ -1,0 +1,9 @@
+suite,boot,services,timeouts
+stock,1,5,0
+stock,2,5,0
+readback,1,5,0
+readback,2,5,0
+trial,1,5,0
+trial,2,5,0
+trial,4,5,0
+trial,5,5,0

@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M14 · Pre-release checks](06-m14.md)
 - [M13 · Pre-release acceptance](06-m13.md)
 - [M12 · Release preparation](06-m12.md)
 - [M11 · Candidate closeout](06-m11.md)

@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "06-m11"))
 from board import bind, GuardedVault, select, Selector, read_nv
 from nv_guard import DEVICE
+from tpm_status import ensure_available
 from observe import observe
 
 COUNTER = "0x1500021"
@@ -25,6 +26,7 @@ def counter(name, transport):
             or "    friendly: ownerwrite|nt=0x1|authread|written\n" not in public
             or "  size: 8\n" not in public):
         raise ValueError("unexpected counter definition")
+    ensure_available(transport)
     raw = run("tpm2_nvread", "-s", "8")
     if len(raw) != 8:
         raise ValueError("short counter")

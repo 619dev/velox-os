@@ -136,3 +136,7 @@ Run `bash tools/06-m12/timing boot`, `bash tools/06-m12/timing journal` and `bas
 The 0.5 baseline stayed unchanged. A temporary copy received systemd ordering overrides. The quota remained 0.5 CPU after journald startup. All five first attempts timed out in the [baseline](../../05-review/quota.csv). With the [first ordering](../../05-review/ordered-first.csv), only battery timed out. Its start overlapped the login manager and other tasks. The [second ordering](../../05-review/ordered.csv) starts battery after the login manager, followed by sensor, audio, camera and network. All five first attempts succeeded. The longest individual interval was 4.79 seconds. Total readiness still depends on completing the sequence. The 12-second deadline, restart limits and watchdog remain unchanged. All 18 independent reviews remain open.
 
 Run `bash tools/06-m12/quota ordered` and pass the printed directory to `python3 -B tools/06-m12/quota_report.py DIR`. The test records first attempts and stops the disposable guest after collecting the results.
+
+## M14 permission regression
+
+The [ordered diagnostic copy](../../05-review/pair-ordered.txt) ran A/B/A/B/A across five package service restarts. Five reads succeeded, nine expired handles were rejected and four background storage requests were denied. Both private indexes and attachments matched. All 18 independent reviews remain open.

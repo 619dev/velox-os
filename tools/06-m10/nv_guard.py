@@ -11,6 +11,7 @@ for mod in ("06-m3", "06-m4", "06-m6", "06-m8"):
     sys.path.append(str(Path(__file__).resolve().parents[1] / mod))
 
 from vault import Vault
+from tpm_status import ensure_available
 
 INDEX = "0x1500020"
 DEVICE = "device:/dev/tpmrm0"
@@ -30,6 +31,7 @@ def read_nv(expected_name, transport=DEVICE, *, index=INDEX):
             or "  size: 32\n" not in public
             or "    friendly: ownerwrite|authread|written\n" not in public):
         raise ValueError("unexpected NV definition")
+    ensure_available(transport)
     value = read("tpm2_nvread", "-s", "32")
     if len(value) != 32:
         raise ValueError("invalid NV length")

@@ -60,10 +60,13 @@ def guest(n, root, append, event, ui, dtb=None):
     cut = event.endswith("-cut")
     try:
         if event == "lock-cut":
+            required = [b"desktop page=Locked", b"M65 B schema=2", b"V4 ready volume="]
+            if os.getenv("ROOT_PIN") == "06-m13":
+                required.append(b"systemd[1]: Started velox-resource@network.service")
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline and proc.poll() is None:
                 raw = log.read_bytes()
-                if all(t in raw for t in (b"desktop page=Locked", b"M65 B schema=2", b"V4 ready volume=")):
+                if all(t in raw for t in required):
                     break
                 time.sleep(.25)
             else:
@@ -94,6 +97,8 @@ def boot(n, slot, event, root=None, append=None, dtb=None, journal=None):
         append = ("console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait "
              "systemd.mask=serial-getty@ttyAMA0.service systemd.log_target=console "
              "systemd.unit=multi-user.target" + (" systemd.wants=m5.service" if slot == "B" else ""))
+    if os.getenv("ROOT_PIN") == "06-m13" and slot == "B":
+        append = append.replace("systemd.log_target=console", "systemd.log_target=kmsg")
     raw = guest(n, root or f"{slot}.raw", append, event, lab / "ui.py", dtb)
     if journal is None:
         journal = root is None and n in (2, 3)
