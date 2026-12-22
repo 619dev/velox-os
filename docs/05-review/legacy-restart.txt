@@ -1,0 +1,8 @@
+Image: OK
+initrd.img: OK
+root.raw: OK
+boot 1 denied, clean shutdown, fsck and legacy comparison OK
+boot 2 denied, clean shutdown, fsck and legacy comparison OK
+standard root, legacy volume, dev=true, apps=1
+open UNTRUSTED_SIGNER, zero app frames, handshakes, storage.get or files.read successes
+clean poweroff, fsck passed, 10 notes and JPEG references unchanged
