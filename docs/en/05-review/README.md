@@ -144,3 +144,7 @@ The [ordered diagnostic copy](../../05-review/pair-ordered.txt) ran A/B/A/B/A ac
 ## M15 local verification
 
 The [local checks](../../05-review/m15-checks.txt) matched all seven M7 inputs. Three SDK checks and 23 tests passed (7 verifier, 8 standard device service, 8 diagnostic device service). Run `python3 -B tools/05-m7/review.py out/05m7` and `bash tools/05-m7/permission-check`. All 18 independent decisions remain open.
+
+## M16 contract verification
+
+All seven local M7 inputs matched. Two isolated runs of `bash tools/05-m7/contract-check`'s generation, compilation and execution steps produced [matching digests](../../05-review/m16-contracts.sha256) for the [baseline manifest](../../05-m7/contracts.txt). All 18 independent reviews remain open.

@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m16
+d=$(mktemp -d "$PWD/out/06m16/regression.XXXXXX")
+echo "$d"
+bash tools/06-m13/regress "$1" m16 >"$d/full.txt"
+run=$(head -1 "$d/full.txt")
+cp "$run/regression.csv" "$d/"
+cp "$(head -1 "$run/trial.txt")/results.csv" "$d/trial.csv"
+python3 -B tools/06-m14/evidence.py "$run" >"$d/readiness.csv"
+bash tools/06-m16/reboot "$1" >"$d/connected.txt"
+bash tools/06-m16/missing "$1" >"$d/disconnected.txt"
+python3 -B tools/06-m16/records16.py "$(head -1 "$d/connected.txt")" \
+    "$(head -1 "$d/disconnected.txt")" >"$d/reboot.txt"
+cat "$d/reboot.txt"

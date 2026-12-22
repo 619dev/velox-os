@@ -54,7 +54,7 @@ def main(phase):
     pins.write_text("".join(f"{record['files'][k]}  {k}\n"
                             for k in ("Image", "initrd.img", "board.dtb")))
     config = with_dtb(config, Path("."), pins).rstrip()
-    if os.getenv("ROOT_PIN") == "06-m13":
+    if os.getenv("ROOT_PIN") in ("06-m13", "06-m16"):
         config = config.replace("systemd.log_target=console", "systemd.log_target=kmsg")
     if os.getenv("M12") != "stock":
         config += " systemd.wants=m5.service"
@@ -65,7 +65,7 @@ def main(phase):
     if os.getenv("M12") == "stock":
         from accept import guest
         trace = guest(n, "gpt.raw", config.split("APPEND ")[1],
-                      "deny-cut" if n == 1 else "deny", Path("/src/tools/06-m13/stock_ui.py" if os.getenv("ROOT_PIN") == "06-m13" else "/src/tools/05-m7/legacy_ui.py"), "board.dtb")
+                      "deny-cut" if n == 1 else "deny", Path("/src/tools/06-m13/stock_ui.py" if os.getenv("ROOT_PIN") in ("06-m13", "06-m16") else "/src/tools/05-m7/legacy_ui.py"), "board.dtb")
         assert b"V4 open UNTRUSTED_SIGNER" in trace and b"EXT4-fs (vda2): mounted filesystem" in trace
         assert not any(x in trace for x in (b"V4 application frame", b"W2 handshake",
                                            b"V5 storage.get OK", b"V5 files.read OK"))

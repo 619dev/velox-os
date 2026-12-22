@@ -1,0 +1,21 @@
+set -euo pipefail
+cd /work
+gzip -dc /source.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+install_file() {
+    debugfs -w -R "write /tools/06-m16/$1 $2" standard.raw
+    debugfs -R "cat $2" standard.raw | cmp - "/tools/06-m16/$1"
+}
+install_file gate.py /usr/lib/velox-reboot.py
+for unit in systemd-reboot.service reboot.target; do
+    dir=/etc/systemd/system/$unit.d
+    debugfs -w -R "mkdir $dir" standard.raw
+    install_file "${unit##*.}.conf" "$dir/50-velox.conf"
+done
+debugfs -R 'stat /usr/bin/python3.13' standard.raw | grep 'Type: regular'
+for name in developer release; do
+    debugfs -R "cat /etc/$name.json" standard.raw | grep -Fx '{"keys":[],"installed":{}}'
+done
+e2fsck -fn standard.raw
+sha256sum standard.raw >/proof/root.sha256
+gzip -1n -c standard.raw >/proof/standard.raw.gz

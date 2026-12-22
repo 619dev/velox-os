@@ -3,7 +3,7 @@ set -euo pipefail
 web=${1:?pass the build directory}
 variant=lab
 pin=06-m11
-if [[ ${3:-} == m13 ]]; then pin=06-m13; elif [[ $# -gt 2 ]]; then exit 2; fi
+if [[ ${3:-} == m16 ]]; then pin=06-m16; elif [[ ${3:-} == m13 ]]; then pin=06-m13; elif [[ $# -gt 2 ]]; then exit 2; fi
 mode=${2:-private}
 case "$mode" in
     stock|readback) variant=a; test -f "$web/standard.raw.gz" ;;

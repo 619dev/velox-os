@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m16
+d=$(mktemp -d "$PWD/out/06m16/standard.XXXXXX")
+echo "$d"
+docker run --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+ -v "$1/standard.raw.gz:/source.gz:ro" -v "$PWD/docs/06-m13/root.sha256:/baseline:ro" \
+ "$(cat out/05m6/builder.id)" bash /tools/06-m16/assemble >"$d/build.log" 2>&1
+cat "$d/root.sha256"

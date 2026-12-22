@@ -5,9 +5,9 @@ mkdir -p out/06m13
 d=$(mktemp -d "$PWD/out/06m13/regression.XXXXXX")
 echo "$d"
 for mode in stock readback; do
-    bash tools/06-m9/run "$1" "$mode" m13 >"$d/$mode.txt"
+    bash tools/06-m9/run "$1" "$mode" "${2:-m13}" >"$d/$mode.txt"
 done
-bash tools/06-m5/run "$1" m13 >"$d/trial.txt"
+bash tools/06-m5/run "$1" "${2:-m13}" >"$d/trial.txt"
 python3 -B tools/06-m12/regression.py "$(head -1 "$d/stock.txt")" \
  "$(head -1 "$d/readback.txt")" "$(head -1 "$d/trial.txt")" >"$d/regression.csv"
 cat "$d/regression.csv"

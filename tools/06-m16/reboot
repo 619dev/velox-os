@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m16
+d=$(mktemp -d "$PWD/out/06m16/reboot.XXXXXX")
+echo "$d"
+chip=$(docker run -d --network none -v /channel -v "$PWD/tools:/tools:ro" velox-m10-tpm bash /tools/06-m16/chip)
+cleanup() {
+    docker logs "$chip" >"$d/chip.log" 2>&1
+    docker rm -fv "$chip" >/dev/null
+}
+trap cleanup EXIT
+docker run --rm --network none --volumes-from "$chip" -v "$d:/proof" \
+ -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/06-m16/root.sha256:/baseline:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7/a.sha256:/bootlist:ro" \
+ "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+for i in {1..100}; do if [[ -S /channel/status ]]; then break; fi; sleep .1; done
+test -S /channel/status
+ln -s /a/Image .
+ln -s /a/initrd.img .
+head -2 /bootlist | sha256sum -c -
+gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+timeout 3900 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 \
+ -accel tcg -cpu cortex-a57 -smp 2 -m 2048 -nic none -monitor none -display none \
+ -kernel Image -initrd initrd.img -serial file:/proof/serial.log \
+ -drive if=none,id=root,file=standard.raw,format=raw,snapshot=on -device virtio-blk-pci,drive=root \
+ -device virtio-serial-pci -chardev socket,id=status,path=/channel/status \
+ -device virtserialport,chardev=status,name=org.velox.tpm-status \
+ -append "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.log_target=kmsg velox.tpm=required systemd.unit=kernel-command-line.target systemd.run=/usr/bin/true systemd.run_success_action=reboot"
+' >"$d/run.log" 2>&1
+test "$(docker wait "$chip")" = 0
+grep -E 'M616|reboot: Restarting system' "$d/serial.log"

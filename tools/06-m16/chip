@@ -1,0 +1,27 @@
+set -euo pipefail
+mkdir /tmp/chip
+export TPM2TOOLS_TCTI=swtpm:path=/tmp/tpm
+start() {
+    swtpm socket --tpm2 --tpmstate dir=/tmp/chip --ctrl type=unixio,path=/tmp/tpm.ctrl \
+        --server type=unixio,path=/tmp/tpm --flags not-need-init,startup-clear &
+    chip=$!
+    for i in {1..100}; do
+        if [[ -S /tmp/tpm && -S /tmp/tpm.ctrl ]]; then return; fi
+        sleep .02
+    done
+    exit 1
+}
+start
+tpm2_nvdefine 0x1500020 -C o -s 32 -a 'ownerwrite|authread'
+head -c 32 /dev/zero | tpm2_nvwrite 0x1500020 -C o -i -
+tpm2_nvread 0x1500020 >/dev/null
+kill -9 "$chip"
+wait "$chip" || test "$?" = 137
+unlink /tmp/tpm
+unlink /tmp/tpm.ctrl
+start
+tpm2_getcap properties-variable |grep TPM2_PT_LOCKOUT_COUNTER
+python3 -Bu /tools/06-m16/bridge.py /channel/status "$TPM2TOOLS_TCTI"
+tpm2_shutdown -c
+kill "$chip"
+wait "$chip"

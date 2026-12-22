@@ -1,0 +1,4 @@
+residual polls 93
+zero polls 2
+systemd reboot completed
+required TPM missing, reboot blocked

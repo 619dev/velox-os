@@ -144,3 +144,7 @@ CPU 受限能复现同类超时。原批次缺少配额统计，不能确定唯�
 ## M15 本地复验
 
 [本轮记录](m15-checks.txt)显示 M7 七件交付物摘要一致。SDK 三项检查通过，验证器 7 项、普通版和诊断版设备服务各 8 项测试通过。复验命令为 `python3 -B tools/05-m7/review.py out/05m7` 和 `bash tools/05-m7/permission-check`。18 项独立评审仍待完成。
+
+## M16 契约复验
+
+本地 M7 七件交付物摘要均一致。运行 `bash tools/05-m7/contract-check`，在两个隔离目录分别生成、编译并执行契约测试。[两份清单摘要](m16-contracts.sha256)均与[原始清单](../05-m7/contracts.txt)一致。18 项独立评审仍待完成。
