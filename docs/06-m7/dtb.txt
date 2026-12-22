@@ -1,0 +1,2 @@
+  FDT /board.dtb
+ARM64 Image and initrd digests, generated QEMU DTB digest and header verified

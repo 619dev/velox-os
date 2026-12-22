@@ -1,0 +1,14 @@
+#!/bin/bash
+# Exercise only the optional FDT handoff. No firmware execution or device writes.
+set -euo pipefail
+docker run --rm --network none -v "$PWD/tools:/tools:ro" \
+ -v "$PWD/out/05m7/lab:/lab:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
+ -e PYTHONPATH=/tools/06-m6:/tools/06-m7 "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+cp /lab/{Image,initrd.img} .
+qemu-system-aarch64 -machine virt-9.2,gic-version=3,dumpdtb=board.dtb -cpu cortex-a57 \
+    -smp 2 -m 3072 -nodefaults -display none -nic none -accel tcg
+head -2 /baseline/lab.sha256 >pins
+sha256sum board.dtb >>pins
+python3 -B -c "from handoff import with_dtb, Path; print(with_dtb(\"  APPEND test\", Path.cwd(), Path(\"pins\")))" | grep -F "FDT /board.dtb"
+echo "ARM64 Image and initrd digests, generated QEMU DTB digest and header verified"'

@@ -1,0 +1,12 @@
+M65 rejected Signature
+M67 signed B verified
+M67 partial-v2 SIGKILL, original intact, retry verified
+M67 boot 1 B GPT verified
+M67 readback 1 v2, note, JPEG, shutdown, fsck OK
+M67 checkpoint bytes 458884
+M67 damaged state rejected
+M67 delta restored byte-identically
+M67 confirmed B repaired
+M67 boot 2 B GPT verified
+M67 readback 2 v2, note, JPEG, shutdown, fsck OK
+M67 PASS

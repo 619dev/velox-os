@@ -13,6 +13,11 @@ sha256sum -c /old/SHA256SUMS
 mv root.raw A.raw
 cp --sparse=always /new/root.raw root.raw
 sha256sum -c /baseline
+reader=$lab/reader.py
+if [[ ${1:-} == m7 ]]; then
+    cat "$reader" /src/tools/06-m7/checkpoint.py > /work/reader.py
+    reader=/work/reader.py
+fi
 touch notes-test
 cat >m5.service <<'UNIT'
 [Unit]
@@ -28,7 +33,7 @@ UNIT
  echo 'rm /etc/developer.json'
  echo 'write /old/developer.json /etc/developer.json'
  echo 'write m5.service /etc/systemd/system/m5.service'
- echo "write $lab/reader.py /reader.py"
+ echo "write $reader /reader.py"
 } | debugfs -w -f - root.raw
 debugfs -R 'cat /etc/developer.json' root.raw |cmp - /old/developer.json
 e2fsck -fn root.raw
@@ -38,4 +43,9 @@ sed '/^if case in ("react"/,$d' /src/tools/03-m6/ui.py >driver.py
 export PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/m3
 export VELOX_QMP=/work/control CASE=journey
 qemu-system-aarch64 --version
-python3 -Bu "$lab/accept.py"
+if [[ ${1:-} == m7 ]]; then
+    export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m6
+    python3 -Bu /src/tools/06-m7/integration.py
+else
+    python3 -Bu "$lab/accept.py"
+fi
