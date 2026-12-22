@@ -4,11 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 
 from compare import validate
 from report import STEPS, require
-from kit import verify as verify_m10
 from manifest import receipt
 
 
@@ -46,6 +46,7 @@ if __name__ == "__main__":
     root = Path.cwd()
     binaries, paths = verify(root)
     if sys.argv[1:] == ["receipt"]:
+        verify_m10 = runpy.run_path(str(root / "tools/06-m10/kit.py"))["verify"]
         summary, _, _ = verify_m10(root)
         result = receipt(root.parent)
         result.update(kind="velox-0.6-m11-source-review", fault_campaign=summary,
