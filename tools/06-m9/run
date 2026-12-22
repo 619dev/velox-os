@@ -2,6 +2,11 @@
 set -euo pipefail
 web=${1:?pass the build directory}
 test -x "$web/web-host"
+extra=()
+if [[ ${2:-} == compat ]]; then
+    test -x "$web/power-view"
+    extra=(-e M10=1 -v "$web/power-view:/power-view:ro")
+fi
 mkdir -p out/06m9
 d=$(mktemp -d "$PWD/out/06m9/run.XXXXXX")
 anchor=$(mktemp -d "$PWD/out/06m9/anchor.XXXXXX")
@@ -15,7 +20,7 @@ common=(--init --rm --network none --volumes-from "$holder" -v "$d:/proof"
  -e PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/06-m5:/src/tools/06-m8:/src/tools/06-m6:/src/tools/06-m7:/src/tools/m3
  -e VELOX_QMP=/work/control -e CASE=journey -w /work)
 {
-docker run "${common[@]}" -v "$anchor:/authority" -v "$web/web-host:/web-host:ro" \
+docker run "${common[@]}" ${extra[@]+"${extra[@]}"} -v "$anchor:/authority" -v "$web/web-host:/web-host:ro" \
  -v "$PWD/services/devices/src:/src/services/devices/src:ro" \
  -v "$PWD/out/03m3/vendor:/src/out/03m3/vendor:ro" \
  -v "$PWD/out/03m7/lab:/old:ro" -v "$PWD/out/05m7/lab:/new:ro" \

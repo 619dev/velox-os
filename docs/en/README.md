@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M10 · Release candidate acceptance](06-m10.md)
 - [M9 · Release candidate preparation and cold boot](06-m9.md)
 - [M8 · Persistent recovery and delivery checks](06-m8.md)
 - [M7 · Integrated recovery and application readback](06-m7.md)

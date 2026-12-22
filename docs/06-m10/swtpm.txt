@@ -1,0 +1,3 @@
+nv-index: 0x1500020
+swtpm NV verified restore and readback, denied two unpublished transitions, replay and changed head
+swtpm restart retained NV and verified recovered data in a new process

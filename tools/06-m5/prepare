@@ -34,6 +34,10 @@ UNIT
 {
  if [[ ${1:-} == m9 ]]; then
      echo 'write /src/tools/06-m9/browser-passwd /usr/lib/velox/browser-passwd'
+     if [[ ${M10:-} == 1 ]]; then
+         echo 'write /power-view /usr/lib/velox/power-view'
+         echo 'set_inode_field /usr/lib/velox/power-view mode 0100755'
+     fi
      echo 'rm /usr/lib/velox/web-host'
      echo 'write /web-host /usr/lib/velox/web-host'
      echo 'set_inode_field /usr/lib/velox/web-host mode 0100755'
@@ -53,6 +57,9 @@ export PYTHONPATH=/work:/src/tools/06-m3:/src/tools/06-m4:/src/tools/m3
 export VELOX_QMP=/work/control CASE=journey
 qemu-system-aarch64 --version
 if [[ ${1:-} == m9 ]]; then
+    if [[ ${M10:-} == 1 ]]; then
+        debugfs -R 'cat /usr/lib/velox/power-view' incoming.raw | cmp - /power-view
+    fi
     debugfs -R 'cat /usr/lib/velox/web-host' incoming.raw | cmp - /web-host
     export PYTHONPATH=$PYTHONPATH:$lab:/src/tools/06-m8:/src/tools/06-m6:/src/tools/06-m7
     python3 -Bu /src/tools/06-m9/cycle.py prepare

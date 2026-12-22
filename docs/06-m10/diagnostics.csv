@@ -1,0 +1,5 @@
+boot,system_socket,address_parse,name_owner,power_properties,other,cpuinfo,absent,cpu_lists
+M9-1,0,0,0,1,0,2,0,0
+M9-2,0,0,0,1,0,2,0,0
+M10-1,0,0,0,0,0,0,1,1
+M10-2,0,0,0,0,0,0,1,1

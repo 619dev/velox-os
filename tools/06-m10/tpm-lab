@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+docker run --rm -i --network none -v "$PWD/tools:/tools:ro" \
+ -e PYTHONPATH=/tools/06-m3:/tools/06-m4:/tools/06-m6:/tools/06-m8 \
+ velox-m10-tpm bash -es <<'LAB'
+mkdir /tmp/chip
+start_chip() {
+    swtpm socket --tpm2 --tpmstate dir=/tmp/chip --ctrl type=unixio,path=/tmp/tpm.ctrl --server type=unixio,path=/tmp/tpm --flags not-need-init,startup-clear &
+    chip=$!
+    for i in {1..100}; do
+        if [ -S /tmp/tpm ] && [ -S /tmp/tpm.ctrl ]; then return; fi
+        sleep .02
+    done
+    exit 1
+}
+start_chip
+export TPM2TOOLS_TCTI=swtpm:path=/tmp/tpm
+tpm2_nvdefine 0x1500020 -C o -s 32 -a 'ownerwrite|authread'
+head -c32 /dev/zero | tpm2_nvwrite 0x1500020 -C o -i -
+name=$(tpm2_nvreadpublic 0x1500020 | awk '/^  name: / { print $2 }')
+python3 -B /tools/06-m10/simulator.py "$name"
+tpm2_shutdown -c
+kill -TERM "$chip"
+wait "$chip"
+start_chip
+python3 -B /tools/06-m10/simulator.py "$name" reopen
+LAB

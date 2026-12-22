@@ -1,0 +1,10 @@
+query() {
+    /work/dbus-send "$1" --print-reply --reply-timeout=3000 --dest=org.freedesktop.UPower \
+        /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.DBus.Properties.GetAll "string:$2"
+}
+query --system org.freedesktop.UPower.Device
+if query --system org.example.NotAllowed 2>/tmp/unsupported; then exit 1; fi
+grep -q 'UnknownInterface' /tmp/unsupported
+if query --session org.freedesktop.UPower.Device 2>/tmp/session; then exit 1; fi
+if /work/dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.RequestName string:org.example.Denied uint32:0 2>/tmp/own; then exit 1; fi
+grep -q 'AccessDenied' /tmp/own

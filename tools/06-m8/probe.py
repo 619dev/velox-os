@@ -12,6 +12,9 @@ for _ in range(180):
         except OSError:
             continue
         print("M68 chromium socket", int(status), "session address", int(session), flush=True)
+        cpu = proc / "root/sys/devices/system/cpu"
+        if cpu.is_dir():
+            print("M610 cpu files", ",".join(sorted(p.name for p in cpu.iterdir())), flush=True)
         raise SystemExit
     time.sleep(.25)
 print("M68 chromium visibility unknown", flush=True)

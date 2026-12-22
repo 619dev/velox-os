@@ -1,7 +1,9 @@
 #!/bin/bash
 # Disposable offline reproducer. Account table changes affect only this container.
 set -euo pipefail
-docker run --init --rm --network none -v "$PWD/out/05m7/lab:/lab:ro" \
+mode=${1:-private}
+[[ $mode == private || $mode == compat ]] || exit 2
+docker run -e MODE="$mode" -v "$PWD/tools/06-m10:/m10:ro" --init --rm --network none -v "$PWD/out/05m7/lab:/lab:ro" \
  -v "$PWD/docs/05-m7:/baseline:ro" -v "$PWD/tools/06-m9/browser-passwd:/minimal:ro" \
  -v "$PWD/shell/src/bin/counter/web/private-bus.sh:/bus:ro" \
  "$(cat out/05m6/builder.id)" bash -ec '
@@ -32,4 +34,13 @@ setpriv --reuid 61008 --regid 61008 --clear-groups sh probe >after 2>&1
 test "$(grep -c ^method after)" = 2
 echo "private account table, UID 61008, session and system ListNames succeeded"
 test "$(grep -c org.freedesktop.DBus.Error.AccessDenied after)" = 2
-echo "both private buses refused service name ownership"'
+echo "both private buses refused service name ownership"
+if [[ $MODE == compat ]]; then
+    gcc -Wall -Wextra -Werror -O2 /m10/power-view.c -o /work/power-view $(pkg-config --cflags --libs gio-2.0)
+    echo power_view=1 >compat
+    sed "s|/usr/lib/velox/power-view|/work/power-view|" probe >>compat
+    cat /m10/probe-power >>compat
+    setpriv --reuid 61008 --regid 61008 --clear-groups sh compat >responses
+    grep -q "boolean false" responses
+    echo "private system GetAll reports absent, invalid queries denied"
+fi'

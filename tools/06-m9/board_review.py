@@ -12,7 +12,7 @@ def one(pattern, text):
     return matches[0]
 
 
-def review(model, partuuid, root, logs):
+def review(model, partuuid, root, logs, *, power_cut=False):
     if (not model.strip() or model != model.strip() or not UUID(partuuid).int
             or re.search(r"qemu|linux,dummy-virt|virt-9\.", model, re.I)
             or not re.fullmatch(r"(?:mmcblk\d+p\d+|nvme\d+n\d+p\d+|sd[a-z]+\d+)", root)):
@@ -29,7 +29,14 @@ def review(model, partuuid, root, logs):
             raise ValueError("root mismatch")
         events = ["Linux version ", "Machine model: ", "Kernel command line: ",
                   f"EXT4-fs ({root}): mounted filesystem", "V4 ready volume=", "desktop page=Locked"]
-        if n:
+        if power_cut:
+            if "reboot: Restarting system" in log or (not n and "reboot: Power down" in log):
+                raise ValueError("unexpected orderly restart or shutdown")
+            events.insert(-1, "M67 checkpoint verified")
+            events += ["V5 storage.get OK", "V5 files.read OK"]
+            if n:
+                events.append("reboot: Power down")
+        elif n:
             events += ["V5 storage.get OK", "V5 files.read OK", "reboot: Power down"]
         else:
             if "reboot: Power down" in log:
