@@ -1,0 +1,12 @@
+# Apply only to the disposable standard.raw copy.
+previous=systemd-logind.service
+for unit in velox-device@battery.service velox-device@sensor.service velox-resource@audio.service velox-resource@camera.service velox-resource@network.service; do
+    dir=/etc/systemd/system/$unit.d
+    printf '[Unit]\nAfter=%s\n' "$previous" >order.conf
+    if ! debugfs -R "stat $dir" standard.raw 2>&1 | grep -q 'Type: directory'; then
+        debugfs -w -R "mkdir $dir" standard.raw
+    fi
+    debugfs -w -R "write order.conf $dir/20-startup.conf" standard.raw
+    debugfs -R "cat $dir/20-startup.conf" standard.raw | cmp - order.conf
+    previous=$unit
+done

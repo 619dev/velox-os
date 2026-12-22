@@ -1,0 +1,11 @@
+set -euo pipefail
+cd /work
+gzip -dc /source.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+source /tools/06-m13/order
+for name in developer release; do
+    debugfs -R "cat /etc/$name.json" standard.raw | grep -Fx '{"keys":[],"installed":{}}'
+done
+e2fsck -fn standard.raw
+sha256sum standard.raw >/proof/root.sha256
+gzip -1n -c standard.raw >/proof/standard.raw.gz

@@ -26,9 +26,13 @@ def pins(revision):
         return subprocess.check_output(["git", "show", revision + ":" + path], cwd=ROOT).decode()
     data = [line.split() for line in show("docs/05-m7/a.sha256").splitlines()]
     source = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=velox/", revision], cwd=ROOT)
+    m13 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m13/root.sha256"],
+                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
     return {name: value for value, name in data[:2]} | {
+        "campaigns": show("docs/06-m13/summary.txt").splitlines()[1:] if m13 else [],
+        "kind": "velox-0.6-m13-source-review" if m13 else "velox-0.6-m12-source-review",
         "source.tar": hashlib.sha256(source).hexdigest(),
-        "standard.raw": show("docs/06-m11/root.sha256").split()[0]}
+        "standard.raw": show("docs/06-m13/root.sha256" if m13 else "docs/06-m11/root.sha256").split()[0]}
 
 
 def verify(path, revision, expected):
@@ -46,10 +50,15 @@ def verify(path, revision, expected):
 
         require(small("REVISION").strip() == revision, "wrong revision")
         receipt = json.loads(small("RC-CHECKS.json"))
-        require(receipt["revision"] == revision and receipt["kind"] == "velox-0.6-m12-source-review"
+        require(receipt["revision"] == revision and receipt["kind"] == expected.get("kind", "velox-0.6-m12-source-review")
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
+        if receipt["kind"] == "velox-0.6-m13-source-review":
+            require(receipt["physical_board"] == receipt["independent_approval"] == "pending"
+                    and receipt["fault_campaign_version"] == "M13"
+                    and [receipt["standard_boot_campaign"], receipt["fault_campaign"]] == expected["campaigns"]
+                    and receipt["regression_boot_count"] == 10, "preflight evidence")
         sums = [line.split() for line in small("SHA256SUMS").splitlines()]
         require([name for _, name in sums] == list(FILES[3:-1]), "source manifest")
         for value, name in sums:

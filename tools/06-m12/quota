@@ -1,6 +1,13 @@
 #!/bin/bash
 # Restrict only the disposable QEMU process group, never the host.
 set -euo pipefail
+variant=${1:-baseline}
+case "$variant" in
+    baseline|ordered) image=() ;;
+    m13) test -f "$2/standard.raw.gz"
+         image=(-v "$2/standard.raw.gz:/candidate.gz:ro" -v "$PWD/docs/06-m13/root.sha256:/pin:ro") ;;
+    *) exit 2 ;;
+esac
 mkdir -p out/06m12
 d=$(mktemp -d "$PWD/out/06m12/quota.XXXXXX")
 echo "$d"
@@ -8,7 +15,7 @@ for name in control constrained; do
     mkdir "$d/$name"
     extra=()
     if [[ $name == constrained ]]; then extra=(--cidfile "$d/constrained/id"); fi
-    docker run --init --rm --network none ${extra[@]+"${extra[@]}"} -v "$d/$name:/proof" -v "$PWD/tools:/tools:ro" \
+    docker run -e VARIANT="$variant" ${image[@]+"${image[@]}"} --init --rm --network none ${extra[@]+"${extra[@]}"} -v "$d/$name:/proof" -v "$PWD/tools:/tools:ro" \
       -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" -v "$PWD/out/05m7/a:/a:ro" \
       -v "$PWD/docs/05-m7:/baseline:ro" -e VELOX_QMP=/work/control \
       -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
@@ -17,6 +24,16 @@ for name in control constrained; do
       (cd /a && sha256sum -c /baseline/a.sha256)
       ln -s /a/Image .
       ln -s /a/initrd.img .
+      if [[ $VARIANT == ordered ]]; then
+          cp --sparse=always /a/root.raw standard.raw
+          source /tools/06-m13/order
+          e2fsck -fn standard.raw
+      elif [[ $VARIANT == m13 ]]; then
+          gzip -dc /candidate.gz | dd bs=1M conv=sparse status=none of=standard.raw
+          sha256sum -c /pin
+      else
+          ln -s /a/root.raw standard.raw
+      fi
       python3 -Bu /tools/06-m12/quota.py
       cat /sys/fs/cgroup/cpu.max
       cat /sys/fs/cgroup/cpu.stat' >"$d/$name/run.log" 2>&1 &

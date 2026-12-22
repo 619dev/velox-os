@@ -130,3 +130,9 @@ M12 在同一个已校验的普通版根盘上分两组各冷启动三次，中�
 CPU 受限能复现同类超时。原批次缺少配额统计，不能确定唯一原因。正式回归将编译与启动错开，B 槽发现启动超时即判失败，重启成功不能覆盖首次失败。保留原有启动和看门狗期限。18 项独立评审仍待完成。
 
 依次运行 `bash tools/06-m12/timing boot`、`bash tools/06-m12/timing journal`、`bash tools/06-m12/quota`。前两批输出目录分别交给 `python3 -B tools/06-m12/startup.py DIR`，最后一批使用 `python3 -B tools/06-m12/quota_report.py DIR`。
+
+## 受限 CPU 下的启动排序复验
+
+保留 0.5 基准根盘，给临时副本加入 systemd 排序配置，仍用 journald 启动后限制到 0.5 CPU 的方法。五项服务在[原始对照](quota.csv)中首次启动均超时。[第一版排序](ordered-first.csv)将超时降为电池一项。它与登录管理器等任务重叠。将电池排到登录管理器之后，再依次启动传感器、音频、相机、网络，[第二版](ordered.csv)五项首次启动均成功，最慢 4.79 秒。五项全部启动需等待整个序列，单项时长不代表总启动时间。没有放宽 12 秒期限、重启次数或看门狗。18 项独立评审仍待完成。
+
+运行 `bash tools/06-m12/quota ordered`，将打印的目录传给 `python3 -B tools/06-m12/quota_report.py DIR`。只统计首次启动，取得结果后停止一次性客体。

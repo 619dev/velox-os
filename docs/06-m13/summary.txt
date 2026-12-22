@@ -1,0 +1,3 @@
+7220.664 seconds through last cut, 148 forced stops, 148 journal replays, 149 signer denials, final clean shutdown and fsck
+7240.200 seconds through last cut, 146 forced stops, 146 journal replays, 147 signer denials, final clean shutdown and fsck
+7200.397 seconds, 7186 generations, 43116 SIGKILL, 14372 replay denials

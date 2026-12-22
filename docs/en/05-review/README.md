@@ -130,3 +130,9 @@ In a [separate CPU quota comparison](../../05-review/quota.csv), all five first 
 CPU constraints reproduced the failure pattern. The original run lacked quota telemetry, so its sole cause remains uncertain. Release regression separates compilation from boot and fails any B startup timeout even after a successful restart. Startup and watchdog deadlines remain unchanged. The 18 independent reviews remain open.
 
 Run `bash tools/06-m12/timing boot`, `bash tools/06-m12/timing journal` and `bash tools/06-m12/quota` in sequence. Pass each of the first two directories to `python3 -B tools/06-m12/startup.py DIR` and the last to `python3 -B tools/06-m12/quota_report.py DIR`.
+
+## Ordered startup under CPU constraints
+
+The 0.5 baseline stayed unchanged. A temporary copy received systemd ordering overrides. The quota remained 0.5 CPU after journald startup. All five first attempts timed out in the [baseline](../../05-review/quota.csv). With the [first ordering](../../05-review/ordered-first.csv), only battery timed out. Its start overlapped the login manager and other tasks. The [second ordering](../../05-review/ordered.csv) starts battery after the login manager, followed by sensor, audio, camera and network. All five first attempts succeeded. The longest individual interval was 4.79 seconds. Total readiness still depends on completing the sequence. The 12-second deadline, restart limits and watchdog remain unchanged. All 18 independent reviews remain open.
+
+Run `bash tools/06-m12/quota ordered` and pass the printed directory to `python3 -B tools/06-m12/quota_report.py DIR`. The test records first attempts and stops the disposable guest after collecting the results.

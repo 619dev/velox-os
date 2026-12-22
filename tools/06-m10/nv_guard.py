@@ -16,9 +16,12 @@ INDEX = "0x1500020"
 DEVICE = "device:/dev/tpmrm0"
 
 
-def read_nv(expected_name, transport=DEVICE):
+def read_nv(expected_name, transport=DEVICE, *, index=INDEX):
+    if index not in (INDEX, "0x1500022"):
+        raise ValueError("unexpected digest index")
+
     def read(command, *options):
-        return subprocess.run([command, "-T", transport, *options, INDEX], stdout=subprocess.PIPE,
+        return subprocess.run([command, "-T", transport, *options, index], stdout=subprocess.PIPE,
                               check=True, timeout=10).stdout
 
     public = read("tpm2_nvreadpublic").decode()

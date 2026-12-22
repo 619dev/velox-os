@@ -1,0 +1,11 @@
+case,service,start_s,result_s,elapsed_s,first_result,throttled_periods
+control,battery,36.256375,39.151189,2.894814,started,0
+control,sensor,39.334485,40.045071,0.710586,started,0
+control,audio,40.405561,41.172678,0.767117,started,0
+control,camera,41.266704,41.809965,0.543261,started,0
+control,network,41.936664,42.550728,0.614064,started,0
+constrained,battery,63.675181,71.854546,8.179365,timeout,837
+constrained,sensor,77.978419,82.857058,4.878639,started,837
+constrained,audio,83.576767,89.776537,6.199770,started,837
+constrained,camera,90.186000,94.773326,4.587326,started,837
+constrained,network,95.081327,100.162063,5.080736,started,837

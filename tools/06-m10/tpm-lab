@@ -3,6 +3,7 @@ set -euo pipefail
 docker run -e M11="${1:-}" --rm -i --network none -v "$PWD/tools:/tools:ro" \
  -e PYTHONPATH=/tools/06-m3:/tools/06-m4:/tools/06-m6:/tools/06-m8 \
  velox-m10-tpm bash -es <<'LAB'
+
 mkdir /tmp/chip
 start_chip() {
     swtpm socket --tpm2 --tpmstate dir=/tmp/chip --ctrl type=unixio,path=/tmp/tpm.ctrl --server type=unixio,path=/tmp/tpm --flags not-need-init,startup-clear &
@@ -18,34 +19,61 @@ export TPM2TOOLS_TCTI=swtpm:path=/tmp/tpm
 tpm2_nvdefine 0x1500020 -C o -s 32 -a 'ownerwrite|authread'
 head -c32 /dev/zero | tpm2_nvwrite 0x1500020 -C o -i -
 name=$(tpm2_nvreadpublic 0x1500020 | awk '/^  name: / { print $2 }')
-python3 -B /tools/06-m10/simulator.py "$name"
-tpm2_shutdown -c
-kill -TERM "$chip"
-wait "$chip"
-start_chip
-python3 -B /tools/06-m10/simulator.py "$name" reopen
-if [[ $M11 == interruptions || $M11 == counter ]]; then
-    cp /tmp/trust/head /tmp/trust/generation-one
-    python3 -B /tools/06-m11/nv_test.py "$name" faults
-    kill -KILL "$chip"
-    wait "$chip" || test "$?" = 137
-    unlink /tmp/tpm
-    unlink /tmp/tpm.ctrl
+if [[ $M11 != alternating ]]; then
+    python3 -B /tools/06-m10/simulator.py "$name"
+    tpm2_shutdown -c
+    kill -TERM "$chip"
+    wait "$chip"
     start_chip
-    python3 -B /tools/06-m11/nv_test.py "$name" reopen
-fi
-if [[ $M11 == counter ]]; then
+    python3 -B /tools/06-m10/simulator.py "$name" reopen
+    if [[ $M11 == interruptions || $M11 == counter ]]; then
+        cp /tmp/trust/head /tmp/trust/generation-one
+        python3 -B /tools/06-m11/nv_test.py "$name" faults
+        kill -KILL "$chip"
+        wait "$chip" || test "$?" = 137
+        unlink /tmp/tpm
+        unlink /tmp/tpm.ctrl
+        start_chip
+        python3 -B /tools/06-m11/nv_test.py "$name" reopen
+    fi
+    if [[ $M11 == counter ]]; then
+        tpm2_nvdefine 0x1500021 -C o -s 8 -a 'ownerwrite|authread|nt=counter'
+        tpm2_nvincrement 0x1500021 -C o
+        count=$(tpm2_nvreadpublic 0x1500021 | awk '/^  name: / { print $2 }')
+        python3 -B /tools/06-m12/counter_test.py "$name" "$count" lag
+        tpm2_nvincrement 0x1500021 -C o
+        python3 -B /tools/06-m12/counter_test.py "$name" "$count" rollback
+        kill -KILL "$chip"
+        wait "$chip" || test "$?" = 137
+        unlink /tmp/tpm
+        unlink /tmp/tpm.ctrl
+        start_chip
+        python3 -B /tools/06-m12/counter_test.py "$name" "$count" reopen
+    fi
+else
     tpm2_nvdefine 0x1500021 -C o -s 8 -a 'ownerwrite|authread|nt=counter'
     tpm2_nvincrement 0x1500021 -C o
-    count=$(tpm2_nvreadpublic 0x1500021 | awk '/^  name: / { print $2 }')
-    python3 -B /tools/06-m12/counter_test.py "$name" "$count" lag
     tpm2_nvincrement 0x1500021 -C o
-    python3 -B /tools/06-m12/counter_test.py "$name" "$count" rollback
-    kill -KILL "$chip"
-    wait "$chip" || test "$?" = 137
-    unlink /tmp/tpm
-    unlink /tmp/tpm.ctrl
-    start_chip
-    python3 -B /tools/06-m12/counter_test.py "$name" "$count" reopen
+    count=$(tpm2_nvreadpublic 0x1500021 | awk '/^  name: / { print $2 }')
+    tpm2_nvdefine 0x1500022 -C o -s 32 -a 'ownerwrite|authread'
+    head -c32 /dev/zero | tpm2_nvwrite 0x1500022 -C o -i -
+    odd=$(tpm2_nvreadpublic 0x1500022 | awk '/^  name: / { print $2 }')
+    for phase in prepare commit reuse verify; do
+        python3 -B /tools/06-m13/alternate.py "$name" "$count" "$odd" "$phase"
+        if [[ $phase != verify ]]; then
+            if [[ $phase == reuse ]]; then
+                tpm2_shutdown -c
+                kill -TERM "$chip"
+                wait "$chip"
+            else
+                kill -KILL "$chip"
+                wait "$chip" || test "$?" = 137
+            fi
+            for socket in /tmp/tpm /tmp/tpm.ctrl; do
+                if [[ -S $socket ]]; then unlink "$socket"; fi
+            done
+            start_chip
+        fi
+    done
 fi
 LAB

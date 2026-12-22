@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m13
+d=$(mktemp -d "$PWD/out/06m13/boots.XXXXXX")
+echo "$d"
+docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
+ -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/06-m13/root.sha256:/baseline:ro" \
+ -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" -v "$PWD/out/05m7/a:/a:ro" \
+ -v "$PWD/docs/05-m7/a.sha256:/bootlist:ro" \
+ -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
+ -e VELOX_QMP=/work/control -e CASE=journey "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+ln -s /a/Image .
+ln -s /a/initrd.img .
+head -2 /bootlist | sha256sum -c -
+gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+sed "/^if case in (/,$ d" /tools/03-m6/ui.py >driver.py
+python3 -Bu /tools/06-m13/endurance.py
+sha256sum -c /baseline' >"$d/run.log" 2>&1
+tail -2 "$d/run.log"

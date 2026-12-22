@@ -36,7 +36,10 @@ def pin(profile, transport=DEVICE):
     if type(generation) is not int or not 0 < generation < 2**64:
         raise ValueError("invalid generation")
     value = counter(profile["counter_name"], transport)
-    digest = read_nv(profile["nv_name"], transport)
+    if "odd_nv_name" in profile and value % 2:
+        digest = read_nv(profile["odd_nv_name"], transport, index="0x1500022")
+    else:
+        digest = read_nv(profile["nv_name"], transport)
     if value != generation or counter(profile["counter_name"], transport) != value:
         raise ValueError("stale or changing generation")
     return digest
