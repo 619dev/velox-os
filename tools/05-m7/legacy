@@ -2,11 +2,13 @@
 set -euo pipefail
 d=$(mktemp -d "$PWD/out/05m7/legacy.XXXXXX")
 echo "$d" >&2
+mode=${1:-clean}
+[[ "$mode" == clean || "$mode" == cut ]] || exit 2
 docker run --init --rm --network none -v "$d:/proof" -v "$PWD/tools:/tools:ro" \
  -v "$PWD/out/03m7/serial1-journey/data.raw:/source:ro" \
  -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7:/baseline:ro" \
  -e PYTHONPATH=/work:/tools/06-m3:/tools/06-m4:/tools/06-m5:/tools/06-m6:/tools/m3 \
- -e VELOX_QMP=/work/control -e CASE=journey "$(cat out/05m6/builder.id)" bash -ec '
+ -e VELOX_QMP=/work/control -e CASE=journey -e LEGACY_MODE="$mode" "$(cat out/05m6/builder.id)" bash -ec '
 cd /work
 (cd /a && sha256sum -c /baseline/a.sha256)
 ln -s /a/Image .
