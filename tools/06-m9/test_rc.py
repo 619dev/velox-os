@@ -78,3 +78,13 @@ class EvidenceTest(unittest.TestCase):
             path.write_text(header + "1,1,6,2\n" + last)
             with self.assertRaises(ValueError):
                 campaign(path, 2)
+
+
+class ReceiptTest(unittest.TestCase):
+    def test_git_object_formats(self):
+        from manifest import revision_format
+        self.assertEqual(revision_format("a"*64), "sha256")
+        self.assertEqual(revision_format("b"*40), "sha1")
+        for bad in ("a"*7, "a"*41, "g"*64):
+            with self.assertRaises(ValueError):
+                revision_format(bad)
