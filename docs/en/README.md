@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M22 · Guest launch after NV verification](06-m22.md)
 - [M21 · Virtual TPM self-test timing](06-m21.md)
 - [M20 · Guest disk verification against TPM NV](06-m20.md)
 - [M19 · Guest TPM resource manager](06-m19.md)

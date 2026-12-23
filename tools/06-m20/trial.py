@@ -17,9 +17,11 @@ def guest_command(trace, case):
     return cmd
 
 
-def run(case, stop):
-    trace = Path("/proof") / (case + ".log")
-    guest = subprocess.Popen(guest_command(trace, case))
+def run(case, stop, *, cpu="cortex-a57", folder=Path("/proof"), observe=None):
+    trace = folder / (case + ".log")
+    cmd = guest_command(trace, case)
+    cmd[cmd.index("-cpu")+1] = cpu
+    guest = subprocess.Popen(cmd)
     try:
         deadline = time.monotonic() + 900
         while guest.poll() is None:
@@ -28,6 +30,8 @@ def run(case, stop):
             log = trace.read_text(errors="replace") if trace.exists() else ""
             if "tpm tpm0: Operation Timed out" in log or "SWTPM_IO_Write: Error" in log:
                 raise RuntimeError(case + ": TPM transport failed")
+            if observe is not None and observe(log):
+                observe = None
             if lab["FAIL"] in log:
                 if case != "changed" or "M620 8589934592 bytes mismatch" not in log:
                     raise RuntimeError(case + ": unexpected service failure")
@@ -42,7 +46,10 @@ def run(case, stop):
             stop.wait(1)
         if guest.wait(timeout=30) != 0:
             raise RuntimeError(case + ": unexpected QEMU status")
-        lab["verify"]("healthy" if case == "standard" else "stale", trace.read_text(errors="replace"))
+        log = trace.read_text(errors="replace")
+        if observe is not None and not observe(log):
+            raise RuntimeError(case + ": missing NV readback")
+        lab["verify"]("healthy" if case == "standard" else "stale", log)
         print("standard reset" if case == "standard" else "changed blocked 10s", flush=True)
     finally:
         if guest.poll() is None:

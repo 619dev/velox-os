@@ -4,6 +4,8 @@
 
 **[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** [M6](06-m6.md) covers offline recovery and the ARM64 boot handoff. [M7](06-m7.md) boots the restored volume and checks application reads. [M8](06-m8.md) adds persistent recovery across processes and replay checks. [M9](06-m9.md) covers isolated storage, guest cold boots and fault endurance. Physical validation remains open. Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 
+**[M22 guest launch](06-m22.md)** starts the second disk trial after verifying the first guest’s TPM status and NV readback.
+
 **[M21 self-test timing](06-m21.md)** compares two CPU models and two launch intervals after the M20 timeout.
 
 **[M20 disk verification](06-m20.md)** compares a read-only candidate disk with a digest read from software TPM NV in the guest.
@@ -77,5 +79,6 @@ Recompute locally with `python3 tools/06-m0/inventory.py out/05m7/cycles out/05m
 | M19 TPM resource manager | Direct device access and conflicting sources | Hardware TPM and independent review pending |
 | M20 disk verification | Compare an intact disk and a modified copy with TPM NV | Hardware and independent review pending |
 | M21 self-test timing | Compare eight guest starts and check NV reads | Hardware and independent review pending |
+| M22 guest launch | Check both disk outcomes on two CPU models | Hardware and independent review pending |
 
 The experiment excludes physical device writes, flashing, production signing and publication.

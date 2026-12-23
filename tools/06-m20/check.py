@@ -32,9 +32,23 @@ def verify(pin, expected, stream, size=SIZE):
     return digest.digest() == pin
 
 
+def drain_trace():
+    # Read only the portion produced since the proxy reported device readiness.
+    offset = int(Path("/run/velox-tpm.offset").read_text())
+    with open("/run/velox-tpm.log", "rb") as trace:
+        trace.seek(offset)
+        data = trace.read(1024**2 + 1)
+    if not 0 < len(data) <= 1024**2:
+        raise ValueError("invalid TPM log size")
+    sys.stdout.buffer.write(data)
+    print("M622 buffered NV read", flush=True)
+
+
 def main():
     expected = bytes.fromhex(Path("/usr/lib/velox-nv/root.sha256").read_text().split()[0])
     pin = read_pin()
+    if os.environ.get("VELOX_LAB_BUFFERED") == "1":
+        drain_trace()
     with open("/dev/vdb", "rb", buffering=0) as disk:
         if not stat.S_ISBLK(os.fstat(disk.fileno()).st_mode) or Path("/sys/block/vdb/ro").read_text().strip() != "1":
             raise ValueError("expected read-only disk")

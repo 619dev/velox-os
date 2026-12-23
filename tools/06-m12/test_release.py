@@ -146,6 +146,14 @@ class KitTest(unittest.TestCase):
             for field in ("timing", "nv", "proxy", "warm", "matrix", "reboot"):
                 with self.assertRaises(ValueError):
                     verify(path, revision, {**pins, field: ["altered"]})
+            kind = "velox-0.6-m22-source-review"
+            pins.update(kind=kind, gated=["NV before launch"])
+            receipt.update(kind=kind, gated_disk_trials=pins["gated"])
+            pack(FILES)
+            verify(path, revision, pins)
+            for field in ("gated", "timing", "nv"):
+                with self.assertRaises(ValueError):
+                    verify(path, revision, {**pins, field: ["altered"]})
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)

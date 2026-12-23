@@ -26,6 +26,16 @@ class DiskTest(unittest.TestCase):
                 check.verify(pin, bytes(32), disk)
         disk.read.assert_not_called()
 
+    @patch("check.sys.stdout")
+    @patch("check.Path.read_text", return_value="4")
+    def test_drain_only_new_traffic(self, offset, stdout):
+        with patch("builtins.open", return_value=io.BytesIO(b"initreadback")):
+            check.drain_trace()
+        stdout.buffer.write.assert_called_once_with(b"readback")
+        for data in (b"init", b"init" + bytes(1024**2+1)):
+            with patch("builtins.open", return_value=io.BytesIO(data)), self.assertRaises(ValueError):
+                check.drain_trace()
+
     def test_fixture_difference(self):
         with tempfile.TemporaryDirectory() as tmp:
             disk = Path(tmp) / "candidate"

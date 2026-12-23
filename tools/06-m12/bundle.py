@@ -34,11 +34,13 @@ def pins(revision):
     markers = {
         13: "root.sha256", 14: "clock.txt", 15: "summary.txt", 16: "root.sha256",
         17: "matrix.csv", 18: "warm.csv", 19: "proxy.csv", 20: "nv.csv", 21: "timing.csv",
+        22: "gated.csv",
     }
     version = max((v for v, name in markers.items() if exists(f"docs/06-m{v}/{name}")), default=12)
     return {name: value for value, name in data[:2]} | {
         "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
                   for name in ("da.txt", "clock.txt")] if version >= 14 else [],
+        "gated": show("docs/06-m22/gated.csv").splitlines() if version >= 22 else None,
         "timing": show("docs/06-m21/timing.csv").splitlines() if version >= 21 else None,
         "nv": show("docs/06-m20/nv.csv").splitlines() if version >= 20 else None,
         "proxy": show("docs/06-m19/proxy.csv").splitlines() if version >= 19 else None,
@@ -72,9 +74,11 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        versions = {f"velox-0.6-m{v}-source-review": v for v in range(12, 22)}
+        versions = {f"velox-0.6-m{v}-source-review": v for v in range(12, 23)}
         require(receipt["kind"] in versions, "unsupported source review")
         version = versions[receipt["kind"]]
+        if version >= 22:
+            require(receipt.get("gated_disk_trials") == expected["gated"], "M22 guest launch order")
         if version >= 21:
             require(receipt.get("tpm_startup_timing") == expected["timing"], "M21 TPM timing")
         if version >= 20:

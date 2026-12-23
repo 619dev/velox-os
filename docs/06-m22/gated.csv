@@ -1,0 +1,5 @@
+cpu,disk,launch_ms,nv_verified_ms,finished_ms,outcome
+max,standard,0,82202,330721,reset
+max,changed,82202,151299,389868,blocked
+cortex-a57,standard,0,39135,167373,reset
+cortex-a57,changed,39135,72196,205512,blocked

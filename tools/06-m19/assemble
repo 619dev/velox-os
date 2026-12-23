@@ -22,9 +22,16 @@ install_file /lab/requires.conf /etc/systemd/system/systemd-reboot.service.d/60-
 install_file /lab/ready /usr/lib/velox-proxy-ready
 debugfs -R 'cat /usr/lib/velox-reboot.py' experiment.raw | cmp - /gate
 if [[ ${1:-} == nv ]]; then source /m20/extend; fi
+if [[ ${2:-} == gated ]]; then
+    install_file /tools/06-m22/buffer.conf /etc/systemd/system/velox-lab-proxy.service.d/80-buffer.conf
+    install_file /tools/06-m22/ready /usr/lib/velox-nv/ready
+    install_file /tools/06-m22/nv.conf /etc/systemd/system/systemd-reboot.service.d/80-buffer.conf
+fi
 e2fsck -fn experiment.raw
 if [[ ${1:-} == nv ]]; then
-    if [[ ${2:-} == timing ]]; then
+    if [[ ${2:-} == gated ]]; then
+        python3 -B /tools/06-m22/gated.py
+    elif [[ ${2:-} == timing ]]; then
         python3 -B /m21/timing.py
     else
         python3 -B /m20/trial.py

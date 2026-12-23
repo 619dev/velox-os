@@ -1,0 +1,15 @@
+set -eu
+for i in {1..200}; do
+    if [[ -c /dev/tpmrm0 && -d /sys/class/tpm/tpm0 ]]; then
+        # Drain initialization traffic only after the kernel has registered the device.
+        size=$(stat -c %s /run/velox-tpm.log)
+        test "$size" -gt 0
+        head -c "$size" /run/velox-tpm.log
+        echo "$size" >/run/velox-tpm.offset
+        echo "M622 buffered initialization"
+        echo "M619 /dev/tpmrm0 ready"
+        exit 0
+    fi
+    sleep .1
+done
+exit 1
