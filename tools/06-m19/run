@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m19
+d=$(mktemp -d "$PWD/out/06m19/proxy.XXXXXX")
+echo "$d"
+chip=$(docker create --network none -v /fixture velox-m10-tpm bash -ec '
+cp -L /usr/bin/swtpm /usr/lib/aarch64-linux-gnu/swtpm/libswtpm_libtpms.so.0 \
+ /usr/lib/aarch64-linux-gnu/libtpms.so.0 /fixture/')
+trap 'docker rm -fv "$chip" >/dev/null' EXIT
+docker start -a "$chip"
+docker run --rm --network none --volumes-from "$chip:ro" -v "$d:/proof" \
+ -v "$PWD/tools/06-m19:/lab:ro" -v "$PWD/tools/06-m17:/06-m17:ro" \
+ -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/06-m16/root.sha256:/baseline:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7/a.sha256:/bootlist:ro" \
+ -v "$PWD/tools/06-m16/gate.py:/gate:ro" "$(cat out/05m6/builder.id)" \
+ bash /lab/assemble >"$d/run.log" 2>&1
+cat "$d/run.log"
+python3 -B tools/06-m19/records19.py "$d" >"$d/proxy.csv"
+cmp "$d/proxy.csv" docs/06-m19/proxy.csv

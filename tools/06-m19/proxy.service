@@ -1,0 +1,17 @@
+[Unit]
+Description=Disposable vTPM test fixture
+DefaultDependencies=no
+After=final.target
+Before=systemd-reboot.service
+
+[Service]
+Type=exec
+Environment=LD_LIBRARY_PATH=/usr/lib
+ExecStartPre=/usr/sbin/modprobe tpm_vtpm_proxy
+ExecStartPre=/usr/bin/mkdir /run/lab-tpm
+ExecStart=/usr/lib/swtpm chardev --tpm2 --vtpm-proxy --tpmstate dir=/run/lab-tpm --log fd=1,level=4
+ExecStartPost=/bin/bash /usr/lib/velox-proxy-ready
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyAMA0
+TimeoutStartSec=40s

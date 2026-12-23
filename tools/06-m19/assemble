@@ -1,0 +1,21 @@
+set -euo pipefail
+cd /work
+ln -s /a/Image .
+ln -s /a/initrd.img .
+head -2 /bootlist | sha256sum -c -
+gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+mv standard.raw experiment.raw
+install_file() {
+    debugfs -w -R "write $1 $2" experiment.raw
+    debugfs -R "cat $2" experiment.raw | cmp - "$1"
+}
+for name in swtpm libswtpm_libtpms.so.0 libtpms.so.0; do
+    install_file "/fixture/$name" "/usr/lib/$name"
+done
+install_file /lab/proxy.service /etc/systemd/system/velox-lab-proxy.service
+install_file /lab/requires.conf /etc/systemd/system/systemd-reboot.service.d/60-lab.conf
+install_file /lab/ready /usr/lib/velox-proxy-ready
+debugfs -R 'cat /usr/lib/velox-reboot.py' experiment.raw | cmp - /gate
+e2fsck -fn experiment.raw
+python3 -B /lab/proxy.py

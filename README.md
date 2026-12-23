@@ -16,6 +16,6 @@ Velox OS 是面向 ARM64 手机的实验性移动操作系统。系统服务使�
 
 0.5 已完成音频播放、受控网络请求和相机单拍的[本地集成验收](docs/05-m7.md)。[独立复验与权限、密钥评审](docs/05-review/README.md)待完成，尚未冻结或发布。
 
-- [系统架构](docs/architecture.md) · [开发规范](docs/development.md) · [0.5 计划](docs/plan-0.5.md) · [0.6 M18 连续重启与跨启动响应检查](docs/06-m18.md)
+- [系统架构](docs/architecture.md) · [开发规范](docs/development.md) · [0.5 计划](docs/plan-0.5.md) · [0.6 M19 客体 TPM 资源管理器验证](docs/06-m19.md)
 - [应用 SDK](docs/sdk.md) · [VAPP 包格式](docs/vapp.md) · [媒体接入](docs/05-m5-sdk.md)
 - [全部版本与验收记录](docs/README.md) · [AGPL-3.0](LICENSE)，第三方组件沿用各自许可

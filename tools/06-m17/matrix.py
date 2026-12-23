@@ -27,15 +27,20 @@ def packet(kind):
     return header + b"".join(struct.pack(">II", 512+i, values.get(i, 0)) for i in range(17))
 
 
-def guest_command(trace, path, *, allow_reset=False):
+def guest_command(trace, path, *, allow_reset=False, root="standard.raw", capture=None):
+    if path is not None and capture is not None:
+        raise ValueError("choose one serial backend")
+    port = []
+    if path is not None or capture is not None:
+        backend = f"socket,id=status,path={path}" if path is not None else f"file,id=status,path={capture}"
+        port = ["-device", "virtio-serial-pci", "-chardev", backend, "-device",
+                "virtserialport,chardev=status,name=org.velox.tpm-status"]
     command = [
         "qemu-system-aarch64", "-nodefaults", "-machine", "virt-9.2,gic-version=3",
         "-accel", "tcg", "-cpu", "cortex-a57", "-smp", "2", "-m", "2048", "-nic", "none",
         "-monitor", "none", "-display", "none", "-kernel", "Image", "-initrd", "initrd.img",
-        "-serial", f"file:{trace}", "-drive", "if=none,id=root,file=standard.raw,format=raw,snapshot=on",
-        "-device", "virtio-blk-pci,drive=root", "-device", "virtio-serial-pci",
-        "-chardev", f"socket,id=status,path={path}", "-device",
-        "virtserialport,chardev=status,name=org.velox.tpm-status", "-append",
+        "-serial", f"file:{trace}", "-drive", f"if=none,id=root,file={root},format=raw,snapshot=on",
+        "-device", "virtio-blk-pci,drive=root", *port, "-append",
         "console=ttyAMA0 root=/dev/vda rootfstype=ext4 ro rootwait systemd.log_target=kmsg "
         "velox.tpm=required systemd.unit=kernel-command-line.target systemd.run=/usr/bin/true "
         "systemd.run_success_action=reboot",

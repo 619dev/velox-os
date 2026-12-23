@@ -1,0 +1,12 @@
+set -eu
+for i in {1..200}; do
+    if [[ -c /dev/tpmrm0 && -d /sys/class/tpm/tpm0 ]]; then
+        echo "M619 /dev/tpmrm0 ready"
+        if grep -qsx org.velox.tpm-status /sys/class/virtio-ports/*/name; then
+            echo "M619 status port present"
+        fi
+        exit 0
+    fi
+    sleep .1
+done
+exit 1

@@ -1,0 +1,3 @@
+case,tpmrm0,status_port,gate_queries,outcome
+direct,ready,absent,2,reset
+ambiguous,ready,present,0,blocked

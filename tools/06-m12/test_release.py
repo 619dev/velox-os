@@ -112,6 +112,19 @@ class KitTest(unittest.TestCase):
             for field in ("matrix", "warm", "reboot"):
                 with self.assertRaises(ValueError):
                     verify(path, revision, {**pins, field: ["altered"]})
+            kind = "velox-0.6-m19-source-review"
+            pins.update(kind=kind, proxy=["direct", "ambiguous"])
+            receipt.update(kind=kind, vtpm_proxy=pins["proxy"], proxy_image_included=False)
+            pack(FILES)
+            verify(path, revision, pins)
+            for field in ("proxy", "warm", "matrix"):
+                with self.assertRaises(ValueError):
+                    verify(path, revision, {**pins, field: ["altered"]})
+            receipt["proxy_image_included"] = True
+            pack(FILES)
+            with self.assertRaisesRegex(ValueError, "M19 vTPM proxy"):
+                verify(path, revision, pins)
+            receipt["proxy_image_included"] = False
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)

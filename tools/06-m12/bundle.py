@@ -33,12 +33,13 @@ def pins(revision):
 
     markers = {
         13: "root.sha256", 14: "clock.txt", 15: "summary.txt", 16: "root.sha256",
-        17: "matrix.csv", 18: "warm.csv",
+        17: "matrix.csv", 18: "warm.csv", 19: "proxy.csv",
     }
     version = max((v for v, name in markers.items() if exists(f"docs/06-m{v}/{name}")), default=12)
     return {name: value for value, name in data[:2]} | {
         "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
                   for name in ("da.txt", "clock.txt")] if version >= 14 else [],
+        "proxy": show("docs/06-m19/proxy.csv").splitlines() if version >= 19 else None,
         "warm": show("docs/06-m18/warm.csv").splitlines() if version >= 18 else None,
         "matrix": show("docs/06-m17/matrix.csv").splitlines() if version >= 17 else None,
         "reboot": show("docs/06-m16/reboot.txt").splitlines() if version >= 16 else None,
@@ -69,7 +70,11 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        m18 = receipt["kind"] == "velox-0.6-m18-source-review"
+        m19 = receipt["kind"] == "velox-0.6-m19-source-review"
+        if m19:
+            require(receipt.get("vtpm_proxy") == expected["proxy"]
+                    and receipt.get("proxy_image_included") is False, "M19 vTPM proxy")
+        m18 = m19 or receipt["kind"] == "velox-0.6-m18-source-review"
         if m18:
             require(receipt.get("synthetic_warm_boots") == expected["warm"], "M18 warm boots")
         m17 = m18 or receipt["kind"] == "velox-0.6-m17-source-review"
