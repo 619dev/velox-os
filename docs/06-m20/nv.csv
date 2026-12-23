@@ -1,0 +1,3 @@
+disk,bytes,nv_index,sha256,outcome
+standard,8589934592,0x1500020,match,reset
+changed,8589934592,0x1500020,mismatch,blocked

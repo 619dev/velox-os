@@ -45,7 +45,7 @@ def verify(root):
 if __name__ == "__main__":
     root = Path.cwd()
     binaries, paths = verify(root)
-    versions = {"receipt": 11, **{f"m{i}": i for i in range(12, 20)}}
+    versions = {"receipt": 11, **{f"m{i}": i for i in range(12, 21)}}
     if len(sys.argv) == 2 and sys.argv[1] in versions:
         milestone = versions[sys.argv[1]]
         verify_m10 = runpy.run_path(str(root / "tools/06-m10/kit.py"))["verify"]
@@ -100,6 +100,11 @@ if __name__ == "__main__":
             _, proxy = validate(root)
             result.update(kind="velox-0.6-m19-source-review", vtpm_proxy=proxy,
                           proxy_image_included=False)
+        if milestone >= 20:
+            validate = runpy.run_path(str(root / "tools/06-m20/records20.py"))["validate"]
+            _, nv = validate(root)
+            result.update(kind="velox-0.6-m20-source-review", guest_nv_disk=nv,
+                          nv_check_in_standard_root=False)
         print(json.dumps(result, indent=2))
     else:
         for path in paths:

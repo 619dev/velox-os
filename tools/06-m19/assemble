@@ -5,7 +5,11 @@ ln -s /a/initrd.img .
 head -2 /bootlist | sha256sum -c -
 gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
 sha256sum -c /baseline
-mv standard.raw experiment.raw
+if [[ ${1:-} == nv ]]; then
+    cp --sparse=always standard.raw experiment.raw
+else
+    mv standard.raw experiment.raw
+fi
 install_file() {
     debugfs -w -R "write $1 $2" experiment.raw
     debugfs -R "cat $2" experiment.raw | cmp - "$1"
@@ -17,5 +21,10 @@ install_file /lab/proxy.service /etc/systemd/system/velox-lab-proxy.service
 install_file /lab/requires.conf /etc/systemd/system/systemd-reboot.service.d/60-lab.conf
 install_file /lab/ready /usr/lib/velox-proxy-ready
 debugfs -R 'cat /usr/lib/velox-reboot.py' experiment.raw | cmp - /gate
+if [[ ${1:-} == nv ]]; then source /m20/extend; fi
 e2fsck -fn experiment.raw
-python3 -B /lab/proxy.py
+if [[ ${1:-} == nv ]]; then
+    python3 -B /m20/trial.py
+else
+    python3 -B /lab/proxy.py
+fi

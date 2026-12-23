@@ -125,6 +125,19 @@ class KitTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "M19 vTPM proxy"):
                 verify(path, revision, pins)
             receipt["proxy_image_included"] = False
+            kind = "velox-0.6-m20-source-review"
+            pins.update(kind=kind, nv=["match", "mismatch"])
+            receipt.update(kind=kind, guest_nv_disk=pins["nv"], nv_check_in_standard_root=False)
+            pack(FILES)
+            verify(path, revision, pins)
+            for field in ("nv", "proxy", "warm"):
+                with self.assertRaises(ValueError):
+                    verify(path, revision, {**pins, field: ["altered"]})
+            receipt["nv_check_in_standard_root"] = True
+            pack(FILES)
+            with self.assertRaisesRegex(ValueError, "M20 guest NV disk"):
+                verify(path, revision, pins)
+            receipt["nv_check_in_standard_root"] = False
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)

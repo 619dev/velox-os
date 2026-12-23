@@ -1,0 +1,8 @@
+debugfs -w -R 'mkdir /usr/lib/velox-nv' experiment.raw
+debugfs -w -R 'mkdir /etc/systemd/system/velox-lab-proxy.service.d' experiment.raw
+for file in /fixture/nv/* /fixture/tpm2-00.permall /m20/check.py; do
+    install_file "$file" "/usr/lib/velox-nv/${file##*/}"
+done
+install_file /baseline /usr/lib/velox-nv/root.sha256
+install_file /m20/nv.conf /etc/systemd/system/systemd-reboot.service.d/70-nv.conf
+install_file /m20/seed.conf /etc/systemd/system/velox-lab-proxy.service.d/70-seed.conf

@@ -1,0 +1,23 @@
+set -euo pipefail
+lib=/usr/lib/aarch64-linux-gnu
+cp -L /usr/bin/swtpm "$lib/swtpm/libswtpm_libtpms.so.0" "$lib/libtpms.so.0" /fixture/
+mkdir /fixture/nv /tmp/tpm-state
+cp -L /usr/bin/tpm2_nvread "$lib/libtss2-tcti-device.so.0" /fixture/nv/
+ldd /usr/bin/tpm2_nvread | awk '$2=="=>" && $1!="libc.so.6" {print $3}' | xargs cp -Lt /fixture/nv/
+python3 -c 'import pathlib; pathlib.Path("/tmp/pin").write_bytes(bytes.fromhex(open("/baseline").read().split()[0]))'
+export TPM2TOOLS_TCTI=swtpm:path=/tmp/tpm
+swtpm socket --tpm2 --tpmstate dir=/tmp/tpm-state --ctrl type=unixio,path=/tmp/tpm.ctrl \
+    --server type=unixio,path=/tmp/tpm --flags not-need-init,startup-clear &
+pid=$!
+for i in {1..100}; do
+    if [[ -S /tmp/tpm && -S /tmp/tpm.ctrl ]]; then break; fi
+    sleep .05
+done
+tpm2_nvdefine 0x1500020 -C o -s 32 -a 'ownerwrite|ownerread|no_da'
+tpm2_nvwrite 0x1500020 -C o -i /tmp/pin
+tpm2_nvread 0x1500020 -C o | cmp - /tmp/pin
+tpm2_shutdown -c
+kill "$pid"
+wait "$pid"
+cp /tmp/tpm-state/tpm2-00.permall /fixture/
+echo "M620 NV provisioned"

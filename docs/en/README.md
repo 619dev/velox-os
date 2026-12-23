@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M20 · Guest disk verification against TPM NV](06-m20.md)
 - [M19 · Guest TPM resource manager](06-m19.md)
 - [M18 · Warm reboots and stale replies across boots](06-m18.md)
 - [M17 · TPM communication faults before reboot](06-m17.md)
