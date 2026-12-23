@@ -24,7 +24,11 @@ debugfs -R 'cat /usr/lib/velox-reboot.py' experiment.raw | cmp - /gate
 if [[ ${1:-} == nv ]]; then source /m20/extend; fi
 e2fsck -fn experiment.raw
 if [[ ${1:-} == nv ]]; then
-    python3 -B /m20/trial.py
+    if [[ ${2:-} == timing ]]; then
+        python3 -B /m21/timing.py
+    else
+        python3 -B /m20/trial.py
+    fi
 else
     python3 -B /lab/proxy.py
 fi

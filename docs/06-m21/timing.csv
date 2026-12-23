@@ -1,0 +1,9 @@
+cpu,gap_s,disk,start_ms,selftest_observed_ms,elapsed_ms,outcome
+max,0,standard,0,1994,61083,timeout
+max,0,changed,1,2017,60507,timeout
+cortex-a57,15,standard,0,455,26088,nv-read
+cortex-a57,15,changed,15000,423,25157,nv-read
+cortex-a57,0,standard,0,408,26363,nv-read
+cortex-a57,0,changed,0,389,26739,nv-read
+max,15,standard,0,1313,61837,nv-read
+max,15,changed,15000,1184,61678,nv-read

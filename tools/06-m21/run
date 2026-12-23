@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m21
+d=$(mktemp -d "$PWD/out/06m21/timing.XXXXXX")
+echo "$d"
+chip=$(docker create --network none -v /fixture -v "$PWD/tools/06-m20:/m20:ro" \
+ -v "$PWD/docs/06-m16/root.sha256:/baseline:ro" velox-m10-tpm bash /m20/provision)
+trap 'docker rm -fv "$chip" >/dev/null' EXIT
+docker start -a "$chip" >"$d/provision.log" 2>&1
+grep -Fx "M620 NV provisioned" "$d/provision.log"
+docker run --rm --network none --volumes-from "$chip:ro" -v "$d:/proof" \
+ -v "$PWD/tools/06-m20:/06-m20:ro" -v "$PWD/tools/06-m21:/m21:ro" -v "$PWD/tools/06-m19:/lab:ro" -v "$PWD/tools/06-m17:/06-m17:ro" \
+ -v "$1/standard.raw.gz:/standard.gz:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7/a.sha256:/bootlist:ro" \
+ -v "$PWD/tools/06-m16/gate.py:/gate:ro" "$(cat out/05m6/builder.id)" \
+ bash /lab/assemble nv timing >"$d/run.log" 2>&1
+tail -10 "$d/run.log"
+python3 -B tools/06-m21/records21.py "$d" >"$d/timing.csv"
+cat "$d/timing.csv"

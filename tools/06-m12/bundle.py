@@ -33,12 +33,13 @@ def pins(revision):
 
     markers = {
         13: "root.sha256", 14: "clock.txt", 15: "summary.txt", 16: "root.sha256",
-        17: "matrix.csv", 18: "warm.csv", 19: "proxy.csv", 20: "nv.csv",
+        17: "matrix.csv", 18: "warm.csv", 19: "proxy.csv", 20: "nv.csv", 21: "timing.csv",
     }
     version = max((v for v, name in markers.items() if exists(f"docs/06-m{v}/{name}")), default=12)
     return {name: value for value, name in data[:2]} | {
         "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
                   for name in ("da.txt", "clock.txt")] if version >= 14 else [],
+        "timing": show("docs/06-m21/timing.csv").splitlines() if version >= 21 else None,
         "nv": show("docs/06-m20/nv.csv").splitlines() if version >= 20 else None,
         "proxy": show("docs/06-m19/proxy.csv").splitlines() if version >= 19 else None,
         "warm": show("docs/06-m18/warm.csv").splitlines() if version >= 18 else None,
@@ -71,35 +72,34 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        m20 = receipt["kind"] == "velox-0.6-m20-source-review"
-        if m20:
+        versions = {f"velox-0.6-m{v}-source-review": v for v in range(12, 22)}
+        require(receipt["kind"] in versions, "unsupported source review")
+        version = versions[receipt["kind"]]
+        if version >= 21:
+            require(receipt.get("tpm_startup_timing") == expected["timing"], "M21 TPM timing")
+        if version >= 20:
             require(receipt.get("guest_nv_disk") == expected["nv"]
                     and receipt.get("nv_check_in_standard_root") is False, "M20 guest NV disk")
-        m19 = m20 or receipt["kind"] == "velox-0.6-m19-source-review"
-        if m19:
+        if version >= 19:
             require(receipt.get("vtpm_proxy") == expected["proxy"]
                     and receipt.get("proxy_image_included") is False, "M19 vTPM proxy")
-        m18 = m19 or receipt["kind"] == "velox-0.6-m18-source-review"
-        if m18:
+        if version >= 18:
             require(receipt.get("synthetic_warm_boots") == expected["warm"], "M18 warm boots")
-        m17 = m18 or receipt["kind"] == "velox-0.6-m17-source-review"
-        if m17:
+        if version >= 17:
             require(receipt.get("synthetic_reboot_matrix") == expected["matrix"], "M17 reboot matrix")
-        m16 = m17 or receipt["kind"] == "velox-0.6-m16-source-review"
-        if m16:
+        if version >= 16:
             require(receipt["guest_reboot"] == expected["reboot"]
                     and receipt["fault_campaign_root"] == "M13", "M16 reboot evidence")
-        m15 = m16 or receipt["kind"] == "velox-0.6-m15-source-review"
-        if m15:
+        if version >= 15:
             require(receipt["swtpm_recovery"] == expected["recovery"], "M15 recovery evidence")
-        if m15 or receipt["kind"] == "velox-0.6-m14-source-review":
-            require(receipt["standard_root_version"] == ("M16" if m16 else "M13")
-                    and receipt["regression_version"] == ("M16" if m16 else "M14")
+        if version >= 14:
+            require(receipt["standard_root_version"] == ("M16" if version >= 16 else "M13")
+                    and receipt["regression_version"] == ("M16" if version >= 16 else "M14")
                     and receipt["permission_turns"] == 5 and receipt["physical_reset_validation"] == "pending"
                     and receipt["tpm_lockout_wait_seconds"] == expected["waits"], "M14 evidence")
-        if m15 or receipt["kind"] in ("velox-0.6-m13-source-review", "velox-0.6-m14-source-review"):
+        if version >= 13:
             require(receipt["physical_board"] == receipt["independent_approval"] == "pending"
-                    and receipt["fault_campaign_version"] == ("M15" if m15 else "M13")
+                    and receipt["fault_campaign_version"] == ("M15" if version >= 15 else "M13")
                     and [receipt["standard_boot_campaign"], receipt["fault_campaign"]] == expected["campaigns"]
                     and receipt["regression_boot_count"] == 10, "preflight evidence")
         sums = [line.split() for line in small("SHA256SUMS").splitlines()]

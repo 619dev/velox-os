@@ -138,6 +138,14 @@ class KitTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "M20 guest NV disk"):
                 verify(path, revision, pins)
             receipt["nv_check_in_standard_root"] = False
+            kind = "velox-0.6-m21-source-review"
+            pins.update(kind=kind, timing=["boot observations"])
+            receipt.update(kind=kind, tpm_startup_timing=pins["timing"])
+            pack(FILES)
+            verify(path, revision, pins)
+            for field in ("timing", "nv", "proxy", "warm", "matrix", "reboot"):
+                with self.assertRaises(ValueError):
+                    verify(path, revision, {**pins, field: ["altered"]})
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)
