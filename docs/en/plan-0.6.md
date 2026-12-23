@@ -1,6 +1,8 @@
-# Velox OS 0.6 proposal · Power management and trusted updates
+# Velox OS 0.6 development record · Power management and trusted updates
 
 [中文](../plan-0.6.md) · [Architecture](architecture.md) · [Roadmap](plan-0.4.md) · [0.5 review](05-review/README.md)
+
+Archived at M22. See the [QEMU baseline](06-final.md) and [0.7 hardware plan](plan-0.7.md).
 
 **[M1 guest power tests](06-m1.md), [M2 offline update experiments](06-m2.md), [M3 dual-slot recovery](06-m3.md), [M4 data recovery](06-m4.md) and [M5 integrated recovery](06-m5.md) passed locally.** [M6](06-m6.md) covers offline recovery and the ARM64 boot handoff. [M7](06-m7.md) boots the restored volume and checks application reads. [M8](06-m8.md) adds persistent recovery across processes and replay checks. [M9](06-m9.md) covers isolated storage, guest cold boots and fault endurance. Physical validation remains open. Independent verification and release decisions for 0.5 remain separate. This proposal leaves existing artifacts unchanged. Battery thresholds, slot sizes and release dates remain open.
 

@@ -1,0 +1,9 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/07m0
+d=$(mktemp -d "$PWD/out/07m0/ram.XXXXXX")
+echo "$d"
+docker run --rm --network none -v "$PWD/out/05m7/a:/a:ro" \
+    -v "$PWD/platform/pinephone:/board:ro" -v "$PWD/tools/07-m0:/tools:ro" \
+    -v "$d:/proof" "$(cat out/05m6/builder.id)" bash /tools/assemble >"$d/build.log" 2>&1
+cat "$d/build.log"

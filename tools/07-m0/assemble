@@ -1,0 +1,40 @@
+set -euo pipefail
+cd /work
+kernel=6.12.122+deb13-arm64
+cp /a/Image Image
+debugfs -R "dump /boot/config-$kernel config" /a/root.raw
+debugfs -R "dump /usr/lib/linux-image-$kernel/allwinner/sun50i-a64-pinephone-1.2.dtb pinephone-1.2.dtb" /a/root.raw
+sha256sum -c /board/inputs.sha256
+python3 -B /tools/board.py
+gcc -std=c11 -Wall -Wextra -Werror /tools/probe_test.c -o probe-test
+python3 -B -m unittest discover -v -s /tools
+mkdir -p ram/dev ram/sys
+gcc -std=c11 -Wall -Wextra -Werror -Os -static -s -Wl,--build-id=none /board/init.c -o ram/init
+(
+    cd ram
+    touch -d @0 dev sys init
+    printf '%s\n' dev sys init | cpio -o --reproducible -H newc -R 0:0 | gzip -n >../probe.cpio.gz
+)
+mkdir -p /proof/boot/extlinux
+cp Image probe.cpio.gz pinephone-ram.dtb /proof/boot/
+cp /board/extlinux.conf /proof/boot/extlinux/
+(
+    cd /proof/boot
+    sha256sum Image probe.cpio.gz pinephone-ram.dtb extlinux/extlinux.conf > SHA256SUMS
+    sha256sum -c SHA256SUMS
+)
+for mode in qemu pinephone missing; do
+    extra=""
+    if [[ $mode != missing ]]; then extra="VELOX_PROBE=$mode"; fi
+    timeout 120 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 \
+        -accel tcg -cpu cortex-a53 -smp 4 -m 3072 -nic none -monitor none -display none \
+        -kernel Image -initrd probe.cpio.gz -serial "file:/proof/$mode.log" \
+        -append "console=ttyAMA0 rdinit=/init ro panic=0 $extra"
+    grep -Fq 'reboot: Power down' "/proof/$mode.log"
+    grep -a '^VELOX07 ' "/proof/$mode.log" | tr -d '\r' >"$mode.result"
+done
+cat qemu.result pinephone.result missing.result > /proof/serial.txt
+cat /proof/serial.txt
+diff -u /tools/expected.txt /proof/serial.txt
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C /proof/boot -cf /proof/pinephone-ram.tar .
+sha256sum /proof/pinephone-ram.tar

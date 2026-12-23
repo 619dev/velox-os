@@ -1,0 +1,89 @@
+{
+  "kind": "velox-0.6-m22-source-review",
+  "revision": "2133386ee96490b98fd54c3507f8cc7e8ef12b610fb55afb54cdb78257c1b21f",
+  "git_object_format": "sha256",
+  "release_approved": false,
+  "signature": null,
+  "archive_sha256": "b51eb3e1e25b6a44dd36442a681c166e9da99b6a86d736ca7c271225c5629f7d",
+  "evidence_sha256": "16e28331dba2c84cb29d80fd0a9876f274d75cf1ab9b0866d64be173e7870fd3",
+  "cargo_lock_sha256": "299d45d14180b68e03cfe316665c17168471b9fc591f326da0dd9f13b0b4eb9a",
+  "tested_web_host_sha256": "ca4db46168b31555c4986f47f2fd61222abf133c67157cdd5884577ddaad53dd",
+  "included_web_host": false,
+  "fault_campaign": "7200.065 seconds, 7185 generations, 43110 SIGKILL, 14370 replay denials",
+  "hardware_validation": "pending",
+  "target": "qemu-arm64",
+  "fault_campaign_version": "M15",
+  "tested_power_view_sha256": "abd7a1c546fd7fefcca632e73167447042f3c984ad04df65aadb66fe6cb17021",
+  "included_power_view": false,
+  "standard_root_sha256": "a1b437ecdd6c1cda6406110f539bdbc49d46b2f7ced0894a68c839f644b2ab41",
+  "included_standard_root": false,
+  "trusted_storage": "swtpm alternating digests and counter only",
+  "physical_power_cut": "pending",
+  "regression_boot_count": 10,
+  "standard_policy": "empty",
+  "physical_board": "pending",
+  "independent_approval": "pending",
+  "standard_boot_campaign": "7227.887 seconds through last cut, 142 forced stops, 142 journal replays, 143 signer denials, final clean shutdown and fsck",
+  "service_startup": "ordered after logind",
+  "standard_root_version": "M16",
+  "tpm_lockout_wait_seconds": [
+    1001,
+    1001
+  ],
+  "physical_reset_validation": "pending",
+  "regression_version": "M16",
+  "permission_turns": 5,
+  "swtpm_recovery": "relocked after 1000s, zero residual after 3002s and 3002s, one further cut each without lockout",
+  "fault_campaign_root": "M13",
+  "guest_reboot": [
+    "residual polls 93",
+    "zero polls 2",
+    "systemd reboot completed",
+    "required TPM missing, reboot blocked"
+  ],
+  "synthetic_reboot_matrix": [
+    "case,responses,outcome",
+    "healthy,zero zero,rebooted",
+    "stale,zero replay,blocked",
+    "policy,zero changed,blocked",
+    "malformed,bad,blocked",
+    "silent,silence,blocked",
+    "relapse,locked zero residual zero zero,rebooted"
+  ],
+  "synthetic_warm_boots": [
+    "boot,responses,outcome",
+    "1,zero zero,reset",
+    "2,residual zero zero,reset",
+    "3,zero previous,blocked"
+  ],
+  "vtpm_proxy": [
+    "case,tpmrm0,status_port,gate_queries,outcome",
+    "direct,ready,absent,2,reset",
+    "ambiguous,ready,present,0,blocked"
+  ],
+  "proxy_image_included": false,
+  "guest_nv_disk": [
+    "disk,bytes,nv_index,sha256,outcome",
+    "standard,8589934592,0x1500020,match,reset",
+    "changed,8589934592,0x1500020,mismatch,blocked"
+  ],
+  "nv_check_in_standard_root": false,
+  "tpm_startup_timing": [
+    "cpu,gap_s,disk,start_ms,selftest_observed_ms,elapsed_ms,outcome",
+    "max,0,standard,0,1994,61083,timeout",
+    "max,0,changed,1,2017,60507,timeout",
+    "cortex-a57,15,standard,0,455,26088,nv-read",
+    "cortex-a57,15,changed,15000,423,25157,nv-read",
+    "cortex-a57,0,standard,0,408,26363,nv-read",
+    "cortex-a57,0,changed,0,389,26739,nv-read",
+    "max,15,standard,0,1313,61837,nv-read",
+    "max,15,changed,15000,1184,61678,nv-read"
+  ],
+  "gated_disk_trials": [
+    "cpu,disk,launch_ms,nv_verified_ms,finished_ms,outcome",
+    "max,standard,0,82202,330721,reset",
+    "max,changed,82202,151299,389868,blocked",
+    "cortex-a57,standard,0,39135,167373,reset",
+    "cortex-a57,changed,39135,72196,205512,blocked"
+  ]
+}

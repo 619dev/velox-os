@@ -2,7 +2,7 @@
 
 [Home](../../README.en.md) · [中文](../README.md)
 
-Each English page links to its Chinese source. Both editions use the same test evidence. Historical reports describe the build tested at the time. See the [0.5 review kit](05-review/README.md) for outstanding decisions and the [0.6 proposal](plan-0.6.md) for the next experiments.
+Each English page links to its Chinese source. Both editions use the same test evidence. Historical reports describe the build tested at the time. See the [0.5 review kit](05-review/README.md) for outstanding decisions and the [0.7 plan](plan-0.7.md) for hardware development.
 
 ## Guides
 
@@ -22,10 +22,16 @@ Each English page links to its Chinese source. Both editions use the same test e
 - [0.3 · Signed apps and offline Notes](plan-0.3.md)
 - [0.4 · System services, IPC and hardware abstraction](plan-0.4.md)
 - [0.5 · Audio, networking and camera](plan-0.5.md)
-- [0.6 · Power management and trusted updates (proposal)](plan-0.6.md)
+- [0.6 · Power management and trusted updates (archived)](plan-0.6.md)
+- [0.7 · Native PinePhone boot and recovery](plan-0.7.md)
+
+## 0.7
+
+- [M0 · PinePhone RAM probe](07-m0.md)
 
 ## 0.6
 
+- [QEMU engineering closeout](06-final.md)
 - [M22 · Guest launch after NV verification](06-m22.md)
 - [M21 · Virtual TPM self-test timing](06-m21.md)
 - [M20 · Guest disk verification against TPM NV](06-m20.md)

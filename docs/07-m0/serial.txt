@@ -1,0 +1,3 @@
+VELOX07 qemu ram-init ok
+VELOX07 reject board
+VELOX07 reject mode

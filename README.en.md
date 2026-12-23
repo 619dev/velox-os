@@ -14,6 +14,8 @@ On a graphical ARM64 Linux host, download `system.tar.gz` from [v0.4.0-rc.2](htt
 
 ## Development status
 
+[0.7 PinePhone development](docs/en/plan-0.7.md) has started. The [RAM probe](docs/en/07-m0.md) passed offline tests. Physical boot and rescue are pending. The [0.6 QEMU baseline](docs/en/06-final.md) is frozen at M22, unsigned and unpublished.
+
 Version 0.5 passed [local integration tests](docs/en/05-m7.md) for audio playback, controlled network requests and single-photo capture. [Independent testing and permission and key reviews](docs/en/05-review/README.md) are pending. The build remains unfrozen and unpublished.
 
 - [Architecture](docs/en/architecture.md) · [Development](docs/en/development.md) · [0.5 plan](docs/en/plan-0.5.md) · [0.6 M22 Guest launch after NV verification](docs/en/06-m22.md)

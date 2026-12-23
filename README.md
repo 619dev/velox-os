@@ -14,6 +14,8 @@ Velox OS 是面向 ARM64 手机的实验性移动操作系统。系统服务使�
 
 ## 开发进度
 
+[0.7 PinePhone 适配](docs/plan-0.7.md)已启动。[内存诊断包](docs/07-m0.md)通过离线验证，真机启动与救援待验。[0.6 QEMU 基线](docs/06-final.md)冻结于 M22，未签名、未发布。
+
 0.5 已完成音频播放、受控网络请求和相机单拍的[本地集成验收](docs/05-m7.md)。[独立复验与权限、密钥评审](docs/05-review/README.md)待完成，尚未冻结或发布。
 
 - [系统架构](docs/architecture.md) · [开发规范](docs/development.md) · [0.5 计划](docs/plan-0.5.md) · [0.6 M22 核验 NV 后启动第二台客体](docs/06-m22.md)
