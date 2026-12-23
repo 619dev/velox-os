@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p out/06m18
+d=$(mktemp -d "$PWD/out/06m18/warm.XXXXXX")
+echo "$d"
+docker run --rm --network none -v "$d:/proof" -v "$PWD/tools/06-m17:/06-m17:ro" -v "$PWD/tools/06-m18:/06-m18:ro" \
+ -v "$1/standard.raw.gz:/standard.gz:ro" -v "$PWD/docs/06-m16/root.sha256:/baseline:ro" \
+ -v "$PWD/out/05m7/a:/a:ro" -v "$PWD/docs/05-m7/a.sha256:/bootlist:ro" \
+ "$(cat out/05m6/builder.id)" bash -ec '
+cd /work
+ln -s /a/Image .
+ln -s /a/initrd.img .
+head -2 /bootlist | sha256sum -c -
+gzip -dc /standard.gz | dd bs=1M conv=sparse status=none of=standard.raw
+sha256sum -c /baseline
+python3 -B /06-m18/warm.py
+' >"$d/run.log" 2>&1
+cat "$d/run.log"
+python3 -B tools/06-m18/records18.py "$d" >"$d/warm.csv"
+cmp "$d/warm.csv" docs/06-m18/warm.csv

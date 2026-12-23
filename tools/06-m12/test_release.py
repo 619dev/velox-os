@@ -104,6 +104,14 @@ class KitTest(unittest.TestCase):
             verify(path, revision, pins)
             with self.assertRaisesRegex(ValueError, "M17 reboot matrix"):
                 verify(path, revision, {**pins, "matrix": ["altered"]})
+            kind = "velox-0.6-m18-source-review"
+            pins.update(kind=kind, warm=["boots"])
+            receipt.update(kind=kind, synthetic_warm_boots=["boots"])
+            pack(FILES)
+            verify(path, revision, pins)
+            for field in ("matrix", "warm", "reboot"):
+                with self.assertRaises(ValueError):
+                    verify(path, revision, {**pins, field: ["altered"]})
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)

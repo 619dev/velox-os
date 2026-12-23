@@ -27,11 +27,9 @@ def packet(kind):
     return header + b"".join(struct.pack(">II", 512+i, values.get(i, 0)) for i in range(17))
 
 
-def run(case):
-    trace = Path("/proof") / (case + ".log")
-    path = "/tmp/" + case
+def guest_command(trace, path, *, allow_reset=False):
     command = [
-        "qemu-system-aarch64", "-nodefaults", "-no-reboot", "-machine", "virt-9.2,gic-version=3",
+        "qemu-system-aarch64", "-nodefaults", "-machine", "virt-9.2,gic-version=3",
         "-accel", "tcg", "-cpu", "cortex-a57", "-smp", "2", "-m", "2048", "-nic", "none",
         "-monitor", "none", "-display", "none", "-kernel", "Image", "-initrd", "initrd.img",
         "-serial", f"file:{trace}", "-drive", "if=none,id=root,file=standard.raw,format=raw,snapshot=on",
@@ -42,6 +40,15 @@ def run(case):
         "velox.tpm=required systemd.unit=kernel-command-line.target systemd.run=/usr/bin/true "
         "systemd.run_success_action=reboot",
     ]
+    if not allow_reset:
+        command.insert(1, "-no-reboot")
+    return command
+
+
+def run(case):
+    trace = Path("/proof") / (case + ".log")
+    path = "/tmp/" + case
+    command = guest_command(trace, path)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(path)
         server.listen(1)

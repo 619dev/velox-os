@@ -26,6 +26,7 @@ Each English page links to its Chinese source. Both editions use the same test e
 
 ## 0.6
 
+- [M18 · Warm reboots and stale replies across boots](06-m18.md)
 - [M17 · TPM communication faults before reboot](06-m17.md)
 - [M16 · Guest reboot checks](06-m16.md)
 - [M15 · Pre-release validation](06-m15.md)

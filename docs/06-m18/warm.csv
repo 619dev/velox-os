@@ -1,0 +1,4 @@
+boot,responses,outcome
+1,zero zero,reset
+2,residual zero zero,reset
+3,zero previous,blocked

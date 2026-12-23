@@ -31,25 +31,23 @@ def pins(revision):
         return subprocess.run(["git", "cat-file", "-e", revision + ":" + path],
                               cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
 
-    m13 = exists("docs/06-m13/root.sha256")
-    m14 = exists("docs/06-m14/clock.txt")
-    m15 = exists("docs/06-m15/summary.txt")
-    m16 = exists("docs/06-m16/root.sha256")
-    m17 = exists("docs/06-m17/matrix.csv")
-    version = max(name for name, present in (
-        ("m12", True), ("m13", m13), ("m14", m14), ("m15", m15), ("m16", m16), ("m17", m17)
-    ) if present)
+    markers = {
+        13: "root.sha256", 14: "clock.txt", 15: "summary.txt", 16: "root.sha256",
+        17: "matrix.csv", 18: "warm.csv",
+    }
+    version = max((v for v, name in markers.items() if exists(f"docs/06-m{v}/{name}")), default=12)
     return {name: value for value, name in data[:2]} | {
         "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
-                  for name in ("da.txt", "clock.txt")] if m14 else [],
-        "matrix": show("docs/06-m17/matrix.csv").splitlines() if m17 else None,
-        "reboot": show("docs/06-m16/reboot.txt").splitlines() if m16 else None,
-        "recovery": show("docs/06-m15/summary.txt").splitlines()[2] if m15 else None,
-        "campaigns": show("docs/06-m15/summary.txt").splitlines()[:2] if m15 else
-                     show("docs/06-m13/summary.txt").splitlines()[1:] if m13 else [],
-        "kind": f"velox-0.6-{version}-source-review",
+                  for name in ("da.txt", "clock.txt")] if version >= 14 else [],
+        "warm": show("docs/06-m18/warm.csv").splitlines() if version >= 18 else None,
+        "matrix": show("docs/06-m17/matrix.csv").splitlines() if version >= 17 else None,
+        "reboot": show("docs/06-m16/reboot.txt").splitlines() if version >= 16 else None,
+        "recovery": show("docs/06-m15/summary.txt").splitlines()[2] if version >= 15 else None,
+        "campaigns": show("docs/06-m15/summary.txt").splitlines()[:2] if version >= 15 else
+                     show("docs/06-m13/summary.txt").splitlines()[1:] if version >= 13 else [],
+        "kind": f"velox-0.6-m{version}-source-review",
         "source.tar": hashlib.sha256(source).hexdigest(),
-        "standard.raw": show("docs/06-m16/root.sha256" if m16 else "docs/06-m13/root.sha256" if m13 else "docs/06-m11/root.sha256").split()[0]}
+        "standard.raw": show("docs/06-m16/root.sha256" if version >= 16 else "docs/06-m13/root.sha256" if version >= 13 else "docs/06-m11/root.sha256").split()[0]}
 
 
 def verify(path, revision, expected):
@@ -71,7 +69,10 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        m17 = receipt["kind"] == "velox-0.6-m17-source-review"
+        m18 = receipt["kind"] == "velox-0.6-m18-source-review"
+        if m18:
+            require(receipt.get("synthetic_warm_boots") == expected["warm"], "M18 warm boots")
+        m17 = m18 or receipt["kind"] == "velox-0.6-m17-source-review"
         if m17:
             require(receipt.get("synthetic_reboot_matrix") == expected["matrix"], "M17 reboot matrix")
         m16 = m17 or receipt["kind"] == "velox-0.6-m16-source-review"

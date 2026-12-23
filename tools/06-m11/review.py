@@ -45,7 +45,7 @@ def verify(root):
 if __name__ == "__main__":
     root = Path.cwd()
     binaries, paths = verify(root)
-    versions = {"receipt": 11, **{f"m{i}": i for i in range(12, 18)}}
+    versions = {"receipt": 11, **{f"m{i}": i for i in range(12, 19)}}
     if len(sys.argv) == 2 and sys.argv[1] in versions:
         milestone = versions[sys.argv[1]]
         verify_m10 = runpy.run_path(str(root / "tools/06-m10/kit.py"))["verify"]
@@ -91,6 +91,10 @@ if __name__ == "__main__":
             validate = runpy.run_path(str(root / "tools/06-m17/records17.py"))["validate"]
             _, cases = validate(root)
             result.update(kind="velox-0.6-m17-source-review", synthetic_reboot_matrix=cases)
+        if milestone >= 18:
+            validate = runpy.run_path(str(root / "tools/06-m18/records18.py"))["validate"]
+            _, boots = validate(root)
+            result.update(kind="velox-0.6-m18-source-review", synthetic_warm_boots=boots)
         print(json.dumps(result, indent=2))
     else:
         for path in paths:
