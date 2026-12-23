@@ -1,0 +1,7 @@
+case,responses,outcome
+healthy,zero zero,rebooted
+stale,zero replay,blocked
+policy,zero changed,blocked
+malformed,bad,blocked
+silent,silence,blocked
+relapse,locked zero residual zero zero,rebooted

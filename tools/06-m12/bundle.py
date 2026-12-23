@@ -26,18 +26,23 @@ def pins(revision):
         return subprocess.check_output(["git", "show", revision + ":" + path], cwd=ROOT).decode()
     data = [line.split() for line in show("docs/05-m7/a.sha256").splitlines()]
     source = subprocess.check_output(["git", "archive", "--format=tar", "--prefix=velox/", revision], cwd=ROOT)
-    m13 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m13/root.sha256"],
-                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
-    m14 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m14/clock.txt"],
-                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
-    m15 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m15/summary.txt"],
-                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
-    m16 = subprocess.run(["git", "cat-file", "-e", revision + ":docs/06-m16/root.sha256"],
-                         cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
-    version = "m16" if m16 else "m15" if m15 else "m14" if m14 else "m13" if m13 else "m12"
+
+    def exists(path):
+        return subprocess.run(["git", "cat-file", "-e", revision + ":" + path],
+                              cwd=ROOT, stderr=subprocess.DEVNULL).returncode == 0
+
+    m13 = exists("docs/06-m13/root.sha256")
+    m14 = exists("docs/06-m14/clock.txt")
+    m15 = exists("docs/06-m15/summary.txt")
+    m16 = exists("docs/06-m16/root.sha256")
+    m17 = exists("docs/06-m17/matrix.csv")
+    version = max(name for name, present in (
+        ("m12", True), ("m13", m13), ("m14", m14), ("m15", m15), ("m16", m16), ("m17", m17)
+    ) if present)
     return {name: value for value, name in data[:2]} | {
         "waits": [int(show("docs/06-m14/" + name).splitlines()[8].split()[-1])
                   for name in ("da.txt", "clock.txt")] if m14 else [],
+        "matrix": show("docs/06-m17/matrix.csv").splitlines() if m17 else None,
         "reboot": show("docs/06-m16/reboot.txt").splitlines() if m16 else None,
         "recovery": show("docs/06-m15/summary.txt").splitlines()[2] if m15 else None,
         "campaigns": show("docs/06-m15/summary.txt").splitlines()[:2] if m15 else
@@ -66,7 +71,10 @@ def verify(path, revision, expected):
                 and receipt["release_approved"] is False and receipt["signature"] is None
                 and receipt["hardware_validation"] == receipt["physical_power_cut"] == "pending",
                 "unexpected approval or version")
-        m16 = receipt["kind"] == "velox-0.6-m16-source-review"
+        m17 = receipt["kind"] == "velox-0.6-m17-source-review"
+        if m17:
+            require(receipt.get("synthetic_reboot_matrix") == expected["matrix"], "M17 reboot matrix")
+        m16 = m17 or receipt["kind"] == "velox-0.6-m16-source-review"
         if m16:
             require(receipt["guest_reboot"] == expected["reboot"]
                     and receipt["fault_campaign_root"] == "M13", "M16 reboot evidence")

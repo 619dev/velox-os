@@ -91,6 +91,19 @@ class KitTest(unittest.TestCase):
             for name in pins:
                 with self.assertRaises(ValueError):
                     verify(path, revision, {**pins, name: "0"*64})
+            kind = "velox-0.6-m17-source-review"
+            pins.update(kind=kind, matrix=["cases"], reboot=["ok"], recovery="ok", waits=[10],
+                        campaigns=["boots", "workers"])
+            receipt.update(kind=kind, synthetic_reboot_matrix=["cases"], guest_reboot=["ok"],
+                           fault_campaign_root="M13", swtpm_recovery="ok", standard_root_version="M16",
+                           regression_version="M16", permission_turns=5, physical_reset_validation="pending",
+                           tpm_lockout_wait_seconds=[10], physical_board="pending", independent_approval="pending",
+                           fault_campaign_version="M15", standard_boot_campaign="boots", fault_campaign="workers",
+                           regression_boot_count=10)
+            pack(FILES)
+            verify(path, revision, pins)
+            with self.assertRaisesRegex(ValueError, "M17 reboot matrix"):
+                verify(path, revision, {**pins, "matrix": ["altered"]})
             pack((*FILES, "Image"))
             with self.assertRaises(ValueError):
                 verify(path, revision, pins)
