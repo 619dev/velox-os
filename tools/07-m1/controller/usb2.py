@@ -30,6 +30,7 @@ def board(t, paths):
     require(t.prop(t.node(wrapper), 'qcom,use-eusb2-phy') == b'', 'missing eUSB2')
     require({'dp_hs_phy_irq', 'dm_hs_phy_irq'} <= set(t.strings(t.node(wrapper), 'interrupt-names')),
             'missing DP/DM interrupts')
+    require(t.prop(t.node(paths[HS]), 'qcom,port-num') is None, 'unexpected PHY port override')
     switch = paths[SWITCH]
     require(t.strings(t.node(switch), 'nvmem-cell-names') == ['usb_mode'], 'unknown mode cell')
     cell, = t.resolve(switch, 'nvmem-cells', 1)
@@ -59,7 +60,7 @@ def board(t, paths):
             'repeater and switch supply changed')
     require(supplies[HS + '/vdda12-supply'] == supplies[SS + '/core-supply'],
             'shared PHY supply changed')
-    return dict(supplies=supplies, providers=providers, role_endpoints=[source, sink],
+    return dict(phy_port_override_present=False, supplies=supplies, providers=providers, role_endpoints=[source, sink],
                 glink_domain=t.strings(t.node(GLINK), 'qcom,protection-domain'),
                 glink_channel=t.strings(t.node(GLINK), 'qcom,pmic-glink-channel'),
                 extcon=paths['extcon'], switch_mode_cell=cell,

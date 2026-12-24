@@ -1,0 +1,152 @@
+{
+  "complete_policy": false,
+  "fragment_sha256": {
+    "0x132000": "1d0edb9c350339c9172762fddcc85f2b53751ff5752e2b8f82acd98a45f0b31b",
+    "0x135000": "370a63b07ac96bad8206c2f9ebad47ce44c32e8251aaa7bbdf6d43689736a01d",
+    "0x137000": "fab94fbf6b024578eedadc63f7ea0551edcf32bf86a7bb063cf23ca3bbd9c83f",
+    "0x13a000": "a5f6c6d9d69f9310804b19c26bb884e890c8c5a751cd23fa559afe9ac8f9e528",
+    "0x13b000": "2993fa05948847fdab55123b15f4f8ea15f76ebcf475980ec3acb847af2976ae",
+    "0x166b5000": "050038e0409965260f49b397b6b54b240683a2c3a8cf823ee9a234f78e6812c6"
+  },
+  "init_path": "/odm/etc/init/vendor.oplus.hardware.charger-V10-service.rc",
+  "input_path_literals": [
+    "/proc/charger/input_current_now",
+    "/sys/class/oplus_chg/usb/input_current_now",
+    "/sys/class/power_supply/usb/input_current_now"
+  ],
+  "input_provider_verified": false,
+  "olc": {
+    "applied_verified": false,
+    "attribute": "/sys/class/oplus_chg/common/chg_olc_config",
+    "chmod_in_fragment": false,
+    "requested_group": "system",
+    "requested_owner": "system",
+    "selinux_write_verified": false,
+    "trigger": "sys.boot_completed=1"
+  },
+  "partition": "odm",
+  "service": {
+    "credentials": [
+      "system",
+      "system"
+    ],
+    "freshness_verified": false,
+    "independent_feedback_verified": false,
+    "merged_policy": {
+      "directory_search": true,
+      "file_open_read_write": true,
+      "matching_digest_files": {
+        "product": "60d93eb3e07a81ce53b4566dfed1584373867b4fb536275c19f488150b0cda8c",
+        "system": "187685ea632aec58ec7855a7f4c9d8f23a85c4d4d6f4ac1086bfed05e0a0f832",
+        "system_ext": "ff0b659c5cc0b7f5514aa19acf93a04e965f2fc985c8a4693967c856400b7060"
+      },
+      "selected_at_boot_verified": false,
+      "sha256": "632f984e7e0d03afd9ebae49a23b5258a87b3d6f186f99b8c6489d7fc81d6230",
+      "symlink_read": true,
+      "target_context_verified": false,
+      "transition": true,
+      "unconditional_records": 98576,
+      "version": 30
+    },
+    "methods": {
+      "getChgOlcConfig": {
+        "entry": "0x361bc",
+        "paths": [
+          "/sys/class/oplus_chg/common/chg_olc_config"
+        ]
+      },
+      "getPsyInputCurrent": {
+        "entry": "0x2eefc",
+        "paths": [
+          "/proc/charger/input_current_now"
+        ]
+      },
+      "getUsbInputCurrentNow": {
+        "entry": "0x313e4",
+        "paths": [
+          "/sys/class/power_supply/usb/input_current_now",
+          "/sys/class/oplus_chg/usb/input_current_now"
+        ]
+      },
+      "queryChargeInfo": {
+        "entry": "0x315d4",
+        "paths": [
+          "/sys/class/power_supply/usb/input_current_now",
+          "/sys/class/oplus_chg/usb/input_current_now"
+        ]
+      },
+      "setChgOlcConfig": {
+        "entry": "0x36288",
+        "paths": [
+          "/sys/class/oplus_chg/common/chg_olc_config"
+        ]
+      }
+    },
+    "selinux": {
+      "domain": "hal_oplus_charger_aidl",
+      "effective_access_verified": false,
+      "genfs_prefixes": {
+        "/charger": "vendor_proc_charger",
+        "/devices/platform/soc/soc:oplus,chg_intf/oplus_chg": "vendor_sysfs_usb_supply",
+        "/devices/platform/soc/soc:qcom,pmic_glink/soc:qcom,pmic_glink:qcom,battery_charger/power_supply/usb": "vendor_sysfs_usb_supply"
+      }
+    },
+    "sha256": {
+      "cil": "474713ff93390accacd4c063436187527ae660b87ded2008c42f1c0e4041b10d",
+      "contexts": "7c3c3a26ed2991ab539750f7efdfd233e70f01668845bf9d6b336d45d4fdc507",
+      "proxy": "cdc917f43f10dfa4858f8655f2e67226635a68f2601d314ccf0e8fe58a39d397",
+      "service": "5e35db1ab37562db2bc7e683f58f495f073322145327e58ee1947884985b3e36"
+    },
+    "units_verified": false
+  },
+  "vendor_dlkm": {
+    "battery_debug_depends_on_glink": true,
+    "block_scan": {
+      "system_dlkm": {
+        "blocks": 1615,
+        "decoded_blocks": 521,
+        "terms": [
+          "input_current_now",
+          "usb_in_imon",
+          "rsense",
+          "current_shunt",
+          "ibus_adc",
+          "bus_shunt",
+          "iin_monitor",
+          "input_sense_resistor",
+          "ibus_rsns"
+        ]
+      },
+      "vendor_dlkm": {
+        "blocks": 11919,
+        "decoded_blocks": 11418,
+        "terms": [
+          "input_current_now",
+          "usb_in_imon",
+          "rsense",
+          "current_shunt",
+          "ibus_adc",
+          "bus_shunt",
+          "iin_monitor",
+          "input_sense_resistor",
+          "ibus_rsns"
+        ]
+      }
+    },
+    "matching_vendor_boot_modules": {
+      "dwc3_msm.ko": "24f81cb8678ac58cc54ef7f5f0ac4356ea0633db8d46daf2563099ab7de3e04d",
+      "i2c_msm_geni.ko": "9052a8a2bdd5401032461664645d69fb78c4070a388cca1d287fdb3c0c3f3e48",
+      "msm_gpi.ko": "ced7e67e054d3e81ddf4b81a60b8c3c919b97f4df089f71b4463950daf66dd12",
+      "oplus_chg_v2.ko": "e756addf6f7677c1b39faee08452e4f24c51bd849a1e76cc5626210f8350662d",
+      "pmic_glink.ko": "56294572dda25c413375ea38a8b16f3d9f24e77cbe1534d7bfdc70cc9deca0c6",
+      "qcom_spmi_adc5_gen3.ko": "80d0c656f4340945d4bfe0e1ce368b49cf9e41a6435eeb90e5eea32c6e5046d6",
+      "qcom_vadc_common.ko": "35cf58453ce734d1892208286b31eb2c58bc171981e05a4f201cb3d23e546485",
+      "qti_glink_adc.ko": "c33921e80b21184bf7041ad11d4ca5038da22eeaa99a0b899a987b3d98004332",
+      "spmi_pmic_arb.ko": "4ce68a7cbf17269ab6eaffdc77d811c6d42f14d35b08cc9753c499445613554c",
+      "wcd_usbss_i2c.ko": "79ad85225a5b7f74e1dbef758c09cf7583bfd230979e184a09aa3f0ca14e6e0a"
+    },
+    "partition_sha256": "61d8e74ba22c32d668277611d0462e0fdf529e6cfe24219ae26b963e84338a1e",
+    "system_partition_sha256": "5c5093d4a0b86572fba5f8b15cdce05ca77bf395d945e95a080657bb3a18234b"
+  },
+  "zip_sha256": "f87f6fc64568333d25bb2d7dc3a83fa0c537a4aaf168dcf9047ab76da25851b0"
+}

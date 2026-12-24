@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 
 if __package__:
     from .modules import command, path_to, require
@@ -156,6 +157,454 @@ def work_evidence(text, callback_offset):
                 event_observed=False)
 
 
+def function_body(text, name):
+    blocks = re.findall(r'^[0-9a-f]+ <' + re.escape(name) + r'>:\n((?:[^\n]+\n)*)', text, re.M)
+    require(len(blocks) == 1, 'ambiguous function ' + name)
+    return ' '.join(blocks[0].split())
+
+
+def check_sequence(body, *tokens):
+    pos = 0
+    for token in tokens:
+        index = body.find(token, pos)
+        require(index >= 0, 'missing or reordered instruction ' + token)
+        pos = index + len(token)
+
+
+def reset_checks(body):
+    """Match the error exits in this build, without assuming a hardware reset value."""
+    reads = body.count('CALL26 regmap_read ')
+    zero_exits = len(re.findall(r'CALL26 regmap_read [0-9a-f]+: [0-9a-f]+ cbnz w0, 4b04 ', body))
+    updates = body.count('CALL26 regmap_update_bits_base ')
+    require((reads, zero_exits, updates) == (12, 11, 3), 'reset check sites changed')
+    check_sequence(body, '4b04: 2a1f03f3 mov w19, wzr ', '4b3c: 2a1303e0 mov w0, w19 ')
+    return dict(read_sites=reads, error_branches_to_zero=zero_exits, masked_update_sites=updates)
+
+
+def switch_trace(code, driver):
+    probe = function_body(code, 'wcd_usbss_probe')
+    check_sequence(probe, 'CALL26 get_boot_mode ', 'mov w2, w0 ', 'str w2, [x23]',
+                   'ldr w8, [x23]', 'cmp w8, #0x3 ', 'b.ne 2f68 ', 'mov w0, wzr ',
+                   'mov w1, #0x1 ', 'CALL26 wcd_usbss_switch_update ', '<wcd_usbss_update_reg_init>')
+    check_sequence(function_body(code, 'wcd_usbss_switch_update'), 'ands w8, w8, w9 ',
+                   'str w8, [x0, #432]', 'b.ne 203c ', '<wcd_usbss_switch_update_defaults>')
+    defaults = function_body(code, 'wcd_usbss_switch_update_defaults')
+    writes = defaults.count('CALL26 regmap_write ')
+    updates = defaults.count('CALL26 regmap_update_bits_base ')
+    require((writes, updates) == (3, 9), 'default routine changed')
+    status = function_body(code, 'typec_switch_get_status')
+    check_sequence(status, 'CALL26 mutex_lock ', 'ldr w9, [x20, #572]', 'ldr w10, [x20, #432]',
+                   'CALL26 mutex_unlock ')
+    require('regmap_read' not in status, 'status source changed')
+    for owner in ('wcd_usbss_check_surge_work_fn', 'wcd_usbss_surge_kthread_fn'):
+        require('<wcd_usbss_is_in_reset_state>' in function_body(code, owner), 'missing reset check')
+    check_sequence(probe, 'ADD_ABS_LO12_NC wcd_usbss_regmap_config', 'str x8, [x1, #40]',
+                   'CALL26 wcd_usbss_regmap_init')
+    check_sequence(function_body(code, 'wcd_usbss_volatile_register'), 'wcd_usbss_reg_access',
+                   'and w8, w8, #0x3 ', 'cmp w8, #0x1 ', 'cset w0, eq')
+    table = pointer_table(command('readelf', '-Wr', str(driver)))
+    require(table.get(('.data', 0xe70 + 48)) == ('.text', 0x34), 'WCD volatile callback')
+    symbols = command('readelf', '-Ws', str(driver))
+    require(re.search(r'0000000000000000\s+1260 OBJECT\s+GLOBAL\s+DEFAULT\s+20 wcd_usbss_reg_access', symbols)
+            and re.search(r'0000000000000e70\s+328 OBJECT\s+GLOBAL\s+DEFAULT\s+15 wcd_usbss_regmap_config', symbols),
+            'WCD register layout')
+    controls = function_body(code, 'wcd_usbss_dpdm_switch_update')
+    check_sequence(controls, 'mov w1, #0x403 ', 'CALL26 regmap_update_bits_base',
+                   'mov w1, #0x415 ', 'CALL26 regmap_update_bits_base')
+    reads = function_body(code, 'wcd_usbss_switch_update')
+    access = rodata(driver)
+    volatile = []
+    for reg in range(0x400, 0x41a):
+        require(re.search(r'mov w1, #0x%x .{0,160}?CALL26 regmap_read' % reg, reads),
+                'missing WCD register scan')
+        if access[reg] & 3 == 1:
+            volatile.append(hex(reg))
+    require(access[0x403] == access[0x415] == 3, 'DP/DM register classification')
+    check_sequence(controls, 'mov w1, #0x403 ', 'mov w2, #0x18 ', 'CALL26 regmap_update_bits_base',
+                   'mov w1, #0x415 ', 'mov w2, #0x80 ', 'CALL26 regmap_update_bits_base',
+                   'mov w1, #0x415 ', 'mov w2, #0x78 ', 'CALL26 regmap_update_bits_base')
+    check_sequence(function_body(code, 'wcd_usbss_get_sbu_switch_orientation'),
+                   'mov w1, #0x404 ', 'CALL26 regmap_read ', 'ldr w8, [sp, #4]',
+                   'and w8, w8, #0x3 ', 'cmp w8, #0x2 ', 'cmp w8, #0x1 ')
+    for address in volatile:
+        require(re.search(r'mov w1, #%s .{0,160}?CALL26 regmap_read .{0,450}?mov w1, #%s '
+                          r'.{0,100}?CALL26 _printk .{0,50}?mov w8, #0xffff ' %
+                          (address, address), reads), 'WCD diagnostic sentinel ' + address)
+    return dict(dpdm_update_masks={'0x403': [24], '0x415': [128, 120]},
+                sbu_orientation={'address': '0x404', 'mask': 3}, read_error_sentinel=65535,
+                scan_volatile_candidates=volatile, dpdm_control_volatile=False,
+                route_sensor_identified=False, probe_conditional_boot_mode=3, default_write_sites=writes,
+                default_masked_update_sites=updates, status_direct_regmap_read=False,
+                reset_check=reset_checks(function_body(code, 'wcd_usbss_is_in_reset_state')),
+                power_on_route_verified=False, hardware_readback_verified=False)
+
+
+def rodata(driver):
+    row = re.search(r'\]\s+\.rodata\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
+                    command('readelf', '-WS', str(driver)))
+    require(row, 'missing read-only section')
+    offset, size = (int(x, 16) for x in row.groups())
+    data = driver.read_bytes()[offset:offset+size]
+    require(len(data) == size, 'short read-only section')
+    return data
+
+
+def jump(data, table, width, index, base):
+    pos = table + index * width
+    require(width in (1, 2) and index >= 0 and 0 <= pos <= len(data) - width, 'jump table bounds')
+    return base + 4 * int.from_bytes(data[pos:pos+width], 'little')
+
+
+def selector_entry(body, case, target):
+    require(re.search(r'\b%x: [0-9a-f]+ adrp x0, .*? %x: R_AARCH64_ADR_PREL_PG_HI21 '
+                      r'\.text\+0x%x %x: [0-9a-f]+ add x0, x0, #0x0 %x: '
+                      r'R_AARCH64_ADD_ABS_LO12_NC \.text\+0x%x ' %
+                      (case, case, target, case+4, case+4, target), body), 'selector target changed')
+
+
+def dispatch_trace(data, code, symbol):
+    # The three selectors use different tables and two different element sizes.
+    selectors = [
+        ('oplus_chg_ic_debug_get_func', 0x8e20, 2, 0xe42b8, 'ic_auto_debug_oplus_ic_func_buck_'),
+        ('oplus_chg_vb_get_func', 0xb0b0, 2, 0x10241c, 'oplus_chg_vb_'),
+        ('oplus_chg_8350_buck_get_func', 0xf176, 1, 0x1cb4d8, 'oplus_chg_8350_'),
+    ]
+    result = {}
+    power = ['input_present', 'input_suspend', 'input_is_suspend', 'output_suspend', 'output_is_suspend']
+    for key, op in [*enumerate(power, 200), (205, 'set_icl'), (206, 'get_icl'), (211, 'get_input_curr'), (245, 'get_usb_aicl_enhance')]:
+        targets = {}
+        for owner, offset, width, base, prefix in selectors:
+            body = function_body(code, owner)
+            check_sequence(body, 'ADD_ABS_LO12_NC .rodata+0x%x ' % offset, ', %x <' % base,
+                           'ldrh ' if width == 2 else 'ldrb ', 'lsl #2 ', 'br x')
+            target = prefix + op
+            selector_entry(body, jump(data, offset, width, key, base), symbol(target, '.text')[0])
+            targets[owner] = target
+        ident = 'mov w1, #0x%x ' % key
+        for prefix in ('oplus_wired_', 'oplus_chg_vb_'):
+            if prefix == 'oplus_wired_' and op in power:
+                # Query functions exist independently of the replay path.
+                if key in (202, 204):
+                    continue
+                caller = {200: 'oplus_mms_wired_plugin_handler_work', 201: 'oplus_wired_input_enable',
+                          203: 'oplus_wired_output_enable'}[key]
+                check_sequence(function_body(code, caller), ident, 'CALL26 oplus_chg_ic_debug_get_func', 'blr ')
+                continue
+            name = 'oplus_wired_get_ibus' if prefix == 'oplus_wired_' and key == 211 else prefix + op
+            if prefix == 'oplus_wired_' and key == 245:
+                name = 'oplus_wired_is_usb_aicl_enhance'
+            body = function_body(code, name)
+            if prefix == 'oplus_chg_vb_':
+                check_sequence(body, 'mov w2, #0x%x ' % key, 'CALL26 oplus_chg_ic_func_check_support_by_table')
+            check_sequence(body, ident, 'CALL26 oplus_chg_ic_debug_get_func', 'blr ')
+        check_sequence(function_body(code, targets[selectors[0][0]]), 'ldr x8, [x0, #280]',
+                       ident, 'blr x8 ', 'CALL26 oplus_chg_ic_get_overwrite_data', 'blr x')
+        result[op] = dict(function_id=key, selectors=targets)
+    for fn, base, selector, slot in [('oplus_virtual_buck_probe', 16, selectors[1][0], 224),
+                                     ('oplus_sm8350_ic_register', 56, selectors[2][0], 264)]:
+        body = function_body(code, fn)
+        require(slot - base == 208 and '.text+0x%x ' % symbol(selector, '.text')[0] in body,
+                'missing registration reference')
+        check_sequence(body, 'add x1, sp, #0x%x ' % base, 'str x9, [sp, #%d]' % slot,
+                       'CALL26 devm_oplus_chg_ic_register')
+    check_sequence(function_body(code, '__oplus_chg_ic_register'), 'mov x20, x1 ',
+                   'ldp x10, x11, [x20, #208]', 'str x10, [x19, #280]')
+    return dict(paths=result, selector_field_offset=280, debug_override_possible=True,
+                runtime_target_verified=False)
+
+
+def execution_trace(code):
+    """Pinned call sites. The remote PMIC policy is outside these modules."""
+    check_sequence(function_body(code, 'oplus_wired_probe'), 'ADD_ABS_LO12_NC .text+0xcb9c ',
+                   'mov w1, wzr', 'mov x3, x19', 'CALL26 create_votable', 'str x0, [x19, #4272]')
+    check_sequence(function_body(code, 'create_votable'), 'mov x22, x3', 'mov x23, x2',
+                   'mov w24, w1', 'stp x22, x23, [x20, #360]', 'str w24, [x20, #292]')
+    check_sequence(function_body(code, 'vote'), 'ldr w8, [x19, #292]', 'cmp w8, #0x2 ',
+                   'cmp w8, #0x1 ', 'cbnz w8, 5ce8 ', 'mov w13, #0x7fffffff ',
+                   'ldrb w15, [x14]', 'cmp w15, #0x1 ', 'b.ne 5e84 ', 'ldr w14, [x14, #4]',
+                   'ldr w14, [x15, #4]', 'cmp w13, w14', 'b.le 5e84 ', 'mov w13, w14',
+                   'ldr w2, [x8, #4]', 'ldr w8, [x19, #300]', 'cmp w2, w8', 'b.ne 607c ',
+                   'b 60e4 ', '607c:', 'ldr x8, [x19, #368]', 'str w2, [x19, #300]',
+                   'cbz x8, 60e4 ', 'ldr x1, [x19, #360]', 'and w4, w20, #0x1', 'blr x8')
+    check_sequence(function_body(code, 'oplus_wired_icl_vote_callback'), 'tbnz w2, #31, cc2c ',
+                   'mov w21, w4', 'mov w20, w2', 'CALL26 mutex_lock', 'cmp w8, #0x4 ',
+                   'b.ne cc10 ', 'cmp w8, #0x1 ', 'b.ne cc10 ', 'CALL26 oplus_wired_set_icl_by_vooc',
+                   'b cc1c ', 'cc10:', 'and w1, w21, #0x1', 'mov w0, w20',
+                   'CALL26 oplus_wired_set_icl ', 'CALL26 mutex_unlock', 'cc2c:', 'mov w20, wzr')
+    check_sequence(function_body(code, 'oplus_wired_set_icl'), 'mov w20, w1', 'mov w19, w0',
+                   'CALL26 get_eng_version', 'CALL26 oplus_wired_get_chg_type', 'mov w19, #0x7d0 ',
+                   'mov w1, #0xcd ', 'and w2, w20, #0x1', 'mov w1, wzr', 'mov w3, w19', 'blr x8',
+                   'tbnz w0, #31, 15d478 ', '15d478:', 'b.ge 15d4ec ', '15d488:',
+                   'ldrb w8, [x21, #3356]', 'tbnz w8, #0, 15d4d8 ', '15d490:',
+                   'ldrb w8, [x21, #2816]', 'cmp w8, #0x1 ', 'b.ne 15d4d8 ',
+                   'add x2, x21, #0x820', 'mov w19, w0', 'CALL26 queue_work_on',
+                   'mov w0, w19', 'mov w8, #0x1 ', 'strb w8, [x21, #3356]')
+    check_sequence(function_body(code, 'oplus_mms_wired_probe'), 'ADD_ABS_LO12_NC .text+0x16aae8 ',
+                   'str x8, [x19, #2104]', 'strb wzr, [x19, #3356]')
+    check_sequence(function_body(code, 'oplus_wired_icl_done_work'), 'mov w2, #0x19 ',
+                   'CALL26 oplus_mms_alloc_msg', 'CALL26 oplus_mms_publish_msg')
+    check_sequence(function_body(code, 'oplus_mms_wired_update_icl_status'),
+                   'CALL26 oplus_mms_get_drvdata', 'ldrb w8, [x8, #3356]', 'str w8, [x19]')
+    check_sequence(function_body(code, 'oplus_chg_vb_set_icl'), 'mov w20, w3', 'mov w21, w2',
+                   'mov w22, w1', 'and w1, w22, #0x1', 'and w2, w21, #0x1', 'mul w10, w10, w20',
+                   'add w3, w10, w11, asr #5', 'blr x8')
+    check_sequence(function_body(code, 'oplus_chg_8350_set_icl'), 'mov w19, w3', 'tbz w1, #0, 1cd0bc ',
+                   '<oplus_chg_8350_get_icl>', '1cd0bc:', 'tbz w2, #0, 1cd108 ', 'cmp w10, #0x26 ',
+                   '1cd108:', 'mov w1, w19', '<oplus_chg_set_input_current_with_no_aicl>',
+                   '1cd5a0:', 'ldr w8, [x21, #672]', '<battery_chg_write>', 'cbnz w0, 1cd8cc ',
+                   'CALL26 usleep_range_state', '<qpnp_get_prop_vbus_collapse_status>',
+                   'tbnz w0, #0, 1cd830 ', '<qpnp_get_prop_charger_voltage_now>', 'cmp w0, w23',
+                   'b.cc 1cd830 ')
+    check_sequence(function_body(code, 'oplus_chg_set_input_current_with_no_aicl'), 'cmp w1, #0x0 ',
+                   'mov w8, #0x12c ', 'csel w19, w8, w1, eq', 'cmp w11, #0x26 ',
+                   'mov w9, #0x16b7 ', 'mov w9, #0x3e8 ', 'mul w9, w19, w9', 'b.ne 1d3768 ',
+                   '1d3768:', 'stp w8, w9, [sp, #16]', 'ldr w8, [x0, #672]', '<battery_chg_write>')
+    check_sequence(function_body(code, 'qpnp_get_prop_vbus_collapse_status'),
+                   'ldr w10, [x19, #668]', 'mov x8, #0xe00000000 ', '<battery_chg_write>',
+                   'tbnz w0, #31, 1d3954 ', 'cset w0, ne', '1d3954:', '1d3964:', 'mov w0, wzr')
+    check_sequence(function_body(code, 'qpnp_get_prop_charger_voltage_now'), 'cmp w10, #0xc ',
+                   'ldr w8, [x19, #668]', '<battery_chg_write>', 'tbnz w0, #31, 1d3a94 ',
+                   'ldr x8, [x19, #656]', 'str w0, [x8]', 'LDST32_ABS_LO12_NC .bss+0xc6cc ',
+                   '1d3a94:', 'ldr w0, [x8]', 'LDST32_ABS_LO12_NC .bss+0xc6cc ')
+    return dict(callback='oplus_wired_icl_vote_callback', vote_object_offset=4272,
+                minimum_selection=True, callback_skippable=True, no_aicl_zero_substitute=300,
+                request_multiplier=1000, voltage_cache_on_error=True, collapse_zero_on_error=True,
+                done_flag_offset=3356, done_work_offset=2080, done_possible_after_error=True,
+                effective_limit_verified=False)
+
+
+def aicl_trace(driver, code):
+    strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    for offset, name in [('88299', 'oplus,usb_aicl_enhance'), ('286e2', 'CHG_FULL_VOTER'),
+                         ('9184f', 'USB_ENHANCE_VOTER')]:
+        require(re.search(r'\[\s*' + offset + r'\]\s+' + name + r'\s*$', strings, re.M), name)
+    check_sequence(function_body(code, 'oplus_chg_parse_custom_dt'), 'mov x20, x0 ', 'mov w24, #0x16b5 ',
+                   'add x23, x20, x24 ', 'ADD_ABS_LO12_NC .rodata.str1.1+0x88299 ', 'mov x0, x19 ',
+                   'CALL26 of_find_property ', 'cmp x0, #0x0 ', 'cset w8, ne ', 'strb w8, [x23, #1]')
+    check_sequence(function_body(code, 'oplus_chg_8350_get_usb_aicl_enhance'),
+                   'mov w9, #0x16b6 ', 'ldrb w8, [x8, x9]', 'strb w8, [x1]', 'ret ')
+    check_sequence(function_body(code, 'oplus_wired_is_usb_aicl_enhance'),
+                   'blr x8', 'tbnz w0, #31, 15d1ec ', 'ldrb w8, [sp, #4]', 'b 15d1f0 ',
+                   '15d1ec: ', 'mov w8, wzr', 'and w0, w8, #0x1')
+    query = 'CALL26 oplus_wired_is_usb_aicl_enhance'
+    check_sequence(function_body(code, 'oplus_wired_plugin_work'), query, 'tbz w0, #0, 8d8c ',
+                   'CALL26 rerun_election', query, 'and w1, w0, #0x1', '<oplus_wired_current_set>')
+    check_sequence(function_body(code, 'oplus_wired_probe'),
+                   'ADD_ABS_LO12_NC .text+0x9378 ', 'str x8, [x19, #2472]')
+    # Two workers share a symbol name. Select the one referencing this voter.
+    workers = re.findall(r'^0*9378 <oplus_wired_gauge_update_work>:\n((?:[^\n]+\n)*)', code, re.M)
+    matches = [' '.join(body.split()) for body in workers if '.rodata.str1.1+0x9184f' in body]
+    require(len(matches) == 1, 'ambiguous AICL voter')
+    check_sequence(matches[0], 'mov x19, x0 ', query, 'tbz w0, #0, 9794 ',
+                   'ldr w8, [x19, #2088]', 'cmp w8, #0x3 ', 'b.ne 9794 ',
+                   'ldr x0, [x19, #1840]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x286e2 ', 'CALL26 get_client_vote',
+                   'cmp w0, #0x1 ', 'b.lt 9794 ', 'ldr x0, [x19, #1824]',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x9184f ', 'mov w2, #0x1 ', 'mov w3, #0x1f4 ',
+                   'mov w4, #0x1 ', 'b 97b4 ', '9794:', query, 'tbz w0, #0, 97b8 ',
+                   'ldr x0, [x19, #1824]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x9184f ',
+                   'mov w2, wzr', 'mov w3, wzr', '97b4:', 'CALL26 vote')
+    return dict(property='oplus,usb_aicl_enhance', field_offset=0x16b6, voter='USB_ENHANCE_VOTER',
+                vote_relative_offset=1824, prerequisite_relative_offset=1840, conditional_value=500, hardware_readback=False, effective_limit_verified=False)
+
+
+def alternate_trace(driver, code):
+    # Connect DT presence, the per-device flag and the alternate cache in this build.
+    strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    require(re.search(r'\[\s*eabb3\]\s+oplus,soccp_support\s*$', strings, re.M), 'selector property')
+    check_sequence(function_body(code, 'oplus_chg_parse_custom_dt'),
+                   'mov x20, x0 ', 'mov w24, #0x16b5 ', 'add x23, x20, x24 ',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0xeabb3 ', 'mov x0, x19 ',
+                   'CALL26 of_find_property ', 'cmp x0, #0x0 ', 'cset w8, ne ',
+                   'strb w8, [x23, #2]')
+    probe = function_body(code, 'battery_chg_probe')
+    check_sequence(probe, 'mov x8, #0x87 ', 'movk x8, #0x301, lsl #32', 'str x8, [x0, #264]',
+                   'mov w8, #0x300 ', 'str w8, [x0, #272]', 'str x0, [x19, #256]',
+                   '<oplus_chg_parse_custom_dt>')
+    check_sequence(function_body(code, 'oplus_chg_8350_get_icl'),
+                   'mov w23, #0x16b7 ', 'ldrb w8, [x20, x23]', 'cmp w8, #0x1 ', 'b.ne 1ce768 ',
+                   'mov x9, #0x800a ', 'ldr w10, [x20, #268]', 'mov x8, #0x500000000 ',
+                   'stur x8, [sp, #12]', 'str w10, [sp, #8]', 'b 1ce784 ',
+                   'ldr w8, [x20, #668]', 'mov w2, #0x18 ', '<battery_chg_write>',
+                   'ldrb w8, [x20, x23]', 'cmp w8, #0x1 ', 'b.ne 1ce7e8 ',
+                   'ldr x8, [x20, #256]', 'add x8, x8, #0x14 ', 'b 1ce7f0 ',
+                   'ldr x8, [x20, #656]', 'ldr w8, [x8]')
+    rx = function_body(code, 'battery_chg_callback')
+    check_sequence(rx, 'cmp w9, #0x301 ', 'b.ne 1bd4b4 ', 'cmp x2, #0x18 ', 'b.ne 1bd75c ',
+                   'ldr w5, [x1, #20]', 'cbz w5, 1bd938 ', '1bd938: ', 'ldr w8, [x1, #12]',
+                   'ldr w9, [x0, #264]', 'cmp w8, w9 ', 'b.cs 1bd578 ', 'ldr x9, [x0, #256]',
+                   'b 1bd9a8 ', '1bd9a8: ', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
+                   'b 1bd584 ')
+    return dict(selector='oplus,soccp_support', flag_offset=0x16b7, get_opcode=0x301,
+                index=5, entries=135, cache_pointer_offset=256, usb_cache_pointer_offset=656,
+                shared_completion=True, active_branch_verified=False)
+
+
+def transport_trace(driver, code):
+    probe = function_body(code, 'battery_chg_probe')
+    check_sequence(probe, 'mov w8, #0x800a ', 'add x1, sp, #0x10 ', 'str w8, [sp, #24]',
+                   'ADD_ABS_LO12_NC .text+0x1bceb0 ', 'stp x19, x8, [sp, #32]',
+                   'CALL26 pmic_glink_register_client')
+    glink = driver.with_name('pmic_glink.ko')
+    transport = command('objdump', '-dr', str(glink))
+    pointers = pointer_table(command('readelf', '-Wr', str(glink)))
+    require(pointers.get(('.data', 0x200)) == ('.text', 0x1174), 'RPMsg callback')
+    require(re.search(r'\[\s*1fa\]\s+qcom,pmic-glink-channel\s*$',
+                      command('readelf', '-p', '.rodata.str1.1', str(glink)), re.M), 'channel property')
+    check_sequence(function_body(transport, 'init_module'), '.data+0x138 ', 'CALL26 __register_rpmsg_driver')
+    check_sequence(function_body(transport, 'pmic_glink_probe'), '.rodata.str1.1+0x1fa ',
+                   'add x2, x19, #0x18 ', 'CALL26 of_property_read_string ',
+                   'ADD_ABS_LO12_NC .text+0xacc ', 'str x9, [x19, #208]')
+    check_sequence(function_body(transport, 'pmic_glink_register_client'),
+                   'mov x21, x1 ', 'ldr w8, [x21, #8]', 'ldp x10, x9, [x21, #16]',
+                   'str w8, [x20, #16]', 'stp x10, x9, [x20, #72]', 'ldr w2, [x20, #16]',
+                   'add w3, w2, #0x1 ', 'CALL26 idr_alloc')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_probe'),
+                   'sub x8, x21, #0x118 ', 'ldr x1, [x8]', 'CALL26 strcmp ',
+                   'sub x22, x21, #0x130 ', 'str x22, [x19, #152]')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
+                   'cmp w2, #0xb ', 'b.ls 123c ', 'ldr x23, [x0, #152]', 'str x21, [x0, #16]',
+                   'add x0, x0, #0x18 ', 'CALL26 memcpy ', 'add x2, x23, #0xb8 ', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'pmic_glink_rx_work'),
+                   'ldr w1, [x28, #24]!', 'CALL26 idr_find ', 'mov x27, x0 ',
+                   'ldr x8, [x27, #80]', 'ldp x0, x8, [x27, #72]', 'mov x1, x28 ',
+                   'ldr x2, [x21, #16]', 'blr x8')
+    return dict(channel_property='qcom,pmic-glink-channel', client_owner=0x800a,
+                receive_path=['pmic_glink_rpmsg_callback', 'pmic_glink_rx_work', 'idr_find',
+                              'battery_chg_callback'], remote_firmware_verified=False,
+                physical_current_source_verified=False)
+
+
+def glink_trace(data, code, driver):
+    probe = function_body(code, 'battery_chg_probe')
+    check_sequence(probe, 'ADD_ABS_LO12_NC .rodata+0xf9b4 ', 'str x8, [x19, #648]',
+                   'mov x8, #0x4c ', 'movk x8, #0x32, lsl #32', 'str x8, [x19, #664]',
+                   'mov w8, #0x33 ', 'str w8, [x19, #672]', '.text+0x1bceb0 ',
+                   'CALL26 pmic_glink_register_client', '<oplus_sm8350_ic_register>')
+    properties = struct.unpack_from('<76I', data, 0xf9b4)
+    require(properties.count(38) == 1 and properties.index(38) == 5, 'USB property map changed')
+    for op, reg, opcode_field in [('set', 'x21', 672), ('get', 'x20', 668)]:
+        body = function_body(code, 'oplus_chg_8350_' + op + '_icl')
+        check_sequence(body, 'ldr x9, [%s, #648]' % reg, 'cmp w10, #0x26 ',
+                       'ldr w8, [%s, #%d]' % (reg, opcode_field), 'mov w2, #0x18 ',
+                       '<battery_chg_write>')
+    check_sequence(function_body(code, 'oplus_chg_8350_get_icl'), 'ldrb w8, [x20, x23]',
+                   'ldr w10, [x20, #268]', '<battery_chg_write>', 'tbnz w0, #31',
+                   'ldr x8, [x20, #256]', 'ldr x8, [x20, #656]', 'ldr w8, [x8]')
+    tx = function_body(code, 'battery_chg_write')
+    check_sequence(tx, 'cbz w8, 1b7714 ', 'mov w0, wzr ', 'CALL26 mutex_lock ',
+                   'str wzr, [x19, #488]', 'CALL26 pmic_glink_write ', 'cbz w0, 1b771c ',
+                   '1b7714: 2a1f03e0 mov w0, wzr ', '1b7718: d65f03c0 ret ',
+                   'add x0, x19, #0x1e8 ', 'CALL26 wait_for_completion_timeout ',
+                   'cbz w0, 1b7744 ', 'mov w0, #0xffffffc3 ', 'mov w0, #0xffffff92 ')
+    rx = function_body(code, 'battery_chg_callback')
+    check_sequence(rx, 'ldr w9, [x1, #8]', 'sub w8, w9, #0x4 ', '.rodata+0xee38 ',
+                   'adr x11, 1bcf1c ', 'ldrh w12, [x10, x8, lsl #1]', 'add x11, x11, x12, lsl #2')
+    require(jump(data, 0xee38, 2, 0x30-4, 0x1bcf1c) == 0x1bd19c, 'battery get dispatch')
+    check_sequence(probe, 'mov x8, #0x46 ', 'movk x8, #0x30, lsl #32', 'str x8, [x19, #616]',
+                   'mov w8, #0x31 ', 'str w8, [x19, #624]', 'str x0, [x19, #608]')
+    check_sequence(tx, 'ldr w8, [x0, #776]', 'cbz w8, 1b7714 ', 'mov w0, wzr',
+                   '1b7714:', 'mov w0, wzr', 'ret', 'mov w1, #0x271 ', 'CALL26 wait_for_completion_timeout')
+    check_sequence(rx, '1bd19c:', 'cmp x2, #0x90', 'b.ne 1bd524 ', 'ldr x8, [x0, #592]',
+                   'cbz x8, 1bd524 ', 'CALL26 strcmp', 'b 1bd584 ', '1bd524:', 'cmp x2, #0x18',
+                   'b.ne 1bd808 ', 'ldr w5, [x1, #20]', 'cbz w5, 1bd994 ', '1bd584:',
+                   'add x0, x0, #0x1e8', 'CALL26 complete', '1bd994:', 'ldr w8, [x1, #12]',
+                   'ldr w9, [x0, #616]', 'cmp w8, w9', 'b.cs 1bd578 ', 'ldr x9, [x0, #608]',
+                   'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]', 'b 1bd584 ')
+    for opcode, dest in [(0x31, 0x1bd584), (0x32, 0x1bd908), (0x33, 0x1bd584)]:
+        case = jump(data, 0xee38, 2, opcode-4, 0x1bcf1c)
+        require(re.search(r'\b%x: [0-9a-f]+ cmp x2, #0x18 \w+: \w+ b\.ne \w+ <[^>]+> (?:// b\.any )?'
+                          r'\w+: \w+ ldr w5, \[x1, #20\] \w+: \w+ cbz w5, %x ' %
+                          (case, dest), rx), 'GLINK response case changed')
+    check_sequence(rx, 'add x0, x0, #0x1e8 ', 'CALL26 complete ', '1bd908: ',
+                   'ldr w8, [x1, #12]', 'ldr w9, [x0, #664]', 'cmp w8, w9 ',
+                   'b.cs 1bd578 ', 'ldr x9, [x0, #656]', 'b 1bd9a8 ', '1bd9a8: ',
+                   'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]', 'b 1bd584 ')
+    return dict(alternate=alternate_trace(driver, code), transport=transport_trace(driver, code),
+                battery_get_opcode=48, battery_set_opcode=49, battery_entries=70,
+                battery_reply_sizes=[24, 144], output_freshness_verified=False,
+                usb_property=38, usb_index=5, usb_get_opcode=50, usb_set_opcode=51,
+                response_bytes=24, shared_completion_offset=488, zero_without_send_possible=True,
+                alternate_get_path=True, fresh_response_verified=False, effective_limit_verified=False)
+
+
+def limit_trace(folder, direct, indirect):
+    dispatch = ['oplus_wired_set_icl', 'oplus_wired_get_icl', 'oplus_chg_vb_set_icl', 'oplus_chg_vb_get_icl']
+    for fn in dispatch:
+        require(fn in indirect and 'oplus_chg_ic_debug_get_func' in direct[fn], 'ICL dispatch ' + fn)
+    require({'find_votable', 'vote'} <= direct['oplus_chg_set_icl_by_vote'], 'ICL vote changed')
+    glink = {
+        'oplus_chg_8350_set_icl': ['battery_chg_write', 'oplus_chg_8350_get_icl', 'queue_delayed_work_on'],
+        'oplus_chg_8350_get_icl': ['battery_chg_write'],
+        'battery_chg_write': ['pmic_glink_write', 'wait_for_completion_timeout'],
+    }
+    for fn, targets in glink.items():
+        require(set(targets) <= direct[fn], 'GLINK ICL path changed ' + fn)
+    generic = folder / 'phy_generic.ko'
+    require('of:N*T*Cusb-nop-xceiv' in command('modinfo', '-F', 'alias', str(generic)).splitlines(),
+            'generic PHY alias changed')
+    gpio = function_body(command('objdump', '-dr', str(generic)), 'nop_gpio_vbus_thread')
+    check_sequence(gpio, 'mov w2, #0x86a0 ', 'mov w1, wzr ', 'movk w2, #0x1, lsl #16',
+                   'CALL26 regulator_set_current_limit')
+    return dict(glink_references=glink, vendor_indirect_dispatch=dispatch, generic_phy_compatible='usb-nop-xceiv',
+                generic_regulator_arguments=[0, 100000], independent_limit_verified=False)
+
+
+def supply_trace(driver, disassembly, table, symbol):
+    # Offsets and register allocation only describe the pinned crDroid build.
+    phy = driver.with_name('phy_msm_snps_eusb2.ko')
+    code = command('objdump', '-dr', str(phy))
+    require(re.search(r'\[\s*329\]\s+qcom,port-num\s*$', command('readelf', '-p', '.rodata.str1.1',
+                                                               str(phy)), re.M), 'port property')
+    # Port field at 608 = embedded work at 504 + worker displacement 104.
+    check_sequence(function_body(code, 'msm_eusb2_phy_probe'),
+                   '.rodata.str1.1+0x329 ', 'CALL26 of_find_property', 'cbz x0, 168 ',
+                   'add x2, x19, #0x260 ', 'CALL26 device_property_read_u8_array',
+                   'add x9, x9, #0x0 ', 'ADD_ABS_LO12_NC .text+0x19d0 ', 'str x9, [x19, #528]')
+    check_sequence(function_body(code, 'msm_eusb2_phy_set_power'),
+                   'add x2, x0, #0x1f8 ', 'CALL26 queue_work_on')
+    work = function_body(code, 'msm_eusb2_phy_vbus_draw_work')
+    check_sequence(work, 'sub x20, x0, #0x1f8 ', 'ldrb w3, [x0, #104]')
+    check_sequence(work, 'sub w8, w3, #0x2', 'cmp w8, #0x2', 'b.hi 1a34 ',
+                   '.rodata.str1.1+0x110 ', 'CALL26 snprintf', 'mov w8, #0x7375',
+                   'movk w8, #0x62, lsl #16', 'str w8, [sp, #16]', 'add x0, sp, #0x10 ',
+                   'CALL26 power_supply_get_by_name', 'cbnz x0, 1a6c ', 'CALL26 _dev_err',
+                   'b 1aa0 ', 'mov w9, #0x3e8 ', 'mov w1, #0x26 ', 'mul w8, w8, w9',
+                   'str w8, [sp, #8]', 'CALL26 power_supply_set_property', '1aa0:')
+    require(re.search(r'\[\s*110\]\s+usb-%u\s*$', command('readelf', '-p', '.rodata.str1.1',
+                                                       str(phy)), re.M), 'unexpected supply format')
+    desc, size = symbol('usb_psy_desc', '.data')
+    setter, _ = symbol('usb_psy_set_prop', '.text')
+    require(size >= 64 and table.get(('.data', desc + 56)) == ('.text', setter), 'wrong setter')
+    strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    for offset, name in [(0xf687, 'usb'), (0x7da7, 'WIRED_CHARGE_SUSPEND'), (0x2857b, 'USB_PSY_VOTER')]:
+        require(re.search(r'\[\s*%x\]\s+%s\s*$' % (offset, name), strings, re.M), 'supply string ' + name)
+    require(table.get(('.data', desc)) == ('.rodata.str1.1', 0xf687), 'wrong supply name')
+    registration = function_body(disassembly, 'oplus_gki_subscribe_wired_topic')
+    check_sequence(registration, 'add x1, x1, #0x0 ', 'ADD_ABS_LO12_NC .data+0x%x ' % desc,
+                   'CALL26 devm_power_supply_register')
+    check_sequence(function_body(disassembly, 'usb_psy_set_prop'), 'mov w21, w1', 'cmp w21, #0x26 ',
+                   'b.ne 2f90 ', 'CALL26 oplus_chg_get_common_charge_icl_support_flags',
+                   'tbz w0, #0, 2fec ', '.rodata.str1.1+0x7da7 ', 'CALL26 find_votable',
+                   '.rodata.str1.1+0x2857b ', 'CALL26 vote', 'CALL26 queue_delayed_work_on')
+    switch_code = command('objdump', '-dr', str(driver.with_name(SWITCH + '.ko')))
+    switch, _, _ = extract_edges(switch_code)
+    references = {
+        'typec_switch_to_fast_charger': ['wcd_usbss_switch_update'],
+        'wcd_usbss_switch_update': ['wcd_usbss_dpdm_switch_update', 'regmap_write',
+                                    'queue_delayed_work_on', 'cancel_delayed_work_sync'],
+        'wcd_usbss_dpdm_switch_update': ['regmap_update_bits_base'],
+    }
+    for caller, targets in references.items():
+        require(set(targets) <= switch[caller], 'switch dispatch changed ' + caller)
+    return dict(switch_checks=switch_trace(switch_code, driver.with_name(SWITCH + '.ko')),
+                port_property='qcom,port-num', queued_by='msm_eusb2_phy_set_power',
+                lookup_names=['usb', 'usb-2', 'usb-3', 'usb-4'], property_id=38, value_multiplier=1000,
+                missing_lookup_skips_setter=True, candidate_module=CHARGER, descriptor='usb_psy_desc',
+                candidate_name='usb', setter='usb_psy_set_prop', conditional_vote='WIRED_CHARGE_SUSPEND',
+                switch_references=references, numbered_providers_verified=False,
+                runtime_provider_verified=False, independent_switch_verified=False, load_permitted=False)
+
+
 def trace(driver):
     # This layout belongs only to the pinned ARM64 module. Validate records and
     # their relocations before reporting any possible callback connections.
@@ -222,7 +671,12 @@ def trace(driver):
     unresolved = {'oplus_chg_modules_init', 'oplus_wired_backup_soc', 'oplus_vooc_fw_check_then_recover'}
     require(unresolved <= indirect, 'indirect dispatch changed')
     offset, _ = symbol('oplus_back_ui_soc_work', '.text')
-    return dict(backup_work=work_evidence(disassembly, offset),
+    data = rodata(driver)
+    return dict(execution=execution_trace(disassembly), aicl=aicl_trace(driver, disassembly),
+                icl_dispatch=dispatch_trace(data, disassembly, symbol), glink=glink_trace(data, disassembly, driver),
+                current_limit=limit_trace(driver.parent, direct, indirect),
+                usb_supply=supply_trace(driver, disassembly, table, symbol),
+                backup_work=work_evidence(disassembly, offset),
                 module_sha256=hashlib.sha256(driver.read_bytes()).hexdigest(),
                 platform_descriptors=registered, direct_calls=checks, address_references=references,
                 selected_indirect_calls=sorted(unresolved), runtime_dispatch_verified=False)

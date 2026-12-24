@@ -6,6 +6,10 @@ d=$(mktemp -d "$PWD/out/07m1/controller.XXXXXX")
 echo "$d"
 trap 'rm -rf "$d/input"' EXIT
 python3 -B tools/07-m1/controller/stage.py "$images" "$d/input"
+if [[ -n ${2:-} ]]; then
+  python3 -B tools/07-m1/ota_policy.py "$2" "$d/input" > "$d/odm.json"
+  cmp "$d/odm.json" docs/07-m1/controller-odm.json
+fi
 builder=$(cat out/05m6/builder.id)
 offline() {
   docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
@@ -15,9 +19,12 @@ offline() {
 }
 offline modules > "$d/modules.json"
 offline charge > "$d/charge.json"
+offline definitions > "$d/definitions.json"
+offline observe > "$d/observe.json"
 offline profile > "$d/trees.json"
 offline negatives
-for name in modules trees charge; do
+python3 -B tools/07-m1/controller/waffle_hal.py "$d" > "$d/usb-service.json"
+for name in modules trees charge definitions observe usb-service; do
   cmp "$d/$name.json" "docs/07-m1/controller-$name.json"
 done
 echo "Offline evidence matched. Vendor module loading remains blocked."

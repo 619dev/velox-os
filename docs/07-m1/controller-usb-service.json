@@ -1,0 +1,30 @@
+{
+  "data_enabled": false,
+  "device": "waffle",
+  "driver_load_permitted": false,
+  "isolation": "QUARANTINED",
+  "missing": [
+    "callbacks_drained",
+    "interrupt_clean",
+    "worker_owner_verified",
+    "late_events_excluded",
+    "irq_replay_excluded",
+    "reporting_work_drained",
+    "reporting_access_verified",
+    "independent_measurement",
+    "shunt_verified",
+    "protection_verified",
+    "routing_verified",
+    "storage_isolated"
+  ],
+  "mode": "offline",
+  "model": "PJD110",
+  "vendor_unresolved": [
+    "abnormal_work_drained",
+    "event_generation",
+    "normal_boot_policy_complete",
+    "resend_tasklet_idle",
+    "subscribers_idle",
+    "tracking_thread_stopped"
+  ]
+}

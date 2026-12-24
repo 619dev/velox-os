@@ -1,5 +1,31 @@
 {
   "active_board_identified": false,
+  "aicl_by_overlay": {
+    "board11.dtbo": {
+      "enhance": true,
+      "function_245_declared": true
+    },
+    "board15.dtbo": {
+      "enhance": false,
+      "function_245_declared": false
+    },
+    "board19.dtbo": {
+      "enhance": false,
+      "function_245_declared": false
+    },
+    "board23.dtbo": {
+      "enhance": true,
+      "function_245_declared": true
+    },
+    "board3.dtbo": {
+      "enhance": false,
+      "function_245_declared": false
+    },
+    "board7.dtbo": {
+      "enhance": false,
+      "function_245_declared": false
+    }
+  },
   "base": "base2.dtb",
   "binding_comparison": {
     "board_routing_verified": false,
@@ -140,6 +166,167 @@
   "hardware_isolation_verified": false,
   "simulated_dr_mode": "peripheral",
   "topology": {
+    "auxiliary_feedback": {
+      "pm8550_vph_pwr": {
+        "channel": 398,
+        "independent_usb_measurement_verified": false,
+        "potential_consumers": [],
+        "pre_scaling": [
+          1,
+          3
+        ]
+      },
+      "pm8550b_ichg_fb": {
+        "channel": 1953,
+        "independent_usb_measurement_verified": false,
+        "potential_consumers": [],
+        "pre_scaling": []
+      },
+      "pm8550b_vbat_sns_qbg": {
+        "channel": 1935,
+        "independent_usb_measurement_verified": false,
+        "potential_consumers": [],
+        "pre_scaling": [
+          1,
+          3
+        ]
+      },
+      "pm8550b_vph_pwr": {
+        "channel": 1934,
+        "independent_usb_measurement_verified": false,
+        "potential_consumers": [],
+        "pre_scaling": [
+          1,
+          3
+        ]
+      }
+    },
+    "current_channels": {
+      "pm8550b_iin_fb": {
+        "channel": 1815,
+        "channel_overrides": [],
+        "direct_io_channel_refs": [],
+        "input_id": 23,
+        "pmic": "/soc/qcom,spmi@c42d000/qcom,pm8550b@7",
+        "provider": "qcom,spmi-adc5-gen3",
+        "sid": 7
+      },
+      "smb1502_1_iin": {
+        "channel": 17262593,
+        "provider": "qcom,glink-adc"
+      },
+      "smb1502_2_iin": {
+        "channel": 17262849,
+        "provider": "qcom,glink-adc"
+      }
+    },
+    "generic_phy_nodes": [],
+    "iio": {
+      "consumers": {
+        "/soc/oplus,mms_wired/oplus,virtual_buck": [
+          [
+            "usb_temp_adc_l",
+            1867
+          ],
+          [
+            "usb_temp_adc_r",
+            1865
+          ]
+        ],
+        "/soc/qcom,pmic_glink/qcom,battery_charger": [
+          [
+            "usb_temp_adc_l",
+            1867
+          ],
+          [
+            "usb_temp_adc_r",
+            1865
+          ],
+          [
+            "subboard_temp_adc",
+            1868
+          ],
+          [
+            "batt_con_therm_adc",
+            1860
+          ],
+          [
+            "usb_con_therm_adc",
+            1863
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550@1/pm8550-temp-alarm@a00": [
+          [
+            "thermal",
+            259
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/pm8550b-temp-alarm-lite@c00": [
+          [
+            "thermal",
+            1816
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/pm8550b-temp-alarm@a00": [
+          [
+            "thermal",
+            1795
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550ve@8/pm8550ve-temp-alarm@a00": [
+          [
+            "thermal",
+            2051
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550vs@2/pm8550vs-c-temp-alarm@a00": [
+          [
+            "thermal",
+            515
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550vs@3/pm8550vs-d-temp-alarm@a00": [
+          [
+            "thermal",
+            771
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550vs@4/pm8550vs-e-temp-alarm@a00": [
+          [
+            "thermal",
+            1027
+          ]
+        ],
+        "/soc/qcom,spmi@c42d000/qcom,pm8550vs@6/pm8550vs-g-temp-alarm@a00": [
+          [
+            "thermal",
+            1539
+          ]
+        ]
+      },
+      "ranges": [
+        "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000"
+      ]
+    },
+    "named_feedback": {
+      "channel_names": [
+        "usb_temp_adc_l",
+        "usb_temp_adc_r",
+        "subboard_temp_adc",
+        "batt_con_therm_adc",
+        "usb_con_therm_adc"
+      ],
+      "factory_paths": {
+        "qcom,pmic_ftm_vbat": "/sys/bus/spmi/drivers/pmic-spmi/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:vadc@9000/iio:device0/in_voltage_pm8550b_vbat_sns_qbg_input",
+        "qcom,pmic_ftm_vph": "/sys/bus/spmi/drivers/pmic-spmi/0-00/c42d000.qcom,spmi:qcom,pmk8550@0:vadc@9000/iio:device0/in_voltage_pm8550b_vph_pwr_input"
+      },
+      "factory_reader_verified": false,
+      "independent_input_verified": false,
+      "owner": "/soc/qcom,pmic_glink/qcom,battery_charger"
+    },
+    "olc": {
+      "property_present": false
+    },
     "original_storage": {
       "/soc/sdhci@8804000": "disabled",
       "/soc/ufshc@1d84000": "ok",
@@ -154,7 +341,169 @@
       "repeater_qti_pmic_eusb2": "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/qcom,eusb2-repeater@fd00",
       "wcd_usbss_i2c": "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000/wcd939x_i2c@e"
     },
+    "protection": {
+      "adc_banks": [
+        36864,
+        37120
+      ],
+      "bcl": "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/bcl@4700",
+      "child_discharge_ids": [],
+      "discharge_provider": "/soc/qcom,spmi@c42d000/qcom,pm8550vs@4/pinctrl@8800",
+      "dpdm_supply_present": false,
+      "enable_high": true,
+      "gpio": 6,
+      "independent_input_protection_verified": false,
+      "irq_specifiers": [
+        [
+          0,
+          144,
+          1,
+          1
+        ],
+        [
+          0,
+          145,
+          1,
+          1
+        ]
+      ],
+      "ocp_logs": [
+        "ocp_log",
+        "alarm_log"
+      ],
+      "ocp_rail_refs": {
+        "pm_humu_l15": [
+          "periph-1cf-supply"
+        ],
+        "pm_humu_l5": [
+          "periph-1c5-supply"
+        ],
+        "pm_v8_l1": [
+          "periph-8c1-supply"
+        ],
+        "pm_v8_l3": [
+          "periph-8c3-supply"
+        ]
+      },
+      "physical_shunt_verified": false,
+      "pm8008_compatible_present": false,
+      "usb_temperature": {
+        "usb_temp_adc_l": 1867,
+        "usb_temp_adc_r": 1865
+      }
+    },
     "role_switch_property": true,
+    "switch_bus": {
+      "address": 14,
+      "compatible": "qcom,i2c-geni",
+      "controller": "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000",
+      "dma_provider": "/soc/qcom,gpi-dma@a00000"
+    },
+    "thermal_adc": {
+      "allocation": {
+        "capacity": 15,
+        "counted": 12,
+        "skipped": [
+          "pm8550b_wls_therm"
+        ]
+      },
+      "duplicate_groups": {
+        "batt-therm": {
+          "declarations": [
+            "batt_con_therm_adc",
+            "pm8550b_batt_therm"
+          ],
+          "runtime_count_verified": false,
+          "sensor_id": 1860
+        },
+        "usb-therm": {
+          "declarations": [
+            "usb_con_therm_adc",
+            "pm8550b_usb_therm"
+          ],
+          "runtime_count_verified": false,
+          "sensor_id": 1863
+        }
+      },
+      "monitors": {
+        "batt_con_therm_adc": [
+          1860,
+          1
+        ],
+        "pm8550_cam_flash_therm": [
+          325,
+          1
+        ],
+        "pm8550_gpio03_therm": [
+          330,
+          1
+        ],
+        "pm8550_msm_therm": [
+          324,
+          1
+        ],
+        "pm8550_pa_therm1": [
+          327,
+          1
+        ],
+        "pm8550_rear_tof_therm": [
+          328,
+          1
+        ],
+        "pm8550_wlan_therm": [
+          326,
+          1
+        ],
+        "pm8550b_batt_therm": [
+          1860,
+          1
+        ],
+        "pm8550b_usb_therm": [
+          1863,
+          1
+        ],
+        "pm8550b_wls_therm": [
+          1865,
+          0
+        ],
+        "pmk8550_xo_therm": [
+          68,
+          1
+        ],
+        "svooc_mos_btb_therm": [
+          333,
+          1
+        ],
+        "usb_con_therm_adc": [
+          1863,
+          1
+        ]
+      },
+      "scales": {
+        "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000/pm8550b_wls_therm": 5,
+        "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000/usb_temp_adc_l": 5,
+        "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000/usb_temp_adc_r": 5
+      },
+      "zones": {
+        "/soc/thermal-zones/batt-therm": 1860,
+        "/soc/thermal-zones/cam-flash-therm": 325,
+        "/soc/thermal-zones/pa-therm-1": 327,
+        "/soc/thermal-zones/pm8550_gpio03_usr": 330,
+        "/soc/thermal-zones/rear-tof-therm": 328,
+        "/soc/thermal-zones/skin-msm-therm": 324,
+        "/soc/thermal-zones/svooc_mos_btb_usr": 333,
+        "/soc/thermal-zones/usb-therm": 1863,
+        "/soc/thermal-zones/wlan-therm": 326,
+        "/soc/thermal-zones/wls-therm": 1865,
+        "/soc/thermal-zones/xo-therm": 68
+      }
+    },
+    "ufcs_impedance": {
+      "default_curr_ma": 3000,
+      "default_impedance_mohm": 95,
+      "path": "/soc/oplus,ufcs_charge/oplus,impedance_node/ufcs_input_impedance",
+      "shunt_verified": false
+    },
     "usb2": {
       "charger_bypass_verified": false,
       "dp_dm_routing_verified": false,
@@ -169,6 +518,7 @@
       "hs_clock_hz": [
         66666667
       ],
+      "phy_port_override_present": false,
       "power_sequence_verified": false,
       "providers": {
         "gcc_usb30_prim_gdsc": {
@@ -233,6 +583,82 @@
       "switch_mode_cell": "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@b600/usb-mode@50",
       "vbus_detection_verified": false
     },
-    "virtual_buck_nvmem_cells": []
+    "vbus_supply_consumers": [],
+    "virtual_buck": {
+      "function_group": "/soc/oplus_chg_core/oplus-charger/oplus,plat_pm8550-groups",
+      "icl_ids": [
+        205,
+        206
+      ],
+      "index": [
+        0
+      ],
+      "input_current_id": 211,
+      "parent_compatible": [
+        "oplus,hal_sm8350"
+      ],
+      "power_ids": [
+        200,
+        201,
+        202,
+        203,
+        204
+      ],
+      "ratio": [
+        100
+      ],
+      "runtime_dispatch_verified": false,
+      "soccp_support": false,
+      "target": "/soc/qcom,pmic_glink/qcom,battery_charger/oplus,pm8550_charger"
+    },
+    "virtual_buck_nvmem_cells": [],
+    "wired_paths": {
+      "candidate_properties": {
+        "/soc/oplus,chg_wls": [
+          "oplus,iclmax-batt-high-ma",
+          "oplus,iclmax-ma"
+        ],
+        "/soc/oplus,mms_wired/oplus,virtual_buck": [
+          "oplus,buck_ic_current_ratio"
+        ],
+        "/soc/oplus,ufcs_virtual_cp": [
+          "oplus,input_curr_max_ma"
+        ],
+        "/soc/oplus,virtual_cp": [
+          "oplus,input_curr_max_ma"
+        ],
+        "/soc/oplus,wired": [
+          "oplus_spec,pd-iclmax-ma",
+          "oplus_spec,qc-iclmax-ma"
+        ]
+      },
+      "connector_properties": [],
+      "effective_limit_verified": false,
+      "physical_split_verified": false,
+      "policy_max_ma": {
+        "pd": [
+          2000
+        ],
+        "qc": [
+          2000
+        ]
+      },
+      "pumps": {
+        "/soc/oplus,chg_wls": {
+          "input_curr_max_ma": 2500,
+          "reference": "oplus,fast_ic",
+          "target": "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@98c000/oplus,hl7227@51",
+          "virtual": "/soc/oplus,virtual_cp"
+        },
+        "/soc/oplus,ufcs_charge": {
+          "input_curr_max_ma": 13700,
+          "reference": "oplus,cp_ic",
+          "target": "/soc/qcom,pmic_glink/qcom,battery_charger/oplus,adsp_mos",
+          "virtual": "/soc/oplus,ufcs_virtual_cp"
+        }
+      },
+      "ufcs_switch": "/soc/qcom,pmic_glink/qcom,battery_charger/oplus,adsp_dpdm_switch",
+      "virtual_switch_nodes": []
+    }
   }
 }

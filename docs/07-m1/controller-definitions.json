@@ -1,0 +1,49 @@
+{
+  "adc_calibration": {
+    "ADC5_ABSOLUTE_CAL": 2,
+    "ADC5_NO_CAL": 0,
+    "ADC5_RATIOMETRIC_CAL": 1
+  },
+  "adc_scales": {
+    "SCALE_HW_CALIB_CUR": 19,
+    "SCALE_HW_CALIB_PM5_GEN3_USB_IN_I": 25
+  },
+  "current_id": 3,
+  "current_ratio_offset": 12,
+  "effective_current_verified": false,
+  "hardware_status_bits_verified": false,
+  "property_ids": {
+    "OPLUS_USB_INPUT_CURRENT_LIMIT": 5,
+    "USB_INPUT_CURR_LIMIT": 5
+  },
+  "software_states": {
+    "charger": {
+      "AUDIO": 2,
+      "DPDM": 0,
+      "FAST_CHG": 1,
+      "I2C_ERR": 256,
+      "INVALID_PARAM": 512,
+      "MASK": 7,
+      "NO_RAM": 16,
+      "STANDBY": 1024,
+      "SUPPORT": 16,
+      "UNKNOW": 4
+    },
+    "switch": {
+      "AUDIO": 2,
+      "DPDM": 0,
+      "FAST_CHG": 1,
+      "I2C_ERR": 256,
+      "INVALID_PARAM": 512,
+      "NO_RAM": 17,
+      "STANDBY": 1024,
+      "SUPPORT": 16,
+      "UNKNOW": 4
+    }
+  },
+  "wired_vote_offsets": {
+    "gauge_update_work": 2448,
+    "icl_votable": 4272,
+    "output_suspend_votable": 4288
+  }
+}

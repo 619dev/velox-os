@@ -1,0 +1,959 @@
+{
+  "adc": {
+    "independent_measurement_verified": false,
+    "load_permitted": false,
+    "module_sha256": {
+      "qcom_spmi_adc5_gen3.ko": "80d0c656f4340945d4bfe0e1ce368b49cf9e41a6435eeb90e5eea32c6e5046d6",
+      "qcom_vadc_common.ko": "35cf58453ce734d1892208286b31eb2c58bc171981e05a4f201cb3d23e546485",
+      "qti_glink_adc.ko": "c33921e80b21184bf7041ad11d4ca5038da22eeaa99a0b899a987b3d98004332"
+    },
+    "smb1502_uses_glink": true,
+    "spmi": {
+      "board_current_unit_verified": false,
+      "calibration_selector": 2,
+      "calibration_verified": false,
+      "channel": 1815,
+      "conversion_writes_registers": true,
+      "effects": {
+        "callbacks": {
+          "completion_identity_verified": false,
+          "completion_offset": 56,
+          "conversion_and_worker_mutex": 88,
+          "fault_bit": 7,
+          "fault_writes": [
+            [
+              78,
+              1
+            ],
+            [
+              80,
+              0
+            ],
+            [
+              229,
+              1
+            ]
+          ],
+          "irq_reads": [
+            74,
+            72,
+            70
+          ],
+          "original_window_restored_verified": false,
+          "remove_write_offsets": [
+            81,
+            80,
+            229
+          ],
+          "restore_registers_irq": true,
+          "worker_write_offsets": [
+            76,
+            80,
+            229
+          ]
+        },
+        "completion": {
+          "conditional_stale_wakes": {
+            "clear_and_drain": 0,
+            "clear_only": 6,
+            "drain_only": 9,
+            "unconstrained": 15
+          },
+          "handshake_bulk_reads": 2,
+          "handshake_checks": [
+            [
+              69,
+              1
+            ],
+            [
+              229,
+              0
+            ]
+          ],
+          "handshake_window": 0,
+          "hardware_clear_verified": false,
+          "irq_drained_verified": false,
+          "max_polls": 150,
+          "reset_before_config_write": true,
+          "retry_sleep_us": [
+            100,
+            110
+          ],
+          "safe_retry_verified": false,
+          "stale_sample_observed": false,
+          "timeout_skips_4b": true,
+          "wait_success_rechecks_done": false
+        },
+        "isr_write_sites": 3,
+        "max_waits": 10,
+        "relative_write_offsets": [
+          79,
+          229,
+          75,
+          80,
+          229
+        ],
+        "restoration_verified": false,
+        "tail_skipped_on": [
+          -110,
+          -22
+        ],
+        "wait_ticks": 13,
+        "write_lengths": [
+          7,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      "full_scale": 28900,
+      "numerator": 1875000,
+      "physical_shunt_verified": false,
+      "prescale": 10,
+      "ratio": [
+        32,
+        100
+      ],
+      "scale": 19,
+      "sense_point_verified": false,
+      "signed_bits": 16,
+      "thermal": {
+        "cached_temperature_consumed": true,
+        "charge_selector": 20,
+        "conversion_on_miss": true,
+        "gen3_slots": 192,
+        "gen3_usb_selector_matches": 0,
+        "independent_input_verified": false,
+        "usb_current_selector": 25
+      }
+    }
+  },
+  "cache": {
+    "backend": "rbtree",
+    "cache_fill_error_ignored": true,
+    "defaults": 462,
+    "dirty_retained_on_sync_error": true,
+    "fresh_input_verified": false,
+    "load_permitted": false,
+    "named_adc": {
+      "adc_tm_channel_measure_gen3": [
+        "qcom_spmi_adc5_gen3"
+      ],
+      "adc_tm_disable_chan_meas_gen3": [
+        "qcom_spmi_adc5_gen3"
+      ],
+      "current-sense": [],
+      "current_sense": [],
+      "get_adc_tm_gen3": [
+        "qcom_spmi_adc5_gen3"
+      ],
+      "ibus_adc": [],
+      "ibus_adc_gain": [],
+      "ibus_adc_scale": [],
+      "ibus_cal": [],
+      "ibus_calib": [],
+      "ibus_coeff": [],
+      "ibus_factor": [],
+      "ibus_gain": [],
+      "ibus_imon": [],
+      "ibus_lsb": [],
+      "ibus_ma": [
+        "oplus_chg_v2"
+      ],
+      "ibus_measure": [],
+      "ibus_offset": [],
+      "ibus_ratio": [],
+      "ibus_raw": [],
+      "ibus_resistor": [],
+      "ibus_rsns": [],
+      "ibus_scale": [],
+      "ibus_sense": [],
+      "ibus_shunt": [],
+      "ibus_slope": [],
+      "ibus_sns": [],
+      "ibus_trim": [],
+      "ibus_ua": [],
+      "ichg_fb": [
+        "qcom_spmi_adc5_gen3"
+      ],
+      "iin-scale": [],
+      "iin_adc": [],
+      "iin_adc_gain": [],
+      "iin_adc_scale": [],
+      "iin_cal": [],
+      "iin_calib": [],
+      "iin_coeff": [],
+      "iin_factor": [],
+      "iin_fb": [
+        "qcom_spmi_adc5_gen3"
+      ],
+      "iin_gain": [],
+      "iin_imon": [],
+      "iin_lsb": [],
+      "iin_ma": [],
+      "iin_monitor": [],
+      "iin_offset": [],
+      "iin_ratio": [],
+      "iin_raw": [],
+      "iin_resistor": [],
+      "iin_rsns": [],
+      "iin_scale": [],
+      "iin_scale_factor": [],
+      "iin_sense": [],
+      "iin_sense_gain": [],
+      "iin_shunt": [],
+      "iin_slope": [],
+      "iin_sns": [],
+      "iin_trim": [],
+      "iin_ua": [],
+      "iio_channel_get": [
+        "device_info",
+        "fsa4480_i2c",
+        "msm_drm",
+        "oplus_bsp_tp_common",
+        "oplus_chg_v2",
+        "qcom_spmi_temp_alarm",
+        "qcom_spmi_wled",
+        "thermal_pa_adc"
+      ],
+      "iio_channel_get_all": [],
+      "iio_map_array": [],
+      "input_current_now": [],
+      "input_current_sense": [],
+      "input_rsense": [],
+      "input_shunt": [],
+      "isense_gain": [],
+      "isense_offset": [],
+      "oplus_wired_output_is_enable": [
+        "oplus_chg_v2"
+      ],
+      "pmic_ftm_vbat": [],
+      "pmic_ftm_vph": [],
+      "r-sns": [],
+      "r_sense_mohm": [],
+      "r_shunt": [],
+      "r_sns_mohm": [],
+      "r_sns_uohm": [],
+      "rsense": [],
+      "rsense-micro-ohms": [],
+      "rsense_microohm": [],
+      "rsense_milliohm": [],
+      "rsense_mohm": [],
+      "rsense_uohm": [],
+      "rsense_value": [],
+      "rshunt": [],
+      "rshunt_mohm": [],
+      "rsns_microohm": [],
+      "rsns_milliohm": [],
+      "rsns_mohm": [],
+      "rsns_uohm": [],
+      "rsns_value": [],
+      "sense-resistance": [],
+      "sense-resistor-micro-ohms": [],
+      "sense-resistor-mohm": [],
+      "sense_r_mohm": [],
+      "sense_res": [],
+      "sense_res_uohm": [],
+      "sense_resistor": [],
+      "shunt-micro-ohms": [],
+      "shunt-resistance": [],
+      "shunt-resistor": [],
+      "shunt_micro_ohm": [],
+      "shunt_microohm": [],
+      "shunt_milliohm": [],
+      "shunt_mohm": [],
+      "shunt_ohms": [],
+      "shunt_res": [],
+      "shunt_res_mohm": [],
+      "shunt_res_uohm": [],
+      "shunt_resistance": [],
+      "shunt_uohm": [],
+      "shunt_uohms": [],
+      "shunt_value": [],
+      "smb1502_1_iin": [],
+      "smb1502_2_iin": [],
+      "thermal_zone_get_zone_by_name": [
+        "msm_drm",
+        "oplus_bsp_tp_common",
+        "oplus_bsp_tp_ft3518",
+        "oplus_bsp_tp_ft3681",
+        "oplus_bsp_tp_ft3683g",
+        "oplus_bsp_tp_gt9916",
+        "oplus_bsp_tp_gt9966",
+        "oplus_bsp_uff_fp_driver",
+        "oplus_chg_v2",
+        "thermal_config"
+      ],
+      "usb_current_now": [],
+      "usb_ibat": [],
+      "usb_ibus": [],
+      "usb_imon": [],
+      "usb_in_adc": [],
+      "usb_in_current": [
+        "qcom_vadc_common"
+      ],
+      "usb_in_imon": [],
+      "usb_shunt": [],
+      "usbin_adc": [],
+      "usbin_current": [],
+      "usbin_current_adc": [],
+      "usbin_current_limit": [],
+      "usbin_current_now": [],
+      "usbin_current_sense": [],
+      "usbin_i": [],
+      "usbin_iadc": [],
+      "usbin_icl": [],
+      "usbin_imon": [],
+      "usbin_sense": [],
+      "usbin_shunt": [],
+      "vbat_sns_qbg": [
+        "oplus_chg_v2"
+      ],
+      "vbus_adc": [
+        "oplus_chg_v2"
+      ],
+      "vbus_divider": [],
+      "vbus_imon": [],
+      "vbus_scale": [],
+      "vbus_sense": [],
+      "vph_pwr": [
+        "device_info",
+        "oplus_chg_v2",
+        "qcom_spmi_adc5_gen3"
+      ]
+    },
+    "selected_defaults": {
+      "0x403": 152,
+      "0x415": 192,
+      "0x419": 13,
+      "0xa1": 0
+    },
+    "single_write": true,
+    "skip_defaults_on_mark_dirty": true
+  },
+  "effects": {
+    "bus": {
+      "actual_fallback_source_verified": false,
+      "concurrent": {
+        "callback_drain_verified": false,
+        "clear_before_lock": true,
+        "error_offset": 24,
+        "event_12_then_13": [
+          -71,
+          -16
+        ],
+        "gsi_null_rx": -22,
+        "irq_stores": 8
+      },
+      "copyback": {
+        "direct_flag": 512,
+        "dma_idle_verified": false,
+        "read_flag": 1,
+        "reads_after_put": true,
+        "reset_timeout_alone_enables_copy": false,
+        "threshold": 1
+      },
+      "core_rejection_status": -95,
+      "core_retry_status": -11,
+      "direct_fallback_literal_seen": false,
+      "dma": {
+        "combined_completion_bit": 0,
+        "idle_before_unprep_verified": false,
+        "init_mask": 7,
+        "reset_only_irq_verified": false,
+        "status_selector": 600
+      },
+      "double_timeout_status": 1,
+      "gpi": {
+        "all_callbacks_drained": false,
+        "event31": {
+          "callback": "gi2c_ev_cb",
+          "callback_slot": 368,
+          "channels": [
+            "tx",
+            "rx"
+          ],
+          "completion_offset": 1248,
+          "config_slot": 304,
+          "context_slot": 376,
+          "current_message_offset": 1312,
+          "event_class": 0,
+          "generation_verified": false,
+          "nack_uses_current_message": true,
+          "release_tasklet_offset": 976,
+          "terminate_kills_tasklet": false
+        },
+        "event_lock": 948,
+        "publication": {
+          "io_offsets": [
+            832,
+            880,
+            848
+          ],
+          "late_publication_excluded": false,
+          "pointer_offsets": [
+            40,
+            48
+          ],
+          "rechecks_producer": true
+        },
+        "reset_can_skip_mark": true,
+        "restart_path": true,
+        "stale_tag": 255,
+        "terminate_slot": 328
+      },
+      "irq_generation_verified": false,
+      "irq_status_literals": [
+        -22,
+        -71,
+        -16,
+        -5,
+        -84,
+        -110
+      ],
+      "reset_commands": [
+        3160,
+        3416
+      ],
+      "reset_wait_result_checked": false,
+      "reset_wait_ticks": 250,
+      "resume_checks": [
+        "clk_prepare",
+        "clk_enable",
+        "geni_icc_enable",
+        "geni_icc_set_bw",
+        "geni_se_resources_on"
+      ],
+      "resume_error_propagated": true,
+      "shared_completion": 1248,
+      "stop_result_checked_at_3ce0": false,
+      "stop_wait_ticks": [
+        250,
+        250
+      ]
+    },
+    "charging": {
+      "abnormal": {
+        "check_delay_ticks": 125,
+        "check_status_consumed": false,
+        "error_item": 34,
+        "load_permitted": false,
+        "next_work": "oplus_plugin_irq_work",
+        "threshold": 10
+      },
+      "automatic_failure_retry_verified": false,
+      "automatic_release_verified": false,
+      "client": "FASTCHG_VOTER",
+      "conditional_exit_release": true,
+      "election": "OR",
+      "error_work_client": "DEF_VOTER",
+      "error_work_delay_ticks": 2125,
+      "exit_clear_flag_after_break_5": false,
+      "exit_clear_flag_after_break_8": true,
+      "hardware_cutoff_verified": false,
+      "input_selector": 201,
+      "message": {
+        "attribute": {
+          "declared_mode": "0644",
+          "effective_access_verified": false,
+          "runtime_mask_immutable": false,
+          "store_returns_count": true
+        },
+        "cancellation": {
+          "abnormal_work_drained": false,
+          "completion_offset": 2056,
+          "initial_retries": 3,
+          "rcu_wait_site": true,
+          "retry_ticks": 125,
+          "timeout_target": 2128
+        },
+        "delivery_verified": false,
+        "item": 34,
+        "persistence_excluded": false,
+        "queued_work_offset": 69640,
+        "report": {
+          "mutex_offset": 70728,
+          "mutex_ownership_verified": false,
+          "olc_bit": 17,
+          "olc_call_site": true,
+          "olc_delivery_verified": false,
+          "olc_mask_offset": 14600,
+          "payload_offset": 67448,
+          "trigger": [
+            7,
+            100
+          ],
+          "wait_ticks": 750
+        },
+        "subscriber": "track",
+        "teardown": {
+          "dispatch_after_rcu_unlock": true,
+          "inner_stop_check": false,
+          "notifier_unregister": true,
+          "other_stop_sites": 3,
+          "processing_mutex": 96,
+          "queue_before_stop": true,
+          "subscriber_drain_verified": false,
+          "thread_offset": 16,
+          "track_thread_stopped": false,
+          "wait_error_unlock": true,
+          "wait_flag_offset": 40,
+          "wait_mutex": 48
+        },
+        "topic": "error",
+        "tracking": {
+          "lock_offset": 70728,
+          "no_property_slot6": 0,
+          "queue": "system_wq",
+          "runtime_hex_setter": true,
+          "same_task_verified": false,
+          "worker_unlocks": true
+        },
+        "type": 1
+      },
+      "output_selector": 203,
+      "queued_delay_ticks": 0,
+      "requests": [
+        "WIRED_CHARGING_DISABLE",
+        "WIRED_CHARGE_SUSPEND"
+      ],
+      "rerun_order": [
+        "WIRED_CHARGE_SUSPEND",
+        "WIRED_CHARGING_DISABLE"
+      ],
+      "rerun_recomputes_votes": false,
+      "separate_suspend_clear_after_5": true
+    },
+    "feedback": {
+      "input_getter_writes_result": false,
+      "output": {
+        "battery_index": 24,
+        "callers": {
+          "indirect_call_excluded": false,
+          "text_direct_branches": 0,
+          "unwind_refs": 1
+        },
+        "physical_polarity_verified": false,
+        "usb_setters_same_index": [
+          "oplus_chg_8350_otg_boost_enable",
+          "oplus_chg_wls_boost_enable"
+        ],
+        "wired_selector": 204,
+        "wrapper_inverts": true
+      },
+      "output_local_update_can_follow_error": true,
+      "output_properties": {
+        "alternate": 24,
+        "soccp": 70
+      },
+      "presence_properties": {
+        "alternate": 50,
+        "soccp": 45
+      },
+      "replay_hardware_verified": false,
+      "wireless_filter": true
+    },
+    "load_permitted": false,
+    "ramdisks": {
+      "images": {
+        "init_boot": {
+          "common_path_literals": [],
+          "config_files": 2,
+          "direct_olc_literals": [],
+          "entries": 37,
+          "modules": 0
+        },
+        "recovery": {
+          "common_path_literals": [
+            "sepolicy"
+          ],
+          "config_files": 27,
+          "direct_olc_literals": [],
+          "entries": 663,
+          "modules": 0
+        },
+        "vendor_boot": {
+          "common_path_literals": [],
+          "config_files": 0,
+          "direct_olc_literals": [],
+          "entries": 410,
+          "modules": 374
+        }
+      },
+      "normal_boot_policy_complete": false,
+      "shunt_verified": false
+    },
+    "sha256": {
+      "geni.bin": "e2aab4765151be3dcc7a599b7cf0baab2c0be90dc02467d23ab70fee0aa8daf2",
+      "i2c.bin": "bed7429987bf558597918fc602df94bb65e65c76284a2cdf669bf141d06ea0e6",
+      "i2c_msm_geni.ko": "9052a8a2bdd5401032461664645d69fb78c4070a388cca1d287fdb3c0c3f3e48",
+      "irq.bin": "3deefd360f12eb3afe78bd653fee7027d99f08b6bdd82c4dac87b8457c1ff73b",
+      "msm_gpi.ko": "ced7e67e054d3e81ddf4b81a60b8c3c919b97f4df089f71b4463950daf66dd12",
+      "thermal.bin": "99b0eec627e400e84b156e498747cd200c9cc921335d967d0585e10e702f0554"
+    },
+    "thermal": {
+      "adc_callbacks_drained_verified": false,
+      "ambiguous_name": -17,
+      "cancel_zone_work_sync": true,
+      "counted_modes": [
+        1,
+        3
+      ],
+      "device_name": "thermal_zone%d",
+      "duplicate_registration_verified": false,
+      "error_can_abort_probe": true,
+      "mask": {
+        "before_cancel_verified": false,
+        "mask_offset": 22,
+        "mask_slot": 48,
+        "pending": {
+          "arb_write_before_read": true,
+          "enabled_skips_pair": true,
+          "eoc_before_clear": true,
+          "residual_excluded": false
+        },
+        "physical_mask_verified": false,
+        "recovery": {
+          "failed_read_default": 0,
+          "mask_recovery_verified": false,
+          "mask_wait_sites": 1,
+          "poll_limit": 1000,
+          "timeout": -110,
+          "unmask_read": 21,
+          "unmask_write_start": 20
+        },
+        "replay": {
+          "hierarchy_fallback": true,
+          "pending_bit": 9,
+          "replay_bit": 6,
+          "replay_excluded": false,
+          "software_tasklet_path": true
+        },
+        "request_flags": 0,
+        "tasklet": {
+          "bitmap": 35845320,
+          "callback": 1303604,
+          "clear_before_lookup": true,
+          "empty_after_teardown_verified": false,
+          "handler_offset": 112
+        },
+        "unmask_offset": 21
+      },
+      "missing_name": -19,
+      "mode_update_after_error": true,
+      "per_entry_registration": true,
+      "registration_modes": [
+        1,
+        2
+      ],
+      "removal": {
+        "cancel_before_free_irq": true,
+        "removal_is_read_only": false,
+        "requeue_excluded": false,
+        "shared_work": 168,
+        "slots_per_bank": 8,
+        "writes_per_slot": [
+          81,
+          80,
+          229
+        ]
+      },
+      "reserved_slots": 1,
+      "slots_per_bank": 8,
+      "unregister_checks_disable_result": false,
+      "unregister_on_enable_error": true
+    }
+  },
+  "peripheral": {
+    "dpdm_off_both_one": [
+      0,
+      0
+    ],
+    "dpdm_off_flags": [
+      464,
+      465
+    ],
+    "dpdm_off_other": [
+      1,
+      0
+    ],
+    "dpdm_on": [
+      1,
+      1
+    ],
+    "enable_result_checked": false,
+    "peripheral_role": 2,
+    "role_work_offset": 672,
+    "runtime_path_verified": false,
+    "safe_supply_verified": false,
+    "switch_off": [
+      0,
+      0
+    ],
+    "switch_on": [
+      0,
+      1
+    ],
+    "wcd_flag_offset": 2641
+  },
+  "protection": {
+    "adc": {
+      "arb_ack_offset": 20,
+      "conversion_tail": 75,
+      "eoc_deassertion_verified": false,
+      "eoc_status": 74,
+      "fault_tail": 78,
+      "irq_drain_verified": false,
+      "tm_status": 72,
+      "tm_tail": 76,
+      "write_one_to_clear_verified": false
+    },
+    "bcl_ibat_write_path": true,
+    "bus": {
+      "diagnostic_freshness_verified": false,
+      "page_cache_can_diverge": true,
+      "retries": 1,
+      "volatile_scan_registers": [
+        1025,
+        1026,
+        1030,
+        1031,
+        1047
+      ],
+      "zero_message_false_success": true
+    },
+    "feedback": {
+      "event_filters": {
+        "dwc_dpdm_cb": 128,
+        "pm8008_ldo_cb": 2,
+        "ufs_qcom_vdd_hba_reg_notifier": 128
+      },
+      "independent_discharge_feedback_verified": false,
+      "inventory": {
+        "modules": 374,
+        "notifier_candidates": [
+          "dwc3_msm",
+          "qcom_pm8008_regulator",
+          "ufs_qcom"
+        ],
+        "sense_hits": {
+          "aw8697": [
+            "shunt"
+          ],
+          "bwprof": [
+            "r_sample"
+          ],
+          "haptic": [
+            "shunt"
+          ],
+          "hwmon": [
+            "r_sample"
+          ],
+          "oplus_bsp_tp_ilitek7807s": [
+            "r_sense"
+          ],
+          "oplus_haptic": [
+            "shunt"
+          ],
+          "si_haptic": [
+            "shunt"
+          ]
+        },
+        "sense_terms": [
+          "shunt",
+          "rsense",
+          "r_sense",
+          "sense_resist",
+          "sense-resist",
+          "r_sample",
+          "sense_ratio",
+          "sense_mohm",
+          "sense-resistor"
+        ]
+      },
+      "restart_checks_gpio": true,
+      "usb_ocp_subscriber_verified": false
+    },
+    "independent_input_protection_verified": false,
+    "load_permitted": false,
+    "module_sha256": {
+      "bcl_pmic5.ko": "4705449d2d96d0cc3952a1e6bf0e76257c246cb19e7c59cff34c65b93d10977f",
+      "qti_ocp_notifier.ko": "22c65ba5eb8671503695e04dc50eff46bfc5037bfa1f3d7c7b9304163084fc7c",
+      "spmi_pmic_arb.ko": "4ce68a7cbf17269ab6eaffdc77d811c6d42f14d35b08cc9753c499445613554c"
+    },
+    "ocp_notification": true,
+    "sense_name_candidates": {
+      "base2.dtb": [],
+      "board11.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ],
+      "board15.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ],
+      "board19.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ],
+      "board23.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ],
+      "board3.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ],
+      "board7.dtbo": [
+        "oplus,buck_ic_current_ratio"
+      ]
+    },
+    "switch": {
+      "dpdm_error_can_be_lost": true,
+      "physical_open_verified": false,
+      "previous_read_error_can_be_lost": true,
+      "return_status_register": 1049,
+      "scan_reads": 26
+    },
+    "thermal": {
+      "discharge_set_id": 514,
+      "discharge_status_id": 515,
+      "gpio_error_nonzero_possible": true,
+      "hardware_cutoff_verified": false,
+      "temperature_cache_on_error": true
+    }
+  },
+  "recovery": {
+    "kernel": {
+      "bypass_skips_drop": true,
+      "drop_end_inclusive_delta": 1,
+      "exports": {
+        "__i2c_transfer": 10936308,
+        "__kmalloc": 3067444,
+        "__tasklet_schedule": 735884,
+        "_find_first_bit": 7067780,
+        "cancel_delayed_work_sync": 848712,
+        "dev_set_name": 9066164,
+        "device_register": 9066288,
+        "devm_thermal_of_zone_register": 11408320,
+        "enable_irq": 1289424,
+        "free_irq": 1291044,
+        "geni_se_rx_dma_prep": 8229116,
+        "geni_se_rx_dma_unprep": 8229512,
+        "geni_se_rx_init_dma": 8229032,
+        "geni_se_tx_dma_prep": 8228688,
+        "geni_se_tx_dma_unprep": 8229456,
+        "geni_se_tx_init_dma": 8228604,
+        "handle_edge_irq": 1309848,
+        "i2c_get_dma_safe_msg_buf": 10939904,
+        "i2c_put_dma_safe_msg_buf": 10940008,
+        "i2c_transfer": 10938300,
+        "ida_alloc_range": 16329792,
+        "iio_channel_get": 12738012,
+        "iio_map_array_register": 12736584,
+        "irq_chip_retrigger_hierarchy": 1315904,
+        "irq_to_desc": 1278584,
+        "kfree": 3068616,
+        "kmemdup": 3002180,
+        "memcpy": 16295968,
+        "regcache_mark_dirty": 9308136,
+        "regcache_sync": 9305836,
+        "regmap_read": 9296108,
+        "regmap_update_bits_base": 9292580,
+        "thermal_of_zone_register": 11406084,
+        "thermal_of_zone_unregister": 11405988,
+        "thermal_zone_device_disable": 11379812,
+        "thermal_zone_device_enable": 11379636,
+        "thermal_zone_device_register_with_trips": 11384564,
+        "thermal_zone_device_unregister": 11386632,
+        "thermal_zone_device_update": 11380000,
+        "thermal_zone_get_zone_by_name": 11387192
+      },
+      "fallback": {
+        "allocation_failure": -12,
+        "fallback_error_skips_drop": true,
+        "fallback_seen_on_hardware": false,
+        "refill_sets_valid_bit": true,
+        "trigger": -524,
+        "unchanged_byte_can_revalidate": true
+      },
+      "iio_map_direct_sites_first_16_mib": [
+        12737180
+      ],
+      "nonzero_skips_parse": true,
+      "nonzero_stops_read_modify_write": true,
+      "runtime_iio_mapping_verified": false,
+      "shared_value_offset": 2,
+      "window_sha256": "f8308228a94f2267715e328ba29e5b8707538612bd2485a073d0864b6e047420",
+      "zero_count_detected": false
+    },
+    "reset": {
+      "direct_page_byte_sites": [
+        1316,
+        1336,
+        1384,
+        1388,
+        1420
+      ],
+      "explicit_page_invalidation_seen": false,
+      "page_after_reset_verified": false,
+      "surge_callers": 2,
+      "sync_and_update_status_checked": false
+    }
+  },
+  "status": {
+    "cache_skip_exact": 512,
+    "call_sites": 14,
+    "callback": "typec_switch_chg_event_changed",
+    "callback_error": -22,
+    "callbacks": {
+      "adsp_setter_calls_battery_write": true,
+      "analog_notifier_mutex": 176,
+      "atomic_snapshot_verified": false,
+      "status_mutex": 752,
+      "switch_and_sdam_mutex": 472,
+      "virtual_mode": {
+        "guarded_getters": 14,
+        "guarded_setters": 9,
+        "instance_mutex": 96,
+        "probe_updates_query_cache": true,
+        "runtime_binding_verified": false
+      }
+    },
+    "consumer": "oplus_dpdm_switch_set_switch_mode",
+    "event": 2,
+    "getter_offset": "0x139b30",
+    "getter_sequence_offset": 16,
+    "masked_tests": 3,
+    "mode_mask": 7,
+    "notifier_head": ".bss+0xbb30",
+    "physical_route_verified": false,
+    "poll_count": 50,
+    "request_identity_verified": false,
+    "setter_offset": "0x139cb0",
+    "setter_sequence_offset": 8,
+    "shared_cache": ".bss+0xbb40",
+    "sign_and_bit0_tests": 6,
+    "sleep_ms": 5,
+    "software_field_offsets": [
+      432,
+      572
+    ],
+    "standby_bit": 10,
+    "timeout_result": -14
+  },
+  "wired": {
+    "calibration_verified": false,
+    "freshness_verified": false,
+    "function_id": 211,
+    "icl_ratio_divisor": 100,
+    "independent_of_glink": false,
+    "input_current_now_binding_verified": false,
+    "limit_property": 38,
+    "power_supply_multiplier": 1000,
+    "property_name": "CURRENT_NOW",
+    "raw_unit_inferred": "uA",
+    "rounded_divisor": 1000,
+    "scales_negative_return": true,
+    "telemetry_label": "wired_ibus_ma",
+    "usb_index": 3,
+    "usb_property": 17,
+    "wired_unit_inferred": "mA"
+  }
+}

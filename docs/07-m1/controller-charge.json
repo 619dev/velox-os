@@ -59,6 +59,16 @@
         "oplus_vooc_fw_update_work"
       ]
     },
+    "aicl": {
+      "conditional_value": 500,
+      "effective_limit_verified": false,
+      "field_offset": 5814,
+      "hardware_readback": false,
+      "prerequisite_relative_offset": 1840,
+      "property": "oplus,usb_aicl_enhance",
+      "vote_relative_offset": 1824,
+      "voter": "USB_ENHANCE_VOTER"
+    },
     "backup_work": {
       "callback": "oplus_wired_comm_subs_callback",
       "enqueue": "queue_work_on",
@@ -66,6 +76,34 @@
       "evidence": "subscription relocation and matching work field layout",
       "subscriber": "oplus_wired_subscribe_comm_topic",
       "work": "oplus_back_ui_soc_work"
+    },
+    "current_limit": {
+      "generic_phy_compatible": "usb-nop-xceiv",
+      "generic_regulator_arguments": [
+        0,
+        100000
+      ],
+      "glink_references": {
+        "battery_chg_write": [
+          "pmic_glink_write",
+          "wait_for_completion_timeout"
+        ],
+        "oplus_chg_8350_get_icl": [
+          "battery_chg_write"
+        ],
+        "oplus_chg_8350_set_icl": [
+          "battery_chg_write",
+          "oplus_chg_8350_get_icl",
+          "queue_delayed_work_on"
+        ]
+      },
+      "independent_limit_verified": false,
+      "vendor_indirect_dispatch": [
+        "oplus_wired_set_icl",
+        "oplus_wired_get_icl",
+        "oplus_chg_vb_set_icl",
+        "oplus_chg_vb_get_icl"
+      ]
     },
     "direct_calls": {
       "init_module": [
@@ -115,6 +153,142 @@
         "wireless_fw_update"
       ]
     },
+    "execution": {
+      "callback": "oplus_wired_icl_vote_callback",
+      "callback_skippable": true,
+      "collapse_zero_on_error": true,
+      "done_flag_offset": 3356,
+      "done_possible_after_error": true,
+      "done_work_offset": 2080,
+      "effective_limit_verified": false,
+      "minimum_selection": true,
+      "no_aicl_zero_substitute": 300,
+      "request_multiplier": 1000,
+      "voltage_cache_on_error": true,
+      "vote_object_offset": 4272
+    },
+    "glink": {
+      "alternate": {
+        "active_branch_verified": false,
+        "cache_pointer_offset": 256,
+        "entries": 135,
+        "flag_offset": 5815,
+        "get_opcode": 769,
+        "index": 5,
+        "selector": "oplus,soccp_support",
+        "shared_completion": true,
+        "usb_cache_pointer_offset": 656
+      },
+      "alternate_get_path": true,
+      "battery_entries": 70,
+      "battery_get_opcode": 48,
+      "battery_reply_sizes": [
+        24,
+        144
+      ],
+      "battery_set_opcode": 49,
+      "effective_limit_verified": false,
+      "fresh_response_verified": false,
+      "output_freshness_verified": false,
+      "response_bytes": 24,
+      "shared_completion_offset": 488,
+      "transport": {
+        "channel_property": "qcom,pmic-glink-channel",
+        "client_owner": 32778,
+        "physical_current_source_verified": false,
+        "receive_path": [
+          "pmic_glink_rpmsg_callback",
+          "pmic_glink_rx_work",
+          "idr_find",
+          "battery_chg_callback"
+        ],
+        "remote_firmware_verified": false
+      },
+      "usb_get_opcode": 50,
+      "usb_index": 5,
+      "usb_property": 38,
+      "usb_set_opcode": 51,
+      "zero_without_send_possible": true
+    },
+    "icl_dispatch": {
+      "debug_override_possible": true,
+      "paths": {
+        "get_icl": {
+          "function_id": 206,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_get_icl",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_get_icl",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_get_icl"
+          }
+        },
+        "get_input_curr": {
+          "function_id": 211,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_get_input_curr",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_get_input_curr",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_get_input_curr"
+          }
+        },
+        "get_usb_aicl_enhance": {
+          "function_id": 245,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_get_usb_aicl_enhance",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_get_usb_aicl_enhance",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_get_usb_aicl_enhance"
+          }
+        },
+        "input_is_suspend": {
+          "function_id": 202,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_input_is_suspend",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_input_is_suspend",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_input_is_suspend"
+          }
+        },
+        "input_present": {
+          "function_id": 200,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_input_present",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_input_present",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_input_present"
+          }
+        },
+        "input_suspend": {
+          "function_id": 201,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_input_suspend",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_input_suspend",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_input_suspend"
+          }
+        },
+        "output_is_suspend": {
+          "function_id": 204,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_output_is_suspend",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_output_is_suspend",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_output_is_suspend"
+          }
+        },
+        "output_suspend": {
+          "function_id": 203,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_output_suspend",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_output_suspend",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_output_suspend"
+          }
+        },
+        "set_icl": {
+          "function_id": 205,
+          "selectors": {
+            "oplus_chg_8350_buck_get_func": "oplus_chg_8350_set_icl",
+            "oplus_chg_ic_debug_get_func": "ic_auto_debug_oplus_ic_func_buck_set_icl",
+            "oplus_chg_vb_get_func": "oplus_chg_vb_set_icl"
+          }
+        }
+      },
+      "runtime_target_verified": false,
+      "selector_field_offset": 280
+    },
     "module_sha256": "e756addf6f7677c1b39faee08452e4f24c51bd849a1e76cc5626210f8350662d",
     "platform_descriptors": {
       "oplus_mms_wired_init": "oplus_mms_wired_probe",
@@ -126,7 +300,79 @@
       "oplus_chg_modules_init",
       "oplus_vooc_fw_check_then_recover",
       "oplus_wired_backup_soc"
-    ]
+    ],
+    "usb_supply": {
+      "candidate_module": "oplus_chg_v2",
+      "candidate_name": "usb",
+      "conditional_vote": "WIRED_CHARGE_SUSPEND",
+      "descriptor": "usb_psy_desc",
+      "independent_switch_verified": false,
+      "load_permitted": false,
+      "lookup_names": [
+        "usb",
+        "usb-2",
+        "usb-3",
+        "usb-4"
+      ],
+      "missing_lookup_skips_setter": true,
+      "numbered_providers_verified": false,
+      "port_property": "qcom,port-num",
+      "property_id": 38,
+      "queued_by": "msm_eusb2_phy_set_power",
+      "runtime_provider_verified": false,
+      "setter": "usb_psy_set_prop",
+      "switch_checks": {
+        "default_masked_update_sites": 9,
+        "default_write_sites": 3,
+        "dpdm_control_volatile": false,
+        "dpdm_update_masks": {
+          "0x403": [
+            24
+          ],
+          "0x415": [
+            128,
+            120
+          ]
+        },
+        "hardware_readback_verified": false,
+        "power_on_route_verified": false,
+        "probe_conditional_boot_mode": 3,
+        "read_error_sentinel": 65535,
+        "reset_check": {
+          "error_branches_to_zero": 11,
+          "masked_update_sites": 3,
+          "read_sites": 12
+        },
+        "route_sensor_identified": false,
+        "sbu_orientation": {
+          "address": "0x404",
+          "mask": 3
+        },
+        "scan_volatile_candidates": [
+          "0x401",
+          "0x402",
+          "0x406",
+          "0x407",
+          "0x417"
+        ],
+        "status_direct_regmap_read": false
+      },
+      "switch_references": {
+        "typec_switch_to_fast_charger": [
+          "wcd_usbss_switch_update"
+        ],
+        "wcd_usbss_dpdm_switch_update": [
+          "regmap_update_bits_base"
+        ],
+        "wcd_usbss_switch_update": [
+          "wcd_usbss_dpdm_switch_update",
+          "regmap_write",
+          "queue_delayed_work_on",
+          "cancel_delayed_work_sync"
+        ]
+      },
+      "value_multiplier": 1000
+    }
   },
   "persistent_write_free_verified": false,
   "strong_links": [
