@@ -1,0 +1,12 @@
+1b60a2b9190fb19963a8dc85f66d0cbfac63cdebe5a75dc314a641ea84e2446b  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/block/virtio_blk.ko.xz
+cefc4b15a112704b26c91373311571cfcea9d7c25a2126083aaf381cc2e8019e  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/class/cdc-acm.ko.xz
+c7b95fddfc05bc315d79ab1da5100d0aaa17b20ed3e7579df91b268fbc00e208  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/common/usb-common.ko.xz
+0953cc024004d491c1c79e6ff0a079de9c983a2f87fac56badb9a871466967de  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/core/usbcore.ko.xz
+f7d7ce57a9b3e8bb79f2d09d949690a3585e8464f2dd426628c5475f04aed8cf  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/function/u_serial.ko.xz
+9a93e049e9963f50bff430a2be5476345c298938f956a44466fe58df9aa229ee  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/function/usb_f_acm.ko.xz
+72347e4a09ae13f13e650211da50fc69c383664c0219992bec4facaa1bc2b59d  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/legacy/g_serial.ko.xz
+4aa6ca1e2821020d5a28fd0df25b084bb6013119fb953fc124cf055f6151a8e4  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/libcomposite.ko.xz
+a82b24d363e251ec36e07c2003369941ad1fe78f078ea8fb20ccd7835441b816  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/udc/dummy_hcd.ko.xz
+b996df746800877dea036fc2b258babebbe9ae2ce9a09a80d3a075c8750e6443  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/usb/gadget/udc/udc-core.ko.xz
+f042fa88f98c0226e57a4ac2da6e116149f48491353c4d0e6a258425d2ab52ee  /usr/lib/modules/6.12.122+deb13-arm64/kernel/drivers/virtio/virtio_mmio.ko.xz
+625bb73fcafa4a9dee2a383c99e86d1661c64cc269f95d216f57b06b025a56f1  /usr/lib/modules/6.12.122+deb13-arm64/kernel/fs/configfs/configfs.ko.xz

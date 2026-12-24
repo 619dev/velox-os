@@ -15,7 +15,7 @@
 | Toolchain | Recommended for prototypes: Rust stable, Edition 2024, GNU/Linux arm64 target | Uses glibc and native libraries that are consistent with the target root file system. Host machine testing cannot replace actual linking and execution. |
 | Image | Preferred methods: mmdebstrap, systemd, ext4 | Create a minimal disk image that can be verified in the Linux build environment. Development machines can use Linux virtual machines. Subsequent read-only images and integrity verification will be evaluated independently. |
 | Simulated devices | Preferred prototypes: QEMU virt, clearly choose 64 for CPU, and use virtio as block devices and graphics input devices. | Fix the machine version, CPU, memory, and acceleration mode. Keep the serial port; software rendering can be used for functional verification. |
-| Actual device | Selected: [PinePhone Beta 3 GB + 32 GB](hardware.md); awaiting final evaluation | Support is determined based on the actual chipset, operator, firmware, and kernel combination; does not depend on the SoC name |
+| Device | [OnePlus 12](hardware.md), running crDroid 12.11 | Verify the specific build, firmware and hardware combination before claiming support. |
 
 The kernel is selected based on the device drivers and maintenance status of the window. Priority is given to using Debian-maintained LTS kernels that meet the requirements; if it is necessary to maintain the board-level kernel separately, document the patch list, the status of upstream integration, the source of updates, and the exit plan. If the boot capability depends on proprietary patches that are not maintained by anyone, then re-select the board is required.
 

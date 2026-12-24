@@ -1,0 +1,12 @@
+{
+  "product": "pineapple",
+  "current-slot": "b",
+  "is-userspace": "no",
+  "unlocked": "yes",
+  "slot-successful:b": "yes",
+  "slot-unbootable:b": "no",
+  "slot-unbootable:a": "yes",
+  "snapshot-update-status": "none",
+  "max-download-size": "805306368",
+  "supports-boot": null
+}

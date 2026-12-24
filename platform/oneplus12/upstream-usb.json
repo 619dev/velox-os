@@ -1,0 +1,20 @@
+{
+  "reference": "https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8650.dtsi#L4693-L4847",
+  "driver": "https://github.com/torvalds/linux/blob/v6.18/drivers/usb/dwc3/dwc3-qcom.c",
+  "controller": {
+    "address": "a600000",
+    "compatible": ["qcom,sm8650-dwc3", "qcom,snps-dwc3"],
+    "clock-names": ["cfg_noc", "core", "iface", "sleep", "mock_utmi", "xo"],
+    "interrupt-names": ["dwc_usb3", "pwr_event", "hs_phy_irq", "dp_hs_phy_irq", "dm_hs_phy_irq", "ss_phy_irq"],
+    "phy-names": ["usb2-phy", "usb3-phy"],
+    "properties": ["phys", "power-domains", "resets", "iommus", "interconnects"]
+  },
+  "switch": {
+    "driver": "https://github.com/torvalds/linux/blob/v6.18/drivers/usb/typec/mux/wcd939x-usbss.c",
+    "compatible": "qcom,wcd9390-usbss"
+  },
+  "phys": {
+    "phy_msm_snps_eusb2": ["88e3000", "qcom,sm8650-snps-eusb2-phy"],
+    "phy_msm_ssusb_qmp": ["88e8000", "qcom,sm8650-qmp-usb3-dp-phy"]
+  }
+}

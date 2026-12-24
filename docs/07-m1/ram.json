@@ -1,0 +1,22 @@
+{
+  "archive_sha256": "79cddcc19898391b1059b2c6a3fd966b92a796b53c0d88c2cc19bb868d7e9b81",
+  "bytes": 299672,
+  "callback_model": "five isolated userspace workers",
+  "canary_sha256": "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f",
+  "cases": {
+    "alone": "reject no-acm",
+    "badack": "reject ack",
+    "callbacks": "acm roundtrip ok",
+    "disk": "reject storage",
+    "gki": "reject no-acm",
+    "invalid": "reject request",
+    "positive": "acm roundtrip ok",
+    "silent": "reject timeout"
+  },
+  "init_sha256": "2e068c50d9a51ae49d979eee10a8d459077373ef9cd8d7929b7a924a96f39598",
+  "physical_storage_verified": false,
+  "physical_usb_verified": false,
+  "temporary_boot_verified": false,
+  "usb": "QEMU dummy_hcd, g_serial, cdc_acm",
+  "vendor_callbacks_executed": false
+}

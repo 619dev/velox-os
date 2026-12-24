@@ -1,0 +1,30 @@
+{
+  "boot": {
+    "kernel_bytes": 35641856,
+    "ramdisk_bytes": 0,
+    "version": 4
+  },
+  "dtbo": {
+    "entries": 24
+  },
+  "init_boot": {
+    "kernel_bytes": 0,
+    "ramdisk_bytes": 2927987,
+    "version": 4
+  },
+  "recovery": {
+    "kernel_bytes": 0,
+    "ramdisk_bytes": 20193186,
+    "version": 4
+  },
+  "vbmeta": {
+    "magic": "AVB0"
+  },
+  "vendor_boot": {
+    "bootconfig_bytes": 232,
+    "dtb_bytes": 3202305,
+    "fragments": 1,
+    "ramdisk_bytes": 17275870,
+    "version": 4
+  }
+}

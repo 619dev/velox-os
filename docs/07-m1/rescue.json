@@ -1,0 +1,26 @@
+{
+  "backup_restore_verified": false,
+  "boot_contains_ramdisk": false,
+  "boot_fits_download_limit": true,
+  "crdroid": "v12.11-20260703",
+  "independent_recovery_verified": false,
+  "inventory_unchanged": true,
+  "menu_witnessed_by_owner": true,
+  "owner_data_check": "normal",
+  "packaged_recovery_has_signer": true,
+  "recovery_has_own_kernel": false,
+  "recovery_image_components": [
+    "system/bin/recovery",
+    "system/bin/minadbd",
+    "system/bin/adbd",
+    "system/bin/fastbootd",
+    "system/bin/update_engine_sideload",
+    "system/etc/recovery.fstab",
+    "system/etc/security/otacerts.zip"
+  ],
+  "slot": "b",
+  "slot_a_marked_unbootable": true,
+  "supports_boot_variable": null,
+  "temporary_boot_attempted": false,
+  "temporary_boot_verified": false
+}

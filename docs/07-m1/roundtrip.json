@@ -1,0 +1,21 @@
+{
+  "active_partition_bytes": {
+    "boot": 201326592,
+    "init_boot": 8388608,
+    "recovery": 104857600,
+    "vendor_boot": 201326592
+  },
+  "android_disagrees": true,
+  "android_inventory_sha256": "74a68ee34ed98bd015281288c4ec6f19d46be3aa3455e0ff980f76ff4d7a71ae",
+  "android_lock_report": "android-reports-locked",
+  "bootloader_unlocked": true,
+  "crdroid": "v12.11-20260703",
+  "independent_recovery_verified": false,
+  "inventory_unchanged": true,
+  "marked_unbootable": [
+    "a"
+  ],
+  "native_boot_verified": false,
+  "slot": "b",
+  "temporary_boot_verified": false
+}

@@ -1,0 +1,19 @@
+{
+  "platform": "qcom,pineapple",
+  "msm_id": [557, 131072],
+  "controller": "/soc/ssusb@a600000",
+  "core": "/soc/ssusb@a600000/dwc3@a600000",
+  "additional_vendor_modules": ["eud", "phy_generic"],
+  "compatible": {
+    "dwc3_msm": "qcom,dwc-usb3-msm",
+    "phy_msm_snps_eusb2": "qcom,usb-snps-eusb2-phy",
+    "phy_msm_ssusb_qmp": "qcom,usb-ssphy-qmp-dp-combo",
+    "repeater_qti_pmic_eusb2": "qcom,pmic-eusb2-repeater",
+    "wcd_usbss_i2c": "qcom,wcd939x-i2c"
+  },
+  "disable_in_memory": {
+    "/soc/ufshc@1d84000": "qcom,ufshc",
+    "/soc/ufsphy_mem@1d80000": "qcom,ufs-phy-qmp-v4-pineapple",
+    "/soc/sdhci@8804000": "qcom,sdhci-msm-v5"
+  }
+}

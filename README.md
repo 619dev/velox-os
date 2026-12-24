@@ -6,7 +6,7 @@ Velox OS 是面向 ARM64 手机的实验性移动操作系统。系统服务使�
 
 <img src="docs/02-m6/home.png" alt="桌面" width="30%"> <img src="docs/02-m6/recent.png" alt="最近任务" width="30%"> <img src="docs/02-m6/list.png" alt="列表应用" width="30%">
 
-**仅在 QEMU ARM64 中运行，请勿刷机。** 一加 12 实验通过 Android 公开接口转发，手机保留原厂系统。
+**仅在 QEMU ARM64 中运行，请勿刷机。** 唯一真机目标为运行 crDroid 12.11 的一加 12，原生启动待验证。
 
 ## 快速体验
 
@@ -14,7 +14,7 @@ Velox OS 是面向 ARM64 手机的实验性移动操作系统。系统服务使�
 
 ## 开发进度
 
-[0.7 PinePhone 适配](docs/plan-0.7.md)已启动。[内存诊断包](docs/07-m0.md)通过离线验证，真机启动与救援待验。[0.6 QEMU 基线](docs/06-final.md)冻结于 M22，未签名、未发布。
+[0.7 一加 12 适配](docs/plan-0.7.md)进入 [M1 身份与恢复检查](docs/07-m1.md)。PinePhone 实验已归档。[0.6 QEMU 基线](docs/06-final.md)冻结于 M22，未签名、未发布。
 
 0.5 已完成音频播放、受控网络请求和相机单拍的[本地集成验收](docs/05-m7.md)。[独立复验与权限、密钥评审](docs/05-review/README.md)待完成，尚未冻结或发布。
 

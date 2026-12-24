@@ -1,0 +1,39 @@
+{
+  "android_lock_report": "android-reports-locked",
+  "bootloader_verified": false,
+  "build": "OnePlus/CPH2573IN/OP595DL1:16/BP2A.250605.015/U.R4T3.3566ad4-111f8ae-112b640:user/release-keys",
+  "native_boot_verified": false,
+  "offline_match": true,
+  "ota": "crDroidAndroid-16.0-20260703-waffle-v12.11.zip",
+  "partitions": {
+    "boot": {
+      "sha256": "43b7440588f541f6a23586b78d6d55dc9f66af690158bf3d95b77cb0854ee358",
+      "size": 201326592
+    },
+    "dtbo": {
+      "sha256": "cdef0ffac5e8d209b076329869be5b7789133deaa473a8c412b884ebba7682b8",
+      "size": 25165824
+    },
+    "init_boot": {
+      "sha256": "63ef2e7c08e2b94224c9795eea1681d8ea0decc2d942e611a5721a6b71c4a08a",
+      "size": 8388608
+    },
+    "recovery": {
+      "sha256": "29cce5734083c9390749644410132a7d6dd7989ebf2edf98c4c787f650996978",
+      "size": 104857600
+    },
+    "vbmeta": {
+      "sha256": "570008186f8dd4583292da215d4792c98f4aa1cf151099294a69444a74dc73cc",
+      "size": 12288
+    },
+    "vendor_boot": {
+      "sha256": "9c79e42978e4412a0cddcfbf6ebc0be6d8ebf6251d24073cade86e18d010c72a",
+      "size": 201326592
+    }
+  },
+  "payload_sha256": "90759fecd9785cc6d3a43941e2c2c9cae546971daa732e4188c4eedc0f9a33f2",
+  "recovery_verified": false,
+  "signature_verified": false,
+  "slot": "_b",
+  "zip_sha256": "f87f6fc64568333d25bb2d7dc3a83fa0c537a4aaf168dcf9047ab76da25851b0"
+}

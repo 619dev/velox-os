@@ -1,0 +1,7 @@
+{
+  "zip_sha256": "f87f6fc64568333d25bb2d7dc3a83fa0c537a4aaf168dcf9047ab76da25851b0",
+  "signer_cert_sha256": "222c83c308540175700b58bd00293f271bba16b78e97d195613e0e238155ae76",
+  "installed_system_cert_match": true,
+  "whole_file_signature_verified": true,
+  "installed_recovery_trust_verified": false
+}

@@ -1,0 +1,52 @@
+"""Build deterministic newc archives without root, device passthrough or mknod."""
+import gzip
+import hashlib
+import lzma
+from pathlib import Path
+import stat
+import subprocess
+
+
+def archive(probe, fixture=None, modules=None):
+    data = bytearray()
+
+    def add(name, mode=0, blob=b"", major=0, minor=0):
+        encoded = name.encode() + b"\0"
+        fields = (len(data) + 1, mode, 0, 0, 1, 0, len(blob), 0, 0, major, minor, len(encoded), 0)
+        data.extend(b"070701" + b"".join(b"%08x" % i for i in fields) + encoded)
+        data.extend(bytes(-len(data) % 4))
+        data.extend(blob)
+        data.extend(bytes(-len(data) % 4))
+
+    add("dev", stat.S_IFDIR | 0o755)
+    add("sys", stat.S_IFDIR | 0o755)
+    add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
+    if fixture:
+        add("dev/ttyACM0", stat.S_IFCHR | 0o600, major=166, minor=0)
+        add("init", stat.S_IFREG | 0o500, fixture)
+        for name, blob in sorted(modules.items()):
+            add(name, stat.S_IFREG | 0o400, blob)
+    add("probe" if fixture else "init", stat.S_IFREG | 0o500, probe)
+    add("TRAILER!!!")
+    data.extend(bytes(-len(data) % 512))
+    return gzip.compress(bytes(data), mtime=0)
+
+
+def modules():
+    result = {}
+    for line in Path("/tools/modules.sha256").read_text().splitlines():
+        digest, path = line.split()
+        subprocess.run(["debugfs", "-R", f"dump {path} module.xz", "/a/root.raw"], check=True,
+                       stderr=subprocess.PIPE)
+        blob = Path("module.xz").read_bytes()
+        Path("module.xz").unlink()
+        if hashlib.sha256(blob).hexdigest() != digest:
+            raise ValueError(path)
+        result[Path(path).stem] = lzma.decompress(blob)
+    return result
+
+
+if __name__ == "__main__":
+    probe = Path("probe").read_bytes()
+    Path("/proof/waffle-ram.cpio.gz").write_bytes(archive(probe))
+    Path("fixture.gz").write_bytes(archive(probe, Path("fixture").read_bytes(), modules()))

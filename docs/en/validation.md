@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | Platform and Process Boundaries | Existing drafts | Review of lock screen, authorization, process failures, and data ownership |
 | Construction and Emulator | Passed M0–M6 | Retained 0.1 freeze list and retesting records |
-| Refer to mobile phone | [PinePhone Beta 3 GB selected](hardware.md), awaiting inspection and acceptance | Complete H0 to H5 in sequence. Record changes, start recovery processes, handle peripherals, and analyze power consumption and communication results. |
+| Reference phone | [OnePlus 12](hardware.md), crDroid | Start with [M1](07-m1.md). H0 and H1 remain open. |
 | Application Specifications | Existing [SDK](sdk.md) and [VAPP](vapp.md) drafts available | Interaction processes reviewed according to [UI guidelines](ui.md); signature tests and independent implementations need further verification |
 | Performance and Accuracy | Existing Test Designs | Prepare Fixed Samples, Timing Points, and Evidence Archiving Locations |
 

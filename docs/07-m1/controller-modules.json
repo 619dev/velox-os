@@ -1,0 +1,212 @@
+{
+  "controller_init": {
+    "dwc3_msm": [
+      "__platform_driver_register",
+      "dwc3_msm_kretprobe_init"
+    ],
+    "phy_msm_snps_eusb2": [
+      "__platform_driver_register"
+    ],
+    "phy_msm_ssusb_qmp": [
+      "__platform_driver_register"
+    ],
+    "repeater_qti_pmic_eusb2": [
+      "__platform_driver_register"
+    ],
+    "wcd_usbss_i2c": [
+      "i2c_register_driver"
+    ]
+  },
+  "controller_probe_calls": [
+    "devm_clk_get",
+    "devm_regulator_get",
+    "devm_usb_get_phy_by_node",
+    "extcon_register_notifier",
+    "usb_get_repeater_by_phandle",
+    "usb_role_switch_register"
+  ],
+  "dependency_paths": {
+    "oplus_bsp_fw_update": [
+      "dwc3_msm",
+      "wcd_usbss_i2c",
+      "oplus_chg_v2",
+      "oplus_bsp_fw_update"
+    ],
+    "oplus_chg_v2": [
+      "dwc3_msm",
+      "wcd_usbss_i2c",
+      "oplus_chg_v2"
+    ]
+  },
+  "execution_observed": false,
+  "init_symbol_count": 42,
+  "load_permitted": false,
+  "modules": 55,
+  "reason": "NVMEM write and firmware paths require review",
+  "selected_callers": {
+    "oplus_bsp_fw_update": {
+      "request_firmware": [
+        "request_firmware_select"
+      ]
+    },
+    "oplus_chg_v2": {
+      "devm_nvmem_cell_get": [
+        "oplus_virtual_buck_probe"
+      ],
+      "firmware_request_nowarn": [
+        "wireless_fw_update"
+      ],
+      "nvmem_cell_read": [
+        "oplus_chg_vb_get_shutdown_soc"
+      ],
+      "nvmem_cell_write": [
+        "oplus_chg_vb_backup_soc"
+      ],
+      "pmic_glink_write": [
+        "ap_set_message_id",
+        "battery_chg_write",
+        "oem_read_buffer",
+        "oplus_ap_write_buffer",
+        "oplus_get_bcc_parameters_from_adsp",
+        "oplus_get_pps_info_from_adsp",
+        "ufcs_battery_chg_write",
+        "wireless_fw_send_firmware"
+      ],
+      "release_firmware": [
+        "op10_fw_check_then_recover",
+        "rk826_fw_check_then_recover",
+        "rk826_fw_check_then_recover_fix",
+        "wireless_fw_update"
+      ],
+      "request_firmware_select": [
+        "op10_fw_check_then_recover",
+        "rk826_parse_fw_data_by_bin"
+      ]
+    },
+    "ucsi_glink": {
+      "pmic_glink_write": [
+        "ucsi_qti_glink_write",
+        "ucsi_qti_read"
+      ]
+    },
+    "wcd_usbss_i2c": {
+      "devm_nvmem_cell_get": [
+        "wcd_usbss_sdam_registration"
+      ],
+      "nvmem_cell_read": [
+        "wcd_usbss_sdam_notifier_handler"
+      ]
+    }
+  },
+  "selected_imports": {
+    "clk_qcom": [
+      "regmap_write"
+    ],
+    "gdsc_regulator": [
+      "regmap_write"
+    ],
+    "oplus_bsp_fw_update": [
+      "request_firmware"
+    ],
+    "oplus_chg_v2": [
+      "devm_nvmem_cell_get",
+      "firmware_request_nowarn",
+      "nvmem_cell_read",
+      "nvmem_cell_write",
+      "pmic_glink_write",
+      "regmap_write",
+      "release_firmware",
+      "request_firmware_select"
+    ],
+    "qcom_smd": [
+      "regmap_write"
+    ],
+    "repeater_qti_pmic_eusb2": [
+      "regmap_bulk_write"
+    ],
+    "ucsi_glink": [
+      "pmic_glink_write"
+    ],
+    "wcd_usbss_i2c": [
+      "devm_nvmem_cell_get",
+      "nvmem_cell_read",
+      "regmap_write"
+    ]
+  },
+  "soft_dependencies": {
+    "dwc3_msm": [
+      "pre: phy-generic phy-msm-snps-hs phy-msm-ssusb-qmp eud"
+    ],
+    "smem": [
+      "pre: qcom_hwspinlock"
+    ]
+  },
+  "soft_dependencies_outside_set": [
+    "phy_msm_snps_hs"
+  ],
+  "usb2_declared_charger_paths": {
+    "dwc3_msm": [
+      "dwc3_msm",
+      "wcd_usbss_i2c",
+      "oplus_chg_v2"
+    ],
+    "phy_msm_snps_eusb2": [],
+    "repeater_qti_pmic_eusb2": [],
+    "ucsi_glink": [],
+    "wcd_usbss_i2c": [
+      "wcd_usbss_i2c",
+      "oplus_chg_v2"
+    ]
+  },
+  "usb2_selected_calls": {
+    "dwc3_msm": {
+      "dwc3_msm_vbus_notifier": [
+        "wcd_usbss_dpdm_switch_update"
+      ],
+      "dwc3_otg_sm_work": [
+        "wcd_usbss_dpdm_switch_update"
+      ],
+      "dwc3_otg_start_peripheral": [
+        "usb_role_switch_set_role",
+        "wcd_usbss_switch_update"
+      ]
+    },
+    "phy_msm_snps_eusb2": {
+      "msm_eusb2_phy_power": [
+        "regulator_enable"
+      ],
+      "msm_eusb2_phy_vbus_draw_work": [
+        "power_supply_get_by_name",
+        "power_supply_set_property"
+      ]
+    },
+    "repeater_qti_pmic_eusb2": {
+      "eusb2_repeater_power": [
+        "regulator_enable"
+      ]
+    },
+    "ucsi_glink": {
+      "ucsi_probe": [
+        "pmic_glink_register_client"
+      ],
+      "ucsi_qti_glink_write": [
+        "pmic_glink_write"
+      ],
+      "ucsi_qti_read": [
+        "pmic_glink_write"
+      ]
+    },
+    "wcd_usbss_i2c": {
+      "wcd_usbss_probe": [
+        "register_chg_glink_notifier",
+        "register_ucsi_glink_notifier"
+      ],
+      "wcd_usbss_sdam_notifier_handler": [
+        "nvmem_cell_read"
+      ],
+      "wcd_usbss_switch_update": [
+        "wcd_usbss_dpdm_switch_update"
+      ]
+    }
+  }
+}

@@ -1,0 +1,238 @@
+{
+  "active_board_identified": false,
+  "base": "base2.dtb",
+  "binding_comparison": {
+    "board_routing_verified": false,
+    "controller_match": false,
+    "direct_replacement_verified": false,
+    "independent_usb_verified": false,
+    "matching_unit_addresses": true,
+    "missing_on_vendor_wrapper": [
+      "iommus",
+      "phys",
+      "power-domains"
+    ],
+    "named_resource_mismatches": [
+      "clock-names",
+      "interrupt-names",
+      "phy-names"
+    ],
+    "phy_binding_mismatches": [
+      "phy_msm_snps_eusb2",
+      "phy_msm_ssusb_qmp"
+    ],
+    "switch_match": false,
+    "upstream": "https://github.com/torvalds/linux/blob/v6.18/arch/arm64/boot/dts/qcom/sm8650.dtsi#L4693-L4847",
+    "vendor": {
+      "dwc3": {
+        "clock-names": [],
+        "compatible": [
+          "snps,dwc3"
+        ],
+        "interrupt-names": [],
+        "phy-names": [],
+        "properties": [
+          "iommus",
+          "usb-phy",
+          "usb-role-switch"
+        ]
+      },
+      "dwc3_msm": {
+        "clock-names": [
+          "core_clk",
+          "iface_clk",
+          "bus_aggr_clk",
+          "utmi_clk",
+          "sleep_clk"
+        ],
+        "compatible": [
+          "qcom,dwc-usb3-msm"
+        ],
+        "interrupt-names": [
+          "pwr_event_irq",
+          "dp_hs_phy_irq",
+          "dm_hs_phy_irq",
+          "ss_phy_irq"
+        ],
+        "phy-names": [],
+        "properties": [
+          "resets",
+          "interconnects",
+          "extcon",
+          "usb-role-switch",
+          "qcom,wcd_usbss"
+        ]
+      },
+      "paths": {
+        "dwc3": "/soc/ssusb@a600000/dwc3@a600000",
+        "dwc3_msm": "/soc/ssusb@a600000",
+        "extcon": "/soc/qcom,msm-eud@88e0000",
+        "phy_msm_snps_eusb2": "/soc/hsphy@88e3000",
+        "phy_msm_ssusb_qmp": "/soc/ssphy@88e8000",
+        "repeater_qti_pmic_eusb2": "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/qcom,eusb2-repeater@fd00",
+        "wcd_usbss_i2c": "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000/wcd939x_i2c@e"
+      },
+      "phy_msm_snps_eusb2": {
+        "clock-names": [
+          "ref_clk_src",
+          "ref_clk"
+        ],
+        "compatible": [
+          "qcom,usb-snps-eusb2-phy"
+        ],
+        "interrupt-names": [],
+        "phy-names": [],
+        "properties": [
+          "resets"
+        ]
+      },
+      "phy_msm_ssusb_qmp": {
+        "clock-names": [
+          "aux_clk",
+          "pipe_clk",
+          "pipe_clk_mux",
+          "pipe_clk_ext_src",
+          "ref_clk_src",
+          "ref_clk",
+          "com_aux_clk"
+        ],
+        "compatible": [
+          "qcom,usb-ssphy-qmp-dp-combo"
+        ],
+        "interrupt-names": [],
+        "phy-names": [],
+        "properties": [
+          "resets"
+        ]
+      },
+      "wcd_usbss_i2c": {
+        "compatible": [
+          "qcom,wcd939x-i2c"
+        ]
+      }
+    }
+  },
+  "candidates": {
+    "board11.dtbo": [
+      22825
+    ],
+    "board15.dtbo": [
+      22877
+    ],
+    "board19.dtbo": [
+      22877
+    ],
+    "board23.dtbo": [
+      22877
+    ],
+    "board3.dtbo": [
+      22825
+    ],
+    "board7.dtbo": [
+      22825
+    ]
+  },
+  "disabled": [
+    "/soc/sdhci@8804000",
+    "/soc/ufshc@1d84000",
+    "/soc/ufsphy_mem@1d80000"
+  ],
+  "hardware_isolation_verified": false,
+  "simulated_dr_mode": "peripheral",
+  "topology": {
+    "original_storage": {
+      "/soc/sdhci@8804000": "disabled",
+      "/soc/ufshc@1d84000": "ok",
+      "/soc/ufsphy_mem@1d80000": "ok"
+    },
+    "paths": {
+      "dwc3": "/soc/ssusb@a600000/dwc3@a600000",
+      "dwc3_msm": "/soc/ssusb@a600000",
+      "extcon": "/soc/qcom,msm-eud@88e0000",
+      "phy_msm_snps_eusb2": "/soc/hsphy@88e3000",
+      "phy_msm_ssusb_qmp": "/soc/ssphy@88e8000",
+      "repeater_qti_pmic_eusb2": "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/qcom,eusb2-repeater@fd00",
+      "wcd_usbss_i2c": "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000/wcd939x_i2c@e"
+    },
+    "role_switch_property": true,
+    "usb2": {
+      "charger_bypass_verified": false,
+      "dp_dm_routing_verified": false,
+      "extcon": "/soc/qcom,msm-eud@88e0000",
+      "glink_channel": [
+        "PMIC_RTR_ADSP_APPS"
+      ],
+      "glink_domain": [
+        "tms/servreg",
+        "msm/adsp/charger_pd"
+      ],
+      "hs_clock_hz": [
+        66666667
+      ],
+      "power_sequence_verified": false,
+      "providers": {
+        "gcc_usb30_prim_gdsc": {
+          "path": "/soc/qcom,gdsc@139004"
+        },
+        "gcc_usb3_phy_gdsc": {
+          "path": "/soc/qcom,gdsc@150018"
+        },
+        "pm_humu_l15": {
+          "path": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob15/regulator-pm-humu-l15",
+          "range_uv": [
+            1800000,
+            1800000
+          ]
+        },
+        "pm_humu_l5": {
+          "path": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob5/regulator-pm-humu-l5",
+          "range_uv": [
+            3104000,
+            3104000
+          ]
+        },
+        "pm_v6g_l3": {
+          "path": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldog3/regulator-pm-v6g-l3",
+          "range_uv": [
+            880000,
+            912000
+          ]
+        },
+        "pm_v8_l1": {
+          "path": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi1/regulator-pm-v8-l1",
+          "range_uv": [
+            880000,
+            912000
+          ]
+        },
+        "pm_v8_l3": {
+          "path": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi3/regulator-pm-v8-l3",
+          "range_uv": [
+            1200000,
+            1200000
+          ]
+        }
+      },
+      "retained_phy_count": 2,
+      "role_endpoints": [
+        "/soc/ssusb@a600000/port/endpoint",
+        "/soc/qcom,pmic_glink/qcom,ucsi/connector/port/endpoint"
+      ],
+      "simulated_maximum_speed": "high-speed",
+      "supplies": {
+        "dwc3_msm/USB3_GDSC-supply": "gcc_usb30_prim_gdsc",
+        "phy_msm_snps_eusb2/vdd-supply": "pm_v8_l1",
+        "phy_msm_snps_eusb2/vdda12-supply": "pm_v8_l3",
+        "phy_msm_ssusb_qmp/core-supply": "pm_v8_l3",
+        "phy_msm_ssusb_qmp/usb3_dp_phy_gdsc-supply": "gcc_usb3_phy_gdsc",
+        "phy_msm_ssusb_qmp/vdd-supply": "pm_v6g_l3",
+        "repeater_qti_pmic_eusb2/vdd18-supply": "pm_humu_l15",
+        "repeater_qti_pmic_eusb2/vdd3-supply": "pm_humu_l5",
+        "wcd_usbss_i2c/vdd-usb-cp-supply": "pm_humu_l15"
+      },
+      "switch_mode_cell": "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@b600/usb-mode@50",
+      "vbus_detection_verified": false
+    },
+    "virtual_buck_nvmem_cells": []
+  }
+}

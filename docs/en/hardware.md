@@ -4,6 +4,22 @@
 
 [Project home](../../README.en.md) · [Technology choices](technology.md) · [System architecture](architecture.md) · [Validation plan](validation.md)
 
+**The only target from 0.7 M1 onward is the owner's OnePlus 12 running crDroid 12.11.** Two USB observations identified PJD110. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. Follow the [current plan](plan-0.7.md) and [M1 checks](07-m1.md). No native boot has been confirmed.
+
+H0 records the exact model, build, firmware, slot and baseline operation. H1 requires independent recovery and three verified returns to the same crDroid environment without data loss. H2 covers ten cold boots, hardware rendering and input. H3 covers Notes, camera permissions and persistence. H4 covers 30 suspend cycles and eight hours per standby mode. H5 covers carrier calls, interrupted updates and data recovery.
+
+## Driver strategy for future devices
+
+Only PJD110 is in scope for 0.7. Inventory recovery access, kernel build, device trees, module dependencies and firmware sources per model and regional variant before choosing a support level. Bootloader unlocking covers only part of boot access.
+
+1. Reuse upstream Linux controller and bus drivers across boards with the same SoC. Maintain board-specific device trees, power sequencing, pins, panel and sensor configuration.
+2. Check vendor releases and community ports for gaps. Match releases such as the [OnePlus SM8650 sources](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8650) against the actual build. [Android GKI](https://source.android.com/docs/core/architecture/kernel/generic-kernel-image) connects vendor modules through a kernel module interface. Check interface versions, configuration, signatures, firmware and redistribution rights individually.
+3. Trace firmware and [Android HAL](https://source.android.com/docs/core/architecture/hal) requirements for camera, graphics and telephony separately. Expose common Velox interfaces through board adapters. Document missing services and verify each feature before claiming support.
+
+## Archived selection through M0
+
+The remaining comparison and card-based procedures apply only to the retired target.
+
 **The decision is made based on 2026-12-17. The first-generation reference phones include PINE64 PinePhone Beta Edition with Convergence Package and SKU PPHONE-BE2. The target motherboards are v1.2b, 3 GB RAM, and 32 GB eMMC.** There are no versions with the same name, such as basic versions, early community versions, or PinePhone Pro. The emulator continues to use QEMU virt ARM64.
 
 This is the selection of development targets. None of the models have been certified by Velox OS yet; no models have passed certification through Velox OS. Upon arrival, compare the markings on the motherboard with the actual memory and storage specifications. Even if the product names are the same, it is necessary to re-evaluate the boards due to possible differences in their revisions.

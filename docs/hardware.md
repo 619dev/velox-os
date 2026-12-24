@@ -2,6 +2,22 @@
 
 [项目首页](../README.md) · [技术选型](technology.md) · [系统架构](architecture.md) · [验证计划](validation.md)
 
+**自 0.7 M1 起只适配机主现有的一加 12，运行 crDroid 12.11，Bootloader 已确认解锁。当前使用 B 槽，A 槽标记为不可启动。** 两次 USB 采集均识别为 PJD110。按[现行计划](plan-0.7.md)和 [M1 检查](07-m1.md)重新核对。原生启动尚未证实。
+
+H0 记录准确型号、系统构建、固件、槽位和功能基线。H1 要求独立恢复，连续三轮无损回到同一 crDroid 环境。H2 验证十次冷启动、硬件渲染与输入。H3 验证笔记、相机权限与持久化。H4 验证 30 次休眠唤醒和每种待机模式 8 小时。H5 验证运营商通话、更新中断和数据恢复。
+
+## 后续机型的驱动策略
+
+0.7 只验证 PJD110。以后每个型号和地区版本先记录恢复入口、内核构建、设备树、模块依赖和固件来源，再决定支持范围。解锁 Bootloader 只解决启动权限的一部分。
+
+1. 同一 SoC 优先复用上游 Linux 控制器和总线驱动。按主板分别维护设备树、供电时序、引脚、面板和传感器配置。
+2. 上游缺口先查厂商公开源码和社区移植。例如[一加 SM8650 源码](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8650)需要核对分支和实际构建。[Android GKI](https://source.android.com/docs/core/architecture/kernel/generic-kernel-image)通过内核模块接口连接厂商模块。逐项验证接口版本、配置、签名和固件，单独核实再分发许可。
+3. 对相机、图形和通话分别追踪固件与[Android 硬件抽象层](https://source.android.com/docs/core/architecture/hal)依赖。由板级适配代码向 Velox 提供统一接口。缺少必要服务时记录功能缺口，独立验收后再声明支持。
+
+## 历史选型记录（截至 M0）
+
+下文的选型和救援卡流程仅用于追溯已停用的方案。
+
 **决定于 2026-12-17。第一代唯一参考手机为 PINE64 PinePhone Beta Edition with Convergence Package，SKU PPHONE-BE2，主板目标 v1.2b，3 GB RAM，32 GB eMMC。** 不含同名基础版、早期社区版或 PinePhone Pro。模拟器继续使用 QEMU virt ARM64。
 
 这是开发目标的选择。尚未采购或实测，当前没有通过 Velox OS 认证的机型。到货后以主板丝印、实际内存和存储核对批次。即使商品名称一致，板卡修订不同也要重新评估。

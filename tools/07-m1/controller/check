@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+images=${1:?path to the pinned six images}
+mkdir -p out/07m1
+d=$(mktemp -d "$PWD/out/07m1/controller.XXXXXX")
+echo "$d"
+trap 'rm -rf "$d/input"' EXIT
+python3 -B tools/07-m1/controller/stage.py "$images" "$d/input"
+builder=$(cat out/05m6/builder.id)
+offline() {
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    -v "$d/input:/input:ro" -v "$PWD/tools/07-m1/controller:/tools:ro" \
+    -v "$PWD/platform/oneplus12:/board:ro" -v "$PWD/docs/07-m1:/record:ro" \
+    "$builder" python3 -B "/tools/$1.py"
+}
+offline modules > "$d/modules.json"
+offline charge > "$d/charge.json"
+offline profile > "$d/trees.json"
+offline negatives
+for name in modules trees charge; do
+  cmp "$d/$name.json" "docs/07-m1/controller-$name.json"
+done
+echo "Offline evidence matched. Vendor module loading remains blocked."

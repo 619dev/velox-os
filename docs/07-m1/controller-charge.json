@@ -1,0 +1,152 @@
+{
+  "cases": {
+    "usb2_model": {
+      "charger_required": true,
+      "declared_count": 52,
+      "declared_only": [
+        "oplus_bsp_fw_update"
+      ],
+      "load_permitted": false,
+      "roots": [
+        "dwc3_msm",
+        "phy_msm_snps_eusb2",
+        "repeater_qti_pmic_eusb2"
+      ],
+      "strong_provider_count": 51
+    },
+    "usb3_model": {
+      "charger_required": true,
+      "declared_count": 53,
+      "declared_only": [
+        "oplus_bsp_fw_update"
+      ],
+      "load_permitted": false,
+      "roots": [
+        "dwc3_msm",
+        "phy_msm_snps_eusb2",
+        "phy_msm_ssusb_qmp",
+        "repeater_qti_pmic_eusb2"
+      ],
+      "strong_provider_count": 52
+    },
+    "wrapper_only": {
+      "charger_required": true,
+      "declared_count": 50,
+      "declared_only": [
+        "oplus_bsp_fw_update"
+      ],
+      "load_permitted": false,
+      "roots": [
+        "dwc3_msm"
+      ],
+      "strong_provider_count": 49
+    }
+  },
+  "charger": {
+    "address_references": {
+      "oplus_chg_vb_get_func": [
+        "oplus_chg_vb_backup_soc"
+      ],
+      "oplus_mms_wired_probe": [
+        "oplus_mms_wired_init_work",
+        "oplus_back_ui_soc_work"
+      ],
+      "oplus_virtual_buck_probe": [
+        "oplus_chg_vb_get_func"
+      ],
+      "oplus_vooc_probe": [
+        "oplus_vooc_init_work",
+        "oplus_vooc_fw_update_work"
+      ]
+    },
+    "backup_work": {
+      "callback": "oplus_wired_comm_subs_callback",
+      "enqueue": "queue_work_on",
+      "event_observed": false,
+      "evidence": "subscription relocation and matching work field layout",
+      "subscriber": "oplus_wired_subscribe_comm_topic",
+      "work": "oplus_back_ui_soc_work"
+    },
+    "direct_calls": {
+      "init_module": [
+        "oplus_chg_modules_init"
+      ],
+      "oplus_back_ui_soc_work": [
+        "oplus_wired_backup_soc"
+      ],
+      "oplus_chg_vb_backup_soc": [
+        "nvmem_cell_write"
+      ],
+      "oplus_mms_wired_init_work": [
+        "oplus_mms_wait_topic"
+      ],
+      "oplus_mms_wired_probe": [
+        "queue_delayed_work_on"
+      ],
+      "oplus_virtual_buck_probe": [
+        "devm_nvmem_cell_get",
+        "devm_oplus_chg_ic_register"
+      ],
+      "oplus_vooc_fw_check_then_recover": [
+        "oplus_chg_ic_debug_get_func"
+      ],
+      "oplus_vooc_fw_update_work": [
+        "oplus_vooc_fw_check_then_recover"
+      ],
+      "oplus_vooc_fw_update_work_init": [
+        "queue_delayed_work_on"
+      ],
+      "oplus_vooc_init_work": [
+        "oplus_vooc_fw_update_work_init"
+      ],
+      "oplus_vooc_probe": [
+        "queue_delayed_work_on"
+      ],
+      "oplus_wired_backup_soc": [
+        "oplus_chg_ic_debug_get_func"
+      ],
+      "wireless_fw_force_update_store": [
+        "wireless_fw_update"
+      ],
+      "wireless_fw_update": [
+        "firmware_request_nowarn"
+      ],
+      "wireless_fw_update_store": [
+        "wireless_fw_update"
+      ]
+    },
+    "module_sha256": "e756addf6f7677c1b39faee08452e4f24c51bd849a1e76cc5626210f8350662d",
+    "platform_descriptors": {
+      "oplus_mms_wired_init": "oplus_mms_wired_probe",
+      "oplus_virtual_buck_init": "oplus_virtual_buck_probe",
+      "oplus_vooc_init": "oplus_vooc_probe"
+    },
+    "runtime_dispatch_verified": false,
+    "selected_indirect_calls": [
+      "oplus_chg_modules_init",
+      "oplus_vooc_fw_check_then_recover",
+      "oplus_wired_backup_soc"
+    ]
+  },
+  "persistent_write_free_verified": false,
+  "strong_links": [
+    {
+      "consumer": "dwc3_msm",
+      "provider": "wcd_usbss_i2c",
+      "required_symbols": [
+        "wcd_usbss_dpdm_switch_update",
+        "wcd_usbss_switch_update"
+      ]
+    },
+    {
+      "consumer": "wcd_usbss_i2c",
+      "provider": "oplus_chg_v2",
+      "required_symbols": [
+        "register_chg_glink_notifier",
+        "unregister_chg_glink_notifier"
+      ]
+    }
+  ],
+  "usb2_runtime_support_verified": false,
+  "weak_charger_import": "request_firmware_select"
+}

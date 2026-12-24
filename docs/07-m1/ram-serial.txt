@@ -1,0 +1,57 @@
+[callbacks]
+Linux version 6.12.122+deb13-arm64
+[    1.618682] Run /init as init process
+[    2.216104] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    2.421889] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+CALLBACK blocked=3 unknown=1 cancelled=1 ram=unchanged
+HOST ttyACM0 verified 6af8b231
+VELOX07 acm roundtrip ok
+[    2.816660] reboot: Power down
+[positive]
+Linux version 6.12.122+deb13-arm64
+[    1.590980] Run /init as init process
+[    2.213114] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    2.413867] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+HOST ttyACM0 verified 6af8b231
+VELOX07 acm roundtrip ok
+[    2.829816] reboot: Power down
+[invalid]
+Linux version 6.12.122+deb13-arm64
+[    1.548023] Run /init as init process
+[    2.230738] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    2.436770] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+VELOX07 reject request
+[    2.764275] reboot: Power down
+[silent]
+Linux version 6.12.122+deb13-arm64
+[    1.492261] Run /init as init process
+[    2.109848] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    2.313692] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+VELOX07 reject timeout
+[    6.421378] reboot: Power down
+[badack]
+Linux version 6.12.122+deb13-arm64
+[    1.834856] Run /init as init process
+[    2.473957] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    2.683759] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+HOST ttyACM0 verified 6af8b231
+VELOX07 reject ack
+[    3.094136] reboot: Power down
+[disk]
+Linux version 6.12.122+deb13-arm64
+[    1.572412] Run /init as init process
+[    1.674945] virtio_blk virtio0: [vda] 16384 512-byte logical blocks (8.39 MB/8.00 MiB)
+[    2.810033] usb 1-1: new high-speed USB device number 2 using dummy_hcd
+[    3.015067] cdc_acm 1-1:2.0: ttyACM0: USB ACM device
+VELOX07 reject storage
+[    3.110219] reboot: Power down
+[alone]
+Linux version 6.12.122+deb13-arm64
+[    1.534946] Run /init as init process
+VELOX07 reject no-acm
+[    1.580849] reboot: Power down
+[gki]
+Linux version 6.1.174-gf870a38a2536
+[    1.342544][    T1] Run /init as init process
+VELOX07 reject no-acm
+[    1.412529][    T1] reboot: Power down

@@ -1,20 +1,19 @@
-# Velox OS 0.7 · Native PinePhone boot and recovery
+# Velox OS 0.7 · Native OnePlus 12 boot and recovery
 
-[中文](../plan-0.7.md) · [0.6 closeout](06-final.md) · [Hardware criteria H0–H5](hardware.md)
+[中文](../plan-0.7.md) · [0.6 baseline](06-final.md) · [Hardware](hardware.md)
 
-**[M0 passed offline](07-m0.md). M1 covers the boot chain and an independent rescue card.** The sole target is the PinePhone Beta Edition with Convergence Package (PPHONE-BE2, v1.2b, 3 GB / 32 GB). OnePlus 12 stays on the Android L2 relay. Keep QEMU for regression tests and limit 0.6 changes to blocking fixes.
+**[M1 is active](07-m1.md).** Target the owner's only OnePlus 12 (waffle), running crDroid 12.11. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. Preserve that installation and user data. Keep QEMU for regressions and Android L2 for comparison. [M0](07-m0.md) is an archived PinePhone experiment. Its boot files and rescue card procedure do not apply.
 
-## 0.7 acceptance sequence
-
-| Stage | Deliverable and acceptance criteria |
+| Stage | Acceptance criteria |
 | --- | --- |
-| M0 RAM probe | Pin the kernel, device tree and serial settings. Reproduce the archive and test success and rejection paths. Hardware pending. |
-| M1 Boot and rescue | Pin SPL, TF-A and U-Boot sources, configurations and hashes. Identify firmware dependencies and environment storage. Check partition boundaries, boot order and rescue contents offline. Record the H0 factory baseline. Observe independent rescue over serial, simulate a failed development system and return to stock after powering off and removing the card. Pass three consecutive H1 cycles. |
-| M2 Physical RAM boot | Use a separate development card. Save complete serial logs and component hashes. Confirm PID 1, no enumerated MMC devices, the expected marker, physical power-off and return to stock. |
-| M3 External root | Generate a separate tree enabling only microSD among the MMC hosts. Keep eMMC disabled. Mount a read-only root and separate writable layer by PARTUUID. Remove the board dependency on /dev/vda. Stop mounting on missing, mismatched or damaged media. Verify rescue and data readback. |
-| M4 First desktop frame | Cold boot from the development card to the Velox desktop. Save serial and frame evidence. Test basic input, opening and closing windows, reboot and rescue. Record the renderer and failure count. |
+| M1 Identity and recovery | H0 records the current USB inventory, firmware and working peripherals. Match the full OTA and six recovery images. Verify backup restoration and independent recovery access. H1 requires three observed returns to crDroid with the original slot and data intact. |
+| M2 Temporary boot | Establish whether the installed bootloader can load a temporary image with the matching kernel, init_boot, vendor ramdisk and DTBO. Stop if this requires persistent changes. Require explicit approval before any phone boot test. Verify a unique Velox PID 1 marker over USB, no userdata mount and return to crDroid. |
+| M3 Native userspace | Start a RAM-backed read-only root with a temporary writable layer. Test service startup, USB logs, failed init and return to crDroid. Keep persistent storage out of scope. |
+| M4 Desktop | Capture the first Velox frame, basic touch input, window lifecycle, restart and recovery logs on hardware. |
 
-From M1 onward track offline builds and physical tests separately. Leave hardware results pending until observed. Stop on board mismatch, failed recovery, power or thermal issues. Keep internal storage unwritten in 0.7. Audit bootloader I/O separately from Linux device tree restrictions.
+An unlock report does not establish temporary boot support. Do not treat an inactive slot as a backup. Leave flashing, changing slots, wiping data and modifying verification settings outside this plan.
+
+**M1 continues offline.** Normal startup on B was verified after the incident. Six recovery images were rebuilt and the USB driver dependencies were checked. The owner confirmed a Recovery menu visit and return to B. A separate hardware entry attempt exposed QUSB_BULK. Stop further key combinations and image loading pending a verified independent entry path. The [offline RAM probe](07-m1.md) passed eight QEMU cases including userspace callback isolation. Six DWC3 candidates passed USB 2.0 peripheral speed cap and shared rail checks offline. Next trace the PHY power supply provider and WCD switching conditions and test loss of UCSI. Both USB speed models retain the charger and its possible NVMEM write path. Resolve callback and storage behavior before loading drivers. Physical USB and UFS remain open.
 
 ## Later targets
 

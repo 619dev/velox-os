@@ -23,11 +23,12 @@ Each English page links to its Chinese source. Both editions use the same test e
 - [0.4 · System services, IPC and hardware abstraction](plan-0.4.md)
 - [0.5 · Audio, networking and camera](plan-0.5.md)
 - [0.6 · Power management and trusted updates (archived)](plan-0.6.md)
-- [0.7 · Native PinePhone boot and recovery](plan-0.7.md)
+- [0.7 · Native OnePlus 12 boot and recovery](plan-0.7.md)
 
 ## 0.7
 
-- [M0 · PinePhone RAM probe](07-m0.md)
+- [M1 · OnePlus 12 identity and recovery checks](07-m1.md)
+- [M0 · Archived PinePhone RAM probe](07-m0.md)
 
 ## 0.6
 

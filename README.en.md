@@ -6,7 +6,7 @@ Velox OS is an experimental mobile operating system for ARM64 phones. System ser
 
 <img src="docs/02-m6/home.png" alt="Home screen" width="30%"> <img src="docs/02-m6/recent.png" alt="Recent apps" width="30%"> <img src="docs/02-m6/list.png" alt="List app" width="30%">
 
-**QEMU ARM64 only. Do not flash a phone.** OnePlus 12 experiments relay public Android APIs while the phone runs its stock firmware.
+**QEMU ARM64 only. Do not flash a phone.** The sole hardware target is a OnePlus 12 running crDroid 12.11. Native boot remains unverified.
 
 ## Try it
 
@@ -14,7 +14,7 @@ On a graphical ARM64 Linux host, download `system.tar.gz` from [v0.4.0-rc.2](htt
 
 ## Development status
 
-[0.7 PinePhone development](docs/en/plan-0.7.md) has started. The [RAM probe](docs/en/07-m0.md) passed offline tests. Physical boot and rescue are pending. The [0.6 QEMU baseline](docs/en/06-final.md) is frozen at M22, unsigned and unpublished.
+[0.7 OnePlus 12 development](docs/en/plan-0.7.md) is at [M1 device and recovery checks](docs/en/07-m1.md). The earlier PinePhone experiment is archived. The [0.6 QEMU baseline](docs/en/06-final.md) is frozen at M22, unsigned and unpublished.
 
 Version 0.5 passed [local integration tests](docs/en/05-m7.md) for audio playback, controlled network requests and single-photo capture. [Independent testing and permission and key reviews](docs/en/05-review/README.md) are pending. The build remains unfrozen and unpublished.
 

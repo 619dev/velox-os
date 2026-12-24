@@ -1,0 +1,23 @@
+{
+  "current-slot": "b",
+  "has-slot:boot": "yes",
+  "has-slot:init_boot": null,
+  "has-slot:recovery": null,
+  "has-slot:vendor_boot": null,
+  "is-userspace": "no",
+  "max-download-size": "805306368",
+  "partition-size:boot_b": "0xC000000",
+  "partition-size:init_boot_b": "0x800000",
+  "partition-size:recovery_b": "0x6400000",
+  "partition-size:vendor_boot_b": "0xC000000",
+  "product": "pineapple",
+  "secure": "yes",
+  "slot-count": "2",
+  "slot-successful:a": "yes",
+  "slot-successful:b": "yes",
+  "slot-unbootable:a": "yes",
+  "slot-unbootable:b": "no",
+  "supports-boot": null,
+  "unlocked": "yes",
+  "version-bootloader": null
+}

@@ -1,0 +1,11 @@
+{
+  "device": "waffle",
+  "model": "PJD110",
+  "product": "OP5929L1",
+  "vendor_device": "OP595DL1",
+  "soc": "SM8650",
+  "abi": "arm64-v8a",
+  "support": ["boot", "init_boot", "vendor_boot", "dtbo", "vbmeta", "recovery"],
+  "native_boot_verified": false,
+  "recovery_verified": false
+}

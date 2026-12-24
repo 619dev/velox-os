@@ -1,0 +1,38 @@
+set -euo pipefail
+cd /work
+for src in /board/init.c /tools/fixture.c; do
+  dst=fixture
+  if [[ $src == /board/* ]]; then dst=probe; fi
+  gcc -std=c11 -Wall -Wextra -Werror -Os -static -s -Wl,--build-id=none "$src" -o "$dst"
+done
+echo 'e1d28f9ee80d90d3ced63d09ab184607db428608e716b85609dc52b5ae7edef0  /a/Image' |sha256sum -c -
+python3 -B /tools/package.py
+python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+image = Path('/boot.img').read_bytes()
+if hashlib.sha256(image).hexdigest() != json.loads(Path('/record/receipt.json').read_text())['partitions']['boot']['sha256']:
+    raise ValueError('boot image')
+Path('gki').write_bytes(image[4096:4096+int.from_bytes(image[8:12],'little')])
+Path('canary.raw').write_bytes(bytes(range(256))*32768)
+PY
+sha256sum canary.raw > before
+for mode in callbacks positive invalid silent badack disk alone gki; do
+  kernel=/a/Image
+  initrd=fixture.gz
+  extra=()
+  if [[ $mode == disk ]]; then
+    extra=(-drive file=canary.raw,if=none,id=sentinel,format=raw -device virtio-blk-device,drive=sentinel)
+  fi
+  if [[ $mode == alone || $mode == gki ]]; then initrd=/proof/waffle-ram.cpio.gz; fi
+  if [[ $mode == gki ]]; then kernel=gki; fi
+  echo "running $mode"
+  timeout 120 qemu-system-aarch64 -nodefaults -no-reboot -machine virt-9.2,gic-version=3 \
+    -accel tcg -cpu cortex-a76 -smp 4 -m 2048 -nic none -monitor none -display none \
+    -kernel "$kernel" -initrd "$initrd" -serial "file:/proof/$mode.log" "${extra[@]}" \
+    -append "console=ttyAMA0 earlycon=pl011,0x9000000 rdinit=/init ro panic=1 CASE=$mode"
+  grep -aE '^VELOX07 |^HOST tty|^CALLBACK |Power down' "/proof/$mode.log" | head -8 || :
+done
+sha256sum -c before
+sha256sum canary.raw | cut -d' ' -f1 > /proof/canary.sha256
+python3 -B /tools/verify.py /proof

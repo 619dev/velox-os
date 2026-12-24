@@ -1,0 +1,15 @@
+PJD110
+_b
+Physical size: 1440x3168
+Physical density: 560
+adreno
+adreno
+SM8650
+feature:android.hardware.bluetooth
+feature:android.hardware.camera.any
+feature:android.hardware.microphone
+feature:android.hardware.sensor.accelerometer
+feature:android.hardware.sensor.gyroscope
+feature:android.hardware.telephony
+feature:android.hardware.touchscreen
+feature:android.hardware.wifi

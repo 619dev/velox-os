@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+images=${1:?pass the local verified OTA image directory}
+test -f "$images/boot.img"
+images=$(cd "$images" && pwd)
+mkdir -p out/07m1
+d=$(mktemp -d "$PWD/out/07m1/ram.XXXXXX")
+echo "$d"
+docker run --rm --network none -v "$PWD/out/05m7/a/Image:/a/Image:ro" -v "$PWD/out/05m7/a/root.raw:/a/root.raw:ro" \
+  -v "$images/boot.img:/boot.img:ro" \
+  -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12/ram:/board:ro" \
+  -v "$PWD/tools/07-m1/ram:/tools:ro" -v "$d:/proof" \
+  "$(cat out/05m6/builder.id)" bash /tools/run 2>&1 | tee "$d/run.log"
