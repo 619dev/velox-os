@@ -44,6 +44,82 @@ def has_adc_name(raw, key):
     return True
 
 
+def trace_argument(image, text, relocations, pc):
+    """Resolve a local ADRP/ADD pair for x0 in the fall-through instruction sequence."""
+    require(pc % 4 == 0 and pc+4 <= text[5] and text[4]+text[5] <= len(image), 'trace call bounds')
+    # Only reviewed intervening stores, unrelated register setup and a skip branch.
+    allowed = {0x90000001, 0x91000021, 0xaa1f03e2, 0x12b00003, 0x52b00003, 0xb9000109,
+               0xf9007109, 0xa9047fff, 0xa9037fff, 0xa9027fff, 0xa9017fff, 0xf81f03bf,
+               0xaa0103f3, 0xb4000181, 0xaa1303e1, 0x72a0004a, 0x91008109, 0xf9001109,
+               0xf9001509, 0x321427e9, 0xa9032909, 0x91010109, 0xf9002109, 0xf9002509,
+               0xb26a0149, 0x5298000a, 0x72bff7aa, 0xa905250a}
+    for at in range(pc-4, max(0, pc-72), -4):
+        word, = struct.unpack_from('<I', image, text[4]+at)
+        if word == 0x91000000:
+            event = relocations.get((at, 277))
+            require(event and event.startswith('__tracepoint_') and relocations.get((at-4, 275)) == event
+                    and struct.unpack_from('<I', image, text[4]+at-4)[0] == 0x90000000,
+                    'tracepoint address pair')
+            return event.removeprefix('__tracepoint_')
+        require(word in allowed, 'review tracepoint argument lifetime')
+    raise ValueError('unresolved tracepoint argument')
+
+
+def imported_calls(image, events=None):
+    """Count direct ARM64 call/tail relocations, excluding symbol strings and data references."""
+    names = (b'tracepoint_probe_register', b'tracepoint_probe_register_prio',
+             b'tracepoint_probe_register_prio_may_exist', b'for_each_kernel_tracepoint',
+             b'nvmem_cell_write', b'nvmem_device_write')
+    if not any(name in image for name in names):
+        return {}
+    require(len(image) >= 64 and image.startswith(b'\x7fELF\x02\x01') and struct.unpack_from('<HH', image, 16) == (1, 183),
+            'expected ARM64 module')
+    offset, = struct.unpack_from('<Q', image, 40)
+    width, count = struct.unpack_from('<HH', image, 58)
+    require(width == 64 and offset + count*width <= len(image), 'module section table')
+    sections = [struct.unpack_from('<IIQQQQIIQQ', image, offset+i*width) for i in range(count)]
+    result = {}
+    for section in sections:
+        if section[1] != 4:
+            continue
+        require(section[7] < count and section[6] < count, 'module relocation links')
+        if not sections[section[7]][2] & 4:
+            continue
+        symbols = sections[section[6]]
+        require(symbols[6] < count, 'module symbol link')
+        strings = sections[symbols[6]]
+        require(all(s[4]+s[5] <= len(image) for s in (section, symbols, strings)), 'module bounds')
+        require(section[9] == symbols[9] == 24 and symbols[1] == 2 and strings[1] == 3,
+                'module relocations')
+        records = memoryview(image)[section[4]:section[4]+section[5]]
+        addresses = {}
+        registrations = []
+        for pc, info, addend in struct.iter_unpack('<QQq', records):
+            kind = info & 0xffffffff
+            if kind not in (275, 277, 282, 283):
+                continue
+            require((info >> 32) < symbols[5]//24, 'module call symbol')
+            pos = symbols[4]+24*(info >> 32)
+            key, index = struct.unpack_from('<I2xH', image, pos)
+            if index:
+                continue
+            start = strings[4]+key
+            name = image[start:image.index(0, start, strings[4]+strings[5])]
+            if kind in (275, 277):
+                if addend == 0 and name.startswith(b'__tracepoint_'):
+                    addresses[pc, kind] = name.decode()
+                continue
+            if name in names:
+                if name.startswith(b'tracepoint_probe_register'):
+                    registrations.append(pc)
+                key = name.decode()
+                result[key] = result.get(key, 0)+1
+        if events is not None:
+            events.extend(trace_argument(image, sections[section[7]], addresses, pc)
+                          for pc in registrations)
+    return result
+
+
 def drivers(src, dest, headers):
     with (src / 'vendor_boot.img').open('rb') as fp:
         fp.seek(4096)
@@ -51,7 +127,8 @@ def drivers(src, dest, headers):
     spec = json.loads((Path(__file__).resolve().parents[3] / 'platform/oneplus12/usb-lab.json').read_text())
     wanted = set(record('usb')['vendor_usb_set']) | set(spec['additional_vendor_modules'])
     adc = {'qcom_spmi_adc5_gen3', 'qcom_vadc_common', 'qti_glink_adc'}
-    protection = {'qcom_spmi_pmic', 'nvmem_qcom_spmi_sdam', 'msm_gpi', 'spmi_pmic_arb', 'bcl_pmic5', 'qti_ocp_notifier', 'i2c_msm_geni', 'qcom_pm8008_regulator', 'ufs_qcom'}
+    protection = {'leds_qti_tri_led', 'qpnp_amoled_regulator', 'qti_amoled_ecm',
+                  'qcom_hv_haptics', 'pwm_qti_lpg', 'gpu_dump_skip_cdev', 'qcom_reboot_reason', 'qcom_spmi_pmic', 'nvmem_qcom_spmi_sdam', 'msm_gpi', 'spmi_pmic_arb', 'bcl_pmic5', 'qti_ocp_notifier', 'i2c_msm_geni', 'qcom_pm8008_regulator', 'ufs_qcom'}
     subscribers, sense = [], {}
     terms = ('shunt', 'rsense', 'r_sense', 'sense_resist', 'sense-resist',
              'r_sample', 'sense_ratio', 'sense_mohm', 'sense-resistor')
@@ -86,6 +163,8 @@ def drivers(src, dest, headers):
                                      'usbin_current_adc', 'usbin_current_limit', 'input_shunt', 'input_rsense',
                                      'isense_gain', 'isense_offset', 'shunt_res', 'rshunt_mohm', 'rsense_value',
                                      'iin_slope', 'ibus_slope', 'ibus_ratio', 'iin_ratio', 'r_sns_uohm', 'shunt_ohms', 'shunt_milliohm', 'shunt_value', 'rsns_uohm', 'rsns_mohm', 'r_sns_mohm', 'iin_scale', 'iin-scale', 'current_sense', 'current-sense')}
+    calls = {}
+    trace_events = {}
     count = 0
     (dest / 'protection').mkdir(mode=0o700)
     (dest / 'adc').mkdir(mode=0o700)
@@ -105,8 +184,16 @@ def drivers(src, dest, headers):
             count += 1
             if data.find(b'regulator_register_notifier', pos, end) >= 0:
                 subscribers.append(driver)
+            events = []
+            for symbol, sites in imported_calls(data[pos:end], events).items():
+                calls.setdefault(symbol, {})[driver] = sites
+            if events:
+                require(not any('rwmmio' in name.lower() for name in events), 'MMIO registration')
+                trace_events[driver] = sorted(events)
             raw = data[pos:end].lower()
+            require(b'nvmem_add_cell_lookups' not in raw and b'nvmem_del_cell_lookups' not in raw, 'review dynamic cell registration')
             check_input_markers(raw, driver)
+            require(b'rwmmio' not in raw, 'review MMIO subscriber ' + driver)
             for key, matches in adc_names.items():
                 if has_adc_name(raw, key):
                     matches.append(driver)
@@ -122,7 +209,7 @@ def drivers(src, dest, headers):
                 group.remove(driver)
         pos = (end + 3) & ~3
     (dest / 'protection/adc-names.json').write_text(json.dumps(adc_names, sort_keys=True))
-    inventory = dict(modules=count, notifier_candidates=sorted(subscribers),
+    inventory = dict(trace_events=trace_events, imported_calls=calls, modules=count, notifier_candidates=sorted(subscribers),
                      sense_terms=terms, sense_hits=sense)
     (dest / 'protection/inventory.json').write_text(json.dumps(inventory, sort_keys=True))
     require(not wanted and not adc and not protection, 'missing drivers')

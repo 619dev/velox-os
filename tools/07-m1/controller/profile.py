@@ -120,6 +120,17 @@ SENSE_KEY = re.compile(r'shunt|sense[-_,]?res|(?:^|[-_,])r[-_]?sense|current[-_]
 
 def pump_paths(t):
     """Follow consumers before interpreting branch current ratings."""
+    phy = '/soc/oplus,adsp-voocphy'
+    virtual_phy = '/soc/oplus,vooc/oplus,virtual_vphy'
+    charger = '/soc/qcom,pmic_glink/qcom,battery_charger'
+    for path in (phy, virtual_phy, charger):
+        enabled(t, path)
+    require(t.strings(t.node(virtual_phy), 'compatible') == ['oplus,virtual_vphy'] and
+            t.strings(t.node(phy), 'compatible') == ['oplus,adsp-voocphy'] and
+            t.cells(t.node(phy), 'oplus,ic_type') == [16] and t.cells(t.node(phy), 'oplus,ic_index') == [0]
+            and t.prop(t.node(charger), 'oplus,voocphy_support') == b'' and
+            all(t.resolve(owner, 'oplus,vphy_ic', 1) == [phy] for owner in (virtual_phy, charger)),
+            'VOOC PHY provider changed')
     branches = {}
     for owner, prop, virtual, maximum in (
             ('/soc/oplus,chg_wls', 'oplus,fast_ic', '/soc/oplus,virtual_cp', 2500),
@@ -215,6 +226,34 @@ def protection_paths(t, paths, functions):
             t.resolve(vendor_log, 'nvmem-cells', 1) == [log] and
             log == pmk+'/sdam@7000/ocp-log@76' and t.cells(t.node(log), 'reg') == [0x76, 6] and
             alarm == pmk+'/sdam@7100/alarm-log@76', 'review shared OCP log')
+    # Search all consumers, including disabled nodes and differently named aliases.
+    log_ref = t.cells(t.node(ocp), 'nvmem-cells')[0]
+    require({t.path(n) for n in t.nodes() if log_ref in t.cells(n, 'nvmem-cells')} ==
+            {ocp, vendor_log}, 'unexpected OCP cell reference')
+    for path, compatible, label, suffix, offset in [
+            ('/soc/reboot_reason', 'qcom,reboot-reason', 'restart_reason', 'restart@48', 0x48),
+            ('/soc/qcom,gpu-dump-skip-cdev', 'qcom,gpu-dump-skip-cdev', 'wr_thermal_flag', 'wr_thermal-flag@58', 0x58)]:
+        node = t.node(path)
+        cell = pmk+'/sdam@7100/'+suffix
+        require(t.strings(node, 'compatible') == [compatible] and t.strings(node, 'nvmem-cell-names') == [label]
+                and t.resolve(path, 'nvmem-cells', 1) == [cell] and t.cells(t.node(cell), 'reg') == [offset, 1]
+                and t.cells(t.node(pmk+'/sdam@7100'), 'reg') == [0x7100], 'review NVMEM writer target')
+    writer_names = {name for n in t.nodes() for key in ('nvmem-cell-names', 'nvmem-names')
+             for name in t.strings(n, key)}
+    require(writer_names.isdisjoint({'oplus_soc_backup', 'pbs_sdam', 'hap_cl_brake', 'ibb_spur_sqm_timer'}) and
+            not any(name.startswith('amoled-ecm-sdam') for name in writer_names) and
+            not t.cells(buck, 'nvmem-cells'), 'additional NVMEM writer binding')
+    devices = {t.path(n): t.resolve(t.path(n), 'nvmem', len(t.cells(n, 'nvmem')))
+               for n in t.nodes() if t.cells(n, 'nvmem')}
+    require(not any(pmk+'/sdam@7000' in providers for providers in devices.values()),
+            'direct OCP bank reference')
+    for path, labels, banks_expected in [
+            (spmi+'/qcom,pm8550b@7/qcom,hv-haptics@f000', ['hap_cfg_sdam'], [0x9d00]),
+            (spmi+'/qcom,pm8550@1/pwms@e800', ['lpg_chan_sdam', 'lut_sdam'], [0x8400, 0x8500])]:
+        require(t.strings(t.node(path), 'nvmem-names') == labels and
+                devices.get(path) == [pmk+f'/sdam@{bank:x}' for bank in banks_expected] and
+                all(t.cells(t.node(p), 'reg') == [b] for p, b in zip(devices[path], banks_expected)),
+                'review direct NVMEM provider')
     parent = t.node(pmk)
     require(t.strings(parent, 'compatible') == ['qcom,spmi-pmic'] and t.cells(parent, 'reg') == [0, 0]
             and t.prop(parent, 'qcom,can-sleep') is None, 'PMK8550 regmap selection')
@@ -355,6 +394,8 @@ def simulate(t, spec):
         names = t.strings(node, 'compatible')
         require('vph_pwr_voltage_sub' not in t.strings(node, 'io-channel-names'),
                 'review device_info voltage source')
+        require(not any('8547' in name.lower() for name in names) and
+                t.prop(node, 'oplus,use_slave_cp') is None, 'review secondary pump binding')
         require('oplus,virtual_dpdm_switch' not in names, 'review virtual DPDM binding')
         keys = []
         for key in t.properties(node):

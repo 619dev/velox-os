@@ -5,6 +5,7 @@ import struct
 import unittest
 
 from controller.waffle_hal import WaffleHal
+from merged_policy import post_load_logging
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS
 from test_protection import record
 
@@ -13,6 +14,106 @@ class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.action = 'on property:sys.boot_completed=1\n    chown system system ' + OLC
         self.odm = record('odm')
+
+    def test_event_socket_buffer_and_credential_failure(self):
+        replay = WaffleHal.replay_event_socket
+        target = 2*(1 << 24)
+        small = replay(target-1, force_ok=False)
+        self.assertTrue(small['force_attempted'] and small['closed'])
+        self.assertFalse(small['bind_attempted'])
+        unchecked = replay(target, force_ok=False, passcred_ok=False)
+        self.assertFalse(unchecked['force_attempted'] or unchecked['closed'] or unchecked['sender_verified'])
+        self.assertTrue(unchecked['bind_attempted'])
+        self.assertTrue(replay(1, bind_ok=False)['closed'])
+        with self.assertRaises(ValueError):
+            replay(-1)
+
+    def test_multicast_sender_metadata(self):
+        def receive(**changes):
+            meta = dict(control_len=32, control_type=2, port=0, groups=1, uid=1000)
+            meta.update(changes)
+            return WaffleHal.replay_device_sender('poll', b'ACTION=add', 'original', **meta)
+
+        for uid in (0, 1000):
+            event = receive(uid=uid)
+            self.assertEqual(event['copied_uid'], uid)
+            self.assertEqual(event['fields'], {'ACTION': b'add'})
+            self.assertFalse(event['sender_verified'] or event['uid_filter_verified'])
+        for change in (dict(control_len=15), dict(control_type=None), dict(control_type=1),
+                       dict(port=1), dict(groups=0)):
+            event = receive(**change)
+            self.assertEqual((event['reject_errno'], event['fields'], event['call_site']), (5, {}, None))
+            self.assertTrue(event['buffer_cleared'])
+        self.assertEqual(receive(port=1)['copied_uid'], 1000)
+        self.assertIsNone(receive(control_type=1)['copied_uid'])
+        with self.assertRaises(ValueError):
+            receive(port=False)
+
+    def test_device_receive_boundaries(self):
+        for path in ('scan', 'poll'):
+            def receive(raw):
+                return WaffleHal.replay_device_receive(path, raw, 'original')
+            raw = b'add@/devices/test\0ACTION=add\0DEVPATH=/devices/test\0SUBSYSTEM=block'
+            event = receive(raw)
+            self.assertEqual(event['fields'], dict(ACTION=b'add', DEVPATH=b'/devices/test', SUBSYSTEM=b'block'))
+            self.assertFalse(event['sender_verified'])
+            self.assertEqual(receive(b'ACTION=add\0ACTION=remove\0\0DEVPATH=x')['fields'], {'ACTION': b'remove'})
+            self.assertEqual(receive(bytes(8191))['parse_result'], 0)
+            for size, result in [(0, 1), (8192, 2)]:
+                rejected = receive(bytes(size))
+                self.assertEqual(rejected['parse_result'], result)
+                self.assertIsNone(rejected['call_site'])
+            with self.assertRaises(ValueError):
+                receive(bytes(8193))
+
+    def test_device_scan_and_poll_callback(self):
+        for path, pc in [('scan', 0x1339c0), ('poll', 0x133d24)]:
+            call = WaffleHal.replay_device_callback(path, 0, 'original')
+            self.assertEqual((call['call_site'], call['original_target']), (pc, 0xda9e0))
+            self.assertFalse(call['active_aborter_verified'])
+            self.assertIsNone(WaffleHal.replay_device_callback(path, 0, 'replacement')['original_target'])
+            self.assertTrue(WaffleHal.replay_device_callback(path, 0, 'null')['empty_callable'])
+            for status in (1, 2):
+                self.assertIsNone(WaffleHal.replay_device_callback(path, status, 'original')['call_site'])
+
+    def test_config_object_can_change_between_import_and_cleanup(self):
+        changed = WaffleHal.replay_init_config('original', 'replacement')
+        self.assertEqual((changed['invoke_slot'], changed['initial_invoke']), (48, 0x170a14))
+        self.assertEqual(changed['cleanup']['slot'], 40)
+        self.assertIsNone(changed['cleanup']['initial_target'])
+        missing = WaffleHal.replay_init_config('null', 'null')
+        self.assertIsNone(missing['invoke_slot'])
+        unknown = WaffleHal.replay_init_config('replacement', 'original')
+        self.assertIsNone(unknown['initial_invoke'])
+        self.assertFalse(unknown['replacement_excluded'] or unknown['active_aborter_verified'])
+
+    def test_inline_cleanup_keeps_replacement_target_unknown(self):
+        for pointer, slot, target in [('null', None, None), ('original', 32, 0x7a108),
+                                      ('replacement', 40, None)]:
+            replay = WaffleHal.replay_inline_cleanup(pointer)
+            self.assertEqual((replay['slot'], replay['initial_target']), (slot, target))
+            self.assertFalse(replay['active_aborter_verified'])
+        with self.assertRaises(ValueError):
+            WaffleHal.replay_inline_cleanup('other')
+
+    def test_new_mmio_subscriber_needs_review(self):
+        from ota_policy import scan_blocks
+        with self.assertRaisesRegex(ValueError, 'MMIO subscriber'):
+            scan_blocks(b'__tracepoint_rwmmio_post_write'.ljust(4096, b'\0'))
+
+    def test_post_load_logging_window_rejects_new_calls(self):
+        image = bytearray(0x127b58)
+        image[0x24a3d:0x24a4e] = b'/system/bin/init\0'
+        pc = 0x127454
+        post_load_logging(image)
+        for instruction in (0xd63f0100, 0xd61f0100, 0x94000000 | ((0x2aa530-pc)//4),
+                            0x14000000 | (((0x8e1fc-pc)//4) & 0x3ffffff)):
+            struct.pack_into('<I', image, pc, instruction)
+            with self.assertRaises(ValueError):
+                post_load_logging(image)
+        struct.pack_into('<I', image, pc, 0)
+        with self.assertRaises(ValueError):
+            post_load_logging(image + b'__android_log_set_aborter\0')
 
     def test_owner_is_not_mode_or_effective_access(self):
         result = owner_rule('# comment\n' + self.action + ' # comment\n    chmod 0666 /other')
@@ -45,7 +146,7 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(self.odm['input_path_literals'], list(INPUTS.values()))
         self.assertEqual(self.odm['zip_sha256'], json.loads(
             (Path(__file__).resolve().parents[2]/'docs/07-m1/receipt.json').read_text())['zip_sha256'])
-        self.assertEqual(len(self.odm['vendor_dlkm']['matching_vendor_boot_modules']), 11)
+        self.assertEqual(len(self.odm['vendor_dlkm']['matching_vendor_boot_modules']), 12)
         self.assertTrue(self.odm['vendor_dlkm']['battery_debug_depends_on_glink'])
         self.assertFalse(self.odm['input_provider_verified'])
         self.assertEqual(record('observe')['cache']['named_adc']['input_current_now'], [])
@@ -240,9 +341,22 @@ class PolicyTests(unittest.TestCase):
     def test_input_binding_scan(self):
         from ota_policy import scan_blocks
         from unittest.mock import patch
-        for term in (b'oplus,pmic-ocp-device', b'OPLUS,PMIC-OCP-LOG', b'usb_in_shunt', b'ibus_monitor_gain',
+        for symbol in (b'nvmem_add_cell_lookups', b'nvmem_del_cell_lookups'):
+            with patch('ota_policy.inflate', return_value=symbol), self.assertRaisesRegex(
+                    ValueError, 'dynamic cell registration'):
+                scan_blocks(bytes(4096))
+        for term in (b'usb_shunt_gain_ppm', b'vbus_shunt_microohms', b'usbin_ocp_trip_status',
+                     b'ibus_efuse_feedback', b'usb_in_current_sense_uohm', b'vbus_rsense_uohm', b'ibus_shunt_gain_ppm', b'usbin_efuse_trip',
+                     b'usb_input_ocp_latch', b'ibus_fault_readback', b'usb_in_ocp_readback', b'ibus_shunt_milliohm', b'usbin_current_gain_ppm',
+                     b'vbus_fuse_fault_gpio', b'usb_input_shunt_microohms', b'usbin_shunt_microohms', b'vbus_current_gain_ppm', b'usb_in_efuse_readback',
+                     b'ibus_ocp_latch_status', b'usbin_trip_status', b'usbin_ocp_latch_status', b'usb_efuse_readback', b'vbus_shunt_uohms',
+                     b'ibus_sense_gain_ppm', b'usb_input_rsense_uohm', b'oplus,pmic-ocp-device', b'OPLUS,PMIC-OCP-LOG', b'usb_in_shunt', b'ibus_monitor_gain',
                      b'vbus_ocp_latch', b'usb_shunt_microohms', b'USBin_RSNS', b'vbus_protection_status',
-                     b'usb_efuse_fault', b'ibus_sense_ratio', b'oplus,pps_rmos_mohm', b'ibus_shunt_microohms'):
+                     b'usb_in_shunt_uohm', b'ibus_adc_scale_ppm', b'usb_ocp_feedback', b'vbus_efuse_latch',
+                     b'usbin_ocp_latched', b'ibus_ocp_feedback', b'ibus_shunt_ratio', b'usb_in_sense_uohm',
+                     b'usb_efuse_fault', b'ibus_sense_ratio', b'oplus,pps_rmos_mohm', b'ibus_shunt_microohms',
+                     b'ibus_shunt_uohms', b'usbin_sense_gain_ppm', b'vbus_ocp_readback',
+                     b'vbus_efuse_feedback', b'input_ocp_latched'):
             with patch('ota_policy.inflate', return_value=term), self.assertRaisesRegex(ValueError, 'input binding'):
                 scan_blocks(bytes(4096))
 
@@ -320,6 +434,29 @@ class PolicyTests(unittest.TestCase):
                               (loader, 'read_error_log', 0), (loader, 'log_severity', 4),
                               (loader, 'stage_calls', {}), (loader, 'second_stage_exec', 0),
                               (self.odm['vendor_dlkm']['matching_vendor_boot_modules'], 'qcom_spmi_pmic.ko', 'other'),
+                              (self.odm['vendor_dlkm']['matching_vendor_boot_modules'], 'qti_ocp_notifier.ko', 'other'),
+                              (self.odm['vendor_dlkm']['block_scan']['vendor_dlkm'], 'ocp_name_blocks', []),
+                              (loader['post_load_dispatch']['inline_tables'], 'receive_limit', 8191),
+                              (loader['post_load_dispatch']['inline_tables'], 'event_offsets', []),
+                              (loader['post_load_dispatch']['inline_tables']['socket'], 'passcred_checked', True),
+                              (loader['post_load_dispatch']['inline_tables']['socket'], 'requested_bytes', 8192),
+                              (loader['post_load_dispatch']['inline_tables']['sender'], 'port', 1),
+                              (loader['post_load_dispatch']['inline_tables']['sender'], 'uid_filter_verified', True),
+                              (loader['post_load_dispatch']['inline_tables']['sender'], 'multicast', False),
+                              (loader['post_load_dispatch']['inline_tables'], 'device_calls', []),
+                              (loader['post_load_dispatch']['inline_tables'], 'nested_invoke', 0),
+                              (loader['post_load_dispatch']['inline_tables'], 'nested_flag_stack', 40),
+                              (loader['post_load_dispatch']['inline_tables'], 'helper_invoke', 0),
+                              (loader['post_load_dispatch']['inline_tables'], 'boot_stack', [36, 40, 48, 72]),
+                              (loader['post_load_dispatch']['inline_tables'], 'cmdline_stack', []),
+                              (loader['post_load_dispatch']['inline_tables'], 'unchanged_target', 0),
+                              (loader['post_load_dispatch']['inline_tables'], 'replacement_excluded', True),
+                              (monitor, 'state_stride', 2), (monitor, 'cached_state_pointer', False),
+                              (monitor, 'atomic_publication_verified', True),
+                              (loader['post_load_dispatch'], 'targets_verified', True),
+                              (loader['post_load_dispatch'], 'selected_calls', []),
+                              (loader, 'post_load_direct_logging_sites', [0x127454]),
+                              (loader, 'enforce_error_log', 0), (loader, 'restorecon_error_log', 0),
                               (loader, 'later_override_excluded', True), (loader, 'default_slot', 0),
                               (loader, 'pid_aware_sites', []), (loader['fatal'], 'setter_before_once_guard', False),
                               (loader['fatal'], 'wrapper', 0), (loader['fatal'], 'sdk_threshold', 31),

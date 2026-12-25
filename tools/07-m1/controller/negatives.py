@@ -37,6 +37,22 @@ class Profiles(unittest.TestCase):
         checked(lib.fdt_setprop(self.tree.buf, node, b'reg', struct.pack('>I', 0x7100), 4))
         self.assertRaisesRegex(ValueError, 'OCP SDAM provider', simulate, self.tree, self.spec)
 
+    def test_extra_ocp_reference_without_log_name(self):
+        log = self.tree.cells(self.tree.node('/soc/oplus-ocp-state-log'), 'nvmem-cells')[0]
+        checked(lib.fdt_setprop(self.tree.buf, self.tree.node('/soc'), b'nvmem-cells', struct.pack('>I', log), 4))
+        self.assertRaisesRegex(ValueError, 'unexpected OCP cell reference', simulate, self.tree, self.spec)
+
+    def test_dynamic_ecm_bank(self):
+        name = b'amoled-ecm-sdam0\0'
+        checked(lib.fdt_setprop(self.tree.buf, self.tree.node('/soc'), b'nvmem-names', name, len(name)))
+        self.assertRaisesRegex(ValueError, 'additional NVMEM writer binding', simulate, self.tree, self.spec)
+
+    def test_reboot_cell_redirect(self):
+        node = self.tree.node('/soc/reboot_reason')
+        gpu = self.tree.node('/soc/qcom,gpu-dump-skip-cdev')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'nvmem-cells', self.tree.prop(gpu, 'nvmem-cells'), 4))
+        self.assertRaisesRegex(ValueError, 'NVMEM writer target', simulate, self.tree, self.spec)
+
     def test_ocp_log_alias_change(self):
         node = self.tree.node('/soc/oplus-ocp-state-log')
         notifier = self.tree.node('/soc/regulator-ocp-notifier')
@@ -219,6 +235,17 @@ class Profiles(unittest.TestCase):
         checked(lib.fdt_setprop(self.tree.buf, self.tree.node(parent), b'oplus,usb_aicl_enhance', b'', 0))
         for functions in ([], [245, 245]):
             self.assertRaisesRegex(ValueError, 'AICL dispatch mismatch', aicl_policy, self.tree, parent, functions)
+
+    def test_virtual_phy_redirect(self):
+        owner = self.tree.node('/soc/oplus,vooc/oplus,virtual_vphy')
+        target = self.tree.node('/soc/oplus,ufcs_virtual_cp')
+        checked(lib.fdt_setprop(self.tree.buf, owner, b'oplus,vphy_ic', self.tree.prop(target, 'phandle'), 4))
+        self.assertRaisesRegex(ValueError, 'VOOC PHY provider changed', wired_paths, self.tree)
+
+    def test_slave_pump_enabled(self):
+        node = self.tree.node('/soc/oplus,adsp-voocphy')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'oplus,use_slave_cp', b'', 0))
+        self.assertRaisesRegex(ValueError, 'secondary pump binding', simulate, self.tree, self.spec)
 
     def test_changed_pump_reference(self):
         node = self.tree.node('/soc/oplus,chg_wls')

@@ -6,11 +6,11 @@ import sys
 
 if __package__:
     from .registration import replay_event31
-    from .link import Link
+    from .link import Link, Reply
     from .usb_service import UsbEvidence, UsbService
 else:
     from registration import replay_event31
-    from link import Link
+    from link import Link, Reply
     from usb_service import UsbEvidence, UsbService
 
 
@@ -51,6 +51,74 @@ class WaffleHal:
                 or wired['input_current_now_binding_verified'] is not False):
             raise ValueError('unreviewed current property')
         stop = effects['bus']['gpi']['stop']
+        mmio = observe['recovery']['kernel']['mmio']
+        if ((mmio['callback_offset'], mmio['callback_stride']) != (64, 24)
+                or (mmio['event_class'], mmio['raw_args']) != (0x21aeb08, 5)
+                or mmio['probes'] != [0x6d8374, 0x6d844c] or mmio['reg_callback'] != 0x1efa40
+                or mmio['registration_verified'] is not False
+                or mmio['live_hooks_excluded'] is not False):
+            raise ValueError('unreviewed MMIO trace dispatch')
+        if mmio['callers'] != [0x1efe38, 0x1efee8, 0x1f4bbc, 0x1f4dc0]:
+            raise ValueError('unreviewed trace callers')
+        if mmio['attach_errors'] != [0x1eff0c, 0x1f4c3c] or mmio['rollback_verified'] is not False:
+            raise ValueError('unreviewed trace rollback')
+        if (mmio['scheduler_counts'] != [0x2234d08, 0x2234d0c] or
+                mmio['scheduler_hooks'] != ['sched_switch', 'sched_wakeup_new', 'sched_wakeup']):
+            raise ValueError('unreviewed scheduler cleanup')
+        if mmio['acquire'] != 0x1eed00 or mmio['registration_sites'] != [0x1eed7c, 0x1eed98, 0x1eedb4]:
+            raise ValueError('unreviewed scheduler acquisition')
+        if mmio['file_masks'] != [2, 4] or mmio['counter_repair_verified'] is not False:
+            raise ValueError('unreviewed scheduler file state')
+        self._scheduler_hooks = tuple(mmio['scheduler_hooks'])
+        self._trace_errors = tuple(mmio['attach_errors'])
+        self._trace_callers = tuple(mmio['callers'])
+        lookup = observe['recovery']['kernel']['lookup']
+        if ((lookup['head'], lookup['stride'], lookup['defer_errno']) != (0x2186270, 48, -517)
+                or (lookup['remove'], lookup['link_offset']) != (0xc5c998, 32)
+                or (lookup['managed_release'], lookup['match'], lookup['provider_count_offset']) !=
+                (0xc5b918, 0xc5b9a0, 932) or lookup['release_observed'] is not False
+                or lookup['handle_revocation_verified'] is not False
+                or (lookup['platform_remove'], lookup['cooling_release']) != (0x8b24b8, 0xadb4d8)
+                or lookup['setter_callers'] != [0xadef8c, 0xae2c64, 0xae3318] or lookup['cooling_mutex'] != 976
+                or lookup['quiescence_verified'] is not False
+                or lookup['runtime_excluded'] is not False):
+            raise ValueError('unreviewed dynamic NVMEM lookup')
+        self._trace_probes = tuple(mmio['probes'])
+        sites = observe['protection']['device_write_sites']
+        if (any(type(n) is not int for n in sites.values()) or sites != dict(
+                qpnp_tri_led_set=3, amoled_ecm_enable=15, amoled_ecm_disable=1, sdam_full_irq_handler=3,
+                haptics_boost_vreg_enable=2, lra_calibration_store=1, qpnp_lpg_pwm_set_output_type=7,
+                qpnp_lpg_pwm_src_enable=5, qpnp_lpg_sdam_hw_init=2, qpnp_lpg_set_lut_pattern=1)):
+            raise ValueError('unreviewed NVMEM device write sites')
+        inventory = observe['protection']['feedback']['inventory']
+        calls = inventory['imported_calls']
+        if (any(type(n) is not int or n <= 0 for drivers in calls.values() for n in drivers.values())
+                or {symbol: sum(drivers.values()) for symbol, drivers in calls.items()} !=
+                dict(nvmem_cell_write=5, nvmem_device_write=40, tracepoint_probe_register=57,
+                     tracepoint_probe_register_prio=4)
+                or calls['nvmem_cell_write'].get('oplus_chg_v2') != 1
+                or any('qti_ocp_notifier' in drivers for drivers in calls.values())):
+            raise ValueError('unreviewed tracepoint or storage references')
+        events = inventory['trace_events']
+        expected = dict(calls['tracepoint_probe_register'])
+        for driver, count in calls['tracepoint_probe_register_prio'].items():
+            expected[driver] = expected.get(driver, 0)+count
+        if ({name: len(labels) for name, labels in events.items()} != expected
+                or any(not isinstance(label, str) or not label or 'rwmmio' in label.lower()
+                       for labels in events.values() for label in labels)
+                or len({label for labels in events.values() for label in labels}) != 46):
+            raise ValueError('unreviewed tracepoint events')
+        writers = observe['protection']['cell_writers']
+        if (writers['reboot'] != 'restart_reason' or writers['gpu'] != 'wr_thermal_flag'
+                or (writers['gpu_remove'], writers['gpu_set']) != (0x16c, 0x1d0)
+                or writers['live_write_verified'] is not False
+                or any(calls['nvmem_cell_write'].get(name) != 1
+                       for name in ('gpu_dump_skip_cdev', 'qcom_reboot_reason'))):
+            raise ValueError('unreviewed NVMEM writers')
+        reset = stop['reset']
+        if ((reset['opcode'], reset['offset'], reset['stride']) != (9, 0x23008, 0x4000)
+                or reset['indirect_mask_verified'] is not False):
+            raise ValueError('unreviewed GPI reset command')
         if ((stop['command'], stop['expected_state'], stop['timeout_ticks']) != (2, 3, 63)
                 or stop['completion_offset'] != 1016 or stop['channel_states'] != [296, 688]
                 or stop['event31_state_gate'] is not False or stop['cursor_offset'] != 48
@@ -65,16 +133,63 @@ class WaffleHal:
         if (topology['protection']['pmk_can_sleep_property'] is not False
                 or parent['compatible'] != 'qcom,spmi-pmic' or parent['extended_bus'] is not True
                 or (parent['absent_config'], parent['present_config']) != (0x1980, 0x1838)
+                or parent['static_lock'] != 'spin_lock_irqsave'
                 or parent['live_binding_verified'] is not False):
             raise ValueError('unreviewed PMK8550 parent')
         pps = observe['protection']['pps']
         if (topology['protection']['pps_input_node_present'] is not False
                 or pps['rmos_offsets'] != [2936, 3644] or pps['functions'] != [310, 307, 1007]
                 or pps['input_callback'] != 0x9f090 or pps['direct_consumer_verified'] is not False
+                or (pps['battery_selectors'], pps['property_calls']) != (8, 45)
+                or pps['dynamic_rmos_verified'] is not False
                 or pps['shunt_calibration_verified'] is not False):
             raise ValueError('unreviewed PPS impedance')
+        remote = pps['remote']
+        soccp = topology['virtual_buck']['soccp_support']
+        if (type(soccp) is not bool or remote['setter'] != 1001 or remote['completion_offset'] != 488
+                or remote['soccp'] != [0x300, 29, 30] or remote['standard'] != [0x33, 34, 35]
+                or remote['switch_args'] != [5500, 800, 1000] or remote['verify_id'] != 1010
+                or remote['cache_offsets'] != [2904, 2900]
+                or remote['application_verified'] is not False):
+            raise ValueError('unreviewed PPS remote route')
+        verify = remote['verification']
+        if (verify['standard'] != [0x32, 42, 656, 168] or verify['soccp'] != [0x301, 37, 256, 148]
+                or verify['timeout_errno'] != -110 or verify['cache_invalidation_verified'] is not False
+                or verify['timeout_ticks'] != 625 or verify['generation_verified'] is not False
+                or verify['selector_reread'] is not True or verify['freshness_verified'] is not False):
+            raise ValueError('unreviewed adapter verification')
+        link = verify['link']
+        if ((link['state_offset'], link['up_work'], link['up_opcode'], link['down_return']) != (776, 792, 4, 0)
+                or type(link['down_return']) is not int or link['retention_verified'] is not False
+                or (link['reply_target'], link['completion_offset']) != (0x1bd584, 488)
+                or link['direct_cache_store'] is not False
+                or link['refresh_verified'] is not False):
+            raise ValueError('unreviewed GLINK reconnect')
+        dispatch = observe['protection']['dispatch']
+        if ((dispatch['workqueue'], dispatch['client_lock'], dispatch['registry']) != (280, 64, 40)
+                or (dispatch['unlock'], dispatch['invoke']) != (0xb70, 0xbcc)
+                or (dispatch['client_slot'], dispatch['state_callback']) != (432, 104)
+                or (dispatch['queue_lock'], dispatch['queue_head'], dispatch['offline_register_errno']) !=
+                (176, 288, -517) or dispatch['reuse_drain_verified'] is not False
+                or dispatch['remove_wait_verified'] is not False
+                or dispatch['platform_flush'] is not True or dispatch['disconnect_drain_verified'] is not False
+                or dispatch['client_lifetime_verified'] is not False):
+            raise ValueError('unreviewed GLINK dispatch')
+        ibus = observe['protection']['ibus']
+        if (ibus['slave_tables'] != [0x17e58, 0x19330] or ibus['slots'] != [56, 120]
+                or (ibus['threshold_offset'], ibus['consecutive']) != (2244, 3)
+                or ibus['bcc_current'] != dict(owner=0x800a, opcode=0x10003, field='batt_current',
+                                               payload_offset=32, length_offset=524, input_verified=False)
+                or ibus['bcc_current']['input_verified'] is not False
+                or ibus['adsp_probe'] != 0x2028e0 or ibus['slave_matches'] != ['slave_vphy_sc8547', 'oplus,sc8547d']
+                or ibus['selected_verified'] is not False or ibus['units_verified'] is not False):
+            raise ValueError('unreviewed IBUS monitoring')
+        self._soccp = soccp
+        self._pps_route = tuple(remote['soccp' if soccp else 'standard'])
+        self._notifier_hash = observe['protection']['module_sha256']['qti_ocp_notifier.ko']
         provider = observe['protection']['sdam']
         if (provider['binding'] != 'qcom,spmi-sdam' or provider['read_offset'] != 0x19c
+                or provider['write_offset'] != 0x278 or provider['ocp_writer_verified'] is not False
                 or provider['bulk_sites'] != 1 or provider['regmap_lock_slots'] != [48, 56]
                 or provider['ext_read_limits'] != [16, 8] or provider['long_read_opcode'] != 0x38
                 or provider['runtime_segmentation_verified'] is not False
@@ -187,12 +302,22 @@ class WaffleHal:
             raise ValueError('unreviewed ODM access policy')
         if evidence['vendor_dlkm']['matching_vendor_boot_modules']['qcom_spmi_pmic.ko'] != self._pmic_hash:
             raise ValueError('PMIC driver mismatch')
-        monitor = evidence['vendor_dlkm']['pmic_monitor']
+        modules = evidence['vendor_dlkm']
+        scans = modules['block_scan']
+        if (modules['matching_vendor_boot_modules']['qti_ocp_notifier.ko'] != self._notifier_hash
+                or scans['vendor_dlkm']['ocp_name_blocks'] != [0x10e1, 0x29bc]
+                or scans['system_dlkm']['ocp_name_blocks'] != []
+                or scans['vendor_dlkm']['trace_registration_blocks'] != 43
+                or scans['system_dlkm']['trace_registration_blocks'] != 0):
+            raise ValueError('unreviewed OCP or tracepoint consumers')
+        monitor = modules['pmic_monitor']
         if (monitor['name'] != 'oplus_bsp_dfr_pmic_monitor' or
                 monitor['conditional_regmap_update'] is not True or
                 (monitor['register_offset'], monitor['mask'], monitor['value']) != (0xe5, 255, 1) or
                 (monitor['low_mask'], monitor['high_shift']) != (7, 4) or
                 monitor['coherent_snapshot_verified'] is not False or
+                monitor['state_stride'] != 4 or monitor['field_store_offsets'] != [0, 2] or
+                monitor['cached_state_pointer'] is not True or monitor['atomic_publication_verified'] is not False or
                 monitor['entry_bytes'] != 2 or monitor['reread_per_entry'] is not True or
                 monitor['empty_count_reaches_device_check'] is not True or
                 (monitor['missing_device_errno'], monitor['short_entry_errno']) != (-517, -22) or
@@ -208,11 +333,36 @@ class WaffleHal:
                 (0x127ef8, 0x128090, 6) or loader['failure_exit_verified'] is not False
                 or loader['enforcement_verified'] is not False):
             raise ValueError('unreviewed SELinux loading')
+        dispatch = loader['post_load_dispatch']
+        tables = dispatch['inline_tables']
+        socket = tables['socket']
+        if ((socket['requested_bytes'], socket['groups'], socket['protocol']) != (1 << 24, 0xffffffff, 15)
+                or socket['passcred_checked'] is not False or socket['effective_size_verified'] is not False):
+            raise ValueError('unreviewed event socket')
+        sender = tables['sender']
+        if ((sender['control_min'], sender['control_type'], sender['port'], sender['reject_errno']) != (16, 2, 0, 5)
+                or type(sender['port']) is not int or sender['multicast'] is not True
+                or sender['uid_filter_verified'] is not False):
+            raise ValueError('unreviewed device event sender')
+        if (tables['boot_stack'] != [36, 40, 48, 80] or tables['cmdline_stack'] != [52, 56, 64, 96]
+                or tables['receive_limit'] != 8192 or tables['event_offsets'] != [0, 24, 48]
+                or tables['device_calls'] != [0x1339c0, 0x133d24]
+                or (tables['helper_invoke'], tables['nested_invoke'], tables['nested_flag_stack']) !=
+                (0x13219c, 0xda9e0, 0x24)
+                or tables['replacement_excluded'] is not False or tables['config_invoke'] != 0x170a14
+                or (tables['config'], tables['helper'], tables['unchanged_target']) !=
+                (0x2b1de8, 0x2b1718, 0x7a108)):
+            raise ValueError('unreviewed init object tables')
+        if (dispatch['selected_calls'] != [0x1704e8, 0x16fb70, 0x13166c, 0x131698]
+                or dispatch['release_call'] != 0x12c048 or dispatch['targets_verified'] is not False):
+            raise ValueError('unreviewed post-load indirect calls')
         fatal = loader['fatal']
         if (loader['pid1_handler'] != 0x1237c0 or loader['conditional_sysrq'] is not True
                 or loader['restart_request'] is not True
                 or loader['stage_calls'] != {'selinux_setup': [0x125a6c, 0x125a74],
                                               'second_stage': [0xe60cc, 0xe60d4]}
+                or loader['post_load_direct_logging_sites'] != []
+                or (loader['enforce_error_log'], loader['restorecon_error_log']) != (0x128158, 0x1280f8)
                 or loader['second_stage_exec'] != 0x127b58
                 or loader['default_slot'] != 0x2b5480 or loader['default_sites'] != [0x7a020, 0x133e54]
                 or loader['pid_aware_sites'] != [0x8e298, 0x8e49c] or loader['later_override_excluded'] is not False
@@ -319,6 +469,24 @@ class WaffleHal:
                     coherent_snapshot_verified=False, clear_allowed=False)
 
     @staticmethod
+    def replay_ocp_update(previous, incoming, stores):
+        """Read the shared state after a synthetic prefix of the probe's field stores."""
+        if (type(previous) is not bytes or type(incoming) is not bytes or len(previous) != 12
+                or len(incoming) not in (2, 4, 6) or type(stores) is not int or not 0 <= stores <= len(incoming)):
+            raise ValueError('invalid OCP update')
+        state = bytearray(previous)
+        for i in range(stores):
+            offset = (i//2)*4
+            a, b = incoming[(i//2)*2:(i//2)*2+2]
+            if i % 2:
+                state[offset+2] = a & 7
+            else:
+                state[offset:offset+2] = bytes((b, a >> 4))
+        records = [(state[i+2], int.from_bytes(state[i:i+2], 'little')) for i in (0, 4, 8)]
+        return dict(state=bytes(state), records=records, between_fields=bool(stores % 2),
+                    coherent_snapshot_verified=False, clear_allowed=False)
+
+    @staticmethod
     def replay_reset_events(channel, reset, queued, late):
         """One bounded scan of queued entries followed by publication of late entries."""
         if (type(channel) is not int or channel not in (0, 1) or type(reset) is not int or reset > 0
@@ -394,6 +562,550 @@ class WaffleHal:
                 consumers.append('tasklet')
         return dict(consumers=consumers, queued=queued, pending=pending,
                     completion_accepted=False, release_allowed=False)
+
+    def replay_reset_command(self, channel, controller_state, status, *, pre_hook=False, post_hook=False):
+        """A command and an already delivered IRQ, with no inferred mask write."""
+        if type(channel) is not int or channel not in (0, 1):
+            raise ValueError('invalid GPI channel')
+        if type(pre_hook) is not bool or type(post_hook) is not bool:
+            raise ValueError('invalid MMIO hook state')
+        steps = (['pre'] if pre_hook else []) + ['store'] + (['post'] if post_hook else [])
+        return dict(**self.replay_reset_irq(controller_state, status), steps=steps,
+                    command_word=(9 << 24) | channel, indirect_mask_verified=False)
+
+    def replay_trace_registration(self, operation, result):
+        """Model a flagged MMIO event with both probes present. Never install a hook."""
+        if (type(operation) is not int or operation not in range(4)
+                or type(result) is not int or not -(1 << 31) <= result < 1 << 31):
+            raise ValueError('invalid trace operation')
+        attach = operation in (0, 2)
+        return dict(caller=self._trace_callers[operation], probe=self._trace_probes[operation // 2], attach=attach,
+                    raw_result=result, wrapper_result=result if attach else 0,
+                    registration_verified=False, release_allowed=False)
+
+    def replay_trace_failure(self, operation, result, *, flags=0, event_count=1, shared_count=0):
+        """Inject an attach error. Counts are sampled on entry to perf cleanup."""
+        call = self.replay_trace_registration(operation, result)
+        if (not call['attach'] or result >= 0 or type(flags) is not int or not 0 <= flags < 2**32
+                or type(event_count) is not int or not 1 <= event_count < 2**31
+                or type(shared_count) is not int or not 0 <= shared_count < 2**32):
+            raise ValueError('invalid attach failure')
+        perf = operation == 2
+        helpers = [] if perf else [pc for bit, pc in ((15, 0x1eee3c), (16, 0x1eef04)) if flags & (1 << bit)]
+        return dict(call, failure_pc=self._trace_errors[operation // 2], normal_helpers=helpers,
+                    remaining=event_count-1 if perf else None, clear_event_pointer=perf and event_count == 1,
+                    clear_shared_pointers=perf and shared_count == 0, rollback_verified=False)
+
+    def replay_scheduler_acquire(self, selector, counts, *, failure=None):
+        """One acquisition under the shared mutex, before any outer cleanup."""
+        if (type(selector) is not int or selector not in (1, 2) or not isinstance(counts, (tuple, list))
+                or len(counts) != 2 or any(type(n) is not int or not 0 <= n <= 0xffffffff for n in counts)
+                or (failure is not None and (failure not in self._scheduler_hooks or any(counts)))):
+            raise ValueError('invalid scheduler acquisition')
+        updated = list(counts)
+        updated[selector-1] = (updated[selector-1]+1) & 0xffffffff
+        attempts = []
+        for target in reversed(self._scheduler_hooks):
+            if any(counts):
+                break
+            attempts.append(target)
+            if target == failure:
+                break
+        return dict(counts=updated, attempts=attempts, failed=failure,
+                    undo_attempts=attempts[:-1][::-1] if failure is not None else [],
+                    registration_verified=False, release_allowed=False)
+
+    def replay_scheduler_file(self, selectors, failed_hook, outer):
+        """One initially idle event file with no other users or intervening changes."""
+        if (not isinstance(selectors, (tuple, list)) or list(selectors) not in ([1], [2], [1, 2])
+                or any(type(v) is not int for v in selectors)
+                or outer not in ('enabled', 'attach_error', 'disable')):
+            raise ValueError('invalid scheduler file')
+        counts = [0, 0]
+        mask = 0
+        attempts = []
+        for i, selector in enumerate(selectors):
+            step = self.replay_scheduler_acquire(selector, counts, failure=None if i else failed_hook)
+            counts = step['counts']
+            mask |= 1 << selector
+            attempts.extend(step['attempts'])
+        # Failed outer attach tests the original trace flags. Disable tests
+        # the per-file bits. In this replay the two selections correspond.
+        flags = sum(1 << (14+selector) for selector in selectors)
+        cleanup = self.replay_scheduler_cleanup(0 if outer == 'enabled' else flags, counts)
+        # Only bits 0,1,2,10 at the outer attach return (before any disable).
+        # Error rollback updates counters, but does not clear the two saved bits here.
+        attach_bits = mask if outer == 'attach_error' else mask | 0x401
+        return dict(file_acquire_mask=mask, attach_return_bits=attach_bits, registration_attempts=attempts, before_cleanup=counts,
+                    remaining=cleanup['remaining'], unregister_attempts=cleanup['unregister_attempts'],
+                    counter_repair_verified=False, registration_verified=False, release_allowed=False)
+
+    def replay_scheduler_cleanup(self, flags, counts):
+        """Assume no intervening users between the two independently locked helpers."""
+        call = self.replay_trace_failure(0, -1, flags=flags)
+        if (not isinstance(counts, (list, tuple)) or len(counts) != 2
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in counts)):
+            raise ValueError('invalid scheduler counts')
+        remaining = list(counts)
+        attempts = []
+        for helper in call['normal_helpers']:
+            index = 0 if helper == 0x1eee3c else 1
+            remaining[index] = (remaining[index]-1) & 0xffffffff
+            if not any(remaining):
+                attempts.extend(self._scheduler_hooks)
+        return dict(remaining=remaining, unregister_attempts=attempts, rollback_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_cell_put(handle, requested, provider_refs):
+        """One explicit managed put, assuming a registered resource and no concurrent puts."""
+        if (any(type(v) is not int or not 0 < v < 2**64 for v in (handle, requested))
+                or type(provider_refs) is not int or not 1 <= provider_refs < 2**31):
+            raise ValueError('invalid cell release')
+        match = handle == requested
+        return dict(matched=match, managed_callback=0xc5b918 if match else None,
+                    remaining=provider_refs-int(match), last_reference=match and provider_refs == 1,
+                    release_observed=False, write_allowed=False)
+
+    @staticmethod
+    def replay_cooling_sysfs(state, maximum, count, status):
+        """Model a parsed cur_state store. Never issue a setter or access NVMEM."""
+        if (any(type(x) is not int for x in (state, maximum, count, status))
+                or not -(1 << 63) <= state < 1 << 63 or not 0 <= maximum < 1 << 64
+                or not 0 < count < 1 << 63 or not -(1 << 31) <= status < 1 << 31):
+            raise ValueError('invalid cooling store')
+        valid = 0 <= state <= maximum
+        return dict(setter_under_mutex=valid, result=(status or count) if valid else -22,
+                    cell_lifetime_verified=False, write_allowed=False)
+
+    @staticmethod
+    def replay_cooling_remove(events):
+        """Successful GPU probe and non-null cell. Quarantine overlapping callbacks."""
+        phase, running, overlap = 'bound', False, False
+        waiting = False
+        for event in events:
+            if event == 'begin_set' and not running and phase in ('bound', 'cell_put'):
+                running = True
+                overlap |= phase != 'bound'
+            elif event == 'end_set' and running:
+                running = False
+                if waiting:
+                    phase, waiting = 'unbound', False
+            elif event == 'put_cell' and phase == 'bound':
+                phase = 'cell_put'
+                overlap |= running
+            elif event == 'unbind_trip' and phase == 'cell_put' and not waiting:
+                # A matching trip unbind takes the setter mutex after cell put.
+                if running:
+                    waiting = True
+                else:
+                    phase = 'unbound'
+            elif event == 'devres_unregister' and phase in ('cell_put', 'unbound') and not waiting:
+                phase = 'released'
+            else:
+                raise ValueError('invalid cooling order')
+        return dict(phase=phase, unbind_waiting=waiting, callback_pending=running, overlap=overlap,
+                    write_allowed=False,
+                    quiescence_verified=False)
+
+    @classmethod
+    def replay_backup_removal(cls, device, entries, removed):
+        """Model validated unlink operations by row index. No live handles."""
+        before = cls.replay_backup_lookup(-2, device, entries)
+        if (not isinstance(removed, (list, tuple)) or
+                any(type(i) is not int or not 0 <= i < len(entries) for i in removed) or
+                len(set(removed)) != len(removed)):
+            raise ValueError('invalid lookup removal')
+        gone = set(removed)
+        return dict(before=before['candidates'], after=[i for i in before['candidates'] if i not in gone],
+                    handle_revocation_verified=False, write_allowed=False)
+
+    @staticmethod
+    def replay_backup_lookup(of_result, device, entries):
+        """Replay only the named cell lookup, with supplied (device, connection) rows."""
+        if (type(of_result) is not int or not -4095 <= of_result <= 0 or
+                not isinstance(device, str) or not device or not isinstance(entries, (list, tuple)) or
+                any(not isinstance(row, (list, tuple)) or len(row) != 2 or
+                    any(not isinstance(v, str) or not v for v in row) for row in entries)):
+            raise ValueError('invalid backup lookup')
+        fallback = of_result not in (0, -517)
+        matches = [i for i, row in enumerate(entries) if fallback and tuple(row) == (device, 'oplus_soc_backup')]
+        return dict(fallback=fallback, deferred=of_result == -517, candidates=matches,
+                    provider_verified=False, write_allowed=False)
+
+    def replay_adapter_query(self, result, standard_cache, soccp_cache, *, after=None, reply=None):
+        """Replay one getter with supplied post-call cache words. No request is emitted."""
+        if (type(result) is not int or not -(1 << 31) <= result < 1 << 31
+                or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in (standard_cache, soccp_cache))
+                or (after is not None and type(after) is not bool)):
+            raise ValueError('invalid adapter query')
+        if after is None:
+            after = self._soccp
+        opcode, index = (0x301, 37) if self._soccp else (0x32, 42)
+        word = soccp_cache if after else standard_cache
+        # A transport success can expose a previous cache value. Matching
+        # callback fields alone provide no generation or freshness guarantee.
+        if reply is not None and (not isinstance(reply, Reply) or any(type(v) is not int for v in
+                (reply.opcode, reply.index, reply.size, reply.owner, reply.status, reply.value))):
+            raise ValueError('invalid adapter reply')
+        matches = (reply is not None and reply.channel == 'PMIC_RTR_ADSP_APPS'
+                   and (reply.owner, reply.size, reply.opcode, reply.index, reply.status)
+                   == (0x800a, 24, opcode, index, 0))
+        signed = word if word < 1 << 31 else word-(1 << 32)
+        return dict(request=(opcode, index), cache_index=None if result < 0 else (37 if after else 42),
+                    getter_return=-1 if result < 0 else signed, matching_reply=matches,
+                    selector_changed=after != self._soccp, freshness_verified=False,
+                    independent_limit_verified=False, protection_verified=False)
+
+    def replay_adapter_wait(self, generation, cached, arrivals):
+        """Inject callbacks between completion reset and cache sampling.
+
+        Epochs are test metadata. Model two successful GET paths and
+        already-delivered opcode 4 notifications. No timeout is inferred.
+        """
+        if (type(generation) is not int or generation < 0 or type(cached) is not int
+                or not 0 <= cached <= 0xffffffff):
+            raise ValueError('invalid adapter wait')
+        opcode, index = (0x301, 37) if self._soccp else (0x32, 42)
+        wakes = []
+        source = None
+        for epoch, reply in arrivals:
+            if (type(epoch) is not int or not 0 <= epoch <= generation or not isinstance(reply, Reply)
+                    or any(type(v) is not int for v in (reply.opcode, reply.index, reply.value, reply.size,
+                                                        reply.status, reply.owner))
+                    or not 0 <= reply.value <= 0xffffffff):
+                raise ValueError('invalid adapter callback')
+            # Require a complete synthetic header. Opcode 4 bypasses the GET
+            # payload checks once dispatched, without writing either cache.
+            if (reply.opcode == 4 and reply.channel == 'PMIC_RTR_ADSP_APPS'
+                    and reply.owner == 0x800a and reply.size >= 12):
+                wakes.append(epoch)
+                continue
+            bound = {0x32: 76, 0x301: 135}.get(reply.opcode, 0)
+            if (reply.channel != 'PMIC_RTR_ADSP_APPS' or reply.owner != 0x800a or reply.size != 24
+                    or reply.status != 0 or not 0 <= reply.index < bound):
+                continue
+            wakes.append(epoch)
+            if (reply.opcode, reply.index) == (opcode, index):
+                cached, source = reply.value, epoch
+        return dict(completions=wakes, cache_word=cached, source_epoch=source,
+                    single_current_reply=wakes == [generation] and source == generation,
+                    generation_verified=False, freshness_verified=False, protection_verified=False)
+
+    def replay_adapter_timeout(self, generation, cached, late, retry):
+        """Inject a timeout and one retry on a fixed route, assuming cache retention.
+
+        The pre-reset callbacks can change the cache. Only post-reset callbacks
+        contribute to the retry completion count. No other writers are modeled.
+        """
+        before = self.replay_adapter_wait(generation, cached, late)
+        after = self.replay_adapter_wait(generation+1, before['cache_word'], retry)
+        source = after['source_epoch']
+        if source is None:
+            source = before['source_epoch']
+        word = after['cache_word']
+        return dict(timeout_getter=self.replay_adapter_query(-110, cached, cached)['getter_return'],
+                    discarded_completions=before['completions'], retry_completions=after['completions'],
+                    cache_word=word, source_epoch=source,
+                    retry_getter=self.replay_adapter_query(0, word, word)['getter_return']
+                    if after['completions'] else None,
+                    cache_invalidation_verified=False, freshness_verified=False,
+                    independent_limit_verified=False, protection_verified=False)
+
+    @staticmethod
+    def replay_glink_dispatch(events):
+        """Single queued frame with an initially registered client. Never dereference a stale client."""
+        phase = 'queued'
+        registered = True
+        generation = 0
+        resolved = None
+        disconnects = []
+        lifetime_gap = False
+        for event in events:
+            if event in ('endpoint_down', 'ssr_down', 'pdr_down'):
+                disconnects.append(phase)
+            elif event == 'unregister' and registered:
+                registered = False
+                lifetime_gap |= phase in ('resolved', 'running')
+            elif event == 'register_same_owner' and not registered:
+                generation += 1
+                registered = True
+            elif event == 'lookup' and phase == 'queued':
+                resolved = generation if registered else None
+                phase = 'resolved' if registered else 'unmatched'
+            elif event == 'invoke' and phase == 'resolved':
+                phase = 'running' if registered and resolved == generation == 0 else 'quarantined'
+            elif event == 'return' and phase == 'running':
+                phase = 'returned'
+            elif event == 'retire' and phase in ('returned', 'unmatched'):
+                phase = 'retired'
+            else:
+                raise ValueError('invalid receive order')
+        return dict(resolved_generation=resolved, owner_reused=generation > 0,
+                    phase=phase, disconnect_phases=disconnects, lifetime_gap=lifetime_gap,
+                    frame_retired=phase == 'retired', disconnect_drain_verified=False,
+                    client_lifetime_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_glink_queue(events):
+        """Serial FIFO replay for a single owner. Epochs are synthetic and not in RPMsg."""
+        from collections import deque
+        pending = deque()
+        active = online = True
+        # Model one platform teardown with no new producers. Only explicit
+        # consume events retire list entries, even after a workqueue flush.
+        removed = False
+        generation = 0
+        outcomes, registrations = [], []
+        for event in events:
+            if removed:
+                raise ValueError('platform already removed')
+            if event == 'platform_remove' and not online and not active:
+                removed = True
+            elif event == 'enqueue' and online:
+                pending.append(generation if active else None)
+            elif event == 'disconnect' and online:
+                online = False
+                generation += 1
+            elif event == 'connect' and not online:
+                online = True
+            elif event == 'unregister' and active:
+                active = False
+            elif event == 'register' and not active:
+                registrations.append(0 if online else -517)
+                if online:
+                    generation += 1
+                    active = True
+            elif event == 'consume' and pending:
+                origin = pending.popleft()
+                if not active:
+                    outcomes.append('unmatched')
+                elif origin != generation or not online:
+                    outcomes.append('quarantined')
+                else:
+                    outcomes.append('same_generation')
+            else:
+                raise ValueError('invalid queue order')
+        return dict(outcomes=outcomes, pending=len(pending), registrations=registrations,
+                    platform_flush=removed, list_empty_verified=False,
+                    reuse_drain_verified=False, freshness_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_bcc_frame(cls, frame):
+        """Accept only the complete observed envelope. Message type is opaque."""
+        if type(frame) is not bytes or len(frame) != 528:
+            raise ValueError('incomplete or oversized BCC frame')
+        if int.from_bytes(frame[:4], 'little') != 0x800a or int.from_bytes(frame[8:12], 'little') != 0x10003:
+            raise ValueError('unexpected BCC route')
+        length = int.from_bytes(frame[524:], 'little')
+        if not 36 <= length <= 512:
+            raise ValueError('invalid BCC current length')
+        return dict(cls.replay_adsp_current(frame[12:12+length]), field='batt_current',
+                    input_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adsp_current(payload):
+        """Decode a complete signed field only. Never reuse an old or partial cache word."""
+        if type(payload) is not bytes or not 1 <= len(payload) <= 512:
+            raise ValueError('invalid ADSP payload')
+        candidate = None
+        if len(payload) >= 36:
+            raw = int.from_bytes(payload[32:36], 'little', signed=True)
+            adjusted = raw + (500 if raw > 0 else -500)
+            if -(1 << 31) <= adjusted < 1 << 31:
+                shifted = (adjusted * 0x10624dd3) >> 38
+                candidate = shifted + int(shifted < 0)
+        return dict(candidate_value=candidate, field_complete=len(payload) >= 36,
+                    units_verified=False, freshness_verified=False, protection_verified=False)
+
+    @staticmethod
+    def replay_ibus_block(table, payload, transferred):
+        """Decode only complete synthetic reads from the two candidate register paths."""
+        if (type(table) is not int or table not in (0x17e58, 0x19330) or type(payload) is not bytes
+                or type(transferred) is not int):
+            raise ValueError('invalid IBUS block')
+        scaled = None
+        if transferred == len(payload) == 2:
+            word = int.from_bytes(payload, 'big')
+            if table == 0x17e58:
+                scaled = word * 1875 * 0x4189375 >> 36
+            else:
+                scaled = (word & 0xfff) * 1875 * 0x83126f >> 33
+        return dict(candidate_value=scaled, units_verified=False, read_only_verified=False,
+                    physical_shunt_verified=False, write_allowed=False)
+
+    @staticmethod
+    def replay_ibus_monitor(primary, enabled, secondary, threshold, count, setting, busy):
+        """Selected signed comparisons after the mode gate. Values are raw, never a USB budget."""
+        if (any(type(v) is not int or not -(1 << 31) <= v < 1 << 31 for v in (primary, threshold))
+                or type(enabled) is not int or enabled not in (0, 1)
+                or (secondary is not None and (not enabled or type(secondary) is not int
+                                               or not -(1 << 31) <= secondary < 1 << 31))
+                or type(count) is not int or not 0 <= count < 0x7fffffff
+                or type(setting) is not int or not 0 <= setting <= 0xffffffff or type(busy) is not bool):
+            raise ValueError('invalid IBUS sample')
+        other = secondary if secondary is not None else 0
+        over = primary > threshold or (enabled == 1 and other > threshold)
+        count = count+1 if over else 0
+        reduce = count >= 3 and setting >= 31
+        return dict(count=count, next_setting=30 if reduce else setting, setter_branch=reduce and not busy,
+                    selected_verified=False, units_verified=False, protection_verified=False, write_allowed=False)
+
+    def replay_adapter_reconnect(self, generation, cached, late, retry, *, work_state=1):
+        """One disconnect and reconnect, assuming a retained cache and fixed route.
+
+        Model a down-state query and one queued notification worker. A second
+        disconnect can occur before it runs. A retry is supplied only when up.
+        """
+        if type(work_state) is not int or work_state not in (0, 1):
+            raise ValueError('invalid link state')
+        down = self.replay_adapter_wait(generation, cached, late)
+        word = down['cache_word']
+        if not work_state and retry:
+            raise ValueError('retry while disconnected')
+        after = self.replay_adapter_wait(generation+1, word, retry)
+        source = after['source_epoch']
+        retry_word = after['cache_word']
+        return dict(down_sent=False, down_getter=self.replay_adapter_query(0, word, word)['getter_return'],
+                    work_opcode=4 if work_state else None, work_transport_skipped=not work_state,
+                    retry_getter=self.replay_adapter_query(0, retry_word, retry_word)['getter_return']
+                    if after['completions'] else None,
+                    source_epoch=down['source_epoch'] if source is None else source,
+                    retention_verified=False, refresh_verified=False, freshness_verified=False,
+                    independent_limit_verified=False, protection_verified=False)
+
+    def replay_pps_switch(self, adapter, verification, results, replies):
+        """Replay the selected switch site assuming no concurrent adapter flag change."""
+        if type(adapter) is not bool or (verification is not None and
+                (type(verification) is not int or not -(1 << 31) <= verification < 1 << 31)):
+            raise ValueError('invalid adapter state')
+        # None means this path skipped verification and kept its previous flag.
+        flag = adapter if verification is None else verification > 0
+        outcome = self.replay_pps_remote(results, replies)
+        args = (5500, 800 if flag else 1000)
+        return dict(**outcome, requested_mv_ma=args,
+                    cached_mv_ma=args if outcome['setter_return'] == 0 else None,
+                    measured_current_ua=None, independent_limit_verified=False)
+
+    @staticmethod
+    def review_sdam_range(bank, offset, length):
+        """Compare synthetic PMK8550 ranges without opening any device."""
+        if (any(type(v) is not int for v in (bank, offset, length))
+                or not 0 <= bank <= 0xff00 or bank % 256 or not 0 <= offset < 256
+                or not 1 <= length <= 256-offset):
+            raise ValueError('invalid PMK8550 range')
+        start = bank+offset
+        return dict(overlaps_ocp=start < 0x707c and start+length > 0x7076,
+                    writer_verified=False, write_allowed=False, clear_allowed=False)
+
+    @staticmethod
+    def replay_ocp_storage(size):
+        """Check just the six-byte OCP range against the provider's reported capacity."""
+        if type(size) is not int or not 0 <= size <= 255*32 or size % 32:
+            raise ValueError('invalid SDAM capacity')
+        return dict(range_fits=0x76+6 <= 0x40+size, writer_verified=False,
+                    write_allowed=False, clear_allowed=False)
+
+    @staticmethod
+    def replay_inline_cleanup(pointer):
+        """Classify the four selected init cleanup sites, leaving replacement tables unknown."""
+        if pointer not in ('null', 'original', 'replacement'):
+            raise ValueError('unknown init object')
+        return dict(slot={'null': None, 'original': 32, 'replacement': 40}[pointer],
+                    initial_target=0x7a108 if pointer == 'original' else None,
+                    active_aborter_verified=False)
+
+    @classmethod
+    def replay_init_config(cls, during, after):
+        """Independently sample the callable during import and again at cleanup."""
+        cls.replay_inline_cleanup(during)
+        cleanup = cls.replay_inline_cleanup(after)
+        return dict(invoke_slot=None if during == 'null' else 48,
+                    initial_invoke=0x170a14 if during == 'original' else None,
+                    cleanup=cleanup, replacement_excluded=False, active_aborter_verified=False)
+
+    @staticmethod
+    def replay_event_socket(readback, *, force_ok=True, passcred_ok=True, bind_ok=True):
+        """The 16 MiB caller after successful initial buffer set and readback."""
+        if (type(readback) is not int or not 0 <= readback < 2**31
+                or any(type(v) is not bool for v in (force_ok, passcred_ok, bind_ok))):
+            raise ValueError('invalid socket result')
+        force = readback < 2*(1 << 24)
+        bind = not force or force_ok
+        return dict(force_attempted=force, bind_attempted=bind, closed=not (bind and bind_ok),
+                    passcred_result=passcred_ok if bind else None, sender_verified=False,
+                    effective_size_verified=False)
+
+    @classmethod
+    def replay_device_sender(cls, path, received, pointer, *, control_len, control_type, uid, port, groups):
+        """Synthetic decoded recvmsg metadata for the multicast caller. None means no control header."""
+        if (type(received) is not bytes or len(received) > 8192 or
+                any(type(v) is not int or not 0 <= v < 2**32 for v in (control_len, uid, port, groups)) or
+                (control_type is not None and type(control_type) is not int)):
+            raise ValueError('invalid sender metadata')
+        copied = bool(received) and control_len >= 16 and control_type == 2
+        rejected = bool(received) and not (copied and port == 0 and groups != 0)
+        event = cls.replay_device_receive(path, b'' if rejected else received, pointer)
+        return dict(event, copied_uid=uid if copied else None, buffer_cleared=rejected,
+                    reject_errno=5 if rejected else None, uid_filter_verified=False)
+
+    @classmethod
+    def replay_device_receive(cls, path, received, pointer):
+        """Replay selected fields of one supplied receive buffer, without device I/O."""
+        if type(received) is not bytes or len(received) > 8192:
+            raise ValueError('invalid receive buffer')
+        status = 1 if not received else 2 if len(received) == 8192 else 0
+        fields = {}
+        if status == 0:
+            for item in received.split(b'\0'):
+                if not item:
+                    break
+                key, sep, value = item.partition(b'=')
+                if sep and key in (b'ACTION', b'DEVPATH', b'SUBSYSTEM'):
+                    fields[key.decode('ascii')] = value
+        return dict(cls.replay_device_callback(path, status, pointer), parse_result=status,
+                    fields=fields, sender_verified=False)
+
+    @classmethod
+    def replay_device_callback(cls, path, parse_result, pointer):
+        """Inspect one parsed device event without opening or writing uevent."""
+        if path not in ('scan', 'poll') or type(parse_result) is not int or parse_result not in (0, 1, 2):
+            raise ValueError('invalid device event')
+        cls.replay_inline_cleanup(pointer)
+        dispatch = parse_result == 0
+        return dict(call_site=(0x1339c0 if path == 'scan' else 0x133d24) if dispatch and pointer != 'null' else None,
+                    original_target=0xda9e0 if dispatch and pointer == 'original' else None,
+                    empty_callable=dispatch and pointer == 'null', active_aborter_verified=False)
+
+    def replay_pps_remote(self, results, replies):
+        """Synthetic return codes and one optional callback per wait. No transport."""
+        if (not isinstance(results, (list, tuple)) or len(results) != 2
+                or any(type(rc) is not int or not -(1 << 31) <= rc < 1 << 31 for rc in results)
+                or not isinstance(replies, (list, tuple)) or len(replies) != 2):
+            raise ValueError('invalid PPS attempts')
+        opcode, first, second = self._pps_route
+        wakeups, matching = [], []
+        for index, reply in zip((first, second), replies):
+            if reply is not None and (not isinstance(reply, Reply) or any(type(v) is not int for v in
+                    (reply.opcode, reply.index, reply.status, reply.size, reply.owner))):
+                raise ValueError('invalid PPS callback')
+            # At the callback boundary, both success branches signal the same completion.
+            wake = (reply is not None and reply.opcode in (0x33, 0x300)
+                    and reply.size == 24 and reply.status == 0)
+            wakeups.append(wake)
+            matching.append(wake and reply.opcode == opcode and reply.index == index
+                            and reply.owner == 0x800a and reply.channel == 'PMIC_RTR_ADSP_APPS')
+        return dict(opcode=opcode, attempted=[first, second], setter_return=-1 if min(results) < 0 else 0,
+                    success_completions=wakeups, matching_fields=matching, generation_verified=False,
+                    application_verified=False, protection_verified=False, shunt_mohm=None)
+
+    @staticmethod
+    def replay_pps_selector(*, gauge_ok, child_exists):
+        """Select a node only. Property lookup and calibration remain unverified."""
+        if type(gauge_ok) is not bool or type(child_exists) is not bool:
+            raise ValueError('invalid PPS selector')
+        return dict(child_lookup=gauge_ok, node='child' if gauge_ok and child_exists else 'parent',
+                    shunt_mohm=None, protection_verified=False)
 
     def replay_reset_irq(self, controller_state, status, *, shadow=0x4f, register=0, enable=None):
         """Replay an already delivered IRQ. A software mask never proves drain."""

@@ -81,8 +81,15 @@ def kernel_types(image):
     fields(0x17e823c, 'iio_map', dict(adc_channel_label=0, consumer_dev_name=8, consumer_channel=16))
     # PMK8550 parent config, extended bus and child SDAM callback slots.
     require(fields(0x1769398, 'regmap_bus', dict(read=56, max_raw_read=112)) == 144, 'SPMI bus width')
-    fields(0x1768030, 'nvmem_config', dict(reg_read=88))
-    fields(0x175e320, 'regmap_config', dict(reg_bits=8, fast_io=168, use_single_read=273,
+    fields(0x17effec, 'nvmem_device', dict(read_only=944, nkeepout=1056, reg_write=1072,
+                                          wp_gpio=1088, priv=1096))
+    fields(0x1768030, 'nvmem_config', dict(reg_read=88, reg_write=96))
+    fields(0x168fb20, 'tracepoint', dict(key=8, funcs=64))
+    fields(0x168fe48, 'trace_event_call', {'class': 16, 'flags': 112})
+    fields(0x168fd58, 'trace_event_class', dict(system=0, probe=8, perf_probe=16, reg=24))
+    fields(0x16a6420, 'bpf_raw_event_map', dict(tp=0, bpf_func=8, num_args=16, writable_size=20))
+    fields(0x175e320, 'regmap_config', dict(reg_bits=8, disable_locking=80, lock=88, unlock=96,
+                                          use_hwlock=300, use_raw_spinlock=301, fast_io=168, use_single_read=273,
                                           reg_stride=12, reg_base=20, pad_bits=24, val_bits=28, cache_type=236, num_reg_defaults=232,
                                           volatile_reg=48, use_single_write=274))
     fields(0x177f8e4, 'regmap', dict(work_buf=88, format=96, defer_caching=512, reg_stride=540, cache_dirty=608, no_sync_defaults=609,

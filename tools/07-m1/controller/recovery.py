@@ -14,7 +14,32 @@ else:
 
 
 START, END = 0x8d8000, 0x8e2000
-EXPORTS = {'__devm_regmap_init_spmi_ext': (0x1605fbc, 0x8e4000),
+EXPORTS = {'thermal_cdev_update': (0x161be2c, 0xadef64),
+           'thermal_zone_unbind_cooling_device': (0x161bf10, 0xadafcc),
+           'device_release_driver': (0x160dec4, 0x8ae510), 'platform_bus_type': (0x16177d0, 0x213b868),
+           'devm_thermal_of_cooling_device_register': (0x160ee30, 0xadb420),
+           'thermal_cooling_device_unregister': (0x161be44, 0xadb4fc),
+           'devm_nvmem_cell_get': (0x160ea10, 0xc5b87c), 'devm_nvmem_cell_put': (0x15f5570, 0xc5b960),
+           'nvmem_cell_put': (0x1615c64, 0xc5b9c8), 'devres_release': (0x160eef0, 0x8b3dc8),
+           'devres_add': (0x160ee90, 0x8b3900), '__devres_alloc_node': (0x1606004, 0x8b373c),
+           'kfree_const': (0x15fac7c, 0x2dcd24),
+           'put_device': (0x161807c, 0x8a5764), 'module_put': (0x15fbda4, 0x16b6a4),
+           'nvmem_del_cell_lookups': (0x1615cd0, 0xc5c998),
+           'nvmem_add_cell_lookups': (0x1615c40, 0xc5c8e0),
+           'nvmem_cell_get': (0x1615c58, 0xc5b6d4), 'of_nvmem_cell_get': (0x1616114, 0xc5b524),
+           'trace_event_reg': (0x161c12c, 0x1efa40),
+           'tracepoint_probe_unregister': (0x161c24c, 0x1d14e8),
+           'tracepoint_probe_register_prio_may_exist': (0x161c240, 0x1d0ee4),
+           'for_each_kernel_tracepoint': (0x1610558, 0x1d1a7c),
+           'tracepoint_probe_register': (0x161c228, 0x1d1444),
+           'tracepoint_probe_register_prio': (0x161c234, 0x1d1394),
+           'nvmem_cell_write': (0x1615cc4, 0xc5bc78), 'nvmem_device_write': (0x1615d3c, 0xc5c728),
+           'log_write_mmio': (0x161423c, 0x6d89a4), 'log_post_write_mmio': (0x161420c, 0x6d8a88),
+           '__tracepoint_rwmmio_write': (0x160aa68, 0x21bfbf8),
+           '__tracepoint_rwmmio_post_write': (0x160aa50, 0x21bfc40),
+           '__devm_regmap_init': (0x1605f80, 0x8dab94), '__regmap_init': (0x1606664, 0x8d95c8),
+           '_raw_spin_lock_irqsave': (0x15f38d8, 0xfdc85c), '_raw_spin_unlock_irqrestore': (0x15f3920, 0xfdca70),
+           '__devm_regmap_init_spmi_ext': (0x1605fbc, 0x8e4000),
            'spmi_ext_register_read': (0x161b400, 0x955d1c),
            'spmi_ext_register_readl': (0x161b40c, 0x955d6c),
            'nvmem_cell_read': (0x1615c70, 0xc5ba14), 'regmap_bulk_read': (0x16187b4, 0x8de518),
@@ -75,6 +100,38 @@ def sense_literals(kernel):
             if m.group() != b'CarrierSenseErrors' and pattern.search(m.group())]
 
 
+def mmio_hooks(kernel):
+    # Static event descriptors are available to these consumers. They do not
+    # identify a registered subscriber or an active BPF program.
+    base = 0xffffffc008000000
+    require(kernel.startswith(b'rwmmio\0', 0x11a5980) and
+            struct.unpack_from('<4Q', kernel, 0x21aeb08) ==
+            tuple(base+x for x in (0x11a5980, 0x6d8374, 0x6d844c, 0x1efa40)), 'MMIO event class')
+    for event, raw, tp in [(0x211b920, 0x21d4100, 0x21bfbf8), (0x211b9b0, 0x21d4120, 0x21bfc40)]:
+        require(struct.unpack_from('<QQ', kernel, event+16) == (base+0x21aeb08, base+tp)
+                and struct.unpack_from('<QQII', kernel, raw) == (base+tp, base+0x6d8938, 5, 0),
+                'MMIO event and raw trace map')
+    # The enumeration loop resolves PREL32 entries against each slot before
+    # invoking the supplied callback. Discovery alone does not register a probe.
+    trace_slots = {p + struct.unpack_from('<i', kernel, p)[0]: p
+                   for p in range(0x15e43e8, 0x15e5d30, 4)}
+    require([trace_slots.get(tp) for tp in (0x21bfbf8, 0x21bfc40)] == [0x15e4f84, 0x15e4f88],
+            'MMIO enumeration slots')
+    # Jump-label entries have three independently relative fields. Only the
+    # on-disk state is known. Live patching and callback registration are external.
+    for entry, site, trace, load in [(0x15d9068, 0x6d89b8, 0x21bfbf8, 0xf9461d14),
+                                     (0x15d9078, 0x6d8a9c, 0x21bfc40, 0xf9464114)]:
+        code, target, key = struct.unpack_from('<iiq', kernel, entry)
+        require((entry+code, entry+4+target, entry+8+key) == (site, site+24, trace+8),
+                'MMIO trace jump label')
+        require(struct.unpack_from('<Q', kernel, trace+64)[0] == 0, 'initial MMIO callbacks')
+        for offset, words in [(0, (0xd503201f,)), (20, (0xd65f03c0,)),
+                              (100, (0xf000d728, load, 0xb4000214, 0xf9400288)),
+                              (160, (0xd63f0100, 0xf8418e88, 0xb5fffe48))]:
+            require(struct.unpack_from(f'<{len(words)}I', kernel, site+offset) == words,
+                    'MMIO trace dispatch')
+
+
 def stage_kernel(kernel, dest):
     """Resolve both signed PREL32 offsets relative to their own entry fields."""
     require(len(kernel) >= END and kernel[56:60] == b'ARMd', 'wrong ARM64 kernel')
@@ -83,6 +140,81 @@ def stage_kernel(kernel, dest):
         value, label = struct.unpack_from('<ii', kernel, slot-4)
         require(slot-4+value == entry and 0 < slot+label < len(kernel)
                 and kernel.startswith(name.encode()+b'\0', slot+label), 'kernel export ' + name)
+    mmio_hooks(kernel)
+    require(struct.unpack_from('<Q', kernel, 0x213b868+80)[0] == 0xffffffc0088b24b8,
+            'platform bus remove slot')
+    # Whole reviewed basic blocks, including branches between the calls.
+    for start, end, digest in (
+        # First selector unconditional continuation after acquisition.
+        (0x1dd258, 0x1dd274, 'eda880c203bf22f0aa8b48ffa9ae989e4fb48f01ad95463975d7b7b68009428e'),
+        # Flag-gated first selector returns directly.
+        (0x1dd300, 0x1dd32c, 'bd2c9883568170dfe57df8a0673bc4ac4bf80227f130a60489456b7d97898243'),
+        # Toggle chooses acquire or release before forwarding original flag.
+        (0x1dfc90, 0x1dfcc8, '912ce0691d8f2f07fbd1f6f8d5a95ed9a74309b3b89300db39873ea10978432e'),
+        # Enabled file loop sets or clears bit 1, without testing acquire status.
+        (0x1efb20, 0x1efbb8, 'f343fbb4eca5eaebd26bfb1332c1317787a12677ee584a09593bff42bd2a5423'),
+        # Second loop uses bit 2.
+        (0x1efc00, 0x1efc98, 'ace8e4c95c599a66e6ec575d01d4acf5d33adeafe536c3e74bf966852d04aeec'),
+        # Enable path marks acquisition before attempting the event hook.
+        (0x1f0094, 0x1f00c4, '0cffb5a06ad975422e26354f8d6ad7a6a188a5fad9f8b84c843471f8590fa111'),
+        # Disable selects cleanup from the saved file bits.
+        (0x1efe78, 0x1efebc, '3170178098646a0b54af59c5b17dc879fa2b0eeddefd34717fb6042241393bf6'),
+        # Exclusive clear loops return to the disable path.
+        (0x1f010c, 0x1f014c, 'c429f9a90426e1811896a2e6f33db74d6cd282da9d26b9c0e30329ddbfe37ea2'),
+        # cur_state show calls ops+8. Store validates the range, takes
+        # cdev+976, invokes ops+16 and unlocks on either return path.
+        (0xade5d8, 0xade7e8, 'b428165233f08e4c686b001bcbcbc9e7bffd4606ae5542c99e0b86d341445b25'),
+        # Outer hook success sets bits 0 and 10. Error releases by trace
+        # flags and returns the error without clearing saved bits 1/2 here.
+        (0x1efe38, 0x1efe5c, 'f8d09b6e9341ed9397685c5fa5ed880cf15b57907cad9ddde03a3b455c35762a'),
+        (0x1eff0c, 0x1eff60, '7d553cb246826faec5183a9d45de886f1d4c1cbf21b94555686a7ecd04d11899'),
+        (0x1effe8, 0x1f0018, 'f017082a14d144e93115942c0305269748e822299111c9e57dc79724b5b1840e'),
+        # Cooling setter via ops +16 at 0xadeec0.
+        (0xadee40, 0xadeec4, '393de0e18f2f2c7015368c4f8bad5c34d4bdfd6324413563b503fa7432373bbc'),
+        # thermal_cdev_update holds the cooling device mutex at +976.
+        (0xadef74, 0xadefa0, 'a3c7b9666880ccbb5c995bed70e3c81597eaea6d6c059f8e78cd8ed6e27f6fa2'),
+        # Second caller holds +976 across the optional setter path.
+        (0xae2bd8, 0xae2c6c, 'd8d0bae7858de957cebfc2dc77a60af6a63698415fb6c7e7420127072009c436'),
+        # Third direct caller also brackets the update.
+        (0xae32f0, 0xae3324, '1e9fc0a5566be0cd8d841c4ba90432016ac02783bdec6d284dd82bece24d9537'),
+        # Thermal unregister conditionally unbinds matching trips.
+        (0xadb674, 0xadb6a0, '87a8ad1afb35edb30eef8e7109258963c00c7b754572d4533d94ae28b1e5e149'),
+        # Unbind locks the zone before the cooling device.
+        (0xadafe4, 0xadb020, '8be3fb50ddbc6056c650e669d517fd0255ba37a481cc6331fd4682299795a009'),
+        # Unbind releases in reverse order.
+        (0xadb0bc, 0xadb0d0, '37d0e242934b73291581676b2a48cb3e349c362d56a1d20fef3e5ae405c359ec'),
+        # Selector 1 and selector 2 below call the same acquisition helper.
+        (0x1eecec, 0x1eecf4, 'c4a3b3c77fa9c87987bf476c0a9079ca4b94dc827baa95ee44c904363de4763c'),
+        # Second counter selector.
+        (0x1eeeec, 0x1eeef4, 'fee0478149ff1b54c94c300ddedbf2e110aeb4668d1dd96efd1ca3bff08c0e12'),
+        # Increment under mutex. First user registers wakeup, wakeup_new, switch.
+        (0x1eed10, 0x1eedc8, 'fe084ef821643aa3463479612389558e5f12b955a3e1308b473ef7b30ac94829'),
+        # Failures undo earlier hooks in reverse order and join unlock without decrement.
+        (0x1eedd8, 0x1eee38, '9d8caf18953a0f2fabea929300a43e50dba71a335c5f8627599124d5bcbb84b0'),
+        # device_release_driver enters the common unbind path.
+        (0x8ae51c, 0x8ae528, 'f4b3a6264048de8c9c2294d0ac766bb984c9adb20d7d36fdaefc7813797c4e4f'),
+        # Bus +80 call at 0x8ae3bc precedes resource cleanup at 0x8ae434.
+        (0x8ae390, 0x8ae438, '3d97981ada2d0f5fc067ce6051a5c7c020f7dfdf6854db188ccc9482d2fbd4cb'),
+        # Platform remove tries driver -32 then -40, the latter at 0x8b251c.
+        (0x8b24c8, 0x8b2530, '1a3fd09b544110d2ae764faef241efe1fae6b12e9e91b6114c5838f4c945da46'),
+        # Detach resources under lock and dispatch via 0x8b4100.
+        (0x8b3e74, 0x8b3ed4, '44a5867fc19b0e7c3689feb48b7b8aff41db4821d542923e75b942c455c7ef09'),
+        # Release from tail via slot +16 with data +64, then free the resource.
+        (0x8b411c, 0x8b4194, '42d7b76cb92a33bf726fbc6e95841fd1fd18e3953333906a70838d3a26327ca9'),
+        # Managed cooling registration installs 0xadb4d8 and saves the cooling device.
+        (0xadb44c, 0xadb4b8, '77885b0fbf19ed0d0c9be2700d1a609210a427eb7af852bb5754d8761b50dc64'),
+        # Release callback loads the saved pointer and calls thermal_cooling_device_unregister.
+        (0xadb4d4, 0xadb4fc, '0ca41c566782cdcb91749ed0700c5c0e50679167232d2f8ab505db1cf08ee2cf'),
+    ):
+        require(hashlib.sha256(kernel[start:end]).hexdigest() == digest, f'kernel lifecycle at {start:x}')
+    base = 0xffffffc008000000
+    require(struct.unpack_from('<4Q', kernel, 0x2167730) ==
+            (base+0x1599807, 0o644, base+0xade5d8, base+0xade67c)
+            and kernel.startswith(b'cur_state\0', 0x1599807), 'cooling sysfs attribute')
+    for descriptor, label in [(0x21b3fd0, b'sched_switch'), (0x21b3f88, b'sched_wakeup_new'),
+                              (0x21b3f40, b'sched_wakeup')]:
+        name = struct.unpack_from('<Q', kernel, descriptor)[0] - 0xffffffc008000000
+        require(0 < name < len(kernel) and kernel.startswith(label+b'\0', name), 'scheduler hook target')
     # The tasklet scheduled at 0x13e3d0 uses this static object. Pin its initial
     # callback to the same kernel image base, without interpreting runtime pointers.
     require(struct.unpack_from('<Q', kernel, 0x20a8850+24)[0] == 0xffffffc008000000 + 0x13e434,
@@ -99,12 +231,29 @@ def stage_kernel(kernel, dest):
     require(kernel.startswith(b'io-channel-names\0', 0x14c33db) and
             kernel.startswith(b'io-channel-ranges\0', 0x15aa7ea), 'IIO property names')
     # Only aligned, immediate B/BL instructions in this image prefix. No indirect calls inferred.
+    targets = {EXPORTS[name][1]: [] for name in ('tracepoint_probe_register',
+               'tracepoint_probe_register_prio', 'tracepoint_probe_register_prio_may_exist')}
+    targets.update({pc: [] for pc in (0xadee40, 0x1eece0, 0x1eeee0, 0x1eed00, 0x1eee3c, 0x1eef04)})
+    # Initial empty lookup list. Runtime module calls can populate it.
+    require(struct.unpack_from('<QQ', kernel, 0x2186270) == (0xffffffc00a186270,)*2 and
+            b'oplus_soc_backup' not in kernel, 'NVMEM lookup initialization')
     sites = []
     for i, (word,) in enumerate(struct.iter_unpack('<I', memoryview(kernel)[:0x1000000])):
         if word & 0x7c000000 == 0x14000000:
             target = (i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000) * 4
+            require(target not in (0xc5c8e0, 0xc5c998), 'review built-in NVMEM lookup change')
+            if target in targets:
+                targets[target].append(i*4)
             if target in (0xc25848, 0xc25a70):
                 sites.append((i*4, target))
+    require(targets == {0xadee40: [0xadef8c, 0xae2c64, 0xae3318], 0x1eed00: [0x1eecf0, 0x1eeef0],
+                        0x1eece0: [0x1dd26c, 0x1dd31c, 0x1dfca8, 0x1efb74, 0x1efde4],
+                        0x1eeee0: [0x1efc54, 0x1efdfc], 0x1eef04: [0x1efc68, 0x1efea8, 0x1eff3c],
+                        0x1eee3c: [0x1dfcb0, 0x1efb88, 0x1efe8c, 0x1eff34],
+                        0x1d1444: [0x1eed7c, 0x1eed98, 0x1eedb4, 0x1efac8],
+                        0x1d1394: [0x1f0180, 0x1f019c, 0x1f3d40, 0x1f3d58, 0x1f3d7c, 0x1f3d98,
+                                   0x1f3db4, 0x1f3dc8, 0x1f3de4, 0x1f3df8],
+                        0x1d0ee4: [0x20dcb8]}, 'kernel trace registration branches')
     require(sites == [(0xc25a9c, 0xc25848)], 'review direct IIO map registrations')
     dest.with_name('mapping.bin').write_bytes(kernel[0xc25800:0xc26800])
     dest.with_name('bitmap.bin').write_bytes(kernel[0x6b4324:0x6b43d4])
@@ -117,8 +266,19 @@ def stage_kernel(kernel, dest):
     require(struct.unpack_from('<Q', kernel, 0x11f04e8+56)[0] == 0xffffffc008000000+0x8e4394,
             'SPMI extended bus read slot')
     # Cell read, indirect provider call, regmap bulk and raw paths. Lock slots
-    # bracket individual operations. Their runtime implementation remains unknown.
+    # bracket individual operations. The actual runtime binding is unobserved.
     for pc, words in {
+        # SPMI ext -> devm -> regmap init. Check custom, hardware, fast and raw lock branches.
+        0x8e4024: (0x97ffdadc,), 0x8dabf4: (0x97fffa75,),
+        0x8d95e8: (0xaa0103f3,), 0x8d9608: (0xaa0303f5,),
+        0x8d963c: (0x394142a8, 0x7100051f, 0x540001c1),
+        0x8d967c: (0xf9402ea8, 0xb4000188),
+        0x8d96b0: (0x3944b2a8, 0x7100051f, 0x540001e1),
+        0x8d96f4: (0xb4000073, 0x39400268, 0x37000088, 0x3942a2a8, 0x7100051f,
+                   0x54000181, 0x3944b6a8, 0xb900029f, 0x7100051f, 0x54000301),
+        # Install wrappers at map +48/+56. Save and restore irq flags via map +8.
+        0x8d9778: (0xb0000008, 0x91104108, 0xb0000009, 0x91110129, 0xa9032688, 0xf9002294),
+        0x8da424: (0x941c090e, 0xf9000660), 0x8da44c: (0xf9400401, 0x941c0988),
         0x8e4018: (0x90004861, 0x9113a021), 0x8e4394: (0xf100085f, 0x54000661),
         0x8e43b4: (0x79400036, 0xaa0403f3, 0xaa0303f4, 0xaa0003f5, 0x7103fedf, 0x54000248),
         0x8e43d0: (0x52800218, 0xf100427f), 0x8e43e0: (0x9a983277,),
@@ -130,6 +290,119 @@ def stage_kernel(kernel, dest):
         0x955d50: (0x52800401, 0xaa0803e0, 0x97ffff63),
         0x955d6c: (0xd1002468, 0xaa0303e5, 0xb100211f, 0x54000062, 0x128002a0),
         0x955da0: (0x52800701, 0xaa0803e0, 0x97ffff4f),
+        # Shared scheduler users at 0x2234d08 and +4. Both helpers take
+        # the same mutex. Only a zero OR reaches all three unregister calls.
+        0x1eee4c: (0xb000f640, 0x91318000, 0x94379534, 0xd0010228, 0xd001022a, 0xb94d0909,
+                   0xb94d0d4a, 0x51000529, 0x2a0a012a, 0xb90d0909, 0x3500026a, 0xb000fe20,
+                   0x913f4000, 0x90000001, 0x913fd021, 0xaa1f03e2, 0x97ff8997, 0x90000013,
+                   0x913ea273, 0xb000fe20, 0x913e2000, 0xaa1303e1, 0xaa1f03e2, 0x97ff8990,
+                   0xb000fe20, 0x913d0000, 0xaa1303e1, 0xaa1f03e2, 0x97ff898b, 0xb000f640,
+                   0x91318000, 0x9437955a),
+        0x1eef14: (0xb000f640, 0x91318000, 0x94379502, 0xd0010228, 0xd001022a, 0xb94d0d09,
+                   0xb94d094a, 0x51000529, 0x2a09014a, 0xb90d0d09, 0x3500026a, 0xb000fe20,
+                   0x913f4000, 0x90000001, 0x913fd021, 0xaa1f03e2, 0x97ff8965, 0x90000013,
+                   0x913ea273, 0xb000fe20, 0x913e2000, 0xaa1303e1, 0xaa1f03e2, 0x97ff895e,
+                   0xb000fe20, 0x913d0000, 0xaa1303e1, 0xaa1f03e2, 0x97ff8959, 0xb000f640,
+                   0x91318000, 0x94379528),
+        # Managed acquire installs release +0xc5b918. Explicit release
+        # matches pointer identity. Both put paths drop provider references.
+        0xc5b898: (0x90000000, 0x91246000, 0x900046e4, 0x91205884, 0x52800101, 0x52819802,
+                   0x12800003, 0x97f15fa2, 0xb4000160, 0xaa0003f5, 0xaa1303e0, 0xaa1403e1,
+                   0x97ffff83, 0xaa0003f4, 0xb140041f, 0x540000c9, 0xaa1503e0, 0x97f15ffc,
+                   0x14000007, 0x92800174, 0x14000005, 0xaa1303e0, 0xaa1503e1, 0xf90002b4,
+                   0x97f16002, 0xaa1403e0),
+        0xc5b928: (0xf9400033, 0xa9400268, 0xf9401114, 0xb4000040, 0x97da04fb, 0xaa1303e0,
+                   0x97da4662, 0xaa1403e0, 0x97fffe96),
+        0xc5b96c: (0xaa0103e3, 0x90000001, 0x91246021, 0x90000002, 0x91268042, 0x97f16112,
+                   0x35000080, 0xa8c17bfd, 0xd50323bf, 0xd65f03c0, 0xd4210000, 0x17fffffc),
+        0xc5b9a0: (0xb40000c1, 0xf9400028, 0xb4000088, 0xeb02011f, 0x1a9f17e0, 0xd65f03c0,
+                   0x2a1f03e0, 0xd4210000),
+        0xc5b9d8: (0xa9402009, 0xf9401133, 0xb40000a8, 0xaa0003f4, 0xaa0803e0, 0x97da04ce,
+                   0xaa1403e0, 0x97da4635, 0xaa1303e0, 0x97fffe69),
+        0xc5b3b4: (0xaa0003f3, 0x91002000, 0x97f128ea, 0xf9400260, 0x97d440b8, 0x910e9260,
+                   0x1400001c),
+        0xc5b43c: (0x52800029, 0xf9800011, 0x885f7c08, 0x4b09010a, 0x880bfc0a, 0x35ffffab,
+                   0x7100051f, 0x54fffc40),
+        # Normal attach failure preserves the error and conditionally calls
+        # two helpers. Only the success edge reaches the bit-zero update.
+        0x1efdd4: (0x394002a8, 0x37000408, 0xb9407ad7, 0x367800b7, 0x97fffbbf, 0x140000ab,
+                   0x52800048, 0xf82832bf, 0xb9407ad6, 0x368000b6, 0x97fffc39, 0x140000ab,
+                   0x52800088, 0xf82832bf),
+        0x1efe40: (0x1400006a, 0x52800028, 0xf82832bf, 0x1400006d),
+        0x1eff0c: (0x2a0003f3, 0x37780137, 0x37800156, 0xb9407288, 0x37480168, 0xf9400e81,
+                   0x36200148, 0xb4000121, 0xf9400021, 0x14000007, 0x97fffbc2, 0x3687ff16,
+                   0x97fffbf2, 0xb9407288, 0x364ffee8, 0xf9400e81, 0xd0009b40, 0x913c1c00,
+                   0x94372876, 0x2a1303e0, 0x17ffffc0),
+        0x1effe8: (0xf98002b1, 0xc85f7ea8, 0xb2400108, 0xc8097ea8, 0x35ffffa9, 0x17ffff94),
+        # Perf failure: conditional shared cleanup, then decrement +116
+        # and clear +120 when the event count reaches zero.
+        0x1f4c3c: (0xb94d4ae8, 0x35000248, 0x90010215, 0x9134a2b5, 0x2a0003f4, 0xf94002a8,
+                   0xaa0803e0, 0x9403c441, 0xf94006a0, 0xf90002bf, 0x9403c43e, 0xf9400aa0,
+                   0xf90006bf, 0x9403c43b, 0xf9400ea0, 0xf9000abf, 0x9403c438, 0x2a1403e0,
+                   0xf9000ebf, 0xb9407668, 0x71000508, 0xb9007668, 0x54000121, 0xf9403e68,
+                   0x2a0003f4, 0xaa0803e0, 0x9403c42e, 0x2a1403e0, 0xf9003e7f, 0x14000002),
+        # Lookup removal takes the insertion lock, validates links, then
+        # overwrites the removed entry links on either validation outcome.
+        0xc5c9b0: (0xaa0003f4, 0xd000a940, 0x91090000, 0xaa0103f3, 0x940dde59, 0xb40002b3,
+                   0xd2802016, 0xaa1f03e8, 0x52800035, 0xf2fbd5b6, 0x52800617, 0x14000007,
+                   0x93407ea8, 0x91008ac9, 0x110006b5, 0xa9022716, 0xeb08027f, 0x54000129,
+                   0x9b175118, 0x91008300, 0x97e9fa21, 0x3607fee0, 0xa9422309, 0xf9000528,
+                   0xf9000109, 0x17fffff3, 0xd000a940, 0x91090000, 0x940dde84),
+        # Normal and perf callers load class +24 and check the target type.
+        0x1efa3c: (0x90ff28b4,),
+        0x1efe0c: (0xf9400a88, 0xaa1403e0, 0x2a1f03e1, 0xaa1303e2, 0xf9400d08, 0xb85fc110,
+                   0x72851691, 0x72b21ff1, 0x6b11021f, 0x54000040, 0xd4304500, 0xd63f0100,
+                   0x35000680),
+        0x1efebc: (0xf9400a88, 0xaa1403e0, 0x52800021, 0xaa1303e2, 0xf9400d08, 0xb85fc110,
+                   0x72851691, 0x72b21ff1, 0x6b11021f, 0x54000040, 0xd4304500, 0xd63f0100,
+                   0x350003a0),
+        0x1f4a0c: (0xb9407668, 0x11000509, 0x7100011f, 0xb9007669, 0x5400056d),
+        0x1f4b90: (0xf9400a68, 0xaa1303e0, 0x52800041, 0xaa1f03e2, 0xf9400d08, 0xb85fc110,
+                   0x72851691, 0x72b21ff1, 0x6b11021f, 0x54000040, 0xd4304500, 0xd63f0100,
+                   0x350003e0),
+        0x1f4d80: (0xb9407668, 0x51000508, 0x7100011f, 0xb9007668, 0x540004ec, 0xf9400a68,
+                   0xaa1303e0, 0x52800061, 0xaa1f03e2, 0xf9400d08, 0xb85fc110, 0x72851691,
+                   0x72b21ff1, 0x6b11021f, 0x54000040, 0xd4304500, 0xd63f0100),
+        # OF success or -EPROBE_DEFER returns immediately. Fallback compares
+        # device and connection names under the same lock as lookup insertion.
+        0xc5b6ec: (0xaa0003f5, 0xf9417400, 0xaa0103f3, 0xb40000e0, 0xaa1303e1, 0x97ffff89,
+                   0xb13ffc1f, 0x540002c3, 0xb108141f, 0x54000280, 0x928002a0, 0xb4000255,
+                   0xb4000233, 0xf9403ab4, 0xb5000054, 0xf94002b4, 0xf000a940, 0x91090000,
+                   0x940de2fc, 0xf000a956, 0x9109c2d6, 0xf94002d5, 0xeb1602bf, 0x540001e1),
+        0xc5b784: (0xf85f02a0, 0xaa1403e1, 0x940cbd29, 0x35ffff40, 0xf85f82a0, 0xaa1303e1,
+                   0x940cbd25, 0x35fffec0, 0xf85e02a0, 0xd0ffe261, 0x9130a021, 0x97fffe50),
+        0xc5c8fc: (0xaa0003f4, 0xd000a940, 0x91090000, 0xaa0103f3, 0x940dde86, 0xb40002f3,
+                   0xaa1f03e8, 0x52800038, 0x52800619, 0xd000a955, 0x9109c2b5, 0x14000005),
+        0xc5c93c: (0x9b195108, 0xf94006b6, 0xaa1503e2, 0xaa1603e1, 0x91008117, 0xaa1703e0,
+                   0x97e9fa1b, 0x3607fea0, 0xf90006b7, 0xa9005af5, 0xf90002d7, 0x17fffff1),
+        # rwmmio event class reg callback. Operations 0/2 attach the normal/perf
+        # probe, 1/3 detach it. The static flag alone cannot show an active probe.
+        0x211b990: (0x10,), 0x211ba20: (0x10,),
+        0x1efa40: (0x3941c008, 0x36200528),
+        0x1efa54: (0x7100043f, 0x2a1f03e8, 0x540000ec, 0x34000221, 0x7100043f, 0x54000341,
+                   0xa9410008, 0xf9400501, 0x14000009, 0x7100083f, 0x540001a0, 0x71000c3f,
+                   0x54000261, 0xa9412009, 0xaa0003e2, 0xf9400921, 0xaa0803e0, 0x97ff8694,
+                   0x2a1f03e8, 0x1400000c),
+        0x1efaa4: (0xa9410008, 0xf9400501, 0x14000007, 0xf9400808, 0xf9400901, 0xb4000141,
+                   0xf9400c08, 0xaa0003e2, 0xaa0803e0, 0x97ff865f, 0x2a0003e8, 0x2a0803e0),
+        0x1efae0: (0x12800248,), 0x1efae8: (0xd4210000,),
+        # Manual tracepoint discovery, registration and release stores to funcs.
+        0x1d1a94: (0x9000a0b5, 0x9134c2b5, 0xf000a088, 0x910fa108),
+        0x1d1ab8: (0xaa0003f4, 0xaa1603f7, 0xb88046e8, 0xaa1303e1, 0x8b0802c0),
+        0x1d1ae4: (0xd63f0280, 0xeb1502ff, 0x910012d6, 0x54fffe83),
+        0x1d148c: (0x910003e1, 0xaa1503e0, 0x52800142, 0x52800023, 0xa9004ff4, 0x97fffebc),
+        0x1d0fb8: (0xaa0003f4,), 0x1d1000: (0xf9402293,),
+        0x1d1220: (0x91010289, 0xc89ffd38), 0x1d12f4: (0x91010288, 0xc89ffd1a, 0x91002280, 0x94035421),
+        # Cell and device write branches. Only the no-keepout paths below
+        # dispatch directly through the provider's reg_write callback.
+        0xc5bc84: (0xf9400000, 0x94000004), 0xc5bcd0: (0x394ec288, 0x37000608),
+        0xc5bf48: (0xb9442288, 0xb9400801, 0x34000168),
+        0xc5bf7c: (0xf9421a88, 0xb40003a8, 0xf9422288),
+        0xc5bfa4: (0xf9421a88, 0xf9422680), 0xc5bfd0: (0xd63f0100,),
+        0xc5c740: (0xb9442008, 0xaa0203f3, 0x34000108),
+        0xc5c768: (0xf9421808, 0xb4000428, 0xf9422008),
+        0xc5c78c: (0xf9421ac8, 0xf94226c0, 0x2a1403e1, 0xaa1503e2, 0xaa1303e3),
+        0xc5c7b8: (0xd63f0100,),
         0xc5ba60: (0x94000010, 0x34000120), 0xc5baf8: (0xf94216c8, 0xb4000488, 0xf94226c0),
         0xc5bb20: (0xd63f0100, 0x350009a0),
         0x8de600: (0xf9401aa8, 0xf94022a0), 0x8de620: (0xd63f0100,),
@@ -165,7 +438,18 @@ def regmap(path):
     sync_trace(body)
     write_trace(body)
     mapping_trace(path.parent)
-    return dict(fallback=fallback_trace(body), shared_value_offset=2, drop_end_inclusive_delta=1, bypass_skips_drop=True,
+    return dict(lookup=dict(setter_callers=[0xadef8c, 0xae2c64, 0xae3318], cooling_mutex=976,
+                            platform_remove=0x8b24b8, cooling_release=0xadb4d8, quiescence_verified=False,
+                            managed_release=0xc5b918, match=0xc5b9a0, provider_count_offset=932,
+                            release_observed=False, remove=0xc5c998, link_offset=32, handle_revocation_verified=False,
+                            head=0x2186270, stride=48, defer_errno=-517, runtime_excluded=False),
+                mmio=dict(counter_repair_verified=False, file_masks=[2, 4], acquire=0x1eed00, registration_sites=[0x1eed7c, 0x1eed98, 0x1eedb4],
+                          scheduler_counts=[0x2234d08, 0x2234d0c],
+                          scheduler_hooks=['sched_switch', 'sched_wakeup_new', 'sched_wakeup'],
+                          attach_errors=[0x1eff0c, 0x1f4c3c], rollback_verified=False,
+                          callers=[0x1efe38, 0x1efee8, 0x1f4bbc, 0x1f4dc0], reg_callback=0x1efa40, probes=[0x6d8374, 0x6d844c],
+                          registration_verified=False, event_class=0x21aeb08, raw_args=5, callback_offset=64, callback_stride=24, live_hooks_excluded=False),
+                fallback=fallback_trace(body), shared_value_offset=2, drop_end_inclusive_delta=1, bypass_skips_drop=True,
                 iio_map_direct_sites_first_16_mib=[0xc25a9c], runtime_iio_mapping_verified=False,
                 window_sha256=hashlib.sha256(raw).hexdigest(), exports={k:v[1] for k,v in EXPORTS.items()},
                 nonzero_skips_parse=True, nonzero_stops_read_modify_write=True, zero_count_detected=False)

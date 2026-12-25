@@ -90,6 +90,8 @@ def scan_blocks(image, *, monitor_blocks=()):
              b'vbus_ocp', b'usb_ocp', b'vbus_fuse', b'ibus_shunt', b'usbin_ocp', b'ibus_rsense',
              b'input_shunt', b'vsense_ohm', b'ibus_sense_resistor', b'overcurrent_gpio')
     helpers = {'oplus_usb_node_add': [], 'oplus_usb_node_delete': []}
+    registrations = 0
+    log_blocks = []
     decoded = 0
     for start in range(0, len(image), 4096):
         raw = bytes(image[start:start+4096])
@@ -99,12 +101,18 @@ def scan_blocks(image, *, monitor_blocks=()):
             view = b''
         decoded += bool(view)
         text = raw.lower()+b'\0'+view.lower()
+        require(b'nvmem_add_cell_lookups' not in text and b'nvmem_del_cell_lookups' not in text, 'review dynamic cell registration')
+        registrations += b'tracepoint_probe_register' in text
+        require(b'rwmmio' not in text, 'review MMIO subscriber')
+        if b'ocp_log\0' in text:
+            log_blocks.append(start//4096)
         check_input_markers(text, 'DLKM', monitor_block=start//4096 in monitor_blocks)
         for name, hits in helpers.items():
             if name.encode() in text:
                 hits.append(start//4096)
         require(not any(term in text for term in terms), 'review DLKM current provider or shunt')
-    return dict(helper_blocks=helpers, blocks=len(image)//4096, decoded_blocks=decoded, terms=[t.decode() for t in terms])
+    return dict(trace_registration_blocks=registrations, ocp_name_blocks=log_blocks,
+                helper_blocks=helpers, blocks=len(image)//4096, decoded_blocks=decoded, terms=[t.decode() for t in terms])
 
 
 def pmic_monitor(image):
@@ -121,8 +129,9 @@ def pmic_monitor(image):
     for token in OCP_BINDINGS:
         require(b'alias of:N*T*C'+token+b' '+name in aliases and
                 b'alias=of:N*T*C'+token+b'\0' in module, 'OCP binding')
-    # RELA CALL26 records for the two reads and the regmap update in ocp_reg_clear.
-    for offset, pc, symbol in [(0x9df8, 0x2a80, 248), (0x9f60, 0x2b30, 248), (0xa188, 0x2c88, 250)]:
+    # RELA CALL26 records for the getter, two reads and the regmap update in ocp_reg_clear.
+    for offset, pc, symbol in [(0x8a18, 0x1454, 225), (0x9df8, 0x2a80, 248),
+                               (0x9f60, 0x2b30, 248), (0xa188, 0x2c88, 250)]:
         require(struct.unpack_from('<QQq', module, offset) == (pc, symbol << 32 | 283, 0),
                 'monitor call relocation')
     require(struct.unpack_from('<II', module, 0x64a8+0xc0) == (0x5ac00908, 0x79002268) and
@@ -130,9 +139,23 @@ def pmic_monitor(image):
             struct.unpack_from('<11I', module, 0x16e0+0x2c60) ==
             (0x79402008, 0xaa0003f3, 0xf9400400, 0x52801fe2, 0x52800023, 0xaa1f03e4,
              0x11039514, 0x2a1f03e5, 0x2a1f03e6, 0x12003e81, 0x94000000), 'conditional OCP clear')
+    # Both getters reference the same global as the probe. The second getter caches its address.
+    for offset, pc in [(0x9d08, 0x297c), (0x9d68, 0x299c), (0x9f30, 0x2b00)]:
+        require(struct.unpack_from('<QQq', module, offset) == (pc, 245 << 32 | 277, 0),
+                'OCP state relocation')
+    for offset, pc in [(0x9d38, 0x298c), (0x9d80, 0x29a0)]:
+        require(struct.unpack_from('<QQq', module, offset) == (pc, 168 << 32 | 286, 0x2d8),
+                'OCP pointer relocation')
     # The first successful read supplies a byte count. Each entry triggers a fresh cell read.
     # Zero entries also reach the device check. No nonzero fault flag gates the clear there.
     for pc, words in {
+            # ocp_status_gen3_show reads three separate halfword/byte pairs.
+            0x1454: (0x94000000, 0xb4000c40, 0x79400004, 0x39400805, 0xaa0003f4),
+            0x1498: (0x79400a84, 0x39401a85), 0x14c4: (0x79401284, 0x39402a85),
+            0x2978: (0x90000000, 0x91000000, 0xd65f03c0),
+            0x2988: (0x90000008, 0xf9400100, 0xb4000040, 0xd65f03c0, 0x90000000,
+                     0x91000000, 0xf9000100, 0xd65f03c0),
+            0x2afc: (0x9000001a, 0x9100035a, 0x5280005b),
             0x2a88: (0xb13ffc1f, 0x54000143),
             0x2ab4: (0xf94007e8,), 0x2ac4: (0xd341fd02, 0xb9001282),
             0x2ad8: (0xb9401288, 0x7100051f, 0x540007eb),
@@ -149,7 +172,8 @@ def pmic_monitor(image):
     }.items():
         require(struct.unpack_from(f'<{len(words)}I', module, 0x16e0+pc) == words, f'OCP branch {pc:x}')
     return dict(name=name.decode(), sha256=digest, conditional_regmap_update=True,
-                entry_bytes=2, reread_per_entry=True, low_mask=7, high_shift=4,
+                state_stride=4, field_store_offsets=[0, 2], cached_state_pointer=True,
+                atomic_publication_verified=False, entry_bytes=2, reread_per_entry=True, low_mask=7, high_shift=4,
                 coherent_snapshot_verified=False, empty_count_reaches_device_check=True,
                 missing_device_errno=-517, short_entry_errno=-22,
                 register_offset=0xe5, mask=255, value=1, independent_protection_verified=False)
@@ -168,6 +192,7 @@ def module_matches(stream, manifest, base, staged):
               'oplus_chg_v2.ko': (0x13ff, 0x1721, 2042),
               'adc/qcom_spmi_adc5_gen3.ko': (0x28a2, 0x28a7, 3666),
               'adc/qcom_vadc_common.ko': (0x28b4, 0x28b8, 0),
+              'protection/qti_ocp_notifier.ko': (0x29bc, 0x29be, 0),
               'adc/qti_glink_adc.ko': (0x29ba, 0x29bc, 0)}
     matches = {}
     for name, (start, stop, tail) in ranges.items():
@@ -185,6 +210,8 @@ def module_matches(stream, manifest, base, staged):
             'review QTI battery debug transport')
     monitor = pmic_monitor(image)
     scans = dict(system_dlkm=scan_blocks(system), vendor_dlkm=scan_blocks(image, monitor_blocks=(0xaee, 0x10e1)))
+    require(scans['vendor_dlkm']['ocp_name_blocks'] == [0x10e1, 0x29bc] and
+            not scans['system_dlkm']['ocp_name_blocks'], 'review OCP cell users')
     start, stop, _ = ranges['oplus_chg_v2.ko']
     require(not any(scans['system_dlkm']['helper_blocks'].values()) and
             all(hits and all(start <= block < stop for block in hits)

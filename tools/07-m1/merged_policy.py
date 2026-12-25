@@ -304,6 +304,12 @@ def load_path(data):
         0x79f68: (0xf0fffcc1, 0x91095021, 0xaa1503e0, 0x9408c167, 0x34000760),
         0x7a03c: (0xf94016c8,), 0x7a060: (0x1402ae77, 0xf94016c8), 0x7a08c: (0x1401affe,),
         0x125a78: (0x97fff8c2,), 0x127450: (0x94061220,),
+        0x1277c0: (0x94060b70, 0x37004ca0),
+        0x1277c8: (0xb0fff7f3, 0x9128f673, 0x2a1f03e1, 0xaa1303e0, 0x94060eba, 0x3100041f,
+                   0x540000a1, 0x528000c0, 0xaa1f03e1, 0x94060b65, 0x37004840),
+        0x12810c: (0x528000c3,), 0x12814c: (0x9406091d,), 0x128154: (0x17fffda8,),
+        0x12816c: (0x528000c3,), 0x128204: (0x940608ef,), 0x12820c: (0x17fffd6f,),
+        0x127ac0: (0x9406107c, 0x528000c0),
         0x127b40: (0xb0fff768, 0x91095108, 0x9104c3e1, 0xaa1303e0, 0xa91323f3, 0xf900a3ff,
                    0x94060aba, 0x528000c0),
         0xe60a8: (0x9400f736,), 0xe60cc: (0x97fea04c, 0xaa1403e0, 0x97fea0c9),
@@ -369,10 +375,191 @@ def load_path(data):
     require(calls == [0x7a020, 0x8e298, 0x8e49c, 0x133e54], 'init logging callers')
     require(data.startswith(b'selinux_setup\0', 0x1eb41) and data.startswith(b'second_stage\0', 0x14254),
             'init stage arguments')
-    return dict(stage_calls={'selinux_setup': [0x125a6c, 0x125a74], 'second_stage': [0xe60cc, 0xe60d4]},
+    post_load_logging(data)
+    return dict(post_load_dispatch=post_load_dispatch(data), post_load_direct_logging_sites=[], enforce_error_log=0x128158,
+                restorecon_error_log=0x1280f8, stage_calls={'selinux_setup': [0x125a6c, 0x125a74], 'second_stage': [0xe60cc, 0xe60d4]},
                 second_stage_exec=0x127b58, default_slot=default_aborter_slot(data), default_sites=[calls[0], calls[3]],
                 pid_aware_sites=calls[1:3], later_override_excluded=False,
                 panic_key='androidboot.init_fatal_panic', panic_flag=0x2ba074, pid1_handler=0x1237c0, conditional_sysrq=True, restart_request=True,
                 reader='ReadFdToString', load='security_load_policy', conditional_setenforce=True,
                 read_error_log=0x127ef8, load_error_log=0x128090, log_severity=6,
                 failure_exit_verified=False, kernel_acceptance_verified=False, enforcement_verified=False)
+
+
+def post_load_logging(data):
+    """Scan the linear load-to-exec window only, excluding out-of-line callees."""
+    require(data.startswith(b'/system/bin/init\0', 0x24a3d), 'restorecon target')
+    require(b'__android_log_set_aborter\0' not in data and b'_ZN7android4base10SetAborter' not in data,
+            'review named aborter setter')
+    for pc in range(0x127454, 0x127b58, 4):
+        word, = struct.unpack_from('<I', data, pc)
+        require(word & 0xfffffc1f not in (0xd61f0000, 0xd63f0000), 'post-load indirect branch')
+        if word & 0x7c000000 == 0x14000000:
+            offset = ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000
+            require(pc + offset*4 not in (0x2aa530, 0x8e1fc, 0x8e3f8), 'post-load logging change')
+
+
+def post_load_dispatch(data):
+    """Selected callee sites only. The indirect targets depend on live objects."""
+    for caller, target in [(0x127484, 0x12bf7c), (0x1274a4, 0x12bf7c), (0x12751c, 0x170354),
+                           (0x1275d0, 0x170354), (0x127654, 0x16faa8), (0x127708, 0x16faa8),
+                           (0x127740, 0x13156c)]:
+        require(struct.unpack_from('<I', data, caller)[0] == 0x94000000 | ((target-caller)//4),
+                'post-load helper changed')
+    require(struct.unpack_from('<6I', data, 0x12c034) ==
+            (0xf9400660, 0xf900067f, 0xb4000080, 0xf9400008, 0xf9400508, 0xd63f0100),
+            'post-load object release')
+    sites = [0x1704e8, 0x16fb70, 0x13166c, 0x131698]
+    for site in sites:
+        require(struct.unpack_from('<6I', data, site-20) ==
+                (0x52800508, 0x14000002, 0x52800408, 0xf9400009, 0xf8686928, 0xd63f0100),
+                'post-load indirect dispatch')
+    return dict(inline_tables=inline_tables(data), selected_calls=sites, release_call=0x12c048, targets_verified=False)
+
+
+def inline_tables(data):
+    """Resolve only the original stack objects. Helpers may replace the pointers."""
+    for pc, words in {
+        # uevent_kernel_recv: EINTR retry, first control type, UID copy,
+        # source port and multicast groups. Reject clears the caller buffer.
+        0x15eaa4: (0xaa0403f6, 0x2a0303f5, 0xaa0203f3, 0xaa0103f4, 0x2a0003f7),
+        0x15eabc: (0x910103e8, 0xf90007e8, 0x52800188, 0xad0083e0, 0xb90013e8, 0xd10103a8,
+                   0xf9000fe8, 0x52800028, 0xa90227e8, 0x52800408, 0x3c8303e0, 0xf9001be8,
+                   0x12800008, 0xa93c0ba1, 0xb9004bff, 0xf90023ff, 0xad3e83a0, 0xb9000088,
+                   0x910023e1, 0x2a1703e0, 0x2a1f03e2, 0x940534f0, 0xb100041f, 0x540000c1,
+                   0x94052eb9, 0xb9400008, 0x7100111f, 0x54fffee0, 0x14000019, 0xf100041f,
+                   0x5400030b, 0xf9401be8, 0xf100411f, 0x540001a3, 0xf94017e8, 0xb4000168,
+                   0xb9400d09, 0x7100093f, 0x54000101, 0xb9401508, 0xb94047e9, 0xb90002c8,
+                   0x35000089, 0x36000175, 0xb9404be8, 0x35000128, 0xaa1403e0, 0x2a1f03e1,
+                   0xaa1303e2, 0x940536c8, 0x94052e9f, 0x528000a8, 0xb9000008, 0x92800000),
+        # Receive up to 8192 bytes, distinguish empty/error and full buffer,
+        # then terminate the NUL-separated fields and parse selected prefixes.
+        0x1333e0: (0xaa0103f3, 0x2a0003f4, 0xf94016e8, 0x9100f3e0, 0x2a1f03e1, 0x52840042,
+                   0xf81f03a8, 0x9405e4a9, 0x9100f3e1, 0x9100c3e4, 0x2a1403e0, 0x52840002,
+                   0x52800023, 0x9400ad9a, 0x7100001f, 0x5400012d, 0x7140081f, 0x54000243,
+                   0x52800080, 0xaa1f03e1, 0x9405dc54, 0x370020a0, 0x52800040, 0x140000f6,
+                   0x9405dc70, 0xb9400008, 0x71002d1f, 0x540000c0, 0xaa0003f3, 0x52800080,
+                   0xaa1f03e1, 0x9405dc49, 0x37002200, 0x52800020, 0x140000eb, 0x6f07e7e0,
+                   0x92403008, 0x9100f3e9, 0x1100040a, 0x3828693f, 0x1280000b, 0x92403548,
+                   0x3940026a, 0xb900e26b, 0x3828693f),
+        0x1334a8: (0xaa1303f4, 0x38418e88),
+        0x1334c0: (0xaa1303f5, 0x38430ea8),
+        0x13356c: (0xaa1303f4, 0x38418e88),
+        0x13357c: (0xaa1303f5, 0x38430ea8),
+        0x1335e4: (0x34001168, 0xa901dfe9, 0x90fff77b, 0x9102337b, 0xb0fff77c, 0x9129bf9c,
+                   0x90fff7ba, 0x911a8f5a),
+        0x133614: (0x9100f3f7, 0xa900abeb, 0xaa1703e0, 0xaa1b03e1, 0x528000e2, 0x9405e10e,
+                   0x340008e0, 0xaa1703e0, 0xaa1c03e1, 0x52800102, 0x9405e109, 0x340008a0,
+                   0xaa1703e0, 0xaa1a03e1, 0x52800142, 0x9405e104, 0x34000860),
+        0x133748: (0x91001ef7, 0xaa1303e0, 0x1400000c, 0x910022f7, 0xaa1403e0, 0x14000009,
+                   0x91002af7, 0xaa1503e0, 0x14000006),
+        0x133780: (0xaa1703e1, 0x97fd7234, 0x384016e8, 0x35ffffe8, 0x394002e8, 0x35fff448,
+                   0x1400001d),
+        0x133810: (0x2a1f03e0,),
+        0x133898: (0x52800040,),
+        0x1338ec: (0x52800020,),
+        # Directory scan and poll dispatch through the current callable.
+        0x133acc: (0xaa0203f3, 0x7200011f, 0x9a811520, 0x9405dc7a, 0xb40001c0, 0xaa0003f5,
+                   0xaa1403e0, 0xaa1303e2, 0xaa1503e1, 0x97ffff82),
+        0x133924: (0xaa0203f3, 0xaa0103f4),
+        0x133938: (0xd0fff781, 0x9129e421, 0x72a00102, 0x2a0003f6, 0x9405def6, 0x37f80520,
+                   0xf0fff761, 0x911f0c21, 0x52800082, 0x2a0003f7, 0x9405dd3c, 0x2a1703e0,
+                   0x9405dbbe),
+        0x133998: (0x97fffe88, 0x7100081f, 0x54ffff80, 0x7100041f, 0x54000200, 0xf9401260,
+                   0xb40007e0, 0xf9400008, 0x910003e1, 0xf9401908, 0xd63f0100, 0x35fffe60),
+        0x133a5c: (0xaa1303e2, 0xaa1703e1, 0x97ffffa5),
+        0x133c20: (0xaa0103f5,),
+        0x133ca4: (0x9405da7b,),
+        0x133cbc: (0x9405da75,),
+        0x133cfc: (0x97fffdaf, 0x7100081f, 0x54ffff80, 0x7100041f, 0x54000120, 0xf94012a0,
+                   0xb4000580, 0xf9400008, 0x910003e1, 0xf9401908, 0xd63f0100, 0x35fffe60),
+        # The dm-user helper builds two successive closures on the same stack.
+        0x1321bc: (0xf0fff6f6, 0x912992d6), 0x1321dc: (0xf9400418,),
+        0x132208: (0x9405e116, 0x360003e0),
+        0x13222c: (0x9405e471, 0x91002300, 0x910023e1, 0x97fe9eff),
+        0xd9e88: (0xaa0003f3,), 0xd9f08: (0xaa1303e0, 0x38346adf, 0x97fffe95),
+        0xd99b4: (0xaa0003f4,),
+        0xd9af8: (0xf0000eb6, 0x9137e2d6, 0x9100a3e8, 0x910093e9, 0x910103f5, 0x91002280,
+                  0x910023e1, 0x910103e2, 0xa90453f6, 0xa90527e8, 0xf90033f5, 0x940167e3),
+        0xd9b88: (0x9100a3e8, 0x910093e9, 0x910103f5, 0x91002280, 0x910103e1, 0x5284e202,
+                  0x52800023, 0xa90453f6, 0xa90527e8, 0xf90033f5, 0x9401680f),
+        0xda9f0: (0xf9400808,), 0xdaa34: (0xaa0003f4, 0xf9400415),
+        0xdaa80: (0xf94002a0, 0xaa1303e1, 0x52800035, 0xf9400008, 0xf9400908, 0xd63f0100,
+                  0xf9400e88, 0x2a1f03e0, 0x39000115),
+        # ImportBootconfigFromString and ImportKernelCmdlineFromString load the
+        # current callable at wrapper +32, then invoke slot +48 of its own table.
+        0x16f420: (0xaa0103f3,), 0x16f690: (0xf9401260,),
+        0x16f6bc: (0xb40012a0, 0xf9400008, 0x9100c3e1, 0x910043e2, 0xf9401908, 0xd63f0100),
+        0x16fbec: (0xaa0103f3,), 0x16fc0c: (0xa90107e8,),
+        0x16fe88: (0xb4000280,), 0x16fe94: (0x54000220,), 0x16fee0: (0xf9401260,),
+        0x16fef4: (0xb4000dc0, 0xf9400008, 0xd10103a1, 0xd10163a2, 0xf9401908, 0xd63f0100),
+        0x16ff9c: (0xf9400ff3, 0x1400000a, 0xf9400ff3), 0x16ffd0: (0xf9401260,),
+        0x16fff4: (0xb40005c0, 0xf9400008, 0x910103e1, 0x910083e2, 0xf9401908, 0xd63f0100),
+        # A matching key updates the captured output and found flag.
+        0x170a54: (0xf9400409,), 0x170a68: (0xf9400809,), 0x170aac: (0xaa0003f5,),
+        0x170ac4: (0x9404e713, 0x3dc003e1, 0x34000220),
+        0x170b10: (0xf9400ea9, 0xaa1503e8, 0xf9400136),
+        0x170b3c: (0x3d8002c1, 0x52800029, 0xf9000ad3, 0xf9400508, 0x39000109),
+        # x20 holds the output pointer, x19 the input key. The last
+        # capture points to the saved output pointer, not the wrapper slot.
+        0x16fac0: (0xaa0103f4, 0xaa0003f3),
+        0x16fb30: (0x9100a3e8, 0x910023e0, 0x9100c3e1, 0x390093ff, 0xa903cfe9),
+        0x170378: (0xaa0103f4,), 0x170380: (0xaa0003f3,),
+        0x1704a0: (0x9100e3e8, 0x910003e0, 0xa904cfe9, 0x910103f3, 0x910103e1,
+                   0x38356aff, 0x3900d3ff, 0xa905cfe8),
+        0x16fadc: (0x9100c3f6,),
+        0x16fb20: (0xd0000a08, 0x9137a108, 0x910093e9, 0xa902a3f4),
+        0x16fb44: (0xa904dbe8, 0x97fffe2d, 0xf9402be0, 0xeb16001f, 0x54000080, 0xb40000e0),
+        0x170490: (0xb0000a08, 0x9137a108, 0x9100d3e9, 0xa903a3f4),
+        0x1704ac: (0x910103f3,), 0x1704bc: (0xa905cfe8, 0x97fffdbf, 0xf94033e0, 0xeb13001f,
+                                         0x54000080, 0xb40000e0),
+        0x131608: (0x910043e9, 0xb9001a95, 0x90000c08, 0x911c6108, 0xf9001be9),
+        0x131620: (0x910103f5,),
+        0x131638: (0xa90153e8, 0xf90033f5, 0xa90453e8, 0x97fe98ab, 0xf94033e0, 0xeb15001f,
+                   0x54000080, 0xb40000e0, 0x52800508),
+        0x131670: (0xf9401be0, 0x910043e8, 0xeb08001f, 0x54000080, 0xb40000e0),
+        0x7a108: (0xd65f03c0, 0x52800201, 0x1408c114), 0xda978: (0x52800401, 0x14073ef9),
+    }.items():
+        require(struct.unpack_from(f'<{len(words)}I', data, pc) == words, 'init inline object')
+    slots = set()
+    cursor = None
+    for entry, in struct.iter_unpack('<Q', data[0xbdb8:0xbfa0]):
+        if entry & 1:
+            require(cursor is not None, 'RELR bitmap without base')
+            slots.update(cursor+i*8 for i in range(63) if entry & (2 << i))
+            cursor += 504
+        else:
+            slots.add(entry)
+            cursor = entry+8
+    for table, delete in [(0x2b1de8, 0xda978), (0x2b1718, 0x7a10c)]:
+        require({table+32, table+40} <= slots and
+                struct.unpack_from('<QQ', data, table+32) == (0x7a108, delete), 'init RELR slots')
+    require(0x2b1e18 in slots and struct.unpack_from('<Q', data, 0x2b1e18)[0] == 0x170a14,
+            'init config invocation slot')
+    require(data.startswith(b'/dev/dm-user/\0', 0x11a64) and {0x2b1748, 0x2b0e28} <= slots and
+            struct.unpack_from('<Q', data, 0x2b1748)[0] == 0x13219c and
+            struct.unpack_from('<Q', data, 0x2b0e28)[0] == 0xda9e0, 'init device callbacks')
+    require(data.startswith(b'uevent\0', 0x25a79) and data.startswith(b'add\n\0', 0x227c3),
+            'init device event trigger')
+    require(all(data.startswith(prefix, offset) for offset, prefix in
+                [(0x1f08c, b'ACTION=\0'), (0x20a6f, b'DEVPATH=\0'), (0x276a3, b'SUBSYSTEM=\0')]),
+            'init device event prefixes')
+    # Socket setup for the device listener. The passcred return is not tested.
+    require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
+    for start, end, digest in (
+        # One constructor caller supplies 16 MiB.
+        (0xd940c, 0xd9424, 'c1cf59f7958215a5ecf6d011f2e83eaa08eb77da3bcb617c6883ae15e35dfa25'),
+        # Enable credentials and check returned descriptor.
+        (0x1332f4, 0x13331c, '2285c547ae0ce84884c3e9cff1f79a839d89c56abe5ed220627d618cb583f652'),
+        # Netlink datagram, receive buffer readback, optional force, passcred and close.
+        (0x15ebd8, 0x15ecb8, '191d9d27815a63b8c0e51bb240748f4cb5c026210aa68545376e917845e6447a'),
+        # Bind with port zero and all groups. Close on bind failure.
+        (0x15ed78, 0x15edbc, '9f5198abd062c7a72562c963d5a19cc373802eef8978326527888016d04e731f'),
+    ):
+        require(hashlib.sha256(data[start:end]).hexdigest() == digest, f'init socket at {start:x}')
+    return dict(socket=dict(requested_bytes=1 << 24, groups=0xffffffff, protocol=15,
+                            passcred_checked=False, effective_size_verified=False),
+                sender=dict(control_min=16, control_type=2, port=0, multicast=True, reject_errno=5,
+                            uid_filter_verified=False), receive_limit=8192, event_offsets=[0, 24, 48], device_calls=[0x1339c0, 0x133d24], helper_invoke=0x13219c, nested_invoke=0xda9e0, nested_flag_stack=0x24,
+                boot_stack=[0x24, 0x28, 0x30, 0x50], cmdline_stack=[0x34, 0x38, 0x40, 0x60],
+                config_invoke=0x170a14, replacement_excluded=False, config=0x2b1de8, helper=0x2b1718, unchanged_target=0x7a108)

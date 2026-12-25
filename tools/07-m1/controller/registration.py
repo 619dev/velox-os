@@ -52,6 +52,25 @@ def scheduling(gpi):
                 post_reset_delivery_verified=False)
 
 
+def reset_command(gpi, data):
+    require(struct.unpack_from('<4I', data, 0x660+3*16) == (3, 9, 1, 250), 'GPI reset table')
+    seq(body(gpi, 'gpi_reset_chan'), 'mov w22, w1', 'mov w2, w22', '<gpi_send_cmd>')
+    send = body(gpi, 'gpi_send_cmd')
+    seq(send, 'mov w22, w2', 'mov x21, x1', 'cmp w2, #0x9', 'ldr w23, [x21, #256]',
+        'str w22, [x19, #1048]', 'add x9, x21, #0x150', 'add x10, x19, #0x360',
+        'cmp w22, #0xa', 'ldr w8, [x8, #4]', 'csel x9, x9, x10, cc', 'ldr x1, [x9]',
+        'orr w0, w23, w8, lsl #24', '<writel_relaxed>', 'CALL26 wait_for_completion_timeout')
+    require(send.count('<writel_relaxed>') == 1 and 'blr ' not in send and
+            '<gpi_config_interrupts>' not in send, 'review GPI command side effects')
+    seq(body(gpi, 'gpi_probe'), 'mov w27, wzr', 'mov w10, #0x2100 ', 'movk w10, #0x2, lsl #16',
+        'add w25, w27, w10', 'add w9, w25, #0xf08', 'sxtw x25, w9', 'ldr x8, [x19, #408]',
+        'add x8, x8, x25', 'str x8, [x26, #344]', 'add x8, x8, x25', 'str x8, [x26, #736]',
+        'add w27, w27, #0x4, lsl #12')
+    seq(body(gpi, 'writel_relaxed'), 'mov x19, x1', 'mov w21, w0', 'CALL26 log_write_mmio',
+        'str w21, [x19]', 'CALL26 log_post_write_mmio')
+    return dict(opcode=9, offset=0x23008, stride=0x4000, indirect_mask_verified=False)
+
+
 def stop_command(gpi, data):
     require(struct.unpack_from('<4I', data, 0x660+2*16) == (2, 2, 3, 250), 'GPI stop table')
     seq(body(gpi, 'gpi_free_chan_resources'), 'mov w2, #0x2 ', '<gpi_send_cmd>', 'cbz w0, 5124 ',
@@ -97,7 +116,7 @@ def stop_command(gpi, data):
         'ldrb w19, [x22, #14]', 'cmp w21, #0x2', '84b0 <', 'cmp w19, #0x31', 'b.eq 7734 ',
         'cmp w19, #0x36', 'b.ne 778c ')
     require('#292]' not in process.split('7734:')[1].split('77e8:')[0], 'review channel state gate')
-    return dict(event31_state_gate=False, callback_before_advance=True, cursor_offset=48,
+    return dict(reset=reset_command(gpi, data), event31_state_gate=False, callback_before_advance=True, cursor_offset=48,
                 reset_error_skips_mark_and_free=True, residual_events_excluded=False,
                 restart_can_hide_stop_error=True, timeout_recovery_verified=False, command=2, expected_state=3, timeout_ticks=63, completion_offset=1016,
                 channel_states=[296, 688], error_can_continue=True, generation_verified=False)

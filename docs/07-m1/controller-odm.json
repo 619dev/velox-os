@@ -59,6 +59,7 @@
             1261140
           ],
           "default_slot": 2839680,
+          "enforce_error_log": 1212760,
           "enforcement_verified": false,
           "failure_exit_verified": false,
           "fatal": {
@@ -87,9 +88,68 @@
             582296,
             582812
           ],
+          "post_load_direct_logging_sites": [],
+          "post_load_dispatch": {
+            "inline_tables": {
+              "boot_stack": [
+                36,
+                40,
+                48,
+                80
+              ],
+              "cmdline_stack": [
+                52,
+                56,
+                64,
+                96
+              ],
+              "config": 2825704,
+              "config_invoke": 1509908,
+              "device_calls": [
+                1259968,
+                1260836
+              ],
+              "event_offsets": [
+                0,
+                24,
+                48
+              ],
+              "helper": 2823960,
+              "helper_invoke": 1253788,
+              "nested_flag_stack": 36,
+              "nested_invoke": 895456,
+              "receive_limit": 8192,
+              "replacement_excluded": false,
+              "sender": {
+                "control_min": 16,
+                "control_type": 2,
+                "multicast": true,
+                "port": 0,
+                "reject_errno": 5,
+                "uid_filter_verified": false
+              },
+              "socket": {
+                "effective_size_verified": false,
+                "groups": 4294967295,
+                "passcred_checked": false,
+                "protocol": 15,
+                "requested_bytes": 16777216
+              },
+              "unchanged_target": 499976
+            },
+            "release_call": 1228872,
+            "selected_calls": [
+              1508584,
+              1506160,
+              1250924,
+              1250968
+            ],
+            "targets_verified": false
+          },
           "read_error_log": 1212152,
           "reader": "ReadFdToString",
           "restart_request": true,
+          "restorecon_error_log": 1212664,
           "second_stage_exec": 1211224,
           "stage_calls": {
             "second_stage": [
@@ -177,6 +237,7 @@
           "oplus_usb_node_add": [],
           "oplus_usb_node_delete": []
         },
+        "ocp_name_blocks": [],
         "terms": [
           "input_current_now",
           "usb_in_imon",
@@ -197,7 +258,8 @@
           "vsense_ohm",
           "ibus_sense_resistor",
           "overcurrent_gpio"
-        ]
+        ],
+        "trace_registration_blocks": 0
       },
       "vendor_dlkm": {
         "blocks": 11919,
@@ -213,6 +275,10 @@
             5917
           ]
         },
+        "ocp_name_blocks": [
+          4321,
+          10684
+        ],
         "terms": [
           "input_current_now",
           "usb_in_imon",
@@ -233,7 +299,8 @@
           "vsense_ohm",
           "ibus_sense_resistor",
           "overcurrent_gpio"
-        ]
+        ],
+        "trace_registration_blocks": 43
       }
     },
     "matching_vendor_boot_modules": {
@@ -246,15 +313,22 @@
       "qcom_spmi_pmic.ko": "e95aaf8c63153986ed8f6e3c52c919ebd3b1eb976606fc0eaa806d78691151a8",
       "qcom_vadc_common.ko": "35cf58453ce734d1892208286b31eb2c58bc171981e05a4f201cb3d23e546485",
       "qti_glink_adc.ko": "c33921e80b21184bf7041ad11d4ca5038da22eeaa99a0b899a987b3d98004332",
+      "qti_ocp_notifier.ko": "22c65ba5eb8671503695e04dc50eff46bfc5037bfa1f3d7c7b9304163084fc7c",
       "spmi_pmic_arb.ko": "4ce68a7cbf17269ab6eaffdc77d811c6d42f14d35b08cc9753c499445613554c",
       "wcd_usbss_i2c.ko": "79ad85225a5b7f74e1dbef758c09cf7583bfd230979e184a09aa3f0ca14e6e0a"
     },
     "partition_sha256": "61d8e74ba22c32d668277611d0462e0fdf529e6cfe24219ae26b963e84338a1e",
     "pmic_monitor": {
+      "atomic_publication_verified": false,
+      "cached_state_pointer": true,
       "coherent_snapshot_verified": false,
       "conditional_regmap_update": true,
       "empty_count_reaches_device_check": true,
       "entry_bytes": 2,
+      "field_store_offsets": [
+        0,
+        2
+      ],
       "high_shift": 4,
       "independent_protection_verified": false,
       "low_mask": 7,
@@ -265,6 +339,7 @@
       "reread_per_entry": true,
       "sha256": "90b3d9edb089fe290b01bd2ee2e10a2fb740ae4ad1ecbca731efe451aa07cb86",
       "short_entry_errno": -22,
+      "state_stride": 4,
       "value": 1
     },
     "system_partition_sha256": "5c5093d4a0b86572fba5f8b15cdce05ca77bf395d945e95a080657bb3a18234b"

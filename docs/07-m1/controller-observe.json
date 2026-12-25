@@ -463,6 +463,12 @@
           "event31_state_gate": false,
           "expected_state": 3,
           "generation_verified": false,
+          "reset": {
+            "indirect_mask_verified": false,
+            "offset": 143368,
+            "opcode": 9,
+            "stride": 16384
+          },
           "reset_error_skips_mark_and_free": true,
           "residual_events_excluded": false,
           "restart_can_hide_stop_error": true,
@@ -835,6 +841,42 @@
       ],
       "zero_message_false_success": true
     },
+    "cell_writers": {
+      "gpu": "wr_thermal_flag",
+      "gpu_remove": 364,
+      "gpu_set": 464,
+      "live_write_verified": false,
+      "reboot": "restart_reason"
+    },
+    "device_write_sites": {
+      "amoled_ecm_disable": 1,
+      "amoled_ecm_enable": 15,
+      "haptics_boost_vreg_enable": 2,
+      "lra_calibration_store": 1,
+      "qpnp_lpg_pwm_set_output_type": 7,
+      "qpnp_lpg_pwm_src_enable": 5,
+      "qpnp_lpg_sdam_hw_init": 2,
+      "qpnp_lpg_set_lut_pattern": 1,
+      "qpnp_tri_led_set": 3,
+      "sdam_full_irq_handler": 3
+    },
+    "dispatch": {
+      "client_lifetime_verified": false,
+      "client_lock": 64,
+      "client_slot": 432,
+      "disconnect_drain_verified": false,
+      "invoke": 3020,
+      "offline_register_errno": -517,
+      "platform_flush": true,
+      "queue_head": 288,
+      "queue_lock": 176,
+      "registry": 40,
+      "remove_wait_verified": false,
+      "reuse_drain_verified": false,
+      "state_callback": 104,
+      "unlock": 2928,
+      "workqueue": 280
+    },
     "feedback": {
       "event_filters": {
         "dwc_dpdm_cb": 128,
@@ -843,6 +885,47 @@
       },
       "independent_discharge_feedback_verified": false,
       "inventory": {
+        "imported_calls": {
+          "nvmem_cell_write": {
+            "gpu_dump_skip_cdev": 1,
+            "oplus_chg_v2": 1,
+            "qcom_hv_haptics": 1,
+            "qcom_reboot_reason": 1,
+            "qpnp_amoled_regulator": 1
+          },
+          "nvmem_device_write": {
+            "leds_qti_tri_led": 3,
+            "pwm_qti_lpg": 15,
+            "qcom_hv_haptics": 3,
+            "qti_amoled_ecm": 19
+          },
+          "tracepoint_probe_register": {
+            "bwmon": 1,
+            "clk_qcom": 1,
+            "debug_regulator": 1,
+            "gic_intr_routing": 1,
+            "hung_task_enh": 2,
+            "icc_debug": 1,
+            "memlat": 2,
+            "minidump": 9,
+            "msm_show_epoch": 2,
+            "msm_show_resume_irq": 1,
+            "qcom_cpu_vendor_hooks": 3,
+            "qcom_dma_heaps": 1,
+            "qcom_lpm": 3,
+            "qcom_pmu_lib": 2,
+            "qcom_q6v5_pas": 1,
+            "rproc_qcom_common": 2,
+            "sched_walt": 11,
+            "snd_usb_audio_qmi": 1,
+            "thermal_pause": 1,
+            "ufs_qcom": 11
+          },
+          "tracepoint_probe_register_prio": {
+            "msm_show_resume_irq": 2,
+            "qcom_lpm": 2
+          }
+        },
         "modules": 374,
         "notifier_candidates": [
           "dwc3_msm",
@@ -882,10 +965,140 @@
           "sense_ratio",
           "sense_mohm",
           "sense-resistor"
-        ]
+        ],
+        "trace_events": {
+          "bwmon": [
+            "android_vh_jiffies_update"
+          ],
+          "clk_qcom": [
+            "suspend_resume"
+          ],
+          "debug_regulator": [
+            "suspend_resume"
+          ],
+          "gic_intr_routing": [
+            "irq_handler_entry"
+          ],
+          "hung_task_enh": [
+            "android_vh_check_uninterrupt_tasks",
+            "android_vh_check_uninterrupt_tasks_done"
+          ],
+          "icc_debug": [
+            "suspend_resume"
+          ],
+          "memlat": [
+            "android_vh_jiffies_update",
+            "android_vh_scheduler_tick"
+          ],
+          "minidump": [
+            "android_vh_cpufreq_fast_switch",
+            "android_vh_cpufreq_resolve_freq",
+            "android_vh_cpufreq_target",
+            "android_vh_ftrace_dump_buffer",
+            "android_vh_ftrace_format_check",
+            "android_vh_ftrace_oops_enter",
+            "android_vh_ftrace_oops_exit",
+            "android_vh_ftrace_size_check",
+            "android_vh_ipi_stop"
+          ],
+          "msm_show_epoch": [
+            "android_vh_show_resume_epoch_val",
+            "android_vh_show_suspend_epoch_val"
+          ],
+          "msm_show_resume_irq": [
+            "android_vh_cpuidle_psci_enter",
+            "android_vh_cpuidle_psci_exit",
+            "android_vh_gic_v3_suspend"
+          ],
+          "qcom_cpu_vendor_hooks": [
+            "android_vh_ipi_stop",
+            "android_vh_printk_hotplug",
+            "android_vh_timer_calc_index"
+          ],
+          "qcom_dma_heaps": [
+            "android_vh_ignore_dmabuf_vmap_bounds"
+          ],
+          "qcom_lpm": [
+            "android_vh_cpu_idle_enter",
+            "android_vh_cpu_idle_exit",
+            "ipi_entry",
+            "ipi_raise",
+            "suspend_resume"
+          ],
+          "qcom_pmu_lib": [
+            "android_vh_cpu_idle_enter",
+            "android_vh_cpu_idle_exit"
+          ],
+          "qcom_q6v5_pas": [
+            "android_vh_rproc_recovery_set"
+          ],
+          "rproc_qcom_common": [
+            "android_vh_rproc_recovery",
+            "android_vh_rproc_recovery_set"
+          ],
+          "sched_walt": [
+            "android_vh_alter_mutex_list_add",
+            "android_vh_binder_restore_priority",
+            "android_vh_binder_set_priority",
+            "android_vh_binder_wakeup_ilocked",
+            "android_vh_scheduler_tick",
+            "android_vh_scheduler_tick",
+            "android_vh_update_topology_flags_workfn",
+            "cpu_frequency_limits",
+            "sched_overutilized_tp",
+            "sched_switch",
+            "sched_switch"
+          ],
+          "snd_usb_audio_qmi": [
+            "android_vh_audio_usb_offload_connect"
+          ],
+          "thermal_pause": [
+            "android_vh_disable_thermal_cooling_stats"
+          ],
+          "ufs_qcom": [
+            "android_vh_ufs_check_int_errors",
+            "android_vh_ufs_compl_command",
+            "android_vh_ufs_compl_command",
+            "android_vh_ufs_compl_command",
+            "android_vh_ufs_prepare_command",
+            "android_vh_ufs_send_command",
+            "android_vh_ufs_send_command",
+            "android_vh_ufs_send_tm_command",
+            "android_vh_ufs_send_uic_command",
+            "android_vh_ufs_update_sdev",
+            "android_vh_ufs_update_sdev"
+          ]
+        }
       },
       "restart_checks_gpio": true,
       "usb_ocp_subscriber_verified": false
+    },
+    "ibus": {
+      "adsp_probe": 2107616,
+      "bcc_current": {
+        "field": "batt_current",
+        "input_verified": false,
+        "length_offset": 524,
+        "opcode": 65539,
+        "owner": 32778,
+        "payload_offset": 32
+      },
+      "consecutive": 3,
+      "selected_verified": false,
+      "slave_matches": [
+        "slave_vphy_sc8547",
+        "oplus,sc8547d"
+      ],
+      "slave_tables": [
+        97880,
+        103216
+      ],
+      "slots": [
+        56,
+        120
+      ],
+      "threshold_offset": 2244,
+      "units_verified": false
     },
     "independent_input_protection_verified": false,
     "load_permitted": false,
@@ -902,16 +1115,76 @@
       "compatible": "qcom,spmi-pmic",
       "extended_bus": true,
       "live_binding_verified": false,
-      "present_config": 6200
+      "present_config": 6200,
+      "static_lock": "spin_lock_irqsave"
     },
     "pps": {
+      "battery_selectors": 8,
       "direct_consumer_verified": false,
+      "dynamic_rmos_verified": false,
       "functions": [
         310,
         307,
         1007
       ],
       "input_callback": 651408,
+      "property_calls": 45,
+      "remote": {
+        "application_verified": false,
+        "cache_offsets": [
+          2904,
+          2900
+        ],
+        "completion_offset": 488,
+        "setter": 1001,
+        "soccp": [
+          768,
+          29,
+          30
+        ],
+        "standard": [
+          51,
+          34,
+          35
+        ],
+        "switch_args": [
+          5500,
+          800,
+          1000
+        ],
+        "verification": {
+          "cache_invalidation_verified": false,
+          "freshness_verified": false,
+          "generation_verified": false,
+          "link": {
+            "completion_offset": 488,
+            "direct_cache_store": false,
+            "down_return": 0,
+            "refresh_verified": false,
+            "reply_target": 1824132,
+            "retention_verified": false,
+            "state_offset": 776,
+            "up_opcode": 4,
+            "up_work": 792
+          },
+          "selector_reread": true,
+          "soccp": [
+            769,
+            37,
+            256,
+            148
+          ],
+          "standard": [
+            50,
+            42,
+            656,
+            168
+          ],
+          "timeout_errno": -110,
+          "timeout_ticks": 625
+        },
+        "verify_id": 1010
+      },
       "rmos_offsets": [
         2936,
         3644
@@ -928,12 +1201,14 @@
         8
       ],
       "long_read_opcode": 56,
+      "ocp_writer_verified": false,
       "read_offset": 412,
       "regmap_lock_slots": [
         48,
         56
       ],
-      "runtime_segmentation_verified": false
+      "runtime_segmentation_verified": false,
+      "write_offset": 632
     },
     "sense_name_candidates": {
       "base2.dtb": [],
@@ -976,16 +1251,30 @@
       "bypass_skips_drop": true,
       "drop_end_inclusive_delta": 1,
       "exports": {
+        "__devm_regmap_init": 9284500,
         "__devm_regmap_init_spmi_ext": 9322496,
+        "__devres_alloc_node": 9123644,
         "__i2c_transfer": 10936308,
         "__kmalloc": 3067444,
+        "__regmap_init": 9278920,
         "__tasklet_schedule": 735884,
+        "__tracepoint_rwmmio_post_write": 35388480,
+        "__tracepoint_rwmmio_write": 35388408,
         "_find_first_bit": 7067780,
+        "_raw_spin_lock_irqsave": 16631900,
+        "_raw_spin_unlock_irqrestore": 16632432,
         "cancel_delayed_work_sync": 848712,
         "dev_set_name": 9066164,
         "device_register": 9066288,
+        "device_release_driver": 9102608,
+        "devm_nvmem_cell_get": 12957820,
+        "devm_nvmem_cell_put": 12958048,
+        "devm_thermal_of_cooling_device_register": 11383840,
         "devm_thermal_of_zone_register": 11408320,
+        "devres_add": 9124096,
+        "devres_release": 9125320,
         "enable_irq": 1289424,
+        "for_each_kernel_tracepoint": 1907324,
         "free_irq": 1291044,
         "geni_se_rx_dma_prep": 8229116,
         "geni_se_rx_dma_unprep": 8229512,
@@ -1003,9 +1292,22 @@
         "irq_chip_retrigger_hierarchy": 1315904,
         "irq_to_desc": 1278584,
         "kfree": 3068616,
+        "kfree_const": 3001636,
         "kmemdup": 3002180,
+        "log_post_write_mmio": 7178888,
+        "log_write_mmio": 7178660,
         "memcpy": 16295968,
+        "module_put": 1488548,
+        "nvmem_add_cell_lookups": 12962016,
+        "nvmem_cell_get": 12957396,
+        "nvmem_cell_put": 12958152,
         "nvmem_cell_read": 12958228,
+        "nvmem_cell_write": 12958840,
+        "nvmem_del_cell_lookups": 12962200,
+        "nvmem_device_write": 12961576,
+        "of_nvmem_cell_get": 12956964,
+        "platform_bus_type": 34846824,
+        "put_device": 9066340,
         "regcache_mark_dirty": 9308136,
         "regcache_sync": 9305836,
         "regmap_bulk_read": 9299224,
@@ -1014,6 +1316,8 @@
         "regmap_update_bits_base": 9292580,
         "spmi_ext_register_read": 9788700,
         "spmi_ext_register_readl": 9788780,
+        "thermal_cdev_update": 11399012,
+        "thermal_cooling_device_unregister": 11384060,
         "thermal_of_zone_register": 11406084,
         "thermal_of_zone_unregister": 11405988,
         "thermal_zone_device_disable": 11379812,
@@ -1021,7 +1325,13 @@
         "thermal_zone_device_register_with_trips": 11384564,
         "thermal_zone_device_unregister": 11386632,
         "thermal_zone_device_update": 11380000,
-        "thermal_zone_get_zone_by_name": 11387192
+        "thermal_zone_get_zone_by_name": 11387192,
+        "thermal_zone_unbind_cooling_device": 11382732,
+        "trace_event_reg": 2030144,
+        "tracepoint_probe_register": 1905732,
+        "tracepoint_probe_register_prio": 1905556,
+        "tracepoint_probe_register_prio_may_exist": 1904356,
+        "tracepoint_probe_unregister": 1905896
       },
       "fallback": {
         "allocation_failure": -12,
@@ -1034,6 +1344,72 @@
       "iio_map_direct_sites_first_16_mib": [
         12737180
       ],
+      "lookup": {
+        "cooling_mutex": 976,
+        "cooling_release": 11384024,
+        "defer_errno": -517,
+        "handle_revocation_verified": false,
+        "head": 35152496,
+        "link_offset": 32,
+        "managed_release": 12957976,
+        "match": 12958112,
+        "platform_remove": 9118904,
+        "provider_count_offset": 932,
+        "quiescence_verified": false,
+        "release_observed": false,
+        "remove": 12962200,
+        "runtime_excluded": false,
+        "setter_callers": [
+          11399052,
+          11414628,
+          11416344
+        ],
+        "stride": 48
+      },
+      "mmio": {
+        "acquire": 2026752,
+        "attach_errors": [
+          2031372,
+          2051132
+        ],
+        "callback_offset": 64,
+        "callback_stride": 24,
+        "callers": [
+          2031160,
+          2031336,
+          2051004,
+          2051520
+        ],
+        "counter_repair_verified": false,
+        "event_class": 35318536,
+        "file_masks": [
+          2,
+          4
+        ],
+        "live_hooks_excluded": false,
+        "probes": [
+          7177076,
+          7177292
+        ],
+        "raw_args": 5,
+        "reg_callback": 2030144,
+        "registration_sites": [
+          2026876,
+          2026904,
+          2026932
+        ],
+        "registration_verified": false,
+        "rollback_verified": false,
+        "scheduler_counts": [
+          35867912,
+          35867916
+        ],
+        "scheduler_hooks": [
+          "sched_switch",
+          "sched_wakeup_new",
+          "sched_wakeup"
+        ]
+      },
       "nonzero_skips_parse": true,
       "nonzero_stops_read_modify_write": true,
       "runtime_iio_mapping_verified": false,
