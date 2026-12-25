@@ -1275,6 +1275,138 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_aicl_selector_does_not_establish_a_new_result(self):
+        replay = self.hal().replay_aicl_sequence
+        for selector in range(3):
+            args = dict(selector=selector, control=0xff, result=bytes((1, 100, 255)))
+            early = replay(**args, statuses=(1,))
+            self.assertEqual(early['control_word'], 0xf8 | (1 << selector))
+            self.assertFalse(early['observed_rise'] or early['reset_verified'])
+            self.assertEqual(early['decoded_words'], (50, 5000, 12750))
+            edge = replay(**args, statuses=(3, 2, 3))
+            self.assertTrue(edge['observed_rise'])
+            self.assertFalse(edge['freshness_verified'] or edge['release_allowed'])
+            failed = replay(**args, statuses=(0, None, 1), result_status=512)
+            self.assertFalse(failed['observed_rise'])
+            self.assertIsNone(failed['decoded_words'])
+            self.assertEqual(failed['local_words'], early['local_words'])
+        for change in (dict(control=True), dict(selector=3), dict(statuses=(False,)),
+                       dict(result=bytes(2)), dict(result_status=-1)):
+            with self.assertRaises(ValueError):
+                replay(**{**args, 'statuses': (1,), **change})
+
+    def test_adc_last_status_can_hide_a_missing_child(self):
+        attach = self.hal().replay_adc_attach_pass
+        good = (0, True, None)
+        self.assertTrue(attach((good,)*5)['complete'])
+        for child in range(5):
+            rows = [good]*5
+            rows[child] = (-83, False, None)
+            row = attach(tuple(rows))
+            self.assertEqual(row['failed'], (child,))
+            self.assertNotIn(child, row['enabled'])
+            self.assertEqual(row['ready_store'], child != 4)
+            self.assertEqual(row['final_status'], -83 if child == 4 else 0)
+            self.assertFalse(row['complete'] or row['release_allowed'])
+        row = attach((good,)*4 + ((-1, True, None),))
+        self.assertEqual(row['final_status'], 0)
+        self.assertNotIn(4, row['enabled'])
+        self.assertIn(4, row['retained'])
+        for slot in (36, 44, 60):
+            row = attach((good, (0, True, slot)) + (good,)*3)
+            self.assertEqual(row['stopped'], (1, slot))
+            self.assertEqual(row['retained'], (0, 1))
+            self.assertFalse(row['ready_store'] or row['callback_drain_verified'])
+        for bad in ((good,)*4, ((False, True, None),)*5, ((0, False, 36),)*5):
+            with self.assertRaises(ValueError):
+                attach(bad)
+
+    def test_adc_dispatch_return_precedes_parent_cleanup(self):
+        replay = self.hal().replay_adc_retirement
+        start = (('attach', 1), ('dispatch', 7), ('dispatch', 8), ('detach', 1))
+        returned = start + (('return', 7), ('attach', 2), ('return', 8))
+        state = replay(returned)
+        self.assertEqual((state['in_flight'], state['awaiting_cleanup']), (0, 2))
+        self.assertFalse(state['host_drained'])
+        partial = returned + (('cleanup', 8),)
+        self.assertFalse(replay(partial)['host_drained'])
+        drained = replay(partial + (('cleanup', 7),))
+        self.assertTrue(drained['host_drained'])
+        self.assertFalse(drained['firmware_drain_verified'] or drained['release_allowed'])
+        for bad in (start + (('cleanup', 7),), partial + (('cleanup', 8),)):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
+    def test_iwls_poll_timeout_and_error_can_both_continue(self):
+        replay = self.hal().replay_iwls_poll
+        timeout = replay(((0, 2),)*20)
+        self.assertTrue(timeout['timeout_path'] and timeout['continues'])
+        self.assertEqual(timeout['combined_status'], 0)
+        failed = replay(((0, 0), (512, 3)))
+        self.assertTrue(failed['observed_bit'] and failed['continues'])
+        self.assertFalse(failed['clean_observation'])
+        clean = replay(((0, 0),)*19 + ((0, 1),))
+        self.assertTrue(clean['clean_observation'])
+        for row in (timeout, failed, clean, replay(((0, 1),), trigger_status=1)):
+            self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+        for bad in (((0, 0),), ((0, 1), (0, 0)), ((0, 0),)*21, ((False, 1),), ((0, 256),)):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
+    def test_iwls_direct_setter_and_equal_vote_use_different_state(self):
+        replay = self.hal().replay_iwls_startup
+        args = dict(published=800, node1=500, write_status=0, trigger_status=0,
+                    read_status=0, raw=20, node1_after=750)
+        row = replay(**args)
+        self.assertEqual((row['write_argument'], row['trigger_argument'], row['result_argument']),
+                         (0x2a52, 0x2c50, 0x2707))
+        self.assertEqual((row['result_ma'], row['clamped_local'], row['node4_argument']),
+                         (1000, 500, 750))
+        self.assertEqual(row['repeated_vote']['published'], 800)
+        self.assertEqual(row['repeated_vote']['callbacks'], 0)
+        self.assertFalse(row['freshness_verified'] or row['independent_protection_verified']
+                         or row['release_allowed'])
+        for value in (0, 100):
+            sample = replay(**{**args, 'raw': value})
+            self.assertEqual(sample['result_ma'], value * 50)
+
+    def test_iwls_failed_read_retains_log_zero_but_not_sample(self):
+        replay = self.hal().replay_iwls_startup
+        args = dict(published=100, node1=1500, write_status=1, trigger_status=2, node1_after=500)
+        for status, raw, expected in ((512, None, 512), (0, 101, 514)):
+            row = replay(**args, read_status=status, raw=raw)
+            self.assertEqual(row['result_status'], expected)
+            self.assertIsNone(row['result_ma'])
+            self.assertEqual((row['log_value'], row['combined_status'], row['return_status']),
+                             (0, expected | 3, 0))
+        for status, raw in ((0, None), (1, 0), (False, 1), (0, True), (0, 256)):
+            with self.assertRaises(ValueError):
+                replay(**args, read_status=status, raw=raw)
+
+    def test_child_directory_and_return_lock_are_independent(self):
+        replay = self.hal().replay_adc_return
+        events = (('attach', 1), ('dispatch', 9), ('detach', 1))
+        for child in range(5):
+            for notification, pc, action in (('request', 0x1b20c, 'recycle_request'),
+                                             ('listener', 0x1b39c, 'continue_listeners')):
+                for lock in ('held', 'live', 'removed', 'replaced'):
+                    row = replay(events, child=child, notification=notification, list_state=lock)
+                    self.assertEqual(row['table'], 0x259ae8 if child == 4 else 0x259a9c)
+                    self.assertEqual(row['driver_callback'], 0x6001d09c if child == 4 else 0x6001c574)
+                    self.assertEqual(row['reacquire_site'], pc)
+                    self.assertEqual(row['after_lock'], action if lock == 'live' else None)
+                    self.assertEqual(row['waiting'], lock == 'held')
+                    self.assertEqual(row['stale_list'], lock in ('removed', 'replaced'))
+                    self.assertFalse(row['safe_to_destroy'] or row['firmware_drain_verified']
+                                     or row['release_allowed'] or row['live_binding_verified'])
+        early = replay(events, child=1, notification='listener', list_state='live',
+                       storage_live=False)
+        self.assertFalse(early['stale_list'] or early['safe_to_destroy'])
+        self.assertIsNone(early['after_lock'])
+        for child, lock in ((True, 'live'), (-1, 'held'), (5, 'live'), (2, 'unknown')):
+            with self.assertRaises(ValueError):
+                replay(events, child=child, notification='request', list_state=lock)
+
     def test_iwls_masked_error_and_equal_vote_skip(self):
         vote = self.hal().replay_iwls_vote
         failed = vote(100, 750, write_status=512)

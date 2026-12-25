@@ -372,8 +372,8 @@ def remote_current(image):
             (0x6001ab30, 0x6001ab40, 1, 280), 'ADC driver callbacks and device stride')
     for base, methods in ((0x259a4c, {4: 0x1a4c8, 8: 0x1a4fc, 12: 0x1a53c,
                                     40: 0x1a5e0, 44: 0x1a5f8, 56: 0x1a640, 64: 0x1a674}),
-                          (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc}),
-                          (0x259ae8, {4: 0x1a9e8, 8: 0x1a9f8, 12: 0x1aa0c})):
+                          (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 24: 0x1a80c, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc}),
+                          (0x259ae8, {4: 0x1a9e8, 8: 0x1a9f8, 12: 0x1aa0c, 24: 0x1aa38})):
         for offset, target in methods.items():
             require(struct.unpack_from('<I', segment, base+offset)[0] == 0x60000000+target,
                     'ADC method dispatch')
@@ -426,6 +426,32 @@ def remote_current(image):
         require(struct.unpack_from('<I', tables, main+60)[0] == 0x60000000+method and
                 struct.unpack_from('<I', tables, indexed+28)[0] == 0x60000000+slot and
                 struct.unpack_from('<I', tables, indexed+60)[0] == 0x600fa8a0, 'QBG model slots')
+    for model, trigger, control, read, result in (
+            (50, 0xf2f00, 0x81d8, 0xe1fe0, 0x7778),
+            (71, 0xf2f60, 0x8274, 0xe200c, 0x77e8),
+            (76, 0xf2f70, 0x8310, 0xe208c, 0x7858),
+            (89, 0xf2f70, 0x8310, 0xe20bc, 0x78c8)):
+        for base, target in ((0x295328, trigger), (0x294114, read)):
+            require(struct.unpack_from('<I', segment, base+4*(model-32))[0] == 0x60000000+target,
+                    'alternate PMIC model dispatch')
+        for copy, delta in ((tables, 0), (retained[6], -0xe58)):
+            for offset, target in ((control+56, 0xf12c0), (control+64, 0xf13f0), (result+48, 0xe03b0)):
+                require(struct.unpack_from('<I', copy, offset+delta)[0] == 0x60000000+target,
+                        'alternate PMIC trigger, status and result methods')
+    # Join the virtual child array to both the property and driver directories.
+    for child, name in enumerate((b'/vadc/pmk8550', b'/vadc/pm8550b', b'/vadc/smb1398_1',
+                                  b'/vadc/smb1398_2', b'DALDEVICEID_VADCTM')):
+        key, queue = struct.unpack_from('<II', segment, 0x255300+8*child)
+        prop, name_hash = struct.unpack_from('<II', segment, 0x2572b8+24*child)
+        descriptor, attach = ((0x259a34, 0x1a6d8) if child < 4 else (0x259a40, 0x1a918))
+        require(key == prop and queue == 0 and segment.startswith(name+b'\0', key-0x60000000)
+                and struct.unpack_from('<4I', tables, 0x1670+24*child) ==
+                (key, name_hash, 0, 0x60000000+descriptor)
+                and struct.unpack_from('<I', segment, descriptor)[0] == 0x60000000+attach,
+                'ADC physical child attachment')
+    require(struct.unpack_from('<6I', tables, 0x9f80) == (0x2707, 0, 50, 100, 0, 0)
+            and segment.startswith(b'Info: %s: mcp_cv_wls_sub_startup_main: aicl_results_ma=%d', 0x2c2ba9),
+            'wireless AICL result descriptor and log')
     require(struct.unpack_from('<4I', tables, 0x45b0) == (0x6001d098, 0x6001d09c, 1, 0x568),
             'alternate ADC driver callbacks and device layout')
     require(struct.unpack_from('<6I', tables, 0x9f38) == (0x2a52, 0, 50, 100, 0, 0)
@@ -836,6 +862,41 @@ def remote_current(image):
         (0xaaef0, 0xaaf04, '058b052888be1a9477730854ef09d5a147e2cdb8c99a7f9bcec4099e144f2096'),
         # Final reset stores.
         (0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+        # Other AICL result consumers and the separate 20-sample completion loop.
+        (0x1a4840, 0x1a4bd8, '09299b87169569ea8654faf10a92c7e5281c8ccf960f573264b5d63839451a6a'),
+        (0x1b80f0, 0x1b84e8, '98da605f4700fded894b534c99d200b94b6a6a9831ef7f0d4beac0317d28cc33'),
+        (0x1f6eb0, 0x1f6f20, 'c016886278251c201de143f1474eeeb5baa4929f3250d6ebabd508f2c0c734b2'),
+        (0x1ed6c0, 0x1ed730, 'd7a502819adfc9de8c85ed3d1f7f038296ee5c9abafb8a199e2fe50639f9bdfe'),
+        (0xc0fa0, 0xc0fb8, '25c1f7399cf9293842accb1df430acc853e8bbdfc61b77d19b77fe6e596d98be'),
+        # Wireless sub startup, shared device selector, AICL trigger and result.
+        (0x1b4490, 0x1b44c8, '2e9c3055199539dbaa102b9e91814e322e494dd9d55d5788eee71839f0f38caf'),
+        (0x1b5420, 0x1b599c, '23dafa2ee9106abec178ec7ce9d0524325262627dae06319c7205bd24cad5269'),
+        (0x1ef340, 0x1ef3b8, 'd9c9a484a8eeb6fb341a0480a8d45d21f8c2e28e200c5b106ed7313a90aa4dfc'),
+        (0x1c1a10, 0x1c1a8c, '6efc820920236b864cf7ea7685c2877a417d3c7bc14bffd66dbb17b6f8b35a60'),
+        (0x1ed650, 0x1ed6b8, '571d9c9f354139d1bfdc18df0b439e064bf81ebfb86d1876b611be5da4d247ad'),
+        (0x1ed730, 0x1ed790, '5e46ca74c72928c9d785dac7e4aa1aedc07e1e5bc8ef0b4658b703ba885f05c1'),
+        (0x1f6e80, 0x1f6ea4, 'a82818ef5674b619afa3eba9f4916e3936f1ec24e71e7b2b4da6b0d032ae8873'),
+        (0x1f6f20, 0x1f6f40, '2e50afc4476836f273b08375c72c9c15da01e226f791b11feb4220cb775cdbf4'),
+        (0x8e4b0, 0x8e5c8, '36ce9bbc92631bc11a3fb57738f48b589bbd02e45a5265feedc1370914e6d3c4'),
+        # Peripheral startup error propagation above the 25-row iterator.
+        (0x2b0fc, 0x2b118, '04c97d852f8cfbd2f41b9005753550f542a52405bc3f0cc1eae52c0567dc5bb8'),
+        (0x2b2cc, 0x2b3e0, '0677ba98a299252abd2050b186185f9d9df9d12398cbbea70f777cbe04b3e206'),
+        (0xc1120, 0xc1130, '0a85e26d49d6967dbac4262957dcb748794c06ecad5aec26ad4feb6354025215'),
+        # Alternate request mask, status check and three-byte result read.
+        (0xf2eb8, 0xf308c, 'a11e32c2447e6334610369c3af43203a3c79a2d828c6ec57f88c468652ff054e'),
+        (0xe1f48, 0xe21d4, '7b21eec947955b987342d613918a0da6150f590be9526a4e3154b37b9c362e66'),
+        (0xf12c0, 0xf1360, 'f42cc70ff8268b73936cfef73342e8caf58f09616690dadeda4762a2ec60665f'),
+        (0xf13f0, 0xf14ac, 'a25cf7d15b8b3eb71cafe5ddc5f3ed7a0b08ba4851ee171f5ec16720c3bc8d1d'),
+        (0xe03b0, 0xe0478, '142ecd1a664d17f8be52c45858fabf9932880cfbf1066ddc2cd35a00f8b5ab49'),
+        (0xa7f30, 0xa8450, 'b4292a5599102eafeb376ccced53494433a317edf1cbcc3cfda853ac7d07d8f9'),
+        (0x1f6fc0, 0x1f6fe0, '9e95d833b1d1809f7587faf98a29421844a34aa5476f6bb9ab47985cf4b67c0d'),
+        (0x1a48b4, 0x1a4934, '737efac9aab5342f67957b3f8942e3a6a501af014f7bb655ef75b2d5ab9ac84b'),
+        # Child version negotiation and error paths before the next attach.
+        (0xba58, 0xbb08, '33470d932354878de94604ce13d3e20c7eb05a275dbf9b9169ddd0930db35111'),
+        (0x1a810, 0x1a820, '85b258c055d8ce98d41a305b9871b913d72be80a681e0053c06cc000d05383b4'),
+        (0x1aa38, 0x1aa4c, '9934bc92d1fcaea952e264abe79656b0dfe42e800c6edeac8cbe514654144f10'),
+        # Nearby copy helpers use a separate scratch allocation.
+        (0xfdea0, 0xfe308, '0e96791c9a3449b81adfb7749706d290148397ba58ac63ef694b20e3bb6011cd'),
         # Alternate ADC child attach, no-op removal and driver release.
         (0x1a918, 0x1aa20, '11df673939eda52731fbc0c6cf96fb39bcf1e8340d0a3df8ab0e88256dd91f0d'),
         (0x1d098, 0x1d0a0, '5e65920c6520068a83c5bfb33e42094471bfac2af7e930c3df0f1db6b840ccca'),

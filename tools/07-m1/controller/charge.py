@@ -489,6 +489,44 @@ def transport_trace(driver, code):
 
 def check_dc_consumers(data, code, probe, rx):
     """Pin the two direct wireless readers and the shared opcode 52 completion."""
+    # These buffer APIs accept dynamic arguments, but not a caller-selected opcode.
+    for name, low in (('oplus_get_pps_info_from_adsp', 4), ('oplus_get_bcc_parameters_from_adsp', 3)):
+        check_sequence(function_body(code, name), f'mov x9, #0x{low} ', 'mov x8, #0x800a ',
+                       'movk x9, #0x1, lsl #16', 'movk x9, #0x200, lsl #32',
+                       'stp x8, x9, [sp, #8]', 'mov w2, #0x10 ', 'CALL26 pmic_glink_write')
+    check_sequence(function_body(code, 'oem_read_buffer'), 'mov x9, #0x800a ',
+                   'mov x8, #0x10000 ', 'movk x8, #0x200, lsl #32', 'stp x9, x8, [sp, #8]',
+                   'mov w2, #0x10 ', 'CALL26 pmic_glink_write')
+    check_sequence(function_body(code, 'ap_set_message_id'), 'mov x9, #0x800a ',
+                   'mov w8, #0x6 ', 'movk w8, #0x1, lsl #16', 'stp w8, w1, [sp, #12]',
+                   'str w2, [sp, #20]', 'mov w2, #0x14 ', 'CALL26 pmic_glink_write')
+    check_sequence(function_body(code, 'oplus_ap_write_buffer'), 'add x24, sp, #0x4',
+                   'mov x8, #0x800a ', 'add x0, x24, #0x10', 'mov w8, #0x8 ',
+                   'movk w8, #0x1, lsl #16', 'stp w8, w20, [sp, #12]', 'CALL26 memcpy',
+                   'mov w2, #0x214 ', 'CALL26 pmic_glink_write')
+    # Property 8 is not globally unique. Normalize embedded work/class
+    # pointers before attributing an opcode to a property.
+    check_sequence(probe, 'movk x8, #0x301, lsl #32', 'str x8, [x0, #264]',
+                   'movk x8, #0x30, lsl #32', 'str x8, [x19, #616]')
+    check_sequence(function_body(code, 'oplus_plugin_irq_work'),
+                   'mov x19, x0', 'sub x20, x0, #0xa20', 'ldrb w8, [x19, #3223]',
+                   'cmp w8, #0x1', 'b.ne 1bb2f0 ', 'mov x8, #0x800000000 ',
+                   'sub x9, x19, #0x914', 'b 1bb2f8 ', 'mov x8, #0xd00000000 ',
+                   'sub x9, x19, #0x784', 'stur x8, [sp, #12]', 'ldr w9, [x9]',
+                   'mov x0, x20', 'str w9, [sp, #8]', '<battery_chg_write>')
+    check_sequence(function_body(code, 'oplus_chg_8350_get_charger_type'),
+                   'ldr w10, [x19, #268]', 'mov x8, #0x800000000 ', 'stur x8, [sp, #12]',
+                   'str w10, [sp, #8]', 'b 1c3218 ', 'mov x8, #0xd00000000 ',
+                   'ldr w8, [x19, #668]', 'str w8, [sp, #8]', '<battery_chg_write>')
+    check_sequence(function_body(code, 'moisture_detection_en_show'),
+                   'mov x9, #0x800000000 ', 'stur x9, [sp, #12]', 'ldr w9, [x0, #388]',
+                   'sub x0, x0, #0x118', 'str w9, [sp, #8]', '<battery_chg_write>')
+    check_sequence(function_body(code, 'moisture_detection_en_store'),
+                   'mov x8, #0x800000000 ', 'stur x8, [sp, #28]', 'ldr w8, [x20, #392]',
+                   'sub x0, x20, #0x118', 'str w8, [sp, #24]', '<battery_chg_write>')
+    check_sequence(function_body(code, 'qti_battery_charger_get_prop'),
+                   'cbz w1, 1b65d4 ', 'ldr w10, [x19, #620]', 'mov x8, #0x1500000000 ',
+                   'stur x8, [sp, #12]', 'str w10, [sp, #8]', '<battery_chg_write>')
     # The class pointer is embedded at +280. The callback uses relative
     # offsets 436 and 424 to reach the same DC opcode and cache.
     check_sequence(probe, 'add x0, x19, #0x118', 'ADD_ABS_LO12_NC .data+0x16780 ',

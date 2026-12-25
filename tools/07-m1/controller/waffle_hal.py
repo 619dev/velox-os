@@ -1473,6 +1473,7 @@ class WaffleHal:
         generation = 0
         registered = False
         pending = {}
+        returned = set()
         seen = set()
         outcomes = []
         for event in events:
@@ -1487,12 +1488,19 @@ class WaffleHal:
             elif action == 'detach' and registered and token == generation:
                 registered = False
             elif action == 'return' and token in pending:
+                # Notification return still precedes list lock acquisition,
+                # request recycling or the remainder of listener iteration.
                 source = pending.pop(token)
+                returned.add(token)
                 action = 'current' if registered and source == generation else 'discarded'
+            elif action == 'cleanup' and token in returned:
+                # Explicit host observation only, never inferred from detach.
+                returned.remove(token)
             else:
                 raise ValueError('out-of-order ADC lifecycle')
             outcomes.append(action)
         return dict(outcomes=outcomes, in_flight=len(pending), registered=registered,
+                    awaiting_cleanup=len(returned), host_drained=not pending and not returned,
                     firmware_drain_verified=False, release_allowed=False)
 
     @classmethod
@@ -1957,6 +1965,129 @@ class WaffleHal:
                     release_allowed=False)
 
     @staticmethod
+    def replay_aicl_sequence(selector, *, control, statuses, result, result_status=0):
+        """Synthetic alternate PMIC methods, assuming the trigger write returns success.
+
+        Each successful poll supplies the full byte at 0x2c06. None models a
+        failed read. The three local result bytes are explicit even on error.
+        No ordering between the status bit and result latch is established.
+        """
+        if (type(selector) is not int or not 0 <= selector <= 2
+                or type(control) is not int or not 0 <= control <= 255
+                or type(statuses) is not tuple or not statuses
+                or any(x is not None and (type(x) is not int or not 0 <= x <= 255)
+                       for x in statuses)
+                or type(result) is not bytes or len(result) != 3
+                or type(result_status) is not int or not 0 <= result_status <= 65535):
+            raise ValueError('invalid alternate AICL trace')
+        # +56 replaces all three selector bits. +64 tests only bit zero.
+        bits = tuple(None if x is None else x & 1 for x in statuses)
+        edge = any(pair == (0, 1) for pair in zip(bits, bits[1:]))
+        local = tuple(x * 50 for x in result)
+        return dict(control_word=(control & 0xf8) | (1 << selector), bits=bits,
+                    observed_rise=edge, local_words=local,
+                    decoded_words=None if result_status else local,
+                    reset_verified=False, freshness_verified=False,
+                    independent_protection_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_attach_pass(children):
+        """Five (attach status, handle present, post-attach error slot) rows.
+
+        A nonzero status with a retained handle models +24 failure. Assume
+        diagnostics return and successful allocation for all visited children.
+        """
+        if type(children) is not tuple or len(children) != 5:
+            raise ValueError('invalid ADC child array')
+        for row in children:
+            if (type(row) is not tuple or len(row) != 3 or type(row[0]) is not int
+                    or not -(1 << 31) <= row[0] < 1 << 31 or type(row[1]) is not bool
+                    or (row[2] is not None and (type(row[2]) is not int
+                        or row[2] not in (36, 44, 60) or not row[1]))):
+                raise ValueError('invalid ADC child trace')
+        active, retained, failed = [], [], []
+        stopped = None
+        for index, (status, present, slot) in enumerate(children):
+            # 0x1aeb0 overwrites r17 on each iteration. A missing child may
+            # therefore be hidden by the following successful attachment.
+            if status or not present:
+                failed.append(index)
+            else:
+                active.append(index)
+            if not present:
+                continue
+            retained.append(index)
+            if slot is not None:
+                stopped = (index, slot)
+                break
+            status = 0  # 0x1af28, after +36 and +44 succeeded
+        # A failed method has its own nonzero code, absent from this trace.
+        return dict(enabled=tuple(active), retained=tuple(retained), failed=tuple(failed),
+                    stopped=stopped, final_status=status if stopped is None else None,
+                    ready_store=stopped is None and status == 0,
+                    complete=not failed and stopped is None,
+                    callback_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_iwls_poll(samples, *, trigger_status=0):
+        """Separate enter_qph2_chg loop. Each tuple is (status, local byte).
+
+        Bytes on failed reads are explicit test inputs, not valid measurements.
+        No generation or initial clear of the hardware bit is assumed.
+        """
+        if (type(samples) is not tuple or not 1 <= len(samples) <= 20
+                or type(trigger_status) is not int or not 0 <= trigger_status <= 65535):
+            raise ValueError('invalid wireless AICL poll')
+        combined = trigger_status
+        done = False
+        for sample in samples:
+            if (done or type(sample) is not tuple or len(sample) != 2
+                    or any(type(v) is not int for v in sample)
+                    or not 0 <= sample[0] <= 65535 or not 0 <= sample[1] <= 255):
+                raise ValueError('invalid wireless AICL sample')
+            status, local = sample
+            combined |= status
+            # +76 writes the low bit even when its bus read returned an error.
+            done = bool(local & 1)
+        if not done and len(samples) < 20:
+            raise ValueError('incomplete wireless AICL poll')
+        return dict(status_argument=0x2c06, attempts=len(samples), combined_status=combined,
+                    observed_bit=done, timeout_path=not done, continues=True,
+                    clean_observation=done and combined == 0,
+                    freshness_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_iwls_startup(cls, *, published, node1, write_status, trigger_status,
+                            read_status, raw, node1_after):
+        """Event 21 with the wireless sub flag held true and the device 7 object.
+
+        The direct setter bypasses iwls_tot. Model a subsequent equal vote
+        with no intervening update to the vote record, not to the hardware.
+        """
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff
+                for x in (published, node1, node1_after))
+                or any(type(x) is not int or not 0 <= x <= 65535
+                       for x in (write_status, trigger_status, read_status))
+                or (read_status != 0 and raw is not None)
+                or (read_status == 0 and (type(raw) is not int or not 0 <= raw <= 255))):
+            raise ValueError('invalid wireless startup trace')
+        # 0x1ecfb0 returns without updating the zero-initialized local on error.
+        result_status = read_status or (514 if raw > 100 else 0)
+        local = 0 if result_status else raw * 50
+        combined = write_status | trigger_status | result_status
+        # The limit used by the node 4 update is a second node 1 lookup.
+        # The clamped local and the accumulated status do not feed this call.
+        return dict(write_argument=0x2a52, requested=node1, trigger_argument=0x2c50,
+                    result_argument=0x2707, result_status=result_status,
+                    log_value=local, clamped_local=min(local, node1),
+                    result_ma=None if result_status else local,
+                    combined_status=combined, node4_argument=node1_after, return_status=0,
+                    repeated_vote=cls.replay_iwls_vote(published, published),
+                    freshness_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
     def replay_wireless_icl(function, *, argument, mode=0):
         """Synthetic physical buck dispatch. Never serialize a write request."""
         if (type(function) is not int or function not in (235, 236)
@@ -2292,14 +2423,43 @@ class WaffleHal:
                     cross_thread_exclusion_verified=False, release_allowed=False)
 
     @classmethod
+    def replay_adc_return(cls, events, *, child, notification, list_state, driver_refs=1,
+                          storage_live=True):
+        """One returning notification after a synthetic last child detach.
+
+        The child directory establishes a method table only. The parent list
+        lock can change independently while notification delivery is unlocked.
+        """
+        names = ('/vadc/pmk8550', '/vadc/pm8550b', '/vadc/smb1398_1',
+                 '/vadc/smb1398_2', 'DALDEVICEID_VADCTM')
+        if (type(child) is not int or not 0 <= child < len(names) or type(storage_live) is not bool
+                or list_state not in ('live', 'held', 'removed', 'replaced')):
+            raise ValueError('invalid ADC child or list state')
+        table = 0x259ae8 if child == 4 else 0x259a9c
+        state = cls.replay_adc_notify_detach(events, notification=notification,
+                                            client_refs=1, device_refs=1, driver_refs=driver_refs,
+                                            driver_active=True, table=table)
+        # Do not follow a stale pointer or assume a contended lock was acquired.
+        # Parent +264 can disappear before +216. Lock identity alone is
+        # insufficient to validate the channel or request pool on return.
+        resumed = list_state == 'live' and storage_live
+        request = notification == 'request'
+        return dict(state, child_name=names[child], table=table, live_binding_verified=False,
+                    reacquire_site=0x1b20c if request else 0x1b39c,
+                    after_lock=('recycle_request' if request else 'continue_listeners')
+                               if resumed else None,
+                    storage_live=storage_live, waiting=list_state == 'held',
+                    stale_list=list_state in ('removed', 'replaced'))
+
+    @classmethod
     def replay_adc_notify_detach(cls, events, *, notification, client_refs, device_refs,
-                                 driver_refs, driver_active):
+                                 driver_refs, driver_active, table=0x259a9c):
         """Retire during a synthetic unlocked notification on a single ADC queue."""
         if notification not in ('request', 'listener'):
             raise ValueError('invalid ADC notification')
         state = cls.replay_physical_adc_detach(events, client_refs=client_refs,
                                               device_refs=device_refs, driver_refs=driver_refs,
-                                              driver_active=driver_active)
+                                              driver_active=driver_active, table=table)
         if state['in_flight'] != 1 or state['outcomes'] != ['attach', 'dispatch', 'detach']:
             raise ValueError('expected one pending dispatch')
         # 1b200 takes the list lock after notification. 1b398 reacquires it.
