@@ -1965,11 +1965,13 @@ class WaffleHal:
                     release_allowed=False)
 
     @staticmethod
-    def replay_aicl_sequence(selector, *, control, statuses, result, result_status=0):
+    def replay_aicl_sequence(selector, *, control, statuses, result, result_status=0,
+                             observed_length=3):
         """Synthetic alternate PMIC methods, assuming the trigger write returns success.
 
         Each successful poll supplies the full byte at 0x2c06. None models a
-        failed read. The three local result bytes are explicit even on error.
+        failed read. The local bytes include any unfilled buffer tail. The
+        observed length comes from the harness, never from an inferred ABI.
         No ordering between the status bit and result latch is established.
         """
         if (type(selector) is not int or not 0 <= selector <= 2
@@ -1978,6 +1980,7 @@ class WaffleHal:
                 or any(x is not None and (type(x) is not int or not 0 <= x <= 255)
                        for x in statuses)
                 or type(result) is not bytes or len(result) != 3
+                or type(observed_length) is not int or not 0 <= observed_length <= 3
                 or type(result_status) is not int or not 0 <= result_status <= 65535):
             raise ValueError('invalid alternate AICL trace')
         # +56 replaces all three selector bits. +64 tests only bit zero.
@@ -1986,9 +1989,166 @@ class WaffleHal:
         local = tuple(x * 50 for x in result)
         return dict(control_word=(control & 0xf8) | (1 << selector), bits=bits,
                     observed_rise=edge, local_words=local,
-                    decoded_words=None if result_status else local,
+                    decoded_words=local if not result_status and observed_length == 3 else None,
                     reset_verified=False, freshness_verified=False,
                     independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adc_fallback(cls, events, *, service, allocated=False, remote=None, close=None):
+        """Host trace after -82. Remote is the signed result of operation 133.
+
+        Only the successful path publishes the 20-byte proxy. Closing it is
+        independent of returning from callbacks that still need parent storage.
+        """
+        if (type(service) is not int or not -(1 << 31) <= service < (1 << 31)
+                or type(allocated) is not bool or (allocated and service <= 0)
+                or allocated != (remote is not None)
+                or any(v is not None and (type(v) is not int or not -(1 << 31) <= v < (1 << 31))
+                       for v in (remote, close))):
+            raise ValueError('invalid ADC fallback')
+        published = allocated and remote >= 0
+        if close is not None and not published:
+            raise ValueError('unpublished ADC proxy')
+        state = cls.replay_adc_retirement(events)
+        # 0xbbb8 returns the inner status, but 0xb794 sets the outer return
+        # register to zero before calling it. Neither is a notification fence.
+        return dict(state, attach_status=0 if published else remote if allocated else -1,
+                    published=published, proxy_live=published and close is None,
+                    free_called=allocated and (not published or close is not None),
+                    inner_close=close, outer_close=0 if close is not None else None,
+                    remote_release_verified=False)
+
+    @classmethod
+    def replay_adc_service(cls, events, *, registration, service, remote, close, release=None):
+        """Server and client observations are separate. A close can precede release.
+
+        release is a synthetic (reference count, +12 status or None, +4 status)
+        for an ordinary non-null local device, observed in the server callback.
+        """
+        if type(registration) is not int or not -(1 << 31) <= registration < (1 << 31):
+            raise ValueError('invalid DAL registration result')
+        state = cls.replay_adc_fallback(events, service=service, allocated=remote is not None,
+                                        remote=remote, close=close)
+        if release is not None:
+            if (not state['published'] or close is None or type(release) is not tuple
+                    or len(release) != 3 or type(release[0]) is not int
+                    or not 1 <= release[0] <= 0xffffffff
+                    or (release[0] == 1) != (release[1] is not None)
+                    or type(release[2]) is not int
+                    or any(x is not None and (type(x) is not int or not -(1 << 31) <= x < 1 << 31)
+                           for x in release[1:])):
+                raise ValueError('invalid DAL release callback')
+        # b9 +0x45330 replaces method results with zero. The registration
+        # result cannot establish which service answered a later open.
+        return dict(state, registration_status=0 if registration == 0 else -1,
+                    release_observed=release is not None, method_results=release and release[1:],
+                    server_status=0 if release is not None else None)
+
+    @classmethod
+    def replay_aicl_transfer(cls, selector, *, control, statuses, before, samples, buffer,
+                             fallback_bit=None):
+        """Alternate three-byte result via the local DAL +36 read implementation."""
+        bus = cls.replay_adsp_spmi_chunk(before, samples, fallback_bit=fallback_bit)
+        # 0x220b8 clears the count, then advances by min(remaining, 8) only
+        # after copying. A three-byte read cannot span a second chunk.
+        count = 3 if bus['data_copy_path'] else 0
+        result = cls.replay_aicl_sequence(selector, control=control, statuses=statuses,
+                                          result=buffer, observed_length=count,
+                                          result_status=0 if bus['status_code'] == 0 else 514)
+        return dict(result, copied_bytes=count, bus=bus)
+
+    @staticmethod
+    def replay_aicl_binding(site, *, config, secondary, captured, current):
+        """Compare harness identities (address, allocation generation) across cleanup."""
+        sources = {0x1a1a04: 0, 0x1a1f24: 0, 0x1a33fc: 0, 0x1a48b4: 0, 0x1b1f64: 1,
+                   0x1b514c: 2, 0x1b552c: 2, 0x1b8148: 2, 0x1b9e6c: 3,
+                   0x1c3370: 4, 0x1c5ce4: 5, 0x1c889c: 6}
+        if (type(site) is not int or site not in sources or type(config) is not int
+                or not 0 <= config <= 65535 or type(secondary) is not bool):
+            raise ValueError('invalid AICL binding')
+        for identity in (captured, current):
+            if identity is not None and (type(identity) is not tuple or len(identity) != 2
+                    or any(type(x) is not int or not 0 < x <= 0xffffffff for x in identity)):
+                raise ValueError('invalid AICL object')
+        source = sources[site]
+        selector = config & 15
+        if source in (2, 3):
+            selector = 1
+        elif source == 0 and not secondary:
+            selector = 0
+        slot = 0 if selector < 2 else 1 if selector == 2 else None
+        return dict(source=source, selector=selector, slot=slot, skipped=source == 0 and selector == 3,
+                    same_binding=slot is not None and captured is not None and captured == current,
+                    freshness_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dc_worker(events):
+        """Host tokens stand for requests. Observe a worker restart without assuming a join."""
+        if type(events) is not tuple:
+            raise ValueError('invalid GLINK worker trace')
+        queue, live, processing, seen = [], set(), {}, set()
+        discarded, overlap = [], False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0):
+                raise ValueError('invalid GLINK worker event')
+            action, token = event
+            if action == 'start' and token not in seen:
+                # 0xbd8f0 zeroes the 268-byte queue before client setup.
+                discarded.extend(queue)
+                queue.clear()
+                live.add(token)
+                seen.add(token)
+            elif action == 'enqueue':
+                if len(queue) == 32:
+                    discarded.append(token)
+                else:
+                    queue.append(token)
+            elif action == 'take' and token in live and token not in processing and queue:
+                processing[token] = queue.pop(0)
+                overlap |= len(processing) > 1
+            elif action == 'finish' and token in processing:
+                del processing[token]
+            elif action == 'exit' and token in live and token not in processing:
+                live.remove(token)
+            else:
+                raise ValueError('out-of-order GLINK worker event')
+        return dict(queued=tuple(queue), processing=processing, discarded=tuple(discarded),
+                    overlapping_handlers=overlap, serialization_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_aicl_generations(events):
+        """Injected hardware ordering, with explicit source tags absent on the bus.
+
+        A new trigger does not implicitly clear the previous status or result.
+        An unobserved writer and a delayed latch are both possible in this model.
+        """
+        if type(events) is not tuple or not events:
+            raise ValueError('missing AICL events')
+        current = 0
+        done = result = None
+        reads = []
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0):
+                raise ValueError('invalid AICL event')
+            action, source = event
+            if action == 'trigger' and source == current + 1:
+                current = source
+            elif action == 'clear' and current and source == current:
+                done = None
+            elif action in ('done', 'result') and source <= current:
+                if action == 'done':
+                    done = source
+                else:
+                    result = source
+            elif action == 'read' and 0 < source <= current:
+                reads.append(dict(request=source, done=done, result=result,
+                                  same_generation=source == current == done == result))
+            else:
+                raise ValueError('out-of-order AICL event')
+        return dict(reads=reads, freshness_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
 
     @staticmethod
     def replay_adc_attach_pass(children):
@@ -2104,6 +2264,31 @@ class WaffleHal:
                     status=None, output=None, fresh=False, release_allowed=False)
 
     @staticmethod
+    def replay_dc_buffer(replies):
+        """Sequential use of one existing ADSP 24-byte reply allocation.
+
+        Read branches replace word 4. Write acknowledgements leave it alone.
+        Return diagnostic fields only, never a command or a transport packet.
+        """
+        if type(replies) is not tuple or not replies:
+            raise ValueError('missing reply trace')
+        rows = []
+        value = origin = None
+        for index, row in enumerate(replies):
+            if (type(row) is not tuple or len(row) != 3 or type(row[0]) is not int
+                    or row[0] not in (50, 51, 52, 53) or type(row[1]) is not int
+                    or not 0 <= row[1] <= 0xffffffff
+                    or (row[2] is None) != (row[0] in (51, 53))
+                    or row[2] is not None and (type(row[2]) is not int or not 0 <= row[2] <= 0xffffffff)):
+                raise ValueError('invalid reply record')
+            opcode, prop, output = row
+            if output is not None:
+                value, origin = output, index
+            rows.append(dict(opcode=opcode, property=prop, word16=value, written_by=origin,
+                             dc_read=opcode == 52, stale_word=origin is not None and origin != index))
+        return dict(rows=rows, serialization_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_dc_reply(cache, *, requested, generation, packet=None, reply_generation=None,
                         connected=True):
         """One wireless getter with a cleared error flag and at most one DC reply.
@@ -2175,6 +2360,21 @@ class WaffleHal:
         return dict(attempted=attempted, inner_status=inner, reply_status=0,
                     reply_value=0 if inner else stored, stored=stored, fresh_config=fresh,
                     independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_dispatch(cls, events, loads):
+        """Observe the runtime table at the three wrapper loads, without calling it."""
+        history = cls.replay_usb_lifetime(events)['history']
+        if (type(loads) is not tuple or len(loads) != 3
+                or any(type(i) is not int or not 0 <= i < len(history) for i in loads)
+                or not loads[0] <= loads[1] <= loads[2]):
+            raise ValueError('invalid USB load positions')
+        rows = [history[i] for i in loads]
+        pointers = tuple(row['table_pointer'] for row in rows)
+        stable = (all(row['active'] and not row['partial'] for row in rows)
+                  and rows[0]['binding'] == rows[2]['binding'])
+        return dict(pointers=pointers, same_binding=stable, method_verified=False,
+                    teardown_caller_verified=False, release_allowed=False)
 
     @classmethod
     def replay_usb_lifetime(cls, events):
@@ -2258,7 +2458,7 @@ class WaffleHal:
             # from incomplete device initialization until the next binding.
             if partial:
                 fresh.clear()
-            history.append(dict(action=action, active=active, partial=partial,
+            history.append(dict(action=action, active=active, partial=partial, binding=generation,
                                 address=table, ram_offset=offset, table_pointer=pointer,
                                 captured=captured, alias_current=active and not partial and
                                 captured == (generation, pointer),

@@ -1275,6 +1275,152 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_aicl_trigger_cell_is_not_an_allocation_generation(self):
+        replay = self.hal().replay_aicl_binding
+        args = dict(config=0xa2, secondary=True, captured=(4096, 1), current=(4096, 1))
+        for site in (0x1b514c, 0x1b552c, 0x1b8148, 0x1b9e6c):
+            row = replay(site, **args)
+            self.assertEqual((row['selector'], row['slot']), (1, 0))
+            self.assertTrue(row['same_binding'])
+            self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+        for site in (0x1a1a04, 0x1a1f24, 0x1a33fc, 0x1a48b4, 0x1b1f64, 0x1c3370, 0x1c5ce4, 0x1c889c):
+            self.assertEqual(replay(site, **args)['slot'], 1)
+        args.update(secondary=False, current=(4096, 2))
+        row = replay(0x1a48b4, **args)
+        self.assertEqual(row['slot'], 0)
+        self.assertFalse(row['same_binding'])
+        args.update(secondary=True, config=3)
+        self.assertTrue(replay(0x1a48b4, **args)['skipped'])
+        self.assertFalse(replay(0x1b1f64, **args)['skipped'])
+        with self.assertRaises(ValueError):
+            replay(0x1b8434, **args)
+
+    def test_aicl_local_count_advances_only_after_copy(self):
+        replay = self.hal().replay_aicl_transfer
+        args = dict(selector=1, control=2, statuses=(0, 1), buffer=bytes((2, 3, 4)))
+        for before, samples, expected in ((0, (), 0), (1, (9,), 0), (1, (3,), 0),
+                                          (1, (0, 1), 3), (1, (1,), 3)):
+            row = replay(**args, before=before, samples=samples)
+            self.assertEqual(row['copied_bytes'], expected)
+            self.assertEqual(row['decoded_words'], (100, 150, 200) if expected else None)
+            self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+        self.assertTrue(row['bus']['unchanged_done'])
+
+    def test_dc_dequeue_does_not_serialize_two_workers(self):
+        replay = self.hal().replay_dc_worker
+        events = (('start', 1), ('enqueue', 10), ('enqueue', 11), ('take', 1))
+        serial = replay(events + (('finish', 1), ('take', 1)))
+        self.assertFalse(serial['overlapping_handlers'])
+        self.assertEqual(serial['processing'], {1: 11})
+        restart = replay(events + (('start', 2), ('enqueue', 12), ('take', 2)))
+        self.assertEqual(restart['discarded'], (11,))
+        self.assertEqual(restart['processing'], {1: 10, 2: 12})
+        self.assertTrue(restart['overlapping_handlers'])
+        self.assertFalse(restart['serialization_verified'] or restart['release_allowed'])
+        full = replay((('start', 1),) + tuple(('enqueue', i) for i in range(33)))
+        self.assertEqual(full['discarded'], (32,))
+        for invalid in (('take', 1), ('exit', 1), ('start', 1)):
+            with self.assertRaises(ValueError):
+                replay(events + (invalid,))
+
+    def test_dal_registration_and_remote_release_are_independent(self):
+        replay = self.hal().replay_adc_service
+        args = dict(events=(('attach', 1), ('dispatch', 2), ('detach', 1)),
+                    registration=0, service=4, remote=6, close=0)
+        row = replay(**args)
+        self.assertEqual(row['registration_status'], 0)
+        self.assertFalse(row['release_observed'])
+        self.assertIsNone(row['server_status'])
+        self.assertTrue(row['free_called'])
+        for refs, shutdown in ((1, -4), (2, None)):
+            seen = replay(**args, release=(refs, shutdown, -5))
+            self.assertEqual(seen['server_status'], 0)
+            self.assertEqual(seen['method_results'], (shutdown, -5))
+            self.assertFalse(seen['remote_release_verified'] or seen['host_drained'] or seen['release_allowed'])
+        for invalid in ((0, None, 0), (1, None, 0), (2, 0, 0), (1, 0, False)):
+            with self.assertRaises(ValueError):
+                replay(**args, release=invalid)
+        args.update(registration=-8, service=-1, remote=None, close=None)
+        self.assertEqual(replay(**args)['registration_status'], -1)
+        with self.assertRaises(ValueError):
+            replay(**args, release=(1, 0, 0))
+
+    def test_adc_proxy_free_does_not_drain_notifications(self):
+        replay = self.hal().replay_adc_fallback
+        for service in (-1, 0, 1):
+            row = replay((), service=service)
+            self.assertEqual(row['attach_status'], -1)
+            self.assertFalse(row['published'] or row['free_called'])
+        args = dict(service=1, allocated=True)
+        failure = replay((), **args, remote=-7)
+        self.assertEqual(failure['attach_status'], -7)
+        self.assertTrue(failure['free_called'])
+        self.assertFalse(failure['published'])
+        events = (('attach', 1), ('dispatch', 9), ('detach', 1), ('return', 9))
+        self.assertTrue(replay(events, **args, remote=0)['proxy_live'])
+        for close in (0, -5):
+            row = replay(events, **args, remote=0, close=close)
+            self.assertEqual((row['inner_close'], row['outer_close']), (close, 0))
+            self.assertTrue(row['free_called'])
+            self.assertEqual(row['awaiting_cleanup'], 1)
+            self.assertFalse(row['host_drained'] or row['release_allowed'])
+            cleaned = replay(events + (('cleanup', 9),), **args, remote=0, close=close)
+            self.assertTrue(cleaned['host_drained'])
+            self.assertFalse(cleaned['firmware_drain_verified'] or cleaned['remote_release_verified'])
+        for remote in (None, False, -1):
+            with self.assertRaises(ValueError):
+                replay((), **args, remote=remote, close=0)
+
+    def test_aicl_partial_result_never_decodes_buffer_tail(self):
+        replay = self.hal().replay_aicl_sequence
+        for count in range(3):
+            row = replay(1, control=0, statuses=(0, 1), result=bytes((8, 2, 0)), observed_length=count)
+            self.assertEqual(row['local_words'], (400, 100, 0))
+            self.assertIsNone(row['decoded_words'])
+        for invalid in (-1, True, 4):
+            with self.assertRaises(ValueError):
+                replay(1, control=0, statuses=(1,), result=bytes(3), observed_length=invalid)
+
+    def test_aicl_retrigger_and_late_result(self):
+        replay = self.hal().replay_aicl_generations
+        row = replay((('result', 0), ('done', 0), ('trigger', 1), ('read', 1),
+                      ('clear', 1), ('done', 1), ('read', 1), ('result', 1), ('read', 1),
+                      ('trigger', 2), ('read', 1), ('done', 2), ('result', 1), ('read', 2)))
+        self.assertEqual([r['same_generation'] for r in row['reads']], [False, False, True, False, False])
+        self.assertEqual(row['reads'][1]['result'], 0)
+        self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+        for event in (('trigger', 2), ('result', 1), ('read', 0), ('done', True)):
+            with self.assertRaises(ValueError):
+                replay((event,))
+
+    def test_dc_ack_retains_word_without_becoming_a_read(self):
+        replay = self.hal().replay_dc_buffer
+        rows = replay(((51, 1, None), (52, 8, 900), (53, 8, None),
+                       (50, 2, 0), (51, 2, None)))['rows']
+        self.assertIsNone(rows[0]['word16'])
+        self.assertTrue(rows[1]['dc_read'])
+        self.assertEqual((rows[2]['word16'], rows[2]['written_by']), (900, 1))
+        self.assertTrue(rows[2]['stale_word'])
+        self.assertFalse(rows[2]['dc_read'])
+        self.assertEqual(rows[4]['word16'], 0)
+        for record in ((52, 8, None), (53, 8, 0), (0x10034, 8, 1), (50, -1, 1)):
+            with self.assertRaises(ValueError):
+                replay((record,))
+
+    def test_usb_wrapper_reloads_across_binding_changes(self):
+        replay = self.hal().replay_usb_dispatch
+        events = (('bind', bytes(5) + bytes((76, 2))), ('unbind',),
+                  ('bind', bytes(5) + bytes((89, 2))))
+        self.assertTrue(replay(events, (0, 0, 0))['same_binding'])
+        self.assertIsNone(replay(events, (0, 1, 2))['pointers'][1])
+        row = replay(events, (0, 0, 2))
+        self.assertEqual(len(set(row['pointers'])), 1)
+        self.assertFalse(row['same_binding'] or row['release_allowed'])
+        self.assertFalse(replay(events[:1] + (('sdam_failed',),), (0, 0, 1))['same_binding'])
+        for loads in ((0, 2, 1), (0, 0, 3), (0, 1)):
+            with self.assertRaises(ValueError):
+                replay(events, loads)
+
     def test_aicl_selector_does_not_establish_a_new_result(self):
         replay = self.hal().replay_aicl_sequence
         for selector in range(3):

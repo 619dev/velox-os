@@ -203,6 +203,55 @@ def check_usb_references(index, part):
         require(hits == (count if index == 17 else 0), 'USB extended operands')
 
 
+def check_remote_dispatch(segment):
+    """Bounded b17 checks for unextended single-word calls and USB table loads."""
+    wrappers = (0xc85b0, 0xc8800, 0xc8a20, 0xc8c50, 0xc8e60, 0xc9070, 0xc92a0, 0xc94b0,
+                0xc96e0, 0xc98f0, 0xc9b00, 0xc9d10, 0xc9f20, 0xca160, 0xca390)
+    targets = {addr: [] for addr in (*wrappers, 0x1ed730, 0x1ed6c0, 0x1ed650, 0xbdb20,
+                                     0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0)}
+    for index, (word,) in enumerate(struct.iter_unpack('<I', segment)):
+        if word & 0xfe00c001 != 0x5a00c000:
+            continue
+        # Signed 22-bit displacement in words, split around the packet bits.
+        raw = ((word >> 16 & 511) << 13) | (word >> 1 & 8191)
+        target = 4 * (index + (raw ^ 0x200000) - 0x200000)
+        if target in targets:
+            targets[target].append(4 * index)
+    require(targets[0x1ed730] == [0x1a1a04, 0x1a1f24, 0x1a33fc, 0x1a48b4, 0x1b1f64, 0x1b514c,
+                                 0x1b552c, 0x1b8148, 0x1b9e6c, 0x1c3370, 0x1c5ce4, 0x1c889c]
+            and targets[0x1ed6c0] == [0x1a48f8, 0x1b818c]
+            and targets[0x1ed650] == [0x1a4b18, 0x1b5554, 0x1b8434], 'AICL direct calls')
+    require(len(targets[0xbdb20]) == 46 and targets[0xbdb20][18:22] ==
+            [0xbc288, 0xbc398, 0xbc4ac, 0xbc5a8], 'GLINK shared reply sends')
+
+    require([len(targets[w]) for w in wrappers] == [5, 5, 2, 2, 3, 2, 2, 16, 3, 1, 5, 1, 1, 2, 4],
+            'USB wrapper direct calls')
+    require(targets[0xbaf10] == [0xbaeb4] and targets[0xbf410] == [0xbd5f4]
+            and targets[0xbd8e0] == [0xbd828] and targets[0xbda80] == [0xbd9c0],
+            'GLINK queue and worker entry points')
+    require(targets[0x1ef2c0] == [0x3623c, 0x5580c], 'AICL object cleanup')
+    # Each call immediately follows an extended absolute load into r0.
+    loads = [segment[pc-8:pc] for pc in targets[0x1ed730]]
+    require(loads == [bytes.fromhex('2a7b030600c38049')]*4 + [bytes.fromhex('347b030600c68049')]
+            + [bytes.fromhex('367b030680c78049')]*3
+            + [bytes.fromhex(x) for x in ('397b030680c28049', '3d7b030680c68049',
+                                          '3f7b030680c68049', '427b030600c08049')],
+            'AICL trigger object cells')
+
+    # r2 = memw(r2 + 0x603d6cbc). Each wrapper loads the table three times.
+    loads = [m.start() for m in re.finditer(bytes.fromhex('b275030682c78291'), segment)]
+    slots = (0, 16, 36, 40, 44, 48, 76, 80, 88, 92, 100, 104, 108, 112, 116)
+    require(len(loads) == 3 * len(slots), 'USB runtime table reads')
+    for index, slot in enumerate(slots):
+        first, check, use = loads[3*index:3*index+3]
+        require(check-first == 28 and use-check == 32, 'USB table reload spacing')
+        reg = segment[use+8] & 31
+        require(reg in (2, 3, 4) and struct.unpack_from('<I', segment, use+8)[0] ==
+                0x9182c000 | (slot << 3) | reg and
+                struct.unpack_from('<I', segment, use+8+4*reg)[0] == 0x50a0c000 | (reg << 16),
+                'USB method and indirect call')
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -246,21 +295,35 @@ def remote_current(image):
         check_gauge_extenders(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
-        if index in (1, 2, 3, 4, 5, 6, 17, 18):
+        if index in (1, 2, 3, 4, 5, 6, 9, 10, 17, 18):
             retained[index] = part
         entry += 64
     require(entry == 0x1e560 and digest.hexdigest() ==
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
+    check_remote_dispatch(segment)
     require(hashlib.sha256(tables).hexdigest() == 'ab87923dde73a4dd4be5d4149d297098f4894f3067afd8b73b48ecd300fb3f37',
             'ADSP header and tables')
     for index, base, part in [(1, 0xfe100000, retained[1]), (2, 0xfe106000, retained[2]),
                               (3, 0xfe523000, retained[3]),
                               (4, 0xfe000000, retained[4]), (5, 0xfe007000, retained[5]),
                               (6, 0xe0f4d000, retained[6]),
+                              (9, 0xf0104000, retained[9]), (10, 0xf03b3000, retained[10]),
                               (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
         require(struct.unpack_from('<I4xI4xI', header, 52+index*32) == (1, base, len(part)),
                 'ADSP load segment')
+    # Server registration and the operation-133 proxy live outside b17.
+    server = retained[9]
+    require(server.startswith(b'qdi_dal_dispatcher\0', 0x21af15)
+            and struct.unpack_from('<III', server, 0x21af34) == (0xf0149654, 0x51ffff, 0)
+            and struct.unpack_from('<I', retained[10], 0x227b8)[0] == 1, 'DAL service descriptor')
+    for start, end, expected in (
+            (0x452c8, 0x45350, '07ef2690df1c22fd4d4e6fb251cd94eca089f79324572b586ee07e199e498a58'),
+            (0x45588, 0x45860, '3c7ae007c40b3139ef4e3aca31473dbbece4a0ee10b601bb51a96907b76062e6'),
+            (0x45a44, 0x45b30, '4c8b4eaf5e54acdff6a256a3f5c74cb130bda19ea0b0362e14a113a79f836e50'),
+            (0x45c80, 0x45c90, '2da095e1a85758db837e65b7a5f5c4af329e762ffeadeb5396ccc7348ae2cfb0'),
+    ):
+        require(hashlib.sha256(server[start:end]).hexdigest() == expected, 'DAL server lifecycle')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
             (1, 0x77c, 0x790, '53942633e05c6056f7a90c2b058007caedb37c024c79bfc60fbec4bae182e66d'),
@@ -892,6 +955,34 @@ def remote_current(image):
         (0x1f6fc0, 0x1f6fe0, '9e95d833b1d1809f7587faf98a29421844a34aa5476f6bb9ab47985cf4b67c0d'),
         (0x1a48b4, 0x1a4934, '737efac9aab5342f67957b3f8942e3a6a501af014f7bb655ef75b2d5ab9ac84b'),
         # Child version negotiation and error paths before the next attach.
+        (0x17e8e0, 0x17e8fc, '4ccb5595ffaa59305984f4c7fab06367920a6d1853af2161548a17c7f41bb7f4'),
+        (0xbb38, 0xbb50, '89459806c6ef88ac09ca3356f9db956236cf42474f67b27b65466e3b44d01354'),
+        (0xbed8, 0xbf3c, '167890f6aefd2845aa8a7b02f7250c8b48f13c4bd70a46541a790690541e2113'),
+        (0x48a0, 0x4974, '2414961633f9e4e1856e02e99f0a8e09cad7a60fc6608b34b90b31cf30ad772f'),
+        (0xbae30, 0xbafa4, '6ff34f83a3435f6109a495d3d076cb516feb2132fea027557e6a1c87029c42fc'),
+        (0xbd450, 0xbd610, 'c04fa00aa253b4c13366550b8d0733810c3e9845387bf1f61ffc902f6a51fcda'),
+        (0xbd800, 0xbdb1c, 'd6ae5c6500f18dfec5bbe03b98b1f92591afa5cf66ce3f66b7057a137b4247aa'),
+        (0xbe110, 0xbe20c, 'fdb461b0ec7c215a1a570ab6aca280e1390ac036e81ec1b8c583f9dec71e9e73'),
+        (0xbf410, 0xbf538, '448d857b6cf09f56d9310ca3cb7bde738e10b36be3db6acc5a185d5b0efa82f5'),
+        (0x1ef2c0, 0x1ef338, '5351ddf688ce72e223e0b5f2a52a8ca98803f6e26719aa6ec4e6bde83f614cf7'),
+        (0x1a15e0, 0x1a16f8, 'ab40c93553e31edd24a5f99d0f2a9a678831dffe441cb929f47db805f43252af'),
+        (0x1b18d8, 0x1b18ec, 'a621aae391061de2c1a94e40617b5e69b1df5790d9b6e5f7cb59bdf5556895a8'),
+        (0x1b962c, 0x1b9648, '1aba7030817909502170a733c35f479f3ea04a3782ec2757e362afdcb1bcf6d2'),
+        (0x1c2b40, 0x1c2b54, '246d49706ffe1e202372884b6979aaed12aa9c535e9f7c8086242ff9a487a7d2'),
+        (0x1c54d4, 0x1c54e8, 'e7c57491e7d4e6d9093b458ef9d74349c8d1f9713d3810507c5f67f434272f41'),
+        (0x1c835c, 0x1c8370, '6a9c4e98b65e10b1d048e8b782ea0c41bbb8ac77b24e8ee90988e75474b81b09'),
+        (0xbe00, 0xbed8, 'a460f8b965e4078fa3371cf30c75dc596026de9db1af971ffcb5229ec0edcae6'),
+        (0xbf40, 0xbf48, '7f84f96ed662ed2f3470345b880c4a7811e517bca9a7ff540521c00da8d44c3e'),
+        (0xbbb8, 0xbbe4, '163a0941b2775b74cebcbd18c1b1271bb80d393405f1589ee9e91ef904e34ef1'),
+        (0x5150, 0x5160, '30e711896c4be98e37a37fd3d4a0307bac5a48d47c2878ee380e4a8c5013603e'),
+        (0x16ac, 0x16f0, '945151cef2d024809ac6092461162f8ed5bde56b1b424d0d24f0f12ba856f89f'),
+        (0xa7db0, 0xa7f30, '7c61245482a97454e0fea067332410d7ac7c988b2f1dae1232dd7c7ac89ac290'),
+        (0xa8680, 0xa86ec, 'dbd708195954783e5c7e0c8a0e552fefaa93a6cf0c8d0873daa4c45bc6f09bc6'),
+        (0xbc184, 0xbc3bc, 'b2587213db5883915d8b99fd31d5ccd1e2b78dda5f6dffae265917a9396ebe31'),
+        (0xbc4fc, 0xbc5ac, '341e5def3d27abe567207dd9eb8f2249d9b726a0b6665684829a005e5ac4376d'),
+        (0xbdb20, 0xbdc28, '0739b8ac814ae404ea61a6230617eff94fe0c1624421e820a245e3c092087d7d'),
+        (0x7e0c, 0x7e78, 'fff30e6e1eaf8d49fb5824a9dade9478c04d91ea6f370100d3bf1c184879995a'),
+        (0xc86c8, 0xca4c0, 'aaadd3590656930836c797f058a8cc98b463a6b4bf85068ac408acce27465dd8'),
         (0xba58, 0xbb08, '33470d932354878de94604ce13d3e20c7eb05a275dbf9b9169ddd0930db35111'),
         (0x1a810, 0x1a820, '85b258c055d8ce98d41a305b9871b913d72be80a681e0053c06cc000d05383b4'),
         (0x1aa38, 0x1aa4c, '9934bc92d1fcaea952e264abe79656b0dfe42e800c6edeac8cbe514654144f10'),
