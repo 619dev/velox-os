@@ -2058,7 +2058,7 @@ class WaffleHal:
         return dict(result, copied_bytes=count, bus=bus)
 
     @staticmethod
-    def replay_aicl_binding(site, *, config, secondary, captured, current):
+    def replay_aicl_binding(site, *, config, secondary, captured, current, cleanup=None):
         """Compare harness identities (address, allocation generation) across cleanup."""
         sources = {0x1a1a04: 0, 0x1a1f24: 0, 0x1a33fc: 0, 0x1a48b4: 0, 0x1b1f64: 1,
                    0x1b514c: 2, 0x1b552c: 2, 0x1b8148: 2, 0x1b9e6c: 3,
@@ -2070,6 +2070,8 @@ class WaffleHal:
             if identity is not None and (type(identity) is not tuple or len(identity) != 2
                     or any(type(x) is not int or not 0 < x <= 0xffffffff for x in identity)):
                 raise ValueError('invalid AICL object')
+        if cleanup is not None and (type(cleanup) is not int or cleanup not in (0x35e94, 0x55470)):
+            raise ValueError('invalid AICL teardown site')
         source = sources[site]
         selector = config & 15
         if source in (2, 3):
@@ -2077,9 +2079,108 @@ class WaffleHal:
         elif source == 0 and not secondary:
             selector = 0
         slot = 0 if selector < 2 else 1 if selector == 2 else None
-        return dict(source=source, selector=selector, slot=slot, skipped=source == 0 and selector == 3,
-                    same_binding=slot is not None and captured is not None and captured == current,
+        # Both cleanup paths free the two backing slots. Never carry a
+        # previously captured cell across cleanup, even if a tag is replayed.
+        retired = cleanup is not None
+        same = not retired and slot is not None and captured is not None and captured == current
+        # Distances from observed one-word clears to the seven saved cells.
+        # No corresponding site is established for the fourth source.
+        gap = (12, 8, 4, None, 8, 4, 12)[source]
+        return dict(source=source, selector=selector, slot=slot, adjacent_clear_gap=gap,
+                    skipped=source == 0 and selector == 3,
+                    same_binding=same, retired=retired, cache_clear_verified=False,
                     freshness_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dc_wake(snapshot, *, arrived=0):
+        """One successful ADSP wait. Inject signals between observation and clear."""
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff for x in (snapshot, arrived))
+                or not snapshot & 0x15):
+            raise ValueError('invalid GLINK wait snapshot')
+        # +0x3514 returns the observed word. +0x6728 clears every returned
+        # bit before the worker's exact comparisons. A repeated bit coalesces.
+        dispatch = snapshot == 1
+        stop = snapshot == 16
+        return dict(dispatch=dispatch, stop_branch=stop, remaining=arrived & ~snapshot,
+                    stop_cleared_without_exit=bool(snapshot & 16) and not stop,
+                    join_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dal_put(word, *, replacement=None):
+        """b15 +0x7778 on a live server proxy. Model one failed atomic comparison.
+
+        The DAL object's own references and the QDI tag at proxy +4 are distinct.
+        No assumption is made that this path runs for each client close.
+        """
+        def valid(x):
+            return type(x) is int and 0x510000 <= x <= 0x51ffff
+
+        if not valid(word) or (replacement is not None and
+                               (not valid(replacement) or word >= 0x51fffe)):
+            raise ValueError('invalid QDI reference trace')
+        current = word if replacement is None else replacement
+        # Initialization sentinel and permanent reference bypass the decrement.
+        if current == 0x51fffe:
+            result, after = -1, current
+        elif current == 0x51ffff:
+            result, after = 0, current
+        elif current == 0x510000:
+            result, after = 1, 0
+        else:
+            result, after = 0, current - 1
+        return dict(result=result, after=after, release_slot=8 if result == 1 else None,
+                    remote_release_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_dal_close81(cls, handle, *, group_limit, slot_limit, word, replacement=None):
+        """Conditional on delegation to b9 +0xdf5c, with an injected slot snapshot.
+
+        The comparison at +0xef98 retries from a new slot load. The optional
+        replacement here models a change of the proxy tag after slot removal.
+        """
+        if any(type(x) is not int or not 0 <= x <= 0xffffffff for x in (handle, group_limit, slot_limit)):
+            raise ValueError('invalid DAL handle table')
+        group, slot = (handle >> 16) & 255, handle & 65535
+        valid = group <= group_limit and slot <= slot_limit
+        if (not valid and word is not None) or (word is None and replacement is not None):
+            raise ValueError('unreachable DAL proxy')
+        removed = valid and word is not None
+        put = cls.replay_dal_put(word, replacement=replacement) if removed else None
+        # On last put the callback runs after clearing the slot and the
+        # common handler returns zero regardless of the callback result.
+        return dict(group=group, slot=slot, removed=removed, put=put,
+                    calls_release=removed and put['release_slot'] == 8,
+                    status=min(0, put['result']) if removed else -1,
+                    remote_release_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wireless_input(state, *, status, output, fallback):
+        """Injected signed results at the three normal wireless current callers."""
+        if (state not in ('epp', 'epp_plus', 'quiet')
+                or any(type(x) is not int or not -(1 << 31) <= x < (1 << 31)
+                       for x in (status, output, fallback))):
+            raise ValueError('invalid wireless input result')
+        # The getter can already reflect a shared completion or a virtual sum.
+        return dict(function=237, opcode=52, property=3, value=fallback if status < 0 else output,
+                    source='field_6508' if status < 0 else 'getter',
+                    fresh=False, independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_outer_lock(cls, events, loads, *, caller, lock_result=None):
+        """Injected lock return on three selected paths reaching the USB method table."""
+        if type(caller) is not int or caller not in (0x67b98, 0x79ef0, 0x67158):
+            raise ValueError('unknown USB outer call')
+        wrapped = caller != 0x67158
+        if (wrapped and (type(lock_result) is not int or lock_result not in (0, 47))
+                or not wrapped and lock_result is not None):
+            raise ValueError('invalid USB lock observation')
+        trace = cls.replay_usb_dispatch(events, loads)
+        # The non-null helper overwrites the primitive's return with zero.
+        # A zero also says nothing about locking in a concurrent teardown.
+        return dict(trace, slot=116 if caller == 0x67b98 else 36,
+                    lock_offset=208 if wrapped else None, helper_status=0 if wrapped else None,
+                    masked_error=lock_result == 47, acquired=lock_result == 0,
+                    ownership_unconfirmed=lock_result != 0, teardown_excluded=False)
 
     @staticmethod
     def replay_dc_worker(events):
@@ -2088,6 +2189,7 @@ class WaffleHal:
             raise ValueError('invalid GLINK worker trace')
         queue, live, processing, seen = [], set(), {}, set()
         discarded, overlap = [], False
+        stopping, requested, exited, joined = set(), set(), set(), set()
         for event in events:
             if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
                     or event[1] < 0):
@@ -2104,16 +2206,31 @@ class WaffleHal:
                     discarded.append(token)
                 else:
                     queue.append(token)
-            elif action == 'take' and token in live and token not in processing and queue:
+            elif (action == 'take' and token in live and token not in processing
+                  and token not in stopping and queue):
                 processing[token] = queue.pop(0)
                 overlap |= len(processing) > 1
             elif action == 'finish' and token in processing:
                 del processing[token]
+            elif action == 'stop_branch' and token in live and token not in processing and token not in stopping:
+                # +0xbaee8 clears the running flag before cleanup and /os/thread 259.
+                stopping.add(token)
+            elif action == 'exit_request' and token in stopping and token not in requested:
+                requested.add(token)  # /os/thread 259, not a completion
             elif action == 'exit' and token in live and token not in processing:
+                requested.discard(token)
+                # Explicit observations only. No join inferred from a cleared flag.
                 live.remove(token)
+                stopping.discard(token)
+                exited.add(token)
+            elif action == 'join' and token in exited and token not in joined:
+                joined.add(token)
             else:
                 raise ValueError('out-of-order GLINK worker event')
         return dict(queued=tuple(queue), processing=processing, discarded=tuple(discarded),
+                    stopping=tuple(sorted(stopping)), exit_requested=tuple(sorted(requested)),
+                    awaiting_join=tuple(sorted(exited - joined)),
+                    host_joined=bool(seen) and seen == joined, firmware_join_verified=False,
                     overlapping_handlers=overlap, serialization_verified=False, release_allowed=False)
 
     @staticmethod

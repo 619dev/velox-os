@@ -1275,6 +1275,116 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_qdi81_slot_removal_precedes_last_reference(self):
+        replay = self.hal().replay_dal_close81
+        args = dict(group_limit=2, slot_limit=7)
+        for handle in (0x30000, 0x20008, 0x20007):
+            row = replay(handle, word=None, **args)
+            self.assertFalse(row['removed'] or row['calls_release'])
+            self.assertEqual(row['status'], -1)
+        for word, result, release in ((0x510000, 0, True), (0x510001, 0, False),
+                                      (0x51ffff, 0, False), (0x51fffe, -1, False)):
+            row = replay(0xab020007, word=word, **args)
+            self.assertEqual((row['group'], row['slot']), (2, 7))
+            self.assertTrue(row['removed'])
+            self.assertEqual((row['status'], row['calls_release']), (result, release))
+            self.assertFalse(row['remote_release_verified'] or row['release_allowed'])
+        lost = replay(0x20007, word=0x510000, replacement=0x510001, **args)
+        self.assertFalse(lost['calls_release'])
+        for invalid in (True, -1, 0x20008, 1 << 32):
+            with self.assertRaises(ValueError):
+                replay(invalid, word=0x510000, **args)
+
+    def test_glink_stop_branch_is_not_a_join(self):
+        replay = self.hal().replay_dc_worker
+        pending = (('start', 1), ('enqueue', 42), ('stop_branch', 1))
+        self.assertEqual(replay(pending)['stopping'], (1,))
+        requested = pending + (('exit_request', 1),)
+        self.assertEqual(replay(requested)['exit_requested'], (1,))
+        self.assertFalse(replay(requested)['host_joined'])
+        with self.assertRaises(ValueError):
+            replay(requested + (('join', 1),))
+        exited = requested + (('exit', 1),)
+        self.assertEqual(replay(exited)['awaiting_join'], (1,))
+        self.assertFalse(replay(exited)['host_joined'])
+        joined = exited + (('join', 1),)
+        row = replay(joined)
+        self.assertTrue(row['host_joined'])
+        self.assertEqual(row['queued'], (42,))
+        self.assertFalse(row['firmware_join_verified'] or row['release_allowed'])
+        self.assertFalse(replay(joined + (('start', 2),))['host_joined'])
+        for trace in (pending + (('join', 1),), pending + (('take', 1),), joined + (('join', 1),)):
+            with self.assertRaises(ValueError):
+                replay(trace)
+
+    def test_wireless_state_fallback_has_no_freshness(self):
+        replay = self.hal().replay_wireless_input
+        for state in ('epp', 'epp_plus', 'quiet'):
+            for status, source, value in ((0, 'getter', 450), (-110, 'field_6508', 900)):
+                row = replay(state, status=status, output=450, fallback=900)
+                self.assertEqual((row['function'], row['opcode'], row['property']), (237, 52, 3))
+                self.assertEqual((row['source'], row['value']), (source, value))
+                self.assertFalse(row['fresh'] or row['independent_protection_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay('unknown', status=0, output=450, fallback=900)
+
+    def test_dc_worker_clears_combined_stop_before_dispatch(self):
+        replay = self.hal().replay_dc_wake
+        for observed in (1, 4, 5, 16, 17, 20, 21):
+            for later in (0, 1, 4, 16, 17):
+                row = replay(observed, arrived=later)
+                self.assertEqual(row['remaining'], later & ~observed)
+                self.assertEqual(row['dispatch'], observed == 1)
+                self.assertEqual(row['stop_branch'], observed == 16)
+                self.assertEqual(row['stop_cleared_without_exit'], observed in (17, 20, 21))
+                self.assertFalse(row['join_verified'] or row['release_allowed'])
+        for value in (True, 0, 2, -1, 1 << 32):
+            with self.assertRaises(ValueError):
+                replay(value)
+
+    def test_dal_last_put_distinguishes_initial_and_final_tags(self):
+        replay = self.hal().replay_dal_put
+        for tag, after, result in ((0x51fffe, 0x51fffe, -1), (0x51ffff, 0x51ffff, 0),
+                                   (0x510001, 0x510000, 0), (0x510000, 0, 1)):
+            row = replay(tag)
+            self.assertEqual((row['after'], row['result']), (after, result))
+            self.assertEqual(row['release_slot'], 8 if result == 1 else None)
+            self.assertFalse(row['remote_release_verified'] or row['release_allowed'])
+        self.assertIsNone(replay(0x510000, replacement=0x510001)['release_slot'])
+        self.assertEqual(replay(0x510001, replacement=0x510000)['release_slot'], 8)
+        for tag in (True, 0, 0x520000, -1):
+            with self.assertRaises(ValueError):
+                replay(tag)
+
+    def test_usb_lock_helper_can_hide_primitive_status(self):
+        replay = self.hal().replay_usb_outer_lock
+        events = (('bind', bytes(5) + bytes((76, 2))), ('unbind',),
+                  ('bind', bytes(5) + bytes((89, 2))))
+        for caller, slot in ((0x67b98, 116), (0x79ef0, 36)):
+            for status in (0, 47):
+                row = replay(events, (0, 0, 2), caller=caller, lock_result=status)
+                self.assertEqual((row['slot'], row['lock_offset'], row['helper_status']), (slot, 208, 0))
+                self.assertEqual(row['masked_error'], status == 47)
+                self.assertEqual(row['acquired'], status == 0)
+                self.assertEqual(row['ownership_unconfirmed'], status != 0)
+                self.assertFalse(row['same_binding'] or row['teardown_excluded'] or row['release_allowed'])
+        self.assertIsNone(replay(events, (0, 0, 0), caller=0x67158)['lock_offset'])
+        with self.assertRaises(ValueError):
+            replay(events, (0, 0, 0), caller=0x67158, lock_result=0)
+
+    def test_cleanup_retires_all_seven_cached_aicl_sources(self):
+        replay = self.hal().replay_aicl_binding
+        for site in (0x1a1a04, 0x1b1f64, 0x1b552c, 0x1b9e6c, 0x1c3370, 0x1c5ce4, 0x1c889c):
+            args = dict(config=2, secondary=True, captured=(4096, 1), current=(4096, 1))
+            self.assertTrue(replay(site, **args)['same_binding'])
+            for cleanup in (0x35e94, 0x55470):
+                row = replay(site, cleanup=cleanup, **args)
+                self.assertTrue(row['retired'])
+                self.assertEqual(row['adjacent_clear_gap'], (12, 8, 4, None, 8, 4, 12)[row['source']])
+                self.assertFalse(row['cache_clear_verified'] or row['same_binding'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(site, cleanup=True, **args)
+
     def test_aicl_trigger_cell_is_not_an_allocation_generation(self):
         replay = self.hal().replay_aicl_binding
         args = dict(config=0xa2, secondary=True, captured=(4096, 1), current=(4096, 1))

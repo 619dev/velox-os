@@ -269,8 +269,9 @@ def dispatch_trace(data, code, symbol):
         ('oplus_chg_vb_get_func', 0xb0b0, 2, 0x10241c, 'oplus_chg_vb_'),
         ('oplus_chg_8350_buck_get_func', 0xf176, 1, 0x1cb4d8, 'oplus_chg_8350_'),
     ]
-    # Wireless ICL uses a different prefix in the physical driver.
-    for key, op in ((235, 'set_wls_icl'), (236, 'get_wls_icl')):
+    # Wireless methods use a different prefix in the physical driver.
+    for key, op in ((235, 'set_wls_icl'), (236, 'get_wls_icl'),
+                    (237, 'get_wls_input_curr'), (238, 'get_wls_input_vol')):
         for owner, offset, width, base, prefix in selectors:
             target = ('oplus_chg_' if width == 1 else prefix) + op
             selector_entry(function_body(code, owner), jump(data, offset, width, key, base),
@@ -489,6 +490,21 @@ def transport_trace(driver, code):
 
 def check_dc_consumers(data, code, probe, rx):
     """Pin the two direct wireless readers and the shared opcode 52 completion."""
+    # A literal 52 can be a byte offset into a cache, not the GLINK opcode.
+    for name, reg in (('get_charger_type', 'w9'), ('get_otg_switch_status', 'w10')):
+        check_sequence(function_body(code, 'oplus_chg_8350_' + name), f'mov {reg}, #0x34 ',
+                       'csel x9, x10, x9, ne', 'ldr w8, [x8, x9]')
+    check_sequence(function_body(code, 'wireless_fw_send_firmware'), 'mov x9, #0x800a ',
+                   'movk x9, #0x1, lsl #32', 'mov w10, #0x41 ', 'str x9, [sp, #8]',
+                   'str w10, [sp, #16]', 'mov w2, #0x90 ', 'CALL26 pmic_glink_write',
+                   'mov w2, #0x90 ', 'CALL26 pmic_glink_write')
+    for name in ('get_pdo_info_buffer', 'get_power_info_ext', 'get_emark_info'):
+        check_sequence(function_body(code, 'oplus_chg_adsp_ufcs_' + name),
+                       'mov x9, #0x5 ', 'movk x9, #0x1, lsl #16', 'stur x9, [sp, #12]',
+                       '<ufcs_battery_chg_write>')
+    check_sequence(function_body(code, 'oplus_chg_adsp_ufcs_verify_adapter'),
+                   *('mov w8, #0x5 ', 'movk w8, #0x1, lsl #16', 'str w8, [sp, #20]',
+                     '<ufcs_battery_chg_write>')*2)
     # These buffer APIs accept dynamic arguments, but not a caller-selected opcode.
     for name, low in (('oplus_get_pps_info_from_adsp', 4), ('oplus_get_bcc_parameters_from_adsp', 3)):
         check_sequence(function_body(code, name), f'mov x9, #0x{low} ', 'mov x8, #0x800a ',
@@ -559,7 +575,18 @@ def check_dc_consumers(data, code, probe, rx):
                    'ldr w9, [x0, #712]', 'cmp w8, w9', 'b.cs 1bd578 ', 'ldr x9, [x0, #704]',
                    'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
                    'b 1bd584 ')
+    for state in ('epp', 'epp_plus', 'quiet'):
+        check_sequence(function_body(code, 'oplus_chg_wls_rx_handle_state_' + state),
+                       '<oplus_chg_wls_nor_get_input_curr>', 'tbnz w0, #31,',
+                       'ldr w8, [sp, #4]', 'ldr w8, [x19, #6508]', 'str w8, [sp, #4]')
+    check_sequence(function_body(code, 'oplus_chg_vb_get_wls_input_curr'),
+                   *('add w8, w9, w8', 'str w8, [x19]') * 2)
     for suffix, index in [('curr', 3), ('vol', 1)]:
+        selector = 'mov w1, #0xed ' if index == 3 else 'mov w1, #0xee '
+        check_sequence(function_body(code, 'oplus_chg_wls_nor_get_input_' + suffix),
+                       selector, '<oplus_chg_ic_debug_get_func>', 'blr x8')
+        check_sequence(function_body(code, 'oplus_chg_vb_get_wls_input_' + suffix),
+                       *(selector, 'blr x8') * 3)
         getter = function_body(code, 'oplus_chg_get_wls_input_' + suffix)
         check_sequence(getter, f'mov x9, #{index << 32:#x} ', 'stur x9, [sp, #12]',
                        'mov x8, #0x800a ', 'mov w2, #0x18 ', 'ldr w8, [x20, #716]',

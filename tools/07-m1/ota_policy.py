@@ -238,6 +238,26 @@ def check_remote_dispatch(segment):
                                           '3f7b030680c68049', '427b030600c08049')],
             'AICL trigger object cells')
 
+    # Match the absolute word-store encoding for each cached pointer,
+    # ignoring the source register. This does not cover computed stores.
+    stores = (0x1a16f0, 0x1b18e4, 0x1b44c0, 0x1b9640, 0x1c2b4c, 0x1c54e0, 0x1c8368)
+    for pc in stores:
+        prefix = segment[pc:pc+5]
+        hits = [m.start() for m in re.finditer(re.escape(prefix), segment)
+                if m.start() % 4 == 0 and m.start()+8 <= len(segment)
+                and struct.unpack_from('<I', segment, m.start()+4)[0] & 0xffffe000 == 0x4880c000]
+        require(hits == [pc], 'AICL absolute object cache stores')
+
+    # Six neighboring cleanup sites materialize a pointer cell, then
+    # clear one word through r2. Compare effective addresses, not pages.
+    for pc, cell, gap in ((0x1a2d64, 1614727832, 12), (0x1b389c, 1614728496, 8),
+                          (0x1b76dc, 1614728636, 4), (0x1c45bc, 1614729076, 8),
+                          (0x1c737c, 1614729204, 4), (0x1ca11c, 1614729344, 12)):
+        prefix, low, clear = struct.unpack_from('<III', segment, pc)
+        address = ((prefix & 0xfff0000) << 4 | (prefix & 0x3fff) << 6 | (low >> 5 & 63))
+        require(prefix & 0xf000c000 == 0x4000 and low & 0xfffff81f == 0x7800c002
+                and address == cell-gap and clear == 0x3c42c000, 'AICL adjacent word clear')
+
     # r2 = memw(r2 + 0x603d6cbc). Each wrapper loads the table three times.
     loads = [m.start() for m in re.finditer(bytes.fromhex('b275030682c78291'), segment)]
     slots = (0, 16, 36, 40, 44, 48, 76, 80, 88, 92, 100, 104, 108, 112, 116)
@@ -295,7 +315,7 @@ def remote_current(image):
         check_gauge_extenders(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
-        if index in (1, 2, 3, 4, 5, 6, 9, 10, 17, 18):
+        if index in (1, 2, 3, 4, 5, 6, 9, 10, 14, 15, 17, 18):
             retained[index] = part
         entry += 64
     require(entry == 0x1e560 and digest.hexdigest() ==
@@ -309,6 +329,7 @@ def remote_current(image):
                               (4, 0xfe000000, retained[4]), (5, 0xfe007000, retained[5]),
                               (6, 0xe0f4d000, retained[6]),
                               (9, 0xf0104000, retained[9]), (10, 0xf03b3000, retained[10]),
+                              (14, 0xf0002000, retained[14]), (15, 0xf003c888, retained[15]),
                               (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
         require(struct.unpack_from('<I4xI4xI', header, 52+index*32) == (1, base, len(part)),
                 'ADSP load segment')
@@ -318,12 +339,48 @@ def remote_current(image):
             and struct.unpack_from('<III', server, 0x21af34) == (0xf0149654, 0x51ffff, 0)
             and struct.unpack_from('<I', retained[10], 0x227b8)[0] == 1, 'DAL service descriptor')
     for start, end, expected in (
+            (0x76170, 0x761ec, 'caf0a07d275bcd549af908081f5fb020dbe7d5d3070f81ecd243fe3b5a613c3d'),
+            (0x2d6fc, 0x2d7a0, '73fd3ca8cc5ad7b37f79fd5aa938aa2b4d283db7beb6c9d260ed3581546582a5'),
+            (0x2b210, 0x2b2c0, 'cea3d6319487dc8f1d96ed0c043d98a948a6ada4cf2bf4ab7426933d032abfb8'),
+            (0x1f3d4, 0x1f3dc, 'e3174fa12b22cbccf50aac89eb807db06f1ec6a5b8f35cc4b29cbf2ebb366624'),
+            (0x7c414, 0x7c488, 'cc55a273f0820aacd3115bd702533c23576194f257c9419b88018524ff5b0606'),
+            (0x88c50, 0x88c70, '48896dfb8faf4b57359ea52c83d1854eb7ee8aaec632e55a3839175381f45747'),
+            (0x7d50c, 0x7d57c, '53cd790343dcc8ab34681c4846b218aed17a9595d2d0d1115689d87e85cc6873'),
+            (0x7c9f0, 0x7c9f8, '643acdcd9d761f55040584fdba300f6ecbc2a3bad1846081b50a6cde3127b768'),
+            (0x7a644, 0x7a67c, '21cfe59f759c3f0fbe6fdbbfbc293ba17c14872e2bb14307aea73b9ebc85c39b'),
+            (0xdf5c, 0xdfac, 'bd6670c7b7f1171302bd8ce2985b76e16b36c7208a099b69b5e09d652cebbc6e'),
+            (0xe0e0, 0xe110, 'c7363c04b027ea9ea51ed22d686dd23f2363fc386c4d6e7e0309f60d42e71313'),
+            (0xef70, 0xefd8, '329dcaf58dcb5f451ece36b4f28074d440737ae2c874d7a1025bdff89ebf2328'),
             (0x452c8, 0x45350, '07ef2690df1c22fd4d4e6fb251cd94eca089f79324572b586ee07e199e498a58'),
             (0x45588, 0x45860, '3c7ae007c40b3139ef4e3aca31473dbbece4a0ee10b601bb51a96907b76062e6'),
             (0x45a44, 0x45b30, '4c8b4eaf5e54acdff6a256a3f5c74cb130bda19ea0b0362e14a113a79f836e50'),
             (0x45c80, 0x45c90, '2da095e1a85758db837e65b7a5f5c4af329e762ffeadeb5396ccc7348ae2cfb0'),
     ):
         require(hashlib.sha256(server[start:end]).hexdigest() == expected, 'DAL server lifecycle')
+    # /os/thread open object and the low-byte dispatch table (257..271).
+    require(segment.startswith(b'/os/thread\0', 0x2577c4)
+            and server.startswith(b'/os/thread\0', 0x22ae8a)
+            and struct.unpack_from('<I', retained[10], 0x23200)[0] == 0xf017a198
+            and struct.unpack_from('<I', retained[10], 0x2320c)[0] == 0xf01316fc
+            and struct.unpack_from('<I', server, 0x22aa98 + 4*(259-257))[0] == 0xf0131794,
+            'GLINK worker thread service')
+    # Method 81 is indexed relative to 3. The b15 slot-3 replacement
+    # forwards to this table only on the b9 delegation path.
+    require(struct.unpack_from('<I', server, 0x22c0b8 + 4*(81-3))[0] == 0xf01120e0,
+            'QDI method 81 target')
+    # b9's default QDI handler jumps across segments to b15 +0x5f28.
+    # The PC-relative table starts at 0xf001bb60. Its initial limit is -1.
+    require(struct.unpack_from('<i', retained[14], 0x19b70)[0] == -1, 'QDI dispatch limit')
+    for start, end, expected in (
+            (0x50bc, 0x50c8, 'a8e145543b63d905bb7b984fb4567d9dab1295ae706419c719de7736d9ae2658'),
+            (0x5d0c, 0x5e60, '5df92ce13ce98dc8b3b651d1ccdcfa7fc1483c181eef7d09631e1f4f677aef9c'),
+            (0x14534, 0x14568, '7ebea71906d87e30584bc745d880aed832fea7b797e6467a4774d3fafd3c8a00'),
+            (0x5a24, 0x5aa0, 'ab9a6ce406e517896388125ba8c8b1c65c6a1ab656e25975478cc8543acfb2cb'),
+            (0x5e98, 0x5f68, 'dc91c509a3966e91b40424a212ca7e8af8ca5cd7cbed9c21b1a472339e0ed82d'),
+            (0x7778, 0x7804, '118cae33702b79270fe124614f72a5b1f10f9eebd113127c4bdefce7263a2aaa'),
+            (0x18730, 0x189c4, '7bea14f14a47f82b6028772fea546e25c09afff27bed01ac1cf9cf598865c1c1'),
+    ):
+        require(hashlib.sha256(retained[15][start:end]).hexdigest() == expected, 'QDI close and last ref')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
             (1, 0x77c, 0x790, '53942633e05c6056f7a90c2b058007caedb37c024c79bfc60fbec4bae182e66d'),
@@ -955,6 +1012,26 @@ def remote_current(image):
         (0x1f6fc0, 0x1f6fe0, '9e95d833b1d1809f7587faf98a29421844a34aa5476f6bb9ab47985cf4b67c0d'),
         (0x1a48b4, 0x1a4934, '737efac9aab5342f67957b3f8942e3a6a501af014f7bb655ef75b2d5ab9ac84b'),
         # Child version negotiation and error paths before the next attach.
+        (0x10468, 0x10480, 'f79379f61488e2d1b4df5895de9fc7c0f4e50c36e5016cd21bfd2ee30090b935'),
+        (0xf430, 0xf450, '38f59bf01787061a03746c538b0a036c82f23505669fb88530776f512c158156'),
+        (0xf13c, 0xf17c, 'bbf753fb4e58ccf1c053f82c5a5fe042a1864e5b6e8a458b15bfea131a4b0371'),
+        (0x19a7b0, 0x19a7cc, '34a56d11bd7d47f7acd6c6e7ea885828f9ac3295c15b5def11c049a488e76d68'),
+        (0x19bfc8, 0x19c014, '7398348e37ecb6e1c2499e1ac12bd7825337d840278af88e8f5324f78b91246b'),
+        (0x1c20e0, 0x1c20f4, '8786028305bf62d8bc59c726357dbe00c7798aada551f901e76e0d06a90cab41'),
+        (0x33cc, 0x3464, '9d3b2ede7d234a6a878f61817c6bab79bb3c0e3e3e602c766b6b1b614d168f14'),
+        (0xaae30, 0xaaeec, 'e48478db857f5bb4aa0ef7cb28417345bf6b648d1922d15f22f73bd1e00fc37f'),
+        (0x67674, 0x67740, '535f1a67a2b25cc0ded8efe5ce51513da43e66bd06a6c540344f3fb46f105e0d'),
+        (0x67b7c, 0x67ba0, '9613e71d7b0e69e9c439d889779a29e60d95f2b63ac58c7875c59cbc688520fd'),
+        (0x6882c, 0x68848, 'eacfc8e074ee83718b5887d9ec3c558f1671471a435dcc3a59b81d528598d6b0'),
+        (0x79af0, 0x79bbc, 'e67f3d1514e796f0d0e6abe7667694ebdd14800c745ccd75479c21230387b7b9'),
+        (0x79eec, 0x79ef8, '66feee4e55b3631cff889927cfe5f4a201b7fe3c6347ceab1db2fd16cc79352a'),
+        (0x7a1a8, 0x7a1bc, '6c5f5b9b9940ea7693c95092cea3f36f1f7040ed1a8f26dc86df2d52a846f9f4'),
+        (0x66bf0, 0x66c20, 'a5ffa8adcce18905b841bdd028bf02d923e93787e6a4d2ca246b224098a28dc4'),
+        (0x67140, 0x67164, 'dd59882c49da46710ad283a1b4755cd9944c3519217f32dceb6fabce1de41933'),
+        (0x35e6c, 0x35ebc, 'c416b2f14249d062031006500a6104ab87d908fbcfb305c4409c487aff0727b8'),
+        (0x55448, 0x55498, '2acc3ac23985587c7e24b0cf3a78b681cf7b113335cc9b5a9474baff633c9fae'),
+        (0x3464, 0x34a0, '00166827e36ad1e7781f394544913b6131f9f29eab382a5dd46b1e02283f1d23'),
+        (0x8b50, 0x8b70, '8ea8de2adc5b7c93922baaecf6f249829a8685d640fd7a9f168e776a48ed2612'),
         (0x17e8e0, 0x17e8fc, '4ccb5595ffaa59305984f4c7fab06367920a6d1853af2161548a17c7f41bb7f4'),
         (0xbb38, 0xbb50, '89459806c6ef88ac09ca3356f9db956236cf42474f67b27b65466e3b44d01354'),
         (0xbed8, 0xbf3c, '167890f6aefd2845aa8a7b02f7250c8b48f13c4bd70a46541a790690541e2113'),
