@@ -21,6 +21,11 @@ class Profiles(unittest.TestCase):
     def setUp(self):
         self.tree.buf.raw = self.buf
 
+    def test_debug_pmic_sid_conflict(self):
+        node = self.tree.node('/soc/qcom,spmi-debug@10b14000/qcom,pm8550b-debug@7')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'reg', struct.pack('>II', 0, 0), 8))
+        self.assertRaisesRegex(ValueError, 'PMIC SID mirror mismatch', simulate, self.tree, self.spec)
+
     def test_pmk_sleep_config_change(self):
         parent = self.tree.node('/soc/qcom,spmi@c42d000/qcom,pmk8550@0')
         checked(lib.fdt_setprop(self.tree.buf, parent, b'qcom,can-sleep', b'', 0))
@@ -235,6 +240,16 @@ class Profiles(unittest.TestCase):
         checked(lib.fdt_setprop(self.tree.buf, self.tree.node(parent), b'oplus,usb_aicl_enhance', b'', 0))
         for functions in ([], [245, 245]):
             self.assertRaisesRegex(ValueError, 'AICL dispatch mismatch', aicl_policy, self.tree, parent, functions)
+
+    def test_gauge_redirect(self):
+        owner = self.tree.node('/soc/oplus,mms_gauge/oplus,virtual_gauge')
+        target = self.tree.node('/soc/oplus,adsp-voocphy')
+        checked(lib.fdt_setprop(self.tree.buf, owner, b'oplus,gauge_ic', self.tree.prop(target, 'phandle'), 4))
+        self.assertRaisesRegex(ValueError, 'gauge provider changed', wired_paths, self.tree)
+
+    def test_adsp_gauge_disabled(self):
+        self.tree.disable('/soc/qcom,pmic_glink/qcom,battery_charger/oplus,adsp_gauge')
+        self.assertRaisesRegex(ValueError, 'disabled', wired_paths, self.tree)
 
     def test_virtual_phy_redirect(self):
         owner = self.tree.node('/soc/oplus,vooc/oplus,virtual_vphy')

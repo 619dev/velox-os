@@ -123,7 +123,18 @@ def pump_paths(t):
     phy = '/soc/oplus,adsp-voocphy'
     virtual_phy = '/soc/oplus,vooc/oplus,virtual_vphy'
     charger = '/soc/qcom,pmic_glink/qcom,battery_charger'
-    for path in (phy, virtual_phy, charger):
+    gauge = '/soc/oplus,mms_gauge'
+    virtual = gauge+'/oplus,virtual_gauge'
+    remote = charger+'/oplus,adsp_gauge'
+    require(t.resolve(gauge, 'oplus,gauge_ic', 1) == [virtual]
+            and t.resolve(virtual, 'oplus,gauge_ic', 1) == [remote]
+            and t.cells(t.node(virtual), 'oplus,gauge_ic_index') == [0]
+            and t.strings(t.node(virtual), 'compatible') == ['oplus,virtual_gauge']
+            and t.cells(t.node(virtual), 'oplus,ic_type') == [13]
+            and t.cells(t.node(remote), 'oplus,ic_type') == [12]
+            and all(t.cells(t.node(x), 'oplus,ic_index') == [0] for x in (virtual, remote)),
+            'gauge provider changed')
+    for path in (phy, virtual_phy, charger, gauge, virtual, remote):
         enabled(t, path)
     require(t.strings(t.node(virtual_phy), 'compatible') == ['oplus,virtual_vphy'] and
             t.strings(t.node(phy), 'compatible') == ['oplus,adsp-voocphy'] and
@@ -254,6 +265,12 @@ def protection_paths(t, paths, functions):
                 devices.get(path) == [pmk+f'/sdam@{bank:x}' for bank in banks_expected] and
                 all(t.cells(t.node(p), 'reg') == [b] for p, b in zip(devices[path], banks_expected)),
                 'review direct NVMEM provider')
+    # Keep the production bus distinct from similarly named debug mirrors.
+    for sid, model in [(0, 'pmk8550'), (7, 'pm8550b')]:
+        for bus, suffix in [(spmi, ''), ('/soc/qcom,spmi-debug@10b14000', '-debug')]:
+            node = t.node(f'{bus}/qcom,{model}{suffix}@{sid}')
+            require(t.cells(node, 'reg') == [sid, 0] and
+                    t.strings(node, 'compatible') == ['qcom,spmi-pmic'], 'PMIC SID mirror mismatch')
     parent = t.node(pmk)
     require(t.strings(parent, 'compatible') == ['qcom,spmi-pmic'] and t.cells(parent, 'reg') == [0, 0]
             and t.prop(parent, 'qcom,can-sleep') is None, 'PMK8550 regmap selection')
@@ -276,7 +293,8 @@ def protection_paths(t, paths, functions):
     require(t.prop(t.node(paths['dwc3_msm']), 'dpdm-supply') is None, 'review DPDM notifier')
     require(not any(b'pm8008' in (t.prop(n, 'compatible') or b'') for n in t.nodes()),
             'review PM8008 subscriber')
-    return dict(pmk_can_sleep_property=False, pps_input_node_present=False, dpdm_supply_present=False, pm8008_compatible_present=False, adc_banks=banks, irq_specifiers=[irqs[:4], irqs[4:]], usb_temperature=dict(zip(names, channels)),
+    return dict(pmic_nodes=[pmk, spmi+'/qcom,pm8550b@7'], remote_model_verified=False,
+                pmk_can_sleep_property=False, pps_input_node_present=False, dpdm_supply_present=False, pm8008_compatible_present=False, adc_banks=banks, irq_specifiers=[irqs[:4], irqs[4:]], usb_temperature=dict(zip(names, channels)),
                 discharge_provider=provider, gpio=6, enable_high=True, child_discharge_ids=[],
                 bcl=bcl, ocp_logs=logs, shared_ocp_log=log, ocp_rail_refs={k: sorted(p for p, v in refs.items() if v == h)
                                                     for k, h in rails.items()},

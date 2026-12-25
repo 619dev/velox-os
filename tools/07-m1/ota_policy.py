@@ -59,14 +59,13 @@ def fragment(raw, offset):
     return data
 
 
-def dlkm(stream, manifest, base, partition, size):
-    # A small set of fixed physical ranges, validated against entire ELF files
-    # from vendor_boot. Some have an uncompressed partial final block.
+def partition_image(stream, manifest, base, partition, size):
+    # Reconstruct only contiguous, digest-checked operations.
     parts = [part for tag, _, part in fields(manifest)
              if tag == 13 and selected(part, {1: 2})[1] == partition]
-    require(len(parts) == 1, 'DLKM partition')
+    require(len(parts) == 1, 'OTA partition')
     info = selected(selected(parts[0], {7: 2})[7], {1: 0, 2: 2})
-    require(info[1] == size, 'unexpected vendor_dlkm size')
+    require(info[1] == size, 'unexpected OTA partition size')
     image = bytearray()
     for key, _, raw in fields(parts[0]):
         if key != 8:
@@ -74,13 +73,1163 @@ def dlkm(stream, manifest, base, partition, size):
         op = selected(raw, {1: 0, 2: 0, 3: 0, 6: 2, 8: 2})
         extent = selected(op[6], {1: 0, 2: 0})
         require(extent[1]*4096 == len(image) and (extent[1]+extent[2])*4096 <= info[1]
-                and 0 < op[3] <= 5 << 20, 'invalid vendor_dlkm extent')
+                and 0 < op[3] <= 5 << 20, 'invalid OTA partition extent')
         stream.seek(base + op[2])
         blob = stream.read(op[3])
-        require(len(blob) == op[3] and hashlib.sha256(blob).digest() == op[8], 'DLKM operation digest')
+        require(len(blob) == op[3] and hashlib.sha256(blob).digest() == op[8], 'OTA operation digest')
         image.extend(decode(op[1], blob, extent[2]*4096))
-    require(len(image) == info[1] and hashlib.sha256(image).digest() == info[2], 'DLKM partition digest')
+    require(len(image) == info[1] and hashlib.sha256(image).digest() == info[2], 'OTA partition digest')
     return image, info[2].hex()
+
+
+def adsp_platform(container):
+    """Read only reviewed FDT properties in the pinned ADSP configuration container."""
+    require(hashlib.sha256(container).hexdigest() ==
+            '507d06b89f7ab47ca7bb3d69a229c9326fcba8f0af8834922af6d4c68740b623'
+            and container[:4] == b'CFGL' and struct.unpack_from('<I', container, 8)[0] == 0x11c,
+            'ADSP DT container')
+    tree = container[0x11c:0x11c+48706]
+    require(struct.unpack_from('>4I', tree) == (0xd00dfeed, 48706, 0x38, 0x975c), 'ADSP DT header')
+
+    def field(offset, key, size):
+        tag, length, name = struct.unpack_from('>III', tree, offset-12)
+        require((tag, length) == (3, size) and tree.startswith(key+b'\0', 0x975c+name),
+                'ADSP DT property ' + key.decode())
+        return tree[offset:offset+size]
+
+    return dict(model=field(0x4c, b'model', 15).rstrip(b'\0').decode(),
+                platform_id=field(0x5fe8, b'plat-id', 1)[0],
+                ovp_fet_cfg=field(0x6128, b'ovp-fet-cfg', 1)[0],
+                trace_resis_setting=int.from_bytes(field(0x6158, b'trace-resis-setting', 4), 'big'),
+                live_selection_verified=False)
+
+
+def check_gauge_literals(part):
+    """Check each segment independently. Computed addresses remain unresolved."""
+    for address in (0x6032b8b8, 0x6032b8bc, 0x60055350):
+        require(struct.pack('<I', address) not in part, 'Gauge callback literal references')
+
+
+def check_gauge_extenders(index, part):
+    """Pinned aligned Hexagon extender forms only. Other address computations are unresolved."""
+    # High parts for the slot pair and external deinit. Check the following
+    # instruction as well, distinguishing address construction from a load.
+    for prefix, expected in (
+            ('e24a0306', {0x2b518: '02c70078', 0x2b528: '82c70078',
+                          0x2b7d0: '02c70078', 0x2b7e0: '82c70078',
+                          0x2ba48: '02c70078', 0x2ba58: '82c70078',
+                          0x2bc7c: '02c78049', 0x2bc90: '02c78049'}),
+            ('4d550006', {0x2b7e8: '10c0423c'})):
+        key = bytes.fromhex(prefix)
+        hits = {}
+        offset = part.find(key)
+        while offset >= 0:
+            if offset % 4 == 0:
+                hits[offset] = part[offset+4:offset+8].hex()
+            offset = part.find(key, offset+1)
+        require(hits == (expected if index == 17 else {}), 'Gauge extended operands')
+
+
+def remote_current(image):
+    """Inspect pinned FAT16 files without mounting or executing firmware."""
+    def word(offset):
+        return struct.unpack_from('<H', image, offset)[0]
+
+    require(len(image) == 316043264 and image[54:62] == b'FAT16   '
+            and (word(11), image[13], word(14), image[16], word(17), word(22)) ==
+            (4096, 4, 1, 2, 512, 11), 'ADSP volume layout')
+    def read_entry(entry, name, cluster, size):
+        lfn = image[entry-32:entry]
+        label = lfn[1:11]+lfn[14:26]+lfn[28:32]
+        require(lfn[0] == 0x41 and lfn[11] == 15 and label.startswith((name+'\0').encode('utf-16le'))
+                and bool(image[entry+11] & 16) == (name == 'image')
+                and struct.unpack_from('<HI', image, entry+26) == (cluster, size), 'ADSP directory')
+        end = cluster+(size+16383)//16384
+        start = 0x1b000+(cluster-2)*16384
+        require(cluster >= 2 and start+size <= len(image), 'ADSP file range')
+        for i in range(cluster, end):
+            require(word(4096+2*i) == word(12*4096+2*i) == (i+1 if i+1 < end else 65535),
+                    'ADSP cluster chain')
+        return image[start:start+size]
+
+    read_entry(0x17020, 'image', 2, 0)
+    header = read_entry(0x1d7a0, 'adsp.b00', 3632, 1876)
+    platform = read_entry(0x1e5e0, 'adsp_dtb.b01', 6307, 56884)
+    require(hashlib.sha256(header).hexdigest() == 'ad68869d134c39e25ee0293ea15ad3c9b7ce05523fce23741c1dce595f28238c',
+            'ADSP program headers')
+    # The two memory-only segments have no FAT entry. Hash in program header order.
+    digest = hashlib.sha256()
+    entry = 0x1d7a0
+    retained = {}
+    for index in range(57):
+        size = struct.unpack_from('<I', header, 52+index*32+16)[0]
+        if not size:
+            require(index in (24, 55), 'ADSP empty segment')
+            continue
+        cluster = {0: 3632, 17: 3989, 18: 4177}.get(index, word(entry+26))
+        part = read_entry(entry, f'adsp.b{index:02d}', cluster, size)
+        digest.update(part)
+        check_gauge_literals(part)
+        check_gauge_extenders(index, part)
+        if index in (1, 2, 3, 4, 5, 17, 18):
+            retained[index] = part
+        entry += 64
+    require(entry == 0x1e560 and digest.hexdigest() ==
+            '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
+    segment, tables = retained[17], retained[18]
+    require(hashlib.sha256(tables).hexdigest() == 'ab87923dde73a4dd4be5d4149d297098f4894f3067afd8b73b48ecd300fb3f37',
+            'ADSP header and tables')
+    for index, base, part in [(1, 0xfe100000, retained[1]), (2, 0xfe106000, retained[2]),
+                              (3, 0xfe523000, retained[3]),
+                              (4, 0xfe000000, retained[4]), (5, 0xfe007000, retained[5]),
+                              (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
+        require(struct.unpack_from('<I4xI4xI', header, 52+index*32) == (1, base, len(part)),
+                'ADSP load segment')
+    # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
+    for index, start, end, digest_hex in (
+            (1, 0x77c, 0x790, '53942633e05c6056f7a90c2b058007caedb37c024c79bfc60fbec4bae182e66d'),
+            (4, 0x20, 0x40, '1eb2b1744027a1e731d293d68d316d79ff072dd154d2e6480ce6c887242dc553'),
+            (3, 0x3fdc, 0x4284, 'bd247b1bea951961afcde11854a7d23a6cd4ef04935534f47e0ee3ea542a2f14'),
+            (3, 0x30c0, 0x3170, 'cfbab1571dc732d5c0e09a686b48461a9d94a0e1d16bff67e7d6a665eca4860e'),
+            (3, 0x10218, 0x10248, '0b41a7b50debd32781bfe0262da9059ef68236606e96e0085dcea835d42e242a'),
+            (3, 0x14b40, 0x14b58, '97939e2e5d3bce6782c2318a396be1b119071301fa3ccd5ff1c00461f937f5f9'),
+            (4, 0x13bc, 0x13e0, '121782a526350a852adbe792fd750ac9567a0376963e03585ab3385a7dceb21b'),
+            (4, 0x1420, 0x1424, '7fd02d8ea42519fc421672bef6f06969234eb320e888db5c685e134979422a96'),
+            (4, 0x1790, 0x18bc, '2f9549fbf51bb311c28161b362009146ea11cdb8c1b026cd9369e71a5f7c9059'),
+            (4, 0x4400, 0x4420, '36c742186f6bbdbfd6ae04bf6e4573781df9a21df5aa0e8c731eb81b319d0a5e'),
+            (4, 0x26f8, 0x27b8, '096690453c60dcc7ad0988e1df8d11c083e77f6e1461af90425106aeab7a387e'),
+            (3, 0x1bc8, 0x1bd8, '2e67126d1f8497caa77c630e81757e4a00c428e7b05ff6e0d46fde53a5448a1a'),
+            (3, 0x2030, 0x2058, '2b7d0f9e443867c3e3920d012dd6a4d6cb003136793f257b846c12a12ff00662'),
+            (4, 0xda0, 0xe00, 'f4d2aa4bac916bb71885fc2b43da91a0e3961152cc0b9302511e34d0c0fae97a'),
+            (4, 0x3aa0, 0x3b70, '09b88dff0bc4a76b992c0cfdb1003c3bad75d51d539715363955c6f5ab99b948'),
+            (3, 0x14da4, 0x14e70, '42d20d4e8a3db4e974fba4e4251f68f8e86ec4b7ed2e14a37f5fcc56f602a609'),
+            (3, 0x1be0, 0x1d34, 'fdce20b5b143e94f70c81b287bcc7fc0c1debdadde7d312c32f9f4fb8fd9c8ec'),
+            (3, 0x1f80, 0x2030, '58a0ce7135b97fd171afb62f3324849ea32fa06b45c021563e8bc8cdc87e134b'),
+            (3, 0x1fb4, 0x2058, 'eef2f87f2e0bf3fe59db3675fa96bac2da5152684996df88e9ebf5c073992a6f'),
+            (4, 0x3b40, 0x3b70, 'b195cbf003550cfab5a2c1ffcbce3ff0f9c112f5b5f41995eaeee9466c8fe88c'),
+            (4, 0x1424, 0x1428, '5b5e4856e7f0ce8d3885a97caaf4052e04d813aca2a7c779365ac2bebe8f506e'),
+            (4, 0x1640, 0x16bc, 'b7a80bbe826e3d264768147b1be869b203eb31a21a5853c275ed6566d5ea30ff'),
+            (4, 0x1784, 0x1790, 'd0824bc180f8a89f99efccbace99a119a2d8d08d8eeff41044e0476a5a765940'),
+            (3, 0x14b58, 0x14d4c, '85ca282970c9854d7382cd9d66d5b8e2ea90ade1dc341b65f4211de672e5e175'),
+            (4, 0x34f0, 0x3514, '4bab1a0b2e82bef3613997f478e7ee2e53fa9c8fbba0d48f69df8c2fc6c07cbc'),
+            (4, 0x38fc, 0x3aa0, '9967d1ab85477b056ba6e819eef0fd34d134300c10dfb10d4cf3dfe6254d0012'),
+            (4, 0x476c, 0x47fc, '95adb613cf53a0684a627b93d4ce525c10a1aee843f8b5ef01bbae070c1676ee'),
+            (3, 0x1d34, 0x1d5c, '4eeb8bf284b8684cf422859e325f16113932f7d4188fa92135a9b3b8ab817ff3'),
+            (3, 0x14d50, 0x14da4, '4a9f68f3028dea4c5c578745777b62415e884a4dad9006db7c6e2e08f4978ecc'),
+            (4, 0x3bbc, 0x3ca4, '55d1206aea6fd2c872c5fbf02329c34cb7cb8357504465f59f4b640c0323b74d'),
+            (4, 0x1400, 0x140c, '765b6b5faebb46faac9db83c7fdc54c96494d753df95a4735cb30ba861bfc11c'),
+            (4, 0x1550, 0x1574, 'defa32bf0df80a726c5bf50c00b473188da8ba4bd66dda0248c4a6c947f44480'),
+            (4, 0x1d68, 0x1e1c, '9194cabbf46a465f35aededdab0968d3e76d37a3ea4f452e4c44bda4b3f2c7f1'),
+            (4, 0x1fa0, 0x20a4, 'cef223311b45a3af3cfd2fc86eec46673e50e611977b1db28f5b0818fd0aa7ae'),
+    ):
+        require(hashlib.sha256(retained[index][start:end]).hexdigest() == digest_hex, 'ADSP trap path')
+    for base, first in ((0x9dd0, 0x2669), (0x9e48, 0x2369)):
+        for offset, address in ((72, first), (96, 0x2651)):
+            require(struct.unpack_from('<6I', tables, base+offset) == (address, 0, 50, 100, 0, 0),
+                    'QRD vote register descriptor')
+    for offset in (0x2689f8, 0x26e798):
+        require(struct.unpack_from('<12sII', segment, offset) == (b'iusb0_tot\0\0\0', 0, 100),
+                'USB vote descriptor')
+    require(segment.startswith(b'DALDEVICEID_SPMI_DEVICE\0', 0x25653b)
+            and struct.unpack_from('<II', segment, 0x2572a0) == (0x6025653b, 0xc422529a)
+            and struct.unpack_from('<4I', tables, 0x1658) == (0x6025653b, 0xc422529a, 0, 0x6025afcc)
+            and struct.unpack_from('<I', segment, 0x25afcc)[0] == 0x600207c0
+            and struct.unpack_from('<I', segment, 0x25afd8+36)[0] == 0x60020ac0,
+            'SPMI named device and read slot')
+    for table, index, target in ((0x2c7b50, 3, 0x1d2374), (0x2bf36c, 6, 0x19d778),
+                                 (0x2c1fd4, 0, 0x1b3628), (0x2c26c4, 0, 0x1b7464),
+                                 (0x2c3708, 2, 0x1bbf8c)):
+        require(struct.unpack_from('<I', segment, table+4*index)[0] == 0x60000000+target,
+                'Vote selector and event eight dispatch')
+    require(struct.unpack_from('<5I', segment, 0x25a380) == (10, 11, 12, 2, 13),
+            'ADC threshold status mapping')
+    # Logical ADC names and candidate PM07 rows. These are static descriptors only.
+    for logical, name, row, channel, scale in (
+            (11, b'VIN_MUX_DIV16', 0x255c98, 0x12, 16),
+            (12, b'USB_SNS_V_MV', 0x255c48, 0x11, 16),
+            (46, b'USB_IN_I_MA_PM_07', 0x255c70, 0x17, 1)):
+        pointer = struct.unpack_from('<I', tables, 0x71c8 + 4*logical)[0]
+        require(segment.startswith(name+b'\0', pointer-0x60000000)
+                and struct.unpack_from('<II4xII12xI', segment, row) ==
+                (pointer, channel, 1, scale, 7), 'PM07 ADC name and descriptor')
+    for index in range(5):
+        require(struct.unpack_from('<I', tables, 0x80a0 + index*156 + 124)[0] ==
+                (0 if index < 3 else 0x600f24e0), 'VIN divider callback')
+    require(tables[0x56e4] == 7 and tables[0x95b0] == tables[0x95b8] == 2,
+            'External gauge PMIC index and wireless IRQ previous requests')
+    require(struct.unpack_from('<4IdII', tables, 0xa888) ==
+            (0x3653, 8, 0x3606, 0x3664, 0.48875, 0x602515e0, 0), 'SMB input current conversion')
+    for logical, name, bsp, count, index, code in (
+            (46, b'USB_IN_I_MA_PM_07', 0x2553f0, 28, 14, 0x17),
+            (55, b'IIN_SMB_SMB_A', 0x255430, 5, 3, 6),
+            (56, b'IIN_SMB_SMB_B', 0x255470, 5, 3, 6)):
+        rows, size_ptr = struct.unpack_from('<II', segment, bsp)
+        require(struct.unpack_from('<I', segment, size_ptr-0x60000000)[0] == count
+                and rows + count*40 == size_ptr, 'ADC physical table bounds')
+        pointer = struct.unpack_from('<I', tables, 0x71c8 + logical*4)[0]
+        require(segment.startswith(name+b'\0', pointer-0x60000000)
+                and struct.unpack_from('<II', segment, rows-0x60000000 + index*40) == (pointer, code),
+                'ADC physical channel match')
+    # Follow the DAL name record, property list and BSP pointer for each current source.
+    require(struct.unpack_from('<4I', segment, 0x256b78) ==
+            (0x60256c78, 0x60256b88, 20, 0x60257150)
+            and struct.unpack_from('<2I', segment, 0x256b88) == (4, 0x60255330)
+            and struct.unpack_from('<2I', segment, 0x255330) == (0x60255300, 5)
+            and segment.startswith(b'VADC_BSP\0', 0x256cb0+0x19c), 'ADC DAL directory')
+    require(struct.unpack_from('<6I', segment, 0x255328) ==
+            (0x6025538f, 10, 0x60255300, 5, 0x60255328, 1)
+            and segment.startswith(b'ADC_WORK_LOOP\0', 0x25538f), 'ADC queue pool')
+    require(segment[0x25aed0:0x25aee8] == bytes.fromhex('454610111213151618191a1b4a4f50525354555c5d6c6de5'),
+            'ADC error snapshot offsets')
+    for device, name, bsp in ((1, b'/vadc/pm8550b', 0x2553f0), (2, b'/vadc/smb1398_1', 0x255430),
+                              (3, b'/vadc/smb1398_2', 0x255470)):
+        pointer, queue = struct.unpack_from('<II', segment, 0x255300+8*device)
+        key, offset = struct.unpack_from('<I4xI', segment, 0x2572b8+24*device)
+        require(pointer == key and queue == 0 and segment.startswith(name+b'\0', pointer-0x60000000)
+                and offset == 0x480+12*device, 'ADC physical device')
+        kind, slot, end = struct.unpack_from('<3I', segment, 0x256c78+offset)
+        require((kind, slot, end) == (0x1280019c, 24+device, 0xff00ff00)
+                and struct.unpack_from('<II', segment, 0x256b88+8*slot) == (4, 0x60000000+bsp),
+                'ADC physical BSP binding')
+    for base, methods in ((0x259a4c, {40: 0x1a5e0, 44: 0x1a5f8, 56: 0x1a640, 64: 0x1a674}),
+                          (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc})):
+        for offset, target in methods.items():
+            require(struct.unpack_from('<I', segment, base+offset)[0] == 0x60000000+target,
+                    'ADC method dispatch')
+    require(segment.startswith(b'PmSchgChgr_SetDigIterm\0', 0x28a5d9) and
+            segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
+            'charge termination and USB input limit labels')
+    require(struct.unpack_from('<5I', tables, 0x1760) == (0, 0xffffffff, 0, 0xffffffff, 0xffffffff),
+            'IRQ wrapper dispatch defaults')
+    _, _, base, _, filesz, memsz = struct.unpack_from('<6I', header, 52+18*32)
+    require(base + filesz <= 0x603d6998 and 0x603d6998 + 121 <= base + memsz,
+            'runtime PMIC records outside file data')
+    # Only the observed two-word table load followed immediately by a word load.
+    # The low five bits of the latter select its destination register.
+    loads = segment.split(bytes.fromhex('b275030682c78291'))[1:]
+    following = [struct.unpack_from('<I', tail)[0] for tail in loads]
+    slots = [((op >> 5) & 31)*4 for op in following if op & ~0x3ff == 0x9182c000]
+    require(len(loads) == 45 and following.count(0x7502c000) == 15 and
+            sorted(slots) == sorted([0, 16, 36, 40, 44, 48, 76, 80, 88, 92, 100, 104, 108, 112, 116]*2),
+            'direct USB table load offsets')
+    vectors = (0xfe125c20, 0xfe125a20, 0xfe125e20)
+    require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
+    for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
+        base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+103*4)[0] == 0xfe527221 and
+                struct.unpack_from('<I', retained[2], base+46*4)[0] == irq, 'join and IRQ handlers')
+    require(struct.unpack_from('<4I', retained[2], 0x200c8) ==
+            (0xfe537b58, 0xfe537c30, 0xfe537d4c, 0xfe537da4), 'IRQ operations')
+    require(segment.startswith(b'ufcs_qup_unregister_isr\0', 0x2e7a50), 'UFCS ISR removal')
+    require(segment[0x25b00c:0x25b010] == struct.pack('<I', 0x60020dc8), 'SPMI unregister method')
+    require(segment[0x2c7c64:0x2c7c72] == b'ChargerThread\0', 'charger worker name')
+    for model, main, indexed, method, slot in ((50, 0x7f60, 0x8718, 0xec550, 0xf9230),
+                                               (71, 0x7fc8, 0x878c, 0xece10, 0xfb6e0)):
+        require(struct.unpack_from('<I', segment, 0x294ea4 + 4*(model-32))[0] ==
+                (0x600ee41c if model == 50 else 0x600ee468), 'QBG model jump')
+        require(struct.unpack_from('<I', tables, main+60)[0] == 0x60000000+method and
+                struct.unpack_from('<I', tables, indexed+28)[0] == 0x60000000+slot and
+                struct.unpack_from('<I', tables, indexed+60)[0] == 0x600fa8a0, 'QBG model slots')
+    require(struct.unpack_from('<4I', tables, 0x25b8) == (0x6001c570, 0x6001c574, 5, 0x660),
+            'physical ADC driver callbacks and device layout')
+    require(struct.unpack_from('<6I', segment, 0x25a398) == (1, 0, 0, 2, 3, 4), 'ADC result mapping')
+    for bsp, row, den, num in ((0x2553f0, 0x255c70, 1, 1),
+                               (0x255430, 0x255f20, 40, 41), (0x255470, 0x255ff0, 40, 41)):
+        require(struct.unpack_from('<II', segment, bsp+24) == (28900, 1875000)
+                and segment[bsp+57] == 0  # Poll completion.
+                and struct.unpack_from('<7I', segment, row+12) ==
+                (den, num, 0, 3, 0, 7, 0x602556f0), 'ADC shared current scaling')
+    require(struct.unpack_from('<6I', segment, 0x2556e0) == (0, 0, 1875, 5859, 0x602556e0, 2)
+            and struct.unpack_from('<I', segment, 0x25a8fc)[0] == 0x6001e250,
+            'ADC two-point interpolation')
+    # Model 47 has a null reader. Models 74 and 76 share the second table.
+    for pointer, fn in [(1613719768, 0), (1613719884, 0x600ff1c0)]:
+        require(struct.unpack_from('<I', tables, pointer-0x602ee000+68)[0] == fn, 'QBG scale reader')
+    require(struct.unpack_from('<6I', tables, 0x9f50) ==
+            (0x2962, 4100, 0, 63, 0x601f8fc0, 0x601f9160), 'USB AICL descriptor')
+    for base, down, up in [(0x2c86d8, 0x1d83b4, 0x1d82cc), (0x2c89c8, 0x1d9904, 0x1d981c)]:
+        for command, branch in [(16, down), (32, up)]:
+            require(struct.unpack_from('<I', segment, base+4*(command-1))[0] == 0x60000000+branch,
+                    'QC threshold dispatch')
+    # Only the observed rows. QBG shares its fault handler across three masks.
+    for offset, mask, callback in ((0x5620, 2, 0x52880), (0x5644, 4, 0x52880),
+                                   (0x5668, 8, 0x52880), (0x596c, 2, 0x80bb0)):
+        require(struct.unpack_from('<II4xI', tables, offset-12) ==
+                (0x2900, mask, 0x60000000+callback), 'USB fault callback mapping')
+    # Peripheral table rows for USB, charger miscellaneous functions and SDAM QBG.
+    for index, init, models in [(2, 0xe9a00, [32, 41, 50, 71, 68, 60, 46, 76, 89]),
+                                (9, 0xf2d10, [32, 41, 50, 71, 68, 60, 46, 76, 89]),
+                                (17, 0xff2c0, [47, 74, 76])]:
+        row = 1613714400 - 0x602ee000 + 24*index
+        require(struct.unpack_from('<II', tables, row) == (index, 0x60000000 + init)
+                and tables[row+12:row+23] == bytes(models).ljust(11, b'\0'), 'PMIC peripheral table')
+    for model, branch in [(32, 0xdc8d0), (41, 0xdc900), (46, 0xdc954), (47, 0xdc90c),
+                          (50, 0xdc930), (71, 0xdc948), (74, 0xdc93c), (76, 0xdc960), (89, 0xdc96c),
+                          (90, 0xdc96c), (91, 0xdc96c)]:
+        require(struct.unpack_from('<I', segment, 0x293490+4*(model-30))[0] == 0x60000000+branch,
+                'PMIC model dispatch')
+    for model, target in [(32, 0xe9bd0), (41, 0xe9bf8), (46, 0xe9cac), (50, 0xe9c64),
+                          (60, 0xe9cf4), (68, 0xe9cf4), (71, 0xe9c8c), (76, 0xe9cd4), (89, 0xe9cd4)]:
+        require(struct.unpack_from('<I', segment, 0x294bd0+4*(model-32))[0] == 0x60000000+target,
+                'USB PMIC model dispatch')
+    for index, reader in enumerate((0xe6b50, 0xe6b50, 0xe86f0, 0xe86f0, 0xe86f0)):
+        table = 0x7c20 + 124*index
+        setter = 0xe5eb0 if index < 2 else 0xe7750
+        require(struct.unpack_from('<I', tables, table+28)[0] == 0x60000000 + setter,
+                'USB input limit configuration setter')
+        require(struct.unpack_from('<I', tables, table+88)[0] == 0x60000000 + reader,
+                'USB input limit configuration reader')
+    digest = hashlib.sha256(segment).hexdigest()
+    require(digest == 'f5024d5b6a5dcacef936ccecfb72b659fde377e2341e9d6e1ca9ad22c8c68e86', 'ADSP segment')
+    for label in (b'battman_bcc_read_gague_parameters', b'usb vin_adc=%d mV, usb iin_adc=%d mA',
+                  b'batt voltage = %d uV, current = %d uA', b'schg_usb_set_usb_ovp_cfg_drv',
+                  b'VBUS_OCP_CONTROL', b'USB_POWER_SUPPLY_PPS_GET_CP_MASTER_IBUS'):
+        require(label in segment, 'review remote charging labels')
+    # Hexagon packets reviewed at the b17 load address 0x60000000.
+    for start, end, expected in (
+        # First platform passes device seven and the USB constructor.
+        (0x309a0, 0x309bc, 'e7bdbc38be4aecee83f0ebf9a7ed59a5aad4691d11b9b2eb1ba7be27687c13e1'),
+        # Second platform passes the same constructor.
+        (0x53980, 0x5399c, '8bc7b8d4c942b7454457fe87a224a4183281f377280d8d062efb4ac092910df3'),
+        # Get the shared USB object.
+        (0x1ee8c0, 0x1ee8d0, '965593b5017878be72a75c4c58254c409d9c43f90d53fb9265f9ab935067a401'),
+        # Allocate and clear 336 bytes before invoking the constructor.
+        (0x1ef200, 0x1ef2b8, '83eaae70e19232790c92beaab5a2dbf348750f0032532a966ed67ece1658dcb3'),
+        # Set device byte five and install slot 96.
+        (0x1f6640, 0x1f6740, '21d47f512d36281d40614c4b59e2fb9012cfd4a3dc547db36b156bc787a439ef'),
+        # Pass the USB descriptor to virt_reg_read.
+        (0x1f7010, 0x1f7034, '467b3347d7ba4bda4a92b11c287e7f1ddf5453e6d3337e87c4f56aeaf9e0f26a'),
+        # Check read status and range before conversion through descriptor offset 20.
+        (0x1ecfb0, 0x1ed12c, '814baf8ab28e253e6c3ecebc6246b78545b4cc07ce84964dae64ac0abf2c19cc'),
+        # Three voltage ranges split after codes 6 and 46.
+        (0x1f9160, 0x1f9260, '2af865c036cc34328815a04eba856d9449e551cbe6b62a028445c9342d90a1b6'),
+        # Single byte read on transport zero.
+        (0x1ec1d0, 0x1ec208, '7e57e1214bc7f0ae146599eaf67215cddc28512573401ba2a9815d5a632ed409'),
+        # Selector 38 and configuration byte zero gate the ignored gauge init result.
+        (0x200d7c, 0x200de8, '56f589595796d3bdc55c979bdaaf20bcd1102ec0a8538c0056b0485f0bf9e3b9'),
+        # Property handler returns its separate saved status.
+        (0x200f0c, 0x200f3c, 'f006dfe2ded35679474615073be33a92bfe8e1e4d351926e35199563ccd863df'),
+        # Gauge stub defaults OS type to two and returns init status for nonzero type.
+        (0x21dae0, 0x21dbd0, '670c0e11f98837b0a2c7bbd50582250f22f631a08f7d8c07447f003d7d8d227a'),
+        # Subsequent platform helper overwrites the stub return.
+        (0x52a40, 0x52a94, 'aeb4a5d455eda19cded8fc09397c0bca5fbfeca76981d4b6bf599181ca41e6ce'),
+        # Optional gauge setup exits use accumulated status.
+        (0x20f3c8, 0x20f44c, 'cede09d8f189f16fae094e1e7f4090825917f0cf271a5b15ea0d5f68190ec9d0'),
+        # Configuration byte 12 and SMB master address 0x68.
+        (0x84288, 0x842d4, '36180282dd3b09566b08876bff1183a3a1396bea8e54ffc9c41fc108a137341c'),
+        # Second SMB context at +360 and address 0x69.
+        (0x843d8, 0x84414, '39a635d92a0c0febb369b207ade7460aa813c1888c5012a461f525dbfcd9b2d5'),
+        # Forward context to SMB constructor.
+        (0x1facf0, 0x1fad0c, 'e9b36bd09ab9b9986b8163b63322649f85d6ec39940d2f7cbac806706c03a756'),
+        # SMB150x checks subtype 75 at 0x105 before installing slot 100.
+        (0x1fb600, 0x1fbb6c, 'cb83fa5e337cbac2b4f72b2ad5f69f0a2eb742a7c1cd9d08f2c8c5096984e86f'),
+        # Absent slot can return success without filling the result.
+        (0x1f9890, 0x1f98f4, 'b3831f8c474240f2edf4d9f18ffce906b61f2589ffa4fb61ad8f3a462a90362c'),
+        # Composite VIN request uses 0x3010 bit two only after combined status succeeds.
+        (0x1fc520, 0x1fc8d8, 'd600869e485cb69e4e35373ae09ef27908ef46989ddeac30e12cacddff022b25'),
+        # Two earlier statuses enter the gauge initializer accumulator.
+        (0x20f194, 0x20f1d8, 'b343a117d63b2602ac52177d1957c341e6ee712b77be387b38c5d3be5765d7ca'),
+        # Store the charger partner value at object offset 30.
+        (0x1d4d70, 0x1d4dc4, 'd993c4da1fc8ead38a83c09ef1b0b2d7c2b7033f358f665b874277fb22c84e9c'),
+        # Type-C path passes the indexed partner byte.
+        (0x1cd554, 0x1cd588, '696a69e2903abf6e93efcdbf4b147b9037816f8b9eb86243238f96fb59f653f0'),
+        # UFCS path publishes and forwards the selected byte.
+        (0x1cd910, 0x1cd930, '263f67a6d3565ae03e3a4c8cfcb2ef646a4b6de204bf3d5df99a2f1895d44fc0'),
+        # Another path forwards partner value 13.
+        (0x1d17a0, 0x1d17f0, '1456804f1a10bb4a292bff811fe6aa12cd01eb8bb64945aa0d386c589c23c449'),
+        # Argument zero selects the platform configuration object.
+        (0xb24d0, 0xb2550, 'd7bb3d26cd842a8fb6ed238b67fe700efd06ac38f5fb09de4ebf7055c2be7ab3'),
+        # Store the allocated platform object.
+        (0xb29bc, 0xb29d8, '9733a46b6c991d1fbd94a44356285fa20698d52314df90ff035672875845a205'),
+        # Parse ovp-fet-cfg at +50 and trace-resis-setting at +152.
+        (0xb2eec, 0xb2fac, '656edeb79ce8196c589e20ff54dc1c6df479901752f56ca7019ecad2ab91ad10'),
+        # QC increment and decrement limits for partner 12 and other types.
+        (0x1d8250, 0x1d8434, 'ca2f7ebb28887fb5443cece33832581915c8d1d30a723059baec4bd8d267cd91'),
+        # Second QC counter and target calculation.
+        (0x1d97a0, 0x1d9984, '2494bcac880b85c3f9f09d971af360f4e0096bf8697c96d3a166350461aa0547'),
+        # Slot 324 dispatch differs from the operation at 328.
+        (0x1fac90, 0x1facec, '661edd5d30211558ddc8ecf1ee8d251bf912e329a6b8f275981d6e724bd54077'),
+        # Platform selector comes from separate handle operation 36, not platform_cfg byte 42.
+        (0xab210, 0xab2d8, '4b4154b88e74d3788a821ef7c6247d7ca4df8e977a61f6ecf7201b51108e28b5'),
+        # Parse plat-id at 42.
+        (0xb2b44, 0xb2b5c, '69e2852caba6263afde8ea2f8c71eb7a2983694afa3932d53089395f4f93bd7c'),
+        # IRQ setup uses layout zero, role zero and platform offset 50.
+        (0x82bd0, 0x82cc8, '472ae0d07b859ed0d0d0eb993bfd078859086388d968347e7a5d46fc1ef4961a'),
+        # Skip roles three and seven, otherwise build 24 descriptors.
+        (0x81ab0, 0x81c3c, '2536d15bf731da91439e367316150445482e08916ed3e6d95eecddc54c5a57d5'),
+        # Descriptor two installs the callback and sets enabled byte 84.
+        (0x81c40, 0x81ca8, 'c4cbc504d286503357c8acfd2e8c1e1b4b4423a63b2aa3c5bcddaaabd4d02333'),
+        # Subtype 75 selects base 0x3000. Generate bank and mask, configure and register.
+        (0x1fb060, 0x1fb414, '711003768e766201e8fa388a229f7e7e4731cabad0c1943667c2cf8a29763746'),
+        # Descriptor helpers use offsets 20, 21, 22 and status offset 16.
+        (0x1fad10, 0x1fae84, 'f2a92da456cca0a374546d40695576fdb6380c7063d27e9f0818f26f306a205d'),
+        # Index two acknowledgement, event 15 and unconditional zero return.
+        (0x82360, 0x8239c, '6e32bf9f6f9beb2e6e37c629dcf149805e05f56d7783fa8fb23b689adb986442'),
+        # Event index selects a bit mask for the common helper.
+        (0x1d2100, 0x1d2150, 'aec89aa17931925dc516e79f4aee6fac7fa185ca215989d4852d9f2ab83e0355'),
+        # Charger wait, bit-zero exit and low 25 bits in ascending order.
+        (0x1d1de0, 0x1d2090, '6be7b9d534365c71ec8f2bd65922b7357bc6e21f8fa845c8667c730354609799'),
+        # Charger state machine handle.
+        (0x1d2754, 0x1d277c, '04c155e5927d1e0b5dc0b85bb8b38e1ef59dd7b29ee55038f81982079b1f1503'),
+        # Core setup and event screening.
+        (0x19d030, 0x19d3f8, 'fbba40fc2a1119a61fe25a45c3d332e8484d8eb9b63082f2954be4bc55b0bfe2'),
+        # Screening jump table indexed from two.
+        (0x2bf36c, 0x2bf3c8, 'a30b11f9e015a67f54f35d10c815b8a2d97414ec39089861895e01f9e7527482'),
+        # Default screening allows dispatch.
+        (0x19dacc, 0x19daec, '344acfe72ff2222cde0a943880ed80a5ccb6d97696117f1026ed36bab5b9de0c'),
+        # Nested state dispatch and screening gate.
+        (0x24e450, 0x24e750, '5ba0a48bd9ea3af5d448e6a0e467d6a14244af8b336560c70072a337abf7b62f'),
+        # CV state six callbacks.
+        (0x1b16a0, 0x1b181c, '28c7c527e629a4ea6226b1870c4a4693705bbcd1ca737c17c35c0350c4c1bc5e'),
+        # CV forwarding gate.
+        (0x1b1cf0, 0x1b1d50, '5eac4c2c1a8d4b0d3d5406a72212dcc3c6c17c352d3d0463d4b5b49e0f20a194'),
+        # CV event switch and next state.
+        (0x1b3540, 0x1b371c, '672f4f062baa88cd7bee142f26dfc317681ceb5639d7ebc7d534c4a31d11b91b'),
+        # CV jump table.
+        (0x2c1fd4, 0x2c2014, 'af799c1f189a9d4cbc6c0edef50f0173f0179b41674e2a2f39b52fd6fb9b4818'),
+        # Wireless CV state seven callbacks.
+        (0x1b42e0, 0x1b445c, '46dbdded15e83b00c27d3e1f5927ab6d4d4e5e3503e95157f18aa79002ee60ba'),
+        # Wireless CV forwarding gate.
+        (0x1b4cc0, 0x1b4d20, '574e40f6a7c51af89247e12b53d2ba9d9f3453d34c2cf9bf8ebc3b70484fa56e'),
+        # Wireless CV screening including early exits.
+        (0x1b6fe0, 0x1b7558, 'c15051f1594d64fdd27cff4cc03475acbb2a2903890e21216b9f87d8a9065b0d'),
+        # Wireless CV jump table.
+        (0x2c26c4, 0x2c2704, '14cb3a24ae69ea57b256b75b74305e5d63afe421f5c139053ebdc6cc06b906ba'),
+        # Wireless DX state eight callbacks.
+        (0x1b9460, 0x1b95dc, '41dd895d46998ce788b91704c4b62423f7b38e30759b1a3b0b63ea3a26fafe0a'),
+        # Wireless DX forwarding gate.
+        (0x1b9b90, 0x1b9bf0, 'e3c408ce5456a62b84d37a642e05c958d303265f91d6141bc81a1469d188abf4'),
+        # Wireless DX screening including early exits.
+        (0x1bbc80, 0x1bc080, '9a6005cb107ce2c9c15b1da279fd7751c0485c6972c22f5a73bc5474a3582b2b'),
+        # Wireless DX jump table.
+        (0x2c3708, 0x2c3750, '8e24de7744e4c1085b31f1e2abd3ce8a0b227478dff4e58ab83c711b086eba9d'),
+        # LPD uses descriptor eleven for the status query.
+        (0x4e150, 0x4e2f0, 'b65f5399df06fb28dedcf841e53476af03cf168855579e31c653384c4e4b7826'),
+        # External gauge teardown ignores the wrapper result.
+        (0x55350, 0x55450, '681bcd6b991a622e29c341400727767d4dcd6baf20b7833f60d360d6a1bc715a'),
+        # External gauge teardown wrapper.
+        (0x21dbd0, 0x21dbec, 'def7be00cc577c905968182e35c271aa270e5f7af3d26cdfc258ae0c9893f953'),
+        # Next platform key starts four bytes after trace resistance.
+        (0xb2fac, 0xb2fdc, 'de59052d49f4a375ec22208bc17ef685fbd24d982a46cd1b096624dfb854cfdd'),
+        # USB PD copy uses a different source at the same offset.
+        (0xb79c8, 0xb7a00, '8a565f1337f9ee020f5942b92c90a25619619aa190b75d9f93539ac244579b74'),
+        # USB PD source accessor.
+        (0x205b70, 0x205c60, '8b57e6240d4fe1e46e6d16f54c5db1bc847228bfbd72efbd9c3d391a7db79c4b'),
+        # PM-specific ADC selector, read and combined status.
+        (0xaea00, 0xaec60, 'a6736e56d3350628927de2cebb9f5e3183f97be7930e76fedc740d9b7a9fe265'),
+        # Parallel SMB query callback.
+        (0x1f9f30, 0x1f9f90, '5415170a012973027081b0307e1fc78760033ab114a647898cf7c3a068ab440f'),
+        # Saved four-byte platform field width.
+        (0xb2be0, 0xb2bec, '484b373d3b51a7719591111b689c093ae01ba93336a21ce9817a508942a78b8b'),
+        # Platform field width dispatch.
+        (0xb1350, 0xb142c, 'c986235e38cce66167db2a44c1bbc2c92cd349fa2e41f5b87e960520e0f4fcd5'),
+        # Four-byte platform reader and error mapping.
+        (0xb1850, 0xb19bc, '06d0424f7168c95f26e597ce2989cf8411c2122b10e9908c602164d971549f0f'),
+        # Four-byte property helper.
+        (0x17cdc0, 0x17cdd4, 'd291fa305c120575b94d9b08b14dfdda092f1b3aa3d90430ef6151e248e4c07e'),
+        # Repeat the state dispatch only while the transition flag survives with zero status.
+        (0x24e750, 0x24e9b4, 'a135692bf468fb2ec191bbaf97318b6588bb6bd13cfb5d13aa56e41fccc562e9'),
+        # CV parallel object lookup.
+        (0x1b19bc, 0x1b19dc, '4e448f0c5d52ab101cff549cae37ff7f82001bd6a00123211d3cb3601f9e00f1'),
+        # CV IRQ entry, main and exit, including the initial request byte.
+        (0x1b2550, 0x1b29f0, '3d7a90d1c1dfde880753c912c34cd05ca433c5cf1bec1e4344f493d03df05a28'),
+        # Relative adjustment helpers.
+        (0x1d46c0, 0x1d4920, 'c9f154e40a4343f7b861f5cbe8612a14a536028f8a76f67b0e8cfb990cdae457'),
+        # Wireless IRQ wrappers.
+        (0x1b5b50, 0x1b5cf0, '3c9bd86cc3f58d873d8d3570305da21774e36b2ed5f874d8c7a51808742f7033'),
+        # DX IRQ wrappers.
+        (0x1ba710, 0x1ba8b0, '8dc9ddba7ded70adaaf9547d68125dae812e9f10b4c721a9bb96c202e958aae5'),
+        # Wireless screening queries.
+        (0x1b84f0, 0x1b86b4, '5d0325df6c59e7ff18f863b115ef0408dd4480ee9e8e0049f16f98061d9bcf4f'),
+        # DX screening queries.
+        (0x1bc7a0, 0x1bc8bc, '2c5a049aa474a159e29bf4e2b0c32e3e43a858ff5e15ebdbbaa880d57726a027'),
+        # ADC name availability, method dispatch, result classification and output copy.
+        (0xadf54, 0xae6cc, '5412ebb58d0d6128eff771337f5a6e849870ef6fe04079a65f3f9dade46fdfa7'),
+        # VIN divider selector callback.
+        (0xccab0, 0xcccbc, '19cdc418a54b29d29023105427226b39dc3e3a4de5d9cab323bc0f66a6f654b0'),
+        # Alternative offset 100 callback.
+        (0x1f6740, 0x1f674c, 'c9193eba3a77079ba56e7f24f351960f157b033d6eeb1fbdaa0078897027c8eb'),
+        # Type five ADC query from device byte five.
+        (0x1f7040, 0x1f7064, '7d96a2889f87bf41c7a0a54a409fadb5d83f4fd5247cabaf2f43af1152a60d5b'),
+        # PM-specific ADC name construction, bounded search and return code.
+        (0xaec60, 0xaf0ec, '63be24a83954f51b0baa15c0496076c55868bb99076f190bfdb0f1f9a988edd3'),
+        # ADC name switch table.
+        (0x282cc0, 0x282cf0, '1286825623adfbdb0e764ff89427b24a3452b28d6ff957b53a2f2891d9a3736e'),
+        # Platform initialization caller.
+        (0x2aab8, 0x2aad8, 'ccd5f433d63ba560f93dda7fa8bbea4ac1ce8f682bccb8e47e31a419cab991c9'),
+        # First platform assignment.
+        (0x2b500, 0x2b538, 'cf96c270fdb55574c5b7eb0834fde41c4eee7756bf54669f609c959c7af99e7d'),
+        # External gauge callback pair.
+        (0x2b7b8, 0x2b7f0, '08a03dc35afe0b7bb1eae468e8ff70342e495d12104ef079db84d3491cd7a29b'),
+        # Fallback callback pair.
+        (0x2ba48, 0x2ba68, '1dc2e1836823fa570464844ac2eb4623caa075b05f0c121e045db8cd7d2c31a1'),
+        # Selected initializer and context error state.
+        (0x2bc7c, 0x2bce8, '0a1f19b8b9457b440fa0e43d194b8dd130e78c2b8e0743729b372565324c9efe'),
+        # PMIC miscellaneous object setup.
+        (0xf2d10, 0xf308c, '758a50b4b430a3c3b621275fa48e40a29f973c2e5c4b503601c804bd1d5bb19c'),
+        # PMIC model dispatch.
+        (0x295328, 0x295410, '0cfab33bb06436345a2edac687fac8b83f703dd15618403ba07d4a9fc1043467'),
+        # VIN divider mux selection.
+        (0xf24e0, 0xf2578, 'be30457d54092b1bcfcadee9d798a940943051a4275053295b16611c0ff8f138'),
+        # Masked read and conditional SPMI write.
+        (0xa8450, 0xa8680, '51d897a31691a8beaaf8a6def13f3635b7d82787a10c2a6dc2a55c1cf9e51a6c'),
+        # CV substate four resets step and interval, then returns zero on main.
+        (0x1b34e0, 0x1b353c, '5683645637af594ab6108e9f806a5e41a98a8f414ac5a422531f9d608f261887'),
+        # Wireless IRQ arbitration, retained request and toggle path.
+        (0x1b86b4, 0x1b8a84, 'b7fa47bae68926e340b842df6aae6b0eba0383311323d660f8202aa1895a3fc9'),
+        # DX IRQ arbitration and adjustment.
+        (0x1bc8bc, 0x1bcb9c, '670b104380bcb52c52883afdac06b79cf30f0442c4e69ab7e085890cdf9009fc'),
+        # Shared input current method at offset 100.
+        (0x1ed940, 0x1ed9a8, '8b7a7a54ede644dd1693996569f0c4b9836a575a9d149a9aa254f20a61962801'),
+        # Base ADC result and optional branch accumulation.
+        (0x83310, 0x835a0, '26710630dc3fda949f8b24e6bda84b51a8eaf43c06908b5cc9e970bd2c32f3cb'),
+        # External gauge periodic voltage and aggregate current log.
+        (0x58c98, 0x58f48, '3d2feeae3dd217abbc904011b10e80f2f6fb4678e347e9e38e419c444826cefa'),
+        # Next platform dispatcher after initialization uses the third slot.
+        (0x2bff0, 0x2c038, '3aa316b34d3c0fbe8fd51d30cef96c4af95c3d787d9c72b30d778653f3839354'),
+        # Optional current output callback and null-slot return.
+        (0x1f9d80, 0x1f9dec, 'abba09dcfa52b4767484e9f6775b472c7875c5784284dd5f6de6bfc35345f5b2'),
+        # Signed current conversion with truncation.
+        (0x2515e0, 0x251624, 'ac0141db4e718911daa0531b6c642ea45787307f25e9a4cc7959d6d808a4f7bc'),
+        # DX current adjustment and conditional slave flag replacement.
+        (0x1bcba0, 0x1bd0f0, 'ba030cbeabf1578925f04129082ada87d15b8866a86ef7c0f1c4d4018c8e6836'),
+        # Port type to periodic ADC group.
+        (0x1cad70, 0x1caf34, 'abe16c436afa30dbd9eaf01316a837a053a5e7bc818a9d599cf3a2cdf2983677'),
+        # Battery manager ADC initialization gate.
+        (0x2b094, 0x2b0c4, '74ae9bc3a5e479ac2b934ac043dc640e273733b86c83c30e9ee701044e9726f4'),
+        # ADC handle acquisition before per-name lookup.
+        (0xaddf0, 0xadf54, '1f0ca1e820c63164fab312b45899b9481885616454ad38cfce6360706e4c695c'),
+        # Physical channel lookup dispatch.
+        (0x1a850, 0x1a89c, 'd2af5da42d6373a2337873f34bb14af6ac8978f5a9bf9f012ec09d5569067b15'),
+        # Physical ADC BSP and device availability flag.
+        (0x1c5a4, 0x1c680, '8590ff31641ce28cc42073fb0e33e040bd86b22d8530953281f1b84e59417f1c'),
+        # Physical and averaged channel name lookup.
+        (0x1c880, 0x1c910, 'edda4b996afde1e9aa66759f2d438a457d086b7fd46f0c1c1a80480c020911f5'),
+        # ADC BSP property pointers.
+        (0x256c48, 0x256c68, 'e325750ea395b6eb8cb02072442b57379479c97d60be35c3c439224af5530896'),
+        # DX entry resets the preceding word and dispatches a nested transition.
+        (0x1b9b14, 0x1b9b84, 'bf54d99882e460638cdad3971b97c423c8d020b7b309ec97c87a1f0d7089f607'),
+        # DX entry helper.
+        (0x1bc1e0, 0x1bc29c, 'ca58657cc63c6dbb608c2941ecf87bddbd6db10c789d18d1d4ec9975b8fca233'),
+        # Alternate current path matches object IDs and scales output even on error.
+        (0x82ff0, 0x83304, '085f698f1d480c04568eb520e9cf4fede2110423c515eab237b52617d372507e'),
+        # QRD dual SMB setup with A and B selectors.
+        (0x84750, 0x84a10, 'd38161431dbd35ff0c5a1fc8c75360a3c28cc372e367a97badd295a0fee0f252'),
+        # SMB current callback selection.
+        (0x1f0928, 0x1f094c, '1cc5bc69d9daae7e24e742b1bbdf111b8b86b8e4eab0824cb904466c942150ae'),
+        # Type eight current queries.
+        (0x1f2390, 0x1f28f4, 'c05fc556d702f9a1afaca9194b5ac87bc63826718c1437c95367ebd7f2ff8db4'),
+        # Conditional offset 240 helper.
+        (0x1eec30, 0x1eeca8, 'ba34466bfdda5ee1f2ed11f5952c0fb320fc86a10d5d01d958fc0a3f8f96c36e'),
+        # Shared object configuration callback.
+        (0x1f68e4, 0x1f68f0, 'cbfda44b19544c0e550ac33625e8a6ac655f1d7776f1ae44f6de4f77426fc447'),
+        # Four masked operations on each configuration call.
+        (0x1f8810, 0x1f88dc, '1f57b02a06a8b7b395c3d6771d2e31491251ad699aa4cbe1f7b5495e5a336c9c'),
+        # Neighboring indexed table base is 0x6032b878.
+        (0x27a44, 0x27a74, '44925b53e5fbdeb3b0b36d1ed297d6421cbe4fc23fe920db02285db1995e496d'),
+        # Index limited to 15 before word lookup.
+        (0x27860, 0x2789c, 'd0d13ea177ad0d9117299a50f46ad021ba4326f9bed2676cfeac37c8e9f3e017'),
+        # Configuration dispatch for transport zero.
+        (0x1ec950, 0x1eca04, '64865766423880a394e8ff1cec564751eaead7293ed313cdae76be64178e4a1a'),
+        # Transport zero masked write helper.
+        (0x1ecb90, 0x1ecbe0, '03c556cbd2a0c87622416d07ad956450183dc11251dd8b2cb7c395929e2ed4ac'),
+        # Physical row to conversion arguments.
+        (0x1cad8, 0x1cb4c, 'db113e67b90842a872d63b5cc56febdfbc2b102b1ba806ef423bc413c1fe27fe'),
+        # Physical ADC scaling, rounding and conversion dispatch.
+        (0x1e178, 0x1e2b4, 'c9e107c7ac4cc331f8b31dc368290ef107b5c86fefe00cd388903ebff7c6ac45'),
+        # Signed rounding before division.
+        (0x1df58, 0x1df7c, 'e4078ab3e08dd9d4e29252cf7b2a261f5a366ea92f36ae9e4c6122041f75ace6'),
+        # Endpoint clamp and interpolation.
+        (0x1dd90, 0x1de5c, '621face484dd317da3bb69bc97d3f9a327ed73bf47e2287cacfdaded3a6b12a9'),
+        # Logical ADC table installation.
+        (0x1a47c, 0x1a48c, '6141b0a81e787c6ea127c16eb9096af42066bfa26f07fd9052828e9fb422f69d'),
+        # Logical ADC wrappers.
+        (0x1a5e0, 0x1a68c, '337efcbd76253efdd49b682519b23d9e627ebf67d13e0823c5a3dce90484b5d0'),
+        # Physical ADC table installation.
+        (0x1a76c, 0x1a77c, '42113ef1580a4bd40c4a27bc0799a1d70dda90647c412744f2c7753be5c426af'),
+        # Physical calibration and read wrappers.
+        (0x1a8b4, 0x1a8e4, '0abb2c70123e22a5a6c1e83b6389653fce1754380650919e7cf5de8f54a56140'),
+        # First matching device, bounds and queue lock.
+        (0x1b570, 0x1b6c4, '68763d102509c44a864ed3c56ecb69f621e469f654d8e6995654a683936bf9b5'),
+        # Open, sample, close and copy.
+        (0x1b728, 0x1b82c, '554f3be3ad62eec6ce38394e6b6b55a87564a4031e89811260bbd5ade521b039'),
+        # Physical result mapping.
+        (0x1c490, 0x1c4a4, '30e9b67a82658b56d2a4a729effde2a18645b163b6de465e79c5c7adf7b1738b'),
+        # Direct versus averaged reads.
+        (0x1c950, 0x1cac0, '9b815548ee135507271895cdd498b58b16f17578c4934ef4ba514f129469d7f0'),
+        # Descriptor calibration outputs.
+        (0x1cb6c, 0x1cbb8, '827aff20be813381de87be41f75194cfe56af1ded125853035c936b2555915e3'),
+        # Start, wait, invalid result handling and exit.
+        (0x1f910, 0x1fbe4, 'bb162b1205b4864d5e2a4fa6974835341ba464477c7a76cfad5ac2076c34cd9f'),
+        # Readiness check and write dispatch.
+        (0x20344, 0x20410, 'e4671e9f3739e8cb3beb9caa34c5b14f2da69882b832d79e78b6313c6f51016d'),
+        # No-op completion helper, configuration and code read.
+        (0x2057c, 0x206d8, 'd1f6ae909e23a3c5ea5ef09313b72cd59dd7a09e1d3306f48b219a6a6d32c58e'),
+        # PMIC write array.
+        (0x1ea48, 0x1eae0, 'b15875c3977c51287b5afa593322e2f981fa30dacc1608ea5ac3a884906d60f6'),
+        # ADC property query.
+        (0x1abe0, 0x1ac34, 'c876097cbf1042bb0d65f2dd8a9ae05679cd4aaf5bdd0bf972c17bdef75d7cb1'),
+        # Physical handle availability and channel counts.
+        (0x1ae60, 0x1af3c, '70d4594eda5420874b760e9d55bc2384e02767cf9bc04888e00573dba9d5c3fd'),
+        # Queued calibration dispatch.
+        (0x1b100, 0x1b198, 'a06276677a9ed2489f02965443abbee734339a68b42240a10dc8bc68ce3f333d'),
+        # Logical recalibration request.
+        (0x1b9b0, 0x1baa4, '01b39bcdb5ab6f4426050e3bdfc5ecfae8e0bce8180d7ffda11e88bd19627e21'),
+        # BSP property selection.
+        (0x20754, 0x20790, 'fd4d26ef0b9e72a77b1f813e1a8701992895027f50c7182b47f2a9763b7a4399'),
+        # Write helper return.
+        (0x1ead0, 0x1eaf0, '872e86eeffe9c67154d9d0079a14fcb01bb9c2665807f84db6e3d5076db76079'),
+        # Post-completion writes.
+        (0x202d4, 0x20344, 'da5d2bab292789fb0dce7b38029cd5e0f7d3a9b9056d27c77c7310e2d8006f6b'),
+        # Completion bit read.
+        (0x20410, 0x2043c, '68107aaffe48048eed40c25d3a23ea6ad1a11fd821a8a70e9cdaba2a937040ef'),
+        # Diagnostic register reads on error.
+        (0x206d8, 0x20730, 'db5f3e096c3e8c610af82c00098ae1eb0974021db61b4cf69e311616639dd2f4'),
+        # Queue allocation, worker registration and conversion lock.
+        (0x1ac88, 0x1ade8, 'c5d5b1b184499622ed0afb01c716050dd8c33b606b82590517c74cf4d01badfa'),
+        # Worker lock and read dispatch.
+        (0x1b06c, 0x1b100, '369c5d2d42b9a39af09d945b2bc09e9d8035b1da97a9ef937e79352a5365ecf8'),
+        # Unlock before notification, recycle under list lock.
+        (0x1b198, 0x1b268, '6b87c65a5556d47979793a290fa17060fee39127d6e641be53bf5b3ac6c57faa'),
+        # Async request lists and exhaustion.
+        (0x1b8c0, 0x1b9b0, 'f68ed83e005f190aa62556161ad74c7b1ae834e90215fd7f8c2be77c6ea04b0d'),
+        # Timeout message callback.
+        (0x1fe30, 0x1fe4c, '92355ce94bf6605051fb937be5b56ec62dc3a0ba397e58f155021846de92e906'),
+        # Other QRD transports and error handling.
+        (0x1eca04, 0x1ecb90, '495d942523438e88614a7c2b2a4232945d141ba36ba64db454bc7682de14267f'),
+        # Transport two byte merge.
+        (0x1ecbe0, 0x1ecc78, 'a370a0bc50b30248f4b0e929dc1c513c9a4c28aada7b4cccfd5440d4c78825d0'),
+        # Transport zero partial mask read and merge.
+        (0xa8450, 0xa8510, '8d023e799e952f75aa2fbc39a847435bba7301062c492fee0b83cc9596b898a0'),
+        # Gauge init slot indirect call.
+        (0x2bc7c, 0x2bca0, '88fb4ed1cac2345930cee2c2e4a68b3de999ea606f5b91a6650a688e726ee1a9'),
+        # Four outer attempts per diagnostic register.
+        (0x2043c, 0x2047c, '095c2e5969d8b4f2c13e844c1576b967a90ce84de1a7679860187877975c5498'),
+        # PMIC read dispatch and inner retry.
+        (0x1eaec, 0x1ebf4, '2a10bf4fb6a53090fc10229a997cc58e6f1a975a1c040efc6eb103e0e4ecc262'),
+        # Event 256 checks inline callback before signal paths.
+        (0x6744, 0x680c, '9c58276869abccacc3c045f25bd076eb9de64e4536a38ef63905e6a9a0547ead'),
+        # Inline callback and alternate signal branch.
+        (0x1f3c, 0x1f64, '9680b32356b05c73c0acf64cae5a901522f3958b2ddc62a2a036af578c310cdb'),
+        # PMIC retry delay argument.
+        (0x1e8dc, 0x1e8e4, 'f221afcdabb8e586e766432c1d4a7d62f94f2d3ebab1090c69d0041a49e82dcf'),
+        # Counter-based wait.
+        (0x17e848, 0x17e8b4, '92cfcc9e82223f26dc40a1b106112e52ce041de9f797a01699d9d8b9c76e2137'),
+        # QRD transport one masked merge and status replacement.
+        (0xac920, 0xacb24, '7fd7dbbbfaabb43897a79e25af06a06ab566f5cf49a6bc321be39d26232c2078'),
+        # Read with separate acquire and release.
+        (0xacb30, 0xad098, '625eb276f2805aa9a16b20815339fa0613ed34c33708662b8179255427d0040a'),
+        # Write with separate acquire and release.
+        (0xad0a0, 0xad828, 'a5ec75baa9ec486b941811bc42e2b547c0aafcc1811f4f18fa3b28f6def4e40a'),
+        # Operations 259, 260 and 263.
+        (0x17e198, 0x17e228, '5e83f03f6c8401a26ab8ae2b4f2963f1e8c70af7ecd7033b0818bb80c6fb3b1f'),
+        # Conditional free wrapper.
+        (0xaaa30, 0xaaa60, 'ea7a16919e30a7e94dd8bd3d5afdb47d474ed7b48042baa7e379b22d0e9bd468'),
+        # Strict heap bounds before allocator call.
+        (0xaab40, 0xaab98, '0d96a54756552470ac0d63fbd1108e7986bf74fa63b26f28ba7de646b3e04dbf'),
+        # Secondary release clears only a local copy.
+        (0xab580, 0xab5a0, '134d8f5a919331eebf6b2a249da99406cc1ff15372ac279faa2fea623a323f2f'),
+        # Transport cleanup and error exits.
+        (0xac3b0, 0xac920, '5b62b9fe2871db494cb0a695d35ab1db99ae898f4e0918a9cc407e76ecff9ee5'),
+        # Final object reset wrapper.
+        (0xaaef0, 0xaaf04, '058b052888be1a9477730854ef09d5a147e2cdb8c99a7f9bcec4099e144f2096'),
+        # Final reset stores.
+        (0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+        # External gauge vote setup.
+        (0x52a68, 0x52a78, 'c3263bb60671e69f5971546685e537a7efed5e201e1d5bffa54a4de2769136f5'),
+        # Four entries and type one callback for index zero.
+        (0x532c0, 0x53324, '2a400b0c2a6644a787ea886be566851d6aedbaafe3f20226817949bb13c73434'),
+        # Alternate six-entry table.
+        (0x304f0, 0x30554, 'f652726b9ba91797bf62761fb91ffcab9a576dddd41ae07c07ae3152c21fd46a'),
+        # Copy 20-byte vote descriptors into 344-byte records.
+        (0x8bdd0, 0x8c010, '7fd7633651ea64d7634ea21d7640d2d211a1cdb51ccadc0e46502dab7d594a63'),
+        # Fallback value when the active mask is empty.
+        (0x8cc10, 0x8cc44, '4297932f1c96d54e051ef157499a5c9f1d9880bc5c9155e574a352000e083e61'),
+        # Publish candidate value and dispatch callback.
+        (0x8d1d8, 0x8d210, '5c7d84ef37e3f21fa5c0f34f46c4593f1363f3285d55ec3001a6ef3b5dfcd04d'),
+        # Vote callback variants.
+        (0x8e100, 0x8e284, '81843936c8341687b2dc279b4df471333b8db2a37541249363e227406e2e3106'),
+        # Register callback record at offset 292.
+        (0x8e5d0, 0x8e728, '1729c894705573916288bf69e9d2d1b523b5cc294f8021f7084558e0290205d3'),
+        # External index zero callback returns zero.
+        (0x5e570, 0x5e588, 'a558ce744936cd7c6007442543a10932e9ab8f979d0a55531d34431f4ba53911'),
+        # Alternate index zero callback invokes two helpers.
+        (0x45ef0, 0x45f1c, '3b6debb142a099a454cec50342ac9528f6963056905d4463ea9ca4591ede657a'),
+        # Internal ADC event and callback registration.
+        (0x1ae24, 0x1ae60, 'e7e1583faacb7476bd17858b302a40d100affb4e429bd277bd65d38e99f65415'),
+        # Event allocation and flag bits.
+        (0x17e914, 0x17ea70, 'd1291768b44ca472cafa89724b91b0f70f27c29ccb4c04291461e1f528370cd5'),
+        # Callback bit guard and function/context stores.
+        (0x17eeb0, 0x17eed8, '4641227b8c0cc22f35d6200054deb2f78f04e88d6a33438b0a6d2c4c57bdd33d'),
+        # ADC threshold event passed to physical method 64.
+        (0x1bf50, 0x1bf80, 'afca9bff4eed38f10ac207debe4531eb93db1611a26f0da66c0a3d612a564dbd'),
+        # ADC threshold notification outside the list lock.
+        (0x1b280, 0x1b41c, 'bc08860b741a9308f3730c934cf96bc6f71b298cd330f475d471b75b79588691'),
+        # Attach and open named SPMI provider.
+        (0x1e734, 0x1e77c, 'c95084de0a5df1ee27527e872ff60252e235c835fd7ff49fc4668f9f02a77174'),
+        # SPMI handle and method table installation.
+        (0x207c0, 0x20884, '053638d442394fb33aa4ef00c23aed67bc6e4ccb3bde7130e2b392a5a32cd7e4'),
+        # Read wrapper, device lock and zero selector.
+        (0x20ac0, 0x20bac, '47857576b69e8922f4cd00c31999f50378549779ad65674a7e0a7abd28a89907'),
+        # Read, channel lookup and transfer dispatch.
+        (0x215d0, 0x21760, '9f0c9eb2e3cd987f1dd42391ebb8991ceda3da9f591c13e27684f12134bcd9a7'),
+        # Retry decision and polling delay.
+        (0x21120, 0x21128, '5f76de24669472eede3a67e824cdc4806d56fe5212b84461c76f8399ae7be78f'),
+        # Error classification helpers.
+        (0x2132c, 0x21334, '64047aa40cb207a900a9f4edd3aa2ff3e95b2d431c26f633b0d03f670491d4fa'),
+        # Channel, transfer status polling and copy.
+        (0x2205c, 0x2233c, 'e5bbf3fc03b55f8b12696818e95c064c6e9b35cae0c7b29a9a12d7a11cc931c2'),
+        # Initially null QRD error handler.
+        (0xab7f4, 0xab82c, '7f7fb9fff1a58cbba4a02d31025f6c182f728e301f6486dbcb2f2a7a2be68620'),
+        # QRD error handler keyed by bus and address.
+        (0xabc70, 0xabf78, 'fc6a54a19342f793085ed47e65298d01fd12b971b1e48de8d69152375e90957f'),
+        # QRD error log and trap path.
+        (0x85290, 0x853a0, 'e2664da00060324508c8039b66e56e7284e6dc163e0539989dac7bf3d6b6e656'),
+        # Trap 39 wrapper.
+        (0x1029c, 0x102c0, '7e62e800d98a0a317add69d5dc6b10b6bf0b9673a0912b68dd3e86a078ee8363'),
+        # Vote value copy by selector.
+        (0x1d22a0, 0x1d2410, '21d39f9f79918f0e6ae45c9c005786bbea312eb9c5b8b6744279d5a66ed77b73'),
+        # Atomic OR and optional wake.
+        (0x35e8, 0x3630, '934617aad1f26caa4573c216ec33988693e31a4be2a1969629ec60d50f1ee7cc'),
+        # Vote signal helper.
+        (0xa7640, 0xa7690, '03c64c791646cfc74af50868e479752b350762dce6663b396abf4a715aa2afd3'),
+        # Event eight filter.
+        (0x19d778, 0x19d7a8, 'bd651b9b12b2c6ba279caefb5d854da5af1b8c3b56395e8b7c11e931403b2b4d'),
+        # Slot update, hook and downstream dispatch.
+        (0x1c1580, 0x1c1968, 'c9967d8b7dd989925e40c7e7fd88129ee28ddc7faee21c05f08ba71ae39227da'),
+        # Threshold aggregation, physical dispatch and status mapping.
+        (0x1be94, 0x1bfb4, 'ce690a29950438f2b12ab4f4fa47981de29267f64879d3007c464f474ae7bde6'),
+        # Type 9 output suppression and cached state getter.
+        (0x1f2c20, 0x1f2d34, '284d223545079e0f15ee51e3172b8477dc9b1ee3ec3b1fcceed7dec71d217868'),
+        # ADC attach and detach lifecycle.
+        (0x1a490, 0x1a4fc, '44c99bc0a79adb41b61b1227ab756d6c97ad53d2138cea207814b5e4a9d30614'),
+        # ADC method 56 threshold setter.
+        (0x1a640, 0x1a65c, '1d549ff9d38f1efe9b9f49ced4aac4e52bbe01a75b595f4db2df9c91eacb27d9'),
+        # Threshold listener state and three client slots.
+        (0x1bbcc, 0x1be94, 'dd4cd15cdff8c72c10c2dd9a056fca1b7b4d2abeceace696411327184b8f792b'),
+        # Client identifier allocation and table retirement.
+        (0x1c040, 0x1c120, '6d9339e3e009ebd43a6d7e92904489a8a4a490b1b7a156e9f950ddc0620ca7c8'),
+        # Reprogram eligible rows after retirement.
+        (0x1c4ac, 0x1c570, '797cc9433f82ef3d558c8cac6854b1ba394aa81bcfd1f989c63ae8653c7c7a8d'),
+        # Padding and independent prologue following the QRD trap call.
+        (0x85398, 0x853b4, '31ee9ebb4869b1822ca5b44eb8f31003cdc4127fab3a1aa8ed525bab00364992'),
+        # State six vote tree.
+        (0x1b181c, 0x1b1850, '467d493f09b3187d6ea6de2783a2ef8cb92e895c633860a3f291f23fced42af6'),
+        # State seven vote tree.
+        (0x1b445c, 0x1b4490, '9aee7ccc95cfa40049a4aa8b670da48732b0b1515b0343469b760743e0689d84'),
+        # State eight vote tree.
+        (0x1b95dc, 0x1b9610, '259b6e6cc4be628dff6545b460764440ede3b255d88a103187956528d3b4b76a'),
+        # State six node bindings.
+        (0x1b3720, 0x1b387c, '78d08ffa15fda6c236aea3e63f860e3dae62e98a650f6a14ce6db8483baa85c0'),
+        # State seven node bindings.
+        (0x1b7560, 0x1b76bc, '0be2fb594b0d6f4c36c333a1392671ec675f97e72ca5609e67323b72134521cd'),
+        # State eight node bindings.
+        (0x1bc080, 0x1bc1dc, '0c98671cd4f9ebafcf0b5dd92b1fc7d90c93e181247d7740711022de36eda461'),
+        # Parent, child, sibling and hook installation.
+        (0x1c1470, 0x1c1578, '0937c4819265fa94f31e4502df073365e11d416ae7deac0d267c648370104ab6'),
+        # Initialize vote nodes.
+        (0x1c1fe0, 0x1c20d8, '0fccc832444aec234906e5c380b1ba76751e23cd7172bb1eb3cf67610998e645'),
+        # State six low branch.
+        (0x1b3d70, 0x1b3e70, 'ef0e78bb509861a0a816ad166b8bfd1b94b312de64e60494d3c65e84b724173c'),
+        # State seven low branch.
+        (0x1b8f10, 0x1b9018, '3f9a6a340a37683fd9c017874e1e7661e26f3c83b70b4fc5b1b2e82682aef289'),
+        # State eight low branch.
+        (0x1bd530, 0x1bd634, '1187cb7c377995350d8c6b9fddf76e585c024b2fe83413ba64717951ec20a4c1'),
+        # State six primary object.
+        (0x1b19bc, 0x1b19cc, '10f5bd07c3ad3caecae0efe1d0c76ad6fbb6f34ff2163df30fbacb1c270e8001'),
+        # State seven primary object.
+        (0x1b45d8, 0x1b4620, 'dcbd6f9a3e8b4c51a0026120a7102e13de05426239ee736baf9aaefeba4b3f4f'),
+        # State eight primary object.
+        (0x1b9748, 0x1b97ec, '97d16d625071ffd7806fc357937dc5f4cb22d3a8c747560df17736e473fe564d'),
+        # Validated 360-byte object lookup.
+        (0x82640, 0x82704, 'e59bc76eb48692fcafd02577eb48e57c0d99555401d403541eda9d9fa543d559'),
+        # Optional method 112.
+        (0x1f99c0, 0x1f9a28, '38e1f9e529538483310f0a87c451e8f58f5827fece9fcd970bdb7f213da65620'),
+        # QRD constructor, register bases, methods and ready flag.
+        (0x1f01e0, 0x1f0b68, 'f066ac52d565cfbe7825b0bfcbcee2ce19478b2fc2becab34149b62e3144baa9'),
+        # QRD ready byte.
+        (0x1f2dc0, 0x1f2e04, '5937dac2e5e6cfc46d7a231542be9fc1d839e075a22c96a2c274464c30109540'),
+        # Mode two masked clear and cached byte.
+        (0x1f1c60, 0x1f1e5c, '7ad2c096eb68132d30f48904635bcb301f3a78cba5d50c51cb9ccc89fc52df4d'),
+        # Logical ADC device teardown dispatch.
+        (0x1a53c, 0x1a550, 'bb9a5f8e585bb25c7c4ef7b4621fc5b7243ef8ec02477b7c6f084286c2830812'),
+        # ADC device detach and resource release order.
+        (0x1b41c, 0x1b570, '35d24b199577cb11f7f90da5e4d914adcd25380d18b4e4e3eda19233869a280a'),
+        # Client reference decrement after listener retirement.
+        (0x17e634, 0x17e6b4, '252fe4e004d4ae4ab868fd95ca7c3fb91050ddd5996029cbc92d696ffd91dd25'),
+        # Unlink worker event under list lock.
+        (0x17f468, 0x17f524, 'fa84ed2e6340d7c0757e9773814adb0bba3652fc289a715468515238819fd662'),
+        # State six high vote branch.
+        (0x1b3e70, 0x1b41f4, '73d4170b8117c9e2cd0b07c67747fcb3a5b51acf06b2c00134c997584f5b2d1d'),
+        # State seven high vote and conditional reduction.
+        (0x1b9018, 0x1b9460, '13309ea07f3a8763cfe7ca89d6da2f0853e7dd4cbc3589e57e84d44890e92448'),
+        # State eight high vote branch.
+        (0x1bd634, 0x1bd9b8, '61fd0682b8437ff83954ee9e62189c5f1e045e6d67193b4e89c878c51829621a'),
+        # Node adjustment at offset 12.
+        (0x1c1b20, 0x1c1b9c, '13fd62cf698c8a99ded4b5f377840523e37c37479cc02e74e66d32b314a33cb0'),
+        # Optional methods 32 and 72.
+        (0x1f9740, 0x1f9820, '80d3e752aacb83e49c009dcd64e13e47f4ddb661d0e1ee8b461e130e15d166d8'),
+        # Optional cached and eligibility methods.
+        (0x1f9ed0, 0x1f9f90, 'a4d7cb36ffa053c03a392d5255ceb301b9b3f3f572235b2208a9c62fa40ca645'),
+        # Partner eligibility flags.
+        (0x1f2d40, 0x1f2dc0, '87724b3eaa01ad71c4bc512ce31d64afe0c68e9d04b340ce55e4ae4d3083d8d4'),
+        # QRD descriptor offsets 72 and 96.
+        (0x1f1280, 0x1f13a4, 'd5257c89dc882877059454ce8c9ec7a3619e360e030391b9e67dd7795475ba0c'),
+        # Signed division before byte narrowing.
+        (0x3be0, 0x3c6c, 'ff7cb90413b9620100de51c8c409af1b803c813fbaf818cf6cffef268612a7df'),
+        # Role two masked writes at base plus 49 and 52.
+        (0x1f5290, 0x1f5350, '6dfa5b6070836621a769a2e9fe2f747ddea82f8f4c0f479c6b20160574b296a3'),
+        # Getter for descriptor offset 96.
+        (0x1f13b0, 0x1f1414, '1d4dbaa8830bac867038a7abe3c4aa6aacfd3d1fe7087f3782b0df75529e1c33'),
+        # Event and synchronization object teardown dispatch.
+        (0x17e7a8, 0x17e848, '81885872a68f364446ac5066dc490edaa4c2ea647fef71178244eb188feb1756'),
+        (0x17e450, 0x17e634, 'cd4e604905b4805841ca1fc4bd4d7f22309af082627620c0d15aeee6a2f46bbb'),
+        (0x1c570, 0x1c578, '5e65920c6520068a83c5bfb33e42094471bfac2af7e930c3df0f1db6b840ccca'),
+        (0x2088c, 0x20944, '9e538d125100cb1ad4462e369cbbdabc59559ecb792f79c533c544901b48e558'),
+        (0x209a0, 0x209b0, '1100bdb6c5059c1ba1943361c4df7085ad8a7d1e5dee816a47cefebe2fae4432'),
+        (0x20dc8, 0x20ebc, 'c6cbb22e9fd6a5cafed637e5d939c22bd545792b6416790483728de43c73ad52'),
+        (0x34e0, 0x35a4, '4b2e6ba52fa4a1527533e170a49198432f945cee1a6a6cb44fa741953cfc40ae'),
+        (0x66e0, 0x6744, '39d09fe81533088d2feaeff76224a5654bbf4f802105935493be5b47f0cf5c85'),
+        # Thread cleanup and IRQ wrapper dispatch.
+        (0x3080, 0x30d0, '1b31bc5543770fffd0e5432eae140152f7aa9bbfed3fa0522a75cc6b46891114'),
+        (0x48ec, 0x4970, '676fec15c3277a54b928f8e532ea444673184c8d1fb585b77a6befed06b8b134'),
+        (0x8df8, 0x8e10, 'da9b519f6d919a251bb8a82ecaffc565e4ac661e174553b7651fc8edfad31525'),
+        (0xc938, 0xc944, '194af7d046e4e071765bb18eaffda6a4cb169c6260daf3937a4bef0f403ab81b'),
+        (0x10358, 0x10394, '14ca9605572fe9c73dfd9e0dadefb591a4edf2b9372c88c511e3a42916467b3c'),
+        # Runtime PMIC records, revision selection and DCDC slot +76.
+        (0x293490, 0x293588, '35d3f1925d647d5d859bdb774779a73d335e2676ceb61e90949f8fc3f2f52fd7'),
+        (0xc0fa0, 0xc1000, '916be2700614b7608c67b76b8ca1f1a3acf0463f7629097b41c3bf51c585ae16'),
+        (0xc1108, 0xc1248, '8c036d1319db8c76aa69486e641cb89bf090be8ce9fcce623f0f0ba3b0c420f4'),
+        (0xc13a8, 0xc13fc, '5261728ec4310b508a7be23b38214aae1c214f64ee75724b1d61553ad6d524b9'),
+        (0xc178c, 0xc17ac, '02e272287d50c9325d1cc1803413ce7f003d8259575e7e6f5f10d2b2740c98c0'),
+        (0xc0460, 0xc0568, '4d24b5f2c80c47be22b3dd949c487ee380d76ef35fca46d24731f8d49744fa27'),
+        (0x4a6e0, 0x4a988, '043d4bf512a0f0a38ce08155242888d523431cd44d40da60e05f826f16343348'),
+        (0xc2f20, 0xc305c, '463ada0a5a034198f72578360c66f466a4cb154c68f7a30b6e1269a95775099f'),
+        # Device 7 configuration consumers and eight-register dump.
+        (0x4931c, 0x49360, 'f0b967a0d3569ab9cb56de03caece477a07ba33e482c406e011f838463b4bc2e'),
+        (0x6017c, 0x601c0, '3fd3d35f5988aadf1a548b59e0e0c95d8a27ecdac3a1c156e28733770b73e2b9'),
+        (0xc9818, 0xc98e8, 'a0f71642f431a9c4ca3b7e391f94021d88ba8c343df90cd5e5a3579d88c4f66b'),
+        (0x19dbc0, 0x19dcd8, 'b7deb430ddac6093431d067c18004198ddae71cb706d45ec46ebc73f8804b20a'),
+        # ADC exit and IRQ registration helpers.
+        (0x8510, 0x8534, 'ac3b3811ada648a3c15b9565d8f943aeb75292cf6812ae942838d941d95f2bf4'),
+        (0x8c70, 0x8ce0, 'dcd6bab560b8bd04ffda8264d059ca68b66d2eceb10a139d424afcb20c15bb05'),
+        (0xed60, 0xedbc, '85f642f9df212297c83676217f7b406143a84d46ae80ee18d364aa641ff3d57b'),
+        (0xfa14, 0xfa2c, '65ed3a7859324e214bd2120c36c8f884b499b7d834c81ad8050c48ff4b0ef954'),
+        (0xfd88, 0xfda8, '4e3a68f5ebb4bcdbab1ba47f1a065f58530e66627ed70526030bc1dc47b378bc'),
+        (0x2116c, 0x21294, 'dc278081d1eed2c1916e52fbec527c36d1b4bac54f15054563cc97e772a21504'),
+        (0x21530, 0x215d0, 'bce928fe7c7adfefa4d5cb049818a2bfbbe504f1f7b5d9163b3f42a15d4dc7ca'),
+        (0x239a1c, 0x239a34, '642fd8eda11908f035d7706f249c55316f472d6e83d8dcb194f717521f701cdc'),
+        (0x239ca0, 0x239e18, '1955936551f93f7319702e5261156e19c6064c516512d3dc3045e38bf16f2a9c'),
+        (0x20a20, 0x20a40, '3c5e06f2369daf9cdbe6f9e1bd06cf078bdf8ce1a4e69fc4b58b83537c40c4a5'),
+        # USB current setting candidates, scan errors and direct dumps.
+        (0xdca1c, 0xdca60, '9c6ff1e7080a6ebe64011d54eac4ad3b12757756ad75f0dba1c29df92166804f'),
+        (0xe9ba8, 0xe9dc4, 'b86854045250b46cbd986d11eb2ec177272ff91450c3f794df46c750bd4e929f'),
+        (0x214a8, 0x214c0, 'd3d5d647efcf5e6db000022df6d900a303a853b40b53ad8c3b0069c7a7b3a62e'),
+        (0xe5eb0, 0xe5fa8, 'fea1e385c0fee2ee12660d0f2aa8e1765abf8a1be6cde43ad1eee8c71354b753'),
+        (0xe7750, 0xe7848, 'be0838877d068eb54e05dadfee2aa4064fee923bc7487b3d2ebf3368027d49a2'),
+        (0x294bd0, 0x294cb8, '4be5e72ba3956206b01fd4830bcc5d21b33dc4bc6f93d61e4ed0f2cc9d0b0143'),
+        (0xdc80c, 0xdc8a0, '7df08ffd9a865ac020813e3ee26162be2191513e8888649d758325ac65f33dba'),
+        (0x44190, 0x44218, 'fdeb7d751459c2378d018cef0d85cb4d7dde316718c8eb6850465b6622491848'),
+        (0x5d130, 0x5d1b8, '4885ca2777bab801096b952903552620e3f859bce733f8d74f1e205fd00fd324'),
+        # Worker queue, callback return and separate stop path.
+        (0x17f080, 0x17f468, 'ed08b18af74ae972bba5828ba9db3c58380b05161c5878a571ede1ab7b6a04a8'),
+        (0x17f524, 0x17f670, '4cfe1649e727b13dfe076f31a2c56eaaf15d1e9447b160ea049585479b18d40d'),
+        (0x8d98, 0x8db8, '38db3d5797721d90f19015edbd310c24ab9c72872f2aaab3cf14d4225f684f9b'),
+        (0x8df8, 0x8e10, 'da9b519f6d919a251bb8a82ecaffc565e4ac661e174553b7651fc8edfad31525'),
+        (0x1b268, 0x1b280, 'fb695ed664bee63e6da6eb3142ed76a6525f0fa29e196ebaa5064ad3210684d4'),
+        # QBG selectors, dispatch and status consumers.
+        (0xee140, 0xee6b0, '7aaedd9adeff5fb62b722184b8102e9a2f3fab8286c07c7787b96f385be2210f'),
+        (0x294ea4, 0x294f8c, '32361f906c3dd239cedf675d1f749d9f146f7a9757d0df0d31dbd4663c29229a'),
+        (0xfc2a0, 0xfc600, 'cd4d9227d34f990788922b9b9f8e46f903cb8a6730edc48041425577d5ded4d8'),
+        (0xca7c0, 0xca9c8, 'dfe4fa0d3a94ff65d565d1c49e5fdbe098b55128fbd7e2fb41fc1b6cb42885f2'),
+        (0xa2b30, 0xa2bb0, '0124f9d125e2937bc747f53c990d3c66a30472e3d57036818130d4fe50442394'),
+        (0x39978, 0x39994, '49e4665e2f75825b38a74c2d9220ce3f553b48c18e16639c34677a7495e7362d'),
+        (0x50cb8, 0x50cd0, '88b1492a54f2031a60a7622cf96e7e801b5c443768de9df9c01b2e0750659434'),
+        (0x1ffd98, 0x1ffdb4, 'bb3977d7eeabd96b7e25103c38e96e396d87ce27410029246450084ef08e7e49'),
+        # ChargerThread creation, signal consumption and state 6 entry.
+        (0x1d25d8, 0x1d2624, '58bbe696a02869be41720c7a1b74825104f062cb663a65703791f0184ead2bef'),
+        (0x1d27c0, 0x1d28c0, 'e84b0195297c7214667652faf651d89256a282bf307a876b2c86b07182d813ec'),
+        (0xaabd0, 0xaad60, 'b84804af61ced5a08310299a1a0f1bc233e8f73a86b7c6cd9d110652e28cf061'),
+        (0xaadf0, 0xaae00, '225755efd3d57f83dd2fc5db75a4039526d1bd2e6d0e7f8eb94480e69214a30f'),
+        (0xa75e0, 0xa76e0, '9a15c3979cdd4275361b8c98fe1221ba1185f41c133504b6bac6983a380fd985'),
+        (0x3634, 0x364c, '45c17dd3f51cfef0768e7dacc54266400afd6bccdbf84c1fcb8b55e68c6e8749'),
+        (0x1b1bd4, 0x1b1cf0, '21d91440b63fff3e0bff1f6e67926bcce1e70157448a642163436e1d523f67ce'),
+        (0x1c2100, 0x1c2168, '0d28c1d9cfee1a522319293d90dfb36f2d99b28fffb136309dd2e961ed50952e'),
+        (0x1b2090, 0x1b2184, '746890d9f0bde00be93db6febfbff26c4e5704523bbcbe9ed3efe4ef45e8ba90'),
+        # SPMI unregister error exits and tail-call frame restore.
+        (0x21ba0, 0x21bd8, '1ef8a364acdb94141d871f5116016214fe07472968abf4331a12755038783422'),
+        (0x4870, 0x4880, 'a3e56a02299a959d327875c29db3206c652bbdc339942db7b069bd454dedfad6'),
+        # Node 9 gate, reset, forced dispatch and enable changes.
+        (0x1b1be8, 0x1b1bf4, 'e8d77993da9ee2712af504e9953f5a2ac7d98beee497317eda37863692e996dc'),
+        (0x1b1fa8, 0x1b1fb4, '0fe6dc11905c95a3f8e3928fa8a000988de89c38d4bba47d0db00c9bc5840fc4'),
+        (0x1b2184, 0x1b2290, '4f208e568cf0a285b918737c11aefe368e4e9b17388b5a8d510486bc9b081f4b'),
+        (0x1b38b0, 0x1b39e8, 'c9d17d47b3d7b38178b5d651e64420468dce55c9d27107d71037654d9dd5170c'),
+        (0x1c1970, 0x1c1a0c, 'c817225ebdb8815aaec693e65bfd08b6e5a53e0c1c99e5e821e224c55fa4c484'),
+        (0x1c1cb0, 0x1c1d7c, '4ec95a8ea6d5cb1c999050326a50eae7599e57f49f5b031f1a073dcded1c4a04'),
+        (0x1c1e10, 0x1c1f38, '886de1d25b5b28f85eb8186785e3a5afe5c0e39f58a27025ddf5b72ce3ef6e7f'),
+        # Direct QBG scale callers initialize their own output byte before the read.
+        (0xec550, 0xec668, '3504f50c29ee65d48685b41c2c32385039a2fb86770ff16ef979c298b0b6d5fe'),
+        (0xece10, 0xecf1c, 'deaef731242559cd01804661d2cc7dbc55fd598bea7b5aa9ec8dd6dfd27cb2dd'),
+        (0xf9230, 0xf935c, '78a33b29f4fe92a6a8d3173ac5ebab5f46adaa07dc01a48f1fed2533825fc20f'),
+        (0xfa8c4, 0xfae88, '3853467fd455b40bd0fd774ead6a99ccc3f7fea60c32a44e4eb213ba4e289239'),
+        (0xfb700, 0xfb814, '3bafb24b4c7603569dbc45306ba84fcdfe267e4ddd45bed4b3cb52805f4b783c'),
+        # ADC lock creation, storage and destruction.
+        (0xbb08, 0xbb38, '3a73d480c98a310881209921bbb2a1552f0fc2152493ba44ea2d5e4f064f91bf'),
+        (0xc70c, 0xc860, '8245133cf387f588832075d95e79798867b45a10897bf40995afbd920e60f9a9'),
+        (0xee38, 0xee40, 'ce88cedecaff437b4b8cefa7e751a62b576f1ffe2497d855b639b418a6434f26'),
+        (0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+        (0x1ac34, 0x1ac88, 'b775d699f5f35b9cceb9557a79ac6d72cf25dad7746b77f34889cdded38c8a98'),
+        # SPMI registration, channel enable and interrupt scan.
+        (0x2133c, 0x21438, '28a43f3e6d0fd7013869eba319d2b4a9ca3f356c9a396720a1a0dfea33cc7d03'),
+        (0x21510, 0x21530, '6df427d79cae058f14b37b4f1a38926e71b5f3bb36993cf100253c4828e2c595'),
+        (0x218d4, 0x21ba0, '76f72dc11499dd79b9778c29b6fe8149cf1d314a28f08133d43f03f7b29b5644'),
+        (0x224c8, 0x225f8, '97d3c96def2e28357933efed79e04717c085023f58535e3b5e1a22cffbe8509d'),
+        # QRD method 236 writes bit 3 before delegating to the shared mode routine.
+        (0x1f4110, 0x1f43d8, '236de13d8f097c6f0002e1ac9cf69040a27ab446ca04e54ebf1432fdf5998171'),
+        # Locked detach and physical ADC methods.
+        (0xb780, 0xb83c, 'b457a09bc3f8e38f6bb51f20acac18eca70257c85c95d5e7b951943016a5140f'),
+        (0x1a700, 0x1a810, 'd7e6a742b357c9870955214e478b855008cae81f176bb6d6c76169e3c171b474'),
+        (0x1c910, 0x1c91c, '9c2cd4c5ec6b2ca945a011bb04b1d1f254a8cfeb747881219add3d2c7c09e6b7'),
+        # SPMI initialization, channel chains and secondary mapping.
+        (0x21438, 0x21510, '635e4245c9ff9fee41bf0d5f7b9c9bf6df3cbb7273c317ab5f2ced5a0638a0a4'),
+        (0x21cbc, 0x22008, '9d08f1a8bc665aef2f1d2e82e2783354a65816f8350290786f2cf1f1554cb18e'),
+        (0x225f8, 0x225fc, '98b077c097e48d9e4c4a052de0d1cde3a3f9228b5bbb437301dc9e0702a1a6a2'),
+        # Role 2 lookup, null branches and optional method 308.
+        (0x4ada0, 0x4aeb0, 'e847fd8de3e79ca35eab528a3f30246febc53251c1af9d7154bfbffca3b80835'),
+        (0x4b720, 0x4b804, 'd4eae8e1eccce9a805dcf6108d26fce61c90d8732ffe21c51bb6874ec728f979'),
+        (0x4bd20, 0x4c1b8, 'b125c0a1c5d45b7ddb6823b7f4300cce830b0fd15d584ba5903494777851fb3a'),
+        (0x1fabb0, 0x1fac20, 'ef3babf83d1b565eb4d3ecdaad8d4bfbd35be0ec81f713d780e91bfb8212a095'),
+        # Platform codes and context byte 24 select SMB setup.
+        (0x836b0, 0x837b0, '0d963e2e40f1cb9a55c5e5138aabf0a59b0ef9b34eff24dbd9b54b8f51a97843'),
+        # Fetch platform and parameter objects.
+        (0x83b90, 0x83bc8, '2004b9b427cec3e9dc07472decec30d3468da0eb995ca5aef1a94898698b0ff0'),
+        # Parameter byte 50 selects SMB150x or the earlier constructor.
+        (0x83d10, 0x83ea4, '09d73f4fc10e70f569f322502e258a9fe1b56458a8fbd82f750d058dfbaf8ece'),
+        # Second earlier constructor call.
+        (0x83fc0, 0x83fe4, '7b6486948d81f25397f327f4eb8f4797252d6c4a08f87666ef0d002f6ece2911'),
+        # Pair check and third earlier constructor call.
+        (0x840f0, 0x84180, '8fe7825c2a37e57be6887902a4b5b3c3d9843801683f57415c65f02cc10d0b71'),
+        # Earlier path bypasses SMB150x.
+        (0x84278, 0x84288, '975e4b1b10cf39da7a69cb214361764bdaaa96cf624108fe863180b3bd81bfd6'),
+        # Query master readiness before callback registration.
+        (0x84570, 0x845ac, '0eb461148d8b08b70e49c2dff98c84c25ed9a77d67112d561975e770460109cb'),
+        # Readiness dispatch through slot 172.
+        (0x1f9f90, 0x1f9fe8, '9ca88c042cde065879559f4b522e05a31de67bbbd0e163ffdcee165ff1791c4b'),
+        # Publish SMB readiness before final configuration.
+        (0x1fbb6c, 0x1fbcf4, '9f18803722a3d008f1e488bfa83957267a5ef0703eed5d9581e20f27cfa1e692'),
+        # Read object byte 22.
+        (0x1fce70, 0x1fceb4, '5937dac2e5e6cfc46d7a231542be9fc1d839e075a22c96a2c274464c30109540'),
+        # Auxiliary query passes selector zero.
+        (0x1fc0d0, 0x1fc148, '56797fad7414ce712b76daf3e9bee948ee4c790a3dbf052b3c66f325183926c3'),
+        # Auxiliary path branches on 0x3010 bit one and can write registers.
+        (0x250fe0, 0x2513a4, 'b0de21d92a43a6d55c582fa6b5e07600fd7b4fb8dc6723d0ae8932681195b93c'),
+        # Masked write to 0x3034 uses bit six.
+        (0x1fd5d0, 0x1fd634, '2876e875e5b1fde9999520ae214491d945a970672fd92bbf3e41fb9688ee541a'),
+        # Update through USB slot 92.
+        (0x1ed860, 0x1ed8cc, '9c625847adf11161a44d9268af2ef25471cd6f6cbd43e031ba7ec270a7086ac2'),
+        # Setter shares the 0x2962 descriptor.
+        (0x1f6fe0, 0x1f7004, '1b66177e01fa3770188bb29d81b051a79675c52ca2cc78438693b5d251718da2'),
+        # Encode through descriptor slot 16 before forwarding write status.
+        (0x1ed130, 0x1ed278, '2b276ad8081b047193b804342a7e499569d469aa9df4e801b5b7c7d7aa0d2eee'),
+        # Clamp and quantize across the three AICL ranges.
+        (0x1f8fc0, 0x1f915c, '332acd484cd3f5d45881a15333ce5c0f7bcbaf0e2868e5ef018e68c2db16909b'),
+        # Selectors 16 and 32 request voltage minus 600.
+        (0x1d8434, 0x1d8514, 'cbb1312bfa5c485d78d2cafa13eb17ee6dddc0e2ebbdd198bf8543e9ed0c351e'),
+        # Second update path with the same selectors.
+        (0x1d9984, 0x1d9a64, 'b3469f9ad7300f2029643f53e6d9e52e1f9823be67f97278ae91f65971cdd1f9'),
+        # Fixed 4100 request.
+        (0x19ec84, 0x19ec94, '49d27c8fb877518b9a755dc1dcd0515eed25900b18f0cddf966f3ba2753d91a6'),
+        # Fixed 4100 request.
+        (0x1a1a1c, 0x1a1a30, 'c25e2ad9770402c98f7599caae8e255fca239a6a0de40976525fcb8904f343ba'),
+        # Fixed 4100 request.
+        (0x1b1f6c, 0x1b1f80, 'f48048dab2e2a1223fb3cb1aab7397b42ddd6684ae1486ca276c7e701727deb9'),
+        # Existing gauge object suppresses another allocation.
+        (0x20ef80, 0x20f154, '02c0a865490e08054188c2a30912823d18983fee9c32192e14776a1a227eb2a4'),
+        # Failure returns zero before setting readiness.
+        (0x20f250, 0x20f33c, '8ab6fdd138e09bb5579226fff8c1464b83dc4dfe87ca882a5d33a5323843c28a'),
+        # Not-ready exit precedes object cleanup and readiness clear.
+        (0x212da0, 0x212fa0, '8438be9cba4b586b4c3d7bfaaa1cd813cec8dad282e3b867a7644b6555a5b2f9'),
+        # Convert event index one into bit mask two.
+        (0x1cb1e0, 0x1cb238, '31abdb18b3b11ee4e08518aa5860b3616516b0dd5dcac8f2321dd419cdfb7279'),
+        # Fault byte at 0x2910, UV writes and collapse threshold dispatch.
+        (0x1d9150, 0x1d94cc, 'c7d5a932f8bcc89a221718d3ee7a26b5936c62e1865710ebc015468587c274da'),
+        # Second fault handler checks the same masks.
+        (0x1da890, 0x1dac0c, 'aaffbd7e25e9524c75e35a5bd684ae77e613c0965a75eb32c981ef54a0d78096'),
+        # Read dispatch includes an I2C branch.
+        (0x1ebfe0, 0x1ec0f8, '028a0ac2480911c91d25d17ddd96e14de4673413e9bed97e8af00ad4da511aa7'),
+        # Write dispatch includes an I2C branch.
+        (0x1ec490, 0x1ec5a8, '50f0d454a0c03f018ce2fecdabae0097c483c501d2b48db0002016c90e3bfa71'),
+        # Threshold helper forwards through slot 96.
+        (0x1ed8d0, 0x1ed938, '8b7f2cc4968f7e00cdfc10b2dd577c1b4fe364d605099edabe69bb6dbccb8adc'),
+        # QBG USB fault handler sets collapse then signals the common helper.
+        (0x52880, 0x52954, '288502bb7ae68ec1834ee6008c7f302caf9b74671be79774d7c792327b1ffe11'),
+        # External gauge collapse handler uses the same setter.
+        (0x80bb0, 0x80c84, '75af36cbbd2786285c84f2f522902d5a6e6db6694f871a88bc067d53b4bf2f3f'),
+        # USB property clears before the ICL operation, except for -1 and zero.
+        (0x201b78, 0x201bd0, '53aec4023b1e6f4518159d55dbbf3ed1ba2eaa6829a0b71fad3d46da78cab8b7'),
+        # PD setter caps the unsigned argument and clears before the ICL operation.
+        (0x205660, 0x2056e4, '8cb2e22267de2213416627d1d4a19d7919c436dfb15eab31d6ba4a9742ea027f'),
+        # Second preliminary read gates identification and returns its failure.
+        (0x20da40, 0x20db84, '26cabed59d1f0a1144f668c463732124c3f1361820e975c6eb458dcd8feab372'),
+        # Retry exhaustion continues with the current word.
+        (0x20dcd0, 0x20ddd4, 'e4dec360eb3f07c31d98fe54633566d576603292334c117105a0b69c1583623e'),
+        # Return the saved preliminary read status.
+        (0x20e1d4, 0x20e1e8, 'f25a04887fa15e891e4a5e204f8dc7bf29797c2e8639fe18be281e07b8c1b739'),
+        # Caller accumulates status before common initialization.
+        (0x20f1f0, 0x20f250, '221163ff0c55c1abf1a5d336e94ce0d3244c1ebfab0d27526f3a3d4aa8f2d7ac'),
+        # Caller returns the accumulated status.
+        (0x20f780, 0x20f794, '9d3251165197a2779771ef9cf9c7588ba9921f4feb643239ac79f6a9fc32a6f1'),
+        # Gauge word zero, accepted IDs and retry threshold.
+        (0x20db84, 0x20dcd0, "641eb09a76dcfb29ffe2d86c26cad5f567d2978e522b75d4f69b07e6d242f025"),
+        # Re-read word zero into the same slot and copy to object +36.
+        (0x20ddd4, 0x20de44, "20069baef63b427645f94dd3ef3f83dde9ba3954ef0bacb8a4035fa45c139537"),
+        # Unsupported USB models return 513, successful rows mark initialized.
+        (0xe9cf4, 0xe9dcc, "7b009750dd0135504ef2d7e0ed75ebe069bbb8d48a8efe5106e39db8874e5990"),
+        # ID 0x421 selects type one.
+        (0x20de44, 0x20df04, "c9b849a0dfa7fdbc1b5aff573f1f331b6e580c44a3dc606cdcaa1c3d80788c91"),
+        # Pass the PMIC array to hardware detection.
+        (0xc1120, 0xc1130, "0a85e26d49d6967dbac4262957dcb748794c06ecad5aec26ad4feb6354025215"),
+        # Dispatch populated entries by device index.
+        (0xc1508, 0xc1558, "1742ccc4c2bc1cac20f27108fe922b8bf301ebaee25de163aadedd8fe4a62090"),
+        # Load the peripheral table base.
+        (0xdbcb0, 0xdbcd8, "7e4829f2ba5ffd28487a675cfac1c5690c6042e76ba518dc1a25de2f20e84301"),
+        # Test descriptor model against each 24-byte entry.
+        (0xdbe00, 0xdbe60, "af0e6b8e67f02ee08551f6c7acd721c2d17231bd68529a510a82ca6b4d581be3"),
+        # Call the initializer with index and descriptor.
+        (0xdbf74, 0xdbf94, "63a1bce43dc0657b896b9d19f40c64fb4755483949289556ff4e3f1683fb87df"),
+        # Match model in eleven bytes.
+        (0xdc240, 0xdc2e0, "2f8df4817f181b068665f85feac2aeb853ee6191f4d14a1ef7aa7cc4cd19ad88"),
+        # Advance by slave count or one.
+        (0xdc408, 0xdc4b8, "1ac01153aa8eb0c81239448746e647cdbfac92896ed6026f67ea4650cb9a15cd"),
+        # Request seven PMIC identification bytes at 0x100.
+        (0xdc7d4, 0xdc80c, "84020ca20f80af99758a492e560defcdced52594fb6d93a02af87646b6cb3d65"),
+        # Decode model and fill up to two slave IDs from the scan index.
+        (0xdc8a0, 0xdcb10, "7678c65ea915b6ce2dbd51411137723ad5d9528693945409046d370e75379829"),
+        # Project IDs 22825 and 22877 share one branch.
+        (0x206304, 0x2063d8, "df019217467345cdcd37461c1ded7d788cbe1dda0fe632747a6a8e05ac684500"),
+        # Shared project helper call.
+        (0x2069fc, 0x206a08, "aafd1a9629e87939a0504352ff744b0acffa811a957d697a100a61cc4c9791fb"),
+        # Project flags and three-entry configuration pointer.
+        (0x2082d0, 0x208320, "67a84ddefbbfa52e04da36c9e7dc2fcbfae4d07f3f85af75107e048b15147039"),
+        # Dispatch gauge type, then apply the signed ID overrides.
+        (0x20df04, 0x20e090, "6aed62feeb70f2b2cb377b841fe024d062e141ba04ba84ae82477e91f138cc21"),
+        # Types 0/3/4 use 0x14 at +52, others start with 0x10.
+        (0x20e1f0, 0x20e4d8, "fe07ed288f6c3d38307006773fc0ec9c2083b7d1ab6ef48d170a2bfd0be8d355"),
+        # Index SDAM slots by device number, stride eight.
+        (0xff2c0, 0xff3b4, "e2a84277e9b9041a99f4483a963e3909bad756467b4bdad7d310ad1fd4685788"),
+        # Copy descriptor byte six into slot byte one before write and read.
+        (0xff594, 0xff628, "955d49030333806bdd3fb587081dcb01eb5f8e457aa6ff9ee54e55ca71f321ba"),
+        # ICL configuration request for device seven.
+        (0x47860, 0x478a8, "c243b1e781c72e8a048e5e35fe86ce8e11a6e928d563567fdeab8ab561505203"),
+        # GetUsbICLCfg indirect reader at +88.
+        (0xc96e0, 0xc9818, "196eb54ff8b873dce474103b8a22516c5ad7e590cf3a5b71eaaf967e717dc223"),
+        # USB operation table selection and address bytes.
+        (0xe9ae0, 0xe9cf4, "28067c176631092ed5500a1d25bdb139792d0ff8207cd8df33b266bf4321ab99"),
+        # Read 0x1370 with mask 127 and multiply by 50 on success.
+        (0xe6b50, 0xe6c00, "dbc5a9c6fe91ee705869ac77df8ae305036ac3bba5c6aa3c5c4e5e25d3c41868"),
+        # Read 0x2952 with mask 255 and multiply by 50 on success.
+        (0xe86f0, 0xe87a0, "02ca6ecf79087f5524c290d75885b4027ab8eafd80f895e58c15ed83b9dadb5b"),
+        # USB property uses the collapse getter.
+        (0x4800c, 0x48034, "4d12abf0b479746d04fc011f84b1898162d0a3b7267e6e1287e74922e610ed3e"),
+        # Setter and getter share a cached collapse byte.
+        (0x7f3e8, 0x7f554, "96c333b30e86fa4aae41543c263f5542773036059d43f9e72e1cd1c4acdd330f"),
+        # Response owner, type and copied request opcode.
+        (0xbb1f4, 0xbb224, '907a14025e026887269dc0231d76433b82f2d35e1bbe6de3e74c5107efe860d6'),
+        # Initialize per-device SDAM record at stride eight.
+        (0xff3a4, 0xff3b4, '83513c409d48af87689e35cd80631532b3d69dc78a64f03c29eb673c215e5f03'),
+        # Select operations from the PMIC model byte.
+        (0xff470, 0xff4d8, '56004fd0908af175933c6539d9a2570c375f206a1051af3419ede29d175157a5'),
+        # Read argument 0x86bf with mask 255. Map codes 1/2/other to 20/25/10.
+        (0xff1c0, 0xff2b8, 'c4bfeac334b24b0d6230755509c2680b4a43e855286fbb4722ddf1fd13ce6b9a'),
+        # Two-byte gauge reader and reset guard.
+        (0x20ca50, 0x20cb0c, '2f916fca4e243aacd52e5838a6759f0aec0743819fb0010dfafd2657432009da'),
+        # Opcode 0x10003 routes payload +12 and requested length to the BCC packer.
+        (0xbb278, 0xbb2b4, 'bb6d8f1dd1a7b8319deeb128566860c7e33c8786b38cd2715a34566d9c597e49'),
+        # Status selects requested length or zero at +524 before the 528-byte send.
+        (0xbb310, 0xbb370, '1a2f785868d897ce66ae4e4df26ba6a600b6fd6dda20211f78b11b9b975f440a'),
+        # Zero the local current, test configuration byte zero and accumulate gauge status.
+        (0x205080, 0x205198, 'f6eede0bea4fbf8477b105af9115eeffc6602378877ebe42a1b4fcd8ce924f0e'),
+        # Negate the current into payload +32.
+        (0x2052e0, 0x2052f0, '104796551d67dbdf7f649cea79c5810e9a6f40eb52d6bb5ea95331af3f544c78'),
+        # A separate gauge classifier populates +68.
+        (0x205340, 0x20534c, '2971cb42dfe55ee6c924da3cd6862fab82266abb8fe1a6eb2e07563e76204dad'),
+        # Return accumulated signed halfword status.
+        (0x205444, 0x20544c, '478734d33876ca282679b41cdafd16ebb2a2e4b65bead4b462844ee026a03941'),
+        # Cached project record or 100-byte request with item 135.
+        (0x205a30, 0x205b70, '8212fef396560af3b837189bbb40985f827744d10668854c687f6e6ed56c44d4'),
+        # Read project byte 75, with a separate missing-record branch.
+        (0x205f60, 0x2060e0, '8f2ee9c0672b91d4f4adc4d09a5c2dca02e1d8b81b9b5c70706d42c1642b1ff0'),
+        # Project initializer saves type and defaults the gauge gate to one.
+        (0x2060f0, 0x206144, '7fafcca988753cb87c11f9140398bea571a5affec36647c1af89d6d58f559047'),
+        # Type 2 selects a different configuration in this project branch.
+        (0x20763c, 0x2076c0, '63cb752f800d7c06fe75053a8fa06d097236f7c79959fd1a97c38b50d41dfd80'),
+        # Runtime classifier checks fields 186 then 185.
+        (0x2132a0, 0x213328, '4a953ec9553312dae2e6fd9d1ee83deb36521d808f9789a7e623aa95d53947d2'),
+        # Read selected register, scale signed sample or saved value by 1000, return status.
+        (0x214880, 0x214ad8, 'e5d99302858f0f705d94cdab1244085e41205c6cd7d382c9d7f92d6e6ab443d6'),
+        # QBG init requests device zero and checks status.
+        (0x969f0, 0x96a20, 'e1dd5fe048d8b90d1c5779b1df37eaf3956798b95f7c0ac7798b7a64ba169db1'),
+        # Scale byte participates in IBAT calculation and comparison with 10.
+        (0x96b30, 0x96b68, '69473827bdcfe608d50449f3edd5f2b121d5ab72f23bed2c7b9306f356c91c8f'),
+        # Device and pointer checks precede the indirect SDAM reader at +68.
+        (0xd4b50, 0xd4ca4, '15c383ddd6e8402063b1e2c7df78a26cb352e601485e7bca59b88c35214ad3b2'),
+        # Register 133 low seven bits times 50.
+        (0x15eab4, 0x15ead8, 'f6d9c76816e4519b246b131d805608cf5260cdd1e034f358dfa6b5505caab222'),
+        # Propagate OTG setter status.
+        (0x15eb88, 0x15ebac, 'c3d7a79056b20127729f51938491ec93fe7ab31ff308d35d226e56abef8cba93'),
+        # OTG helper calls the DCDC setter and examines status.
+        (0x1697ec, 0x169818, '052d616b019752236cc8e54fb4c4cbbbd095ddd0be2da0dc72f90c1c81137ad5'),
+        # Indirect DCDC operation at +80.
+        (0xc321c, 0xc325c, 'd00169360ca756978738b6ab46088a9a3b7d5a4d168e575bfaa5d9fc731ba1a1'),
+    ):
+        require(hashlib.sha256(segment[start:end]).hexdigest() == expected, f'ADSP flow {start:x}')
+    # All offsets relative to this pinned segment. Neither configuration
+    # strings nor a register write identify the active gauge or a trip event.
+    for offset, label in (
+            (0x25f37e, b'Info: %s: battmngr_plat_scpqchg_qbg_r1_stateperiodic_action:: usb vin_adc'),
+            (0x26a4af, b'Info: %s: battmngr_plat_scpqchg2s_extfg_r1_stateperiodic_action:: vin_adc'),
+            (0x27e231, b'Info: %s: BattMngrTech_QBG_R1_Init:: R-sense ibat tenfold scaling'),
+            (0x28719c, b'PmSchgDcdc_SetOtgCurrentLimit'),
+            (0x2d0b6f, b'bq27541_get_average_current'),
+            (0x2698de, b'battmngr_plat_irq_scpqchg_qbg_r1_usbin_fault'),
+            (0x27794d, b'battmngr_plat_irq_scpqchg2s_extfg_r1_collapse'),
+            (0x2783c2, b'smb150x_irq_setup'),
+            (0x2784bf, b'mtp_irq_init'),
+            (0x283d07, b'ovp-fet-cfg'),
+            (0x283d32, b'trace-resis-setting'),
+            (0x2c8798, b'usb_set_qc_voltage'),
+            (0x2cbdae, b'smb139x_init'),
+            (0x2d02a1, b'ERROR: %s: FG I2C Init Failed'),
+            (0x2d01b5, b'ERROR: %s: FG BQ27541 Is Not Initialized.'),
+            (0x2cc907, b'smb150x_init'),
+            (0x2cca41, b'Info: %s: get_vin_req: SMB role %d, vin_req = %d, irev_latched = %d, uv_latch = %d, ov_latch = %d, ocp_latched = %d'),
+            (0x2c8886, b'Info: %s: usb_handle_usbin_fault: UV Interrupt fired'),
+            (0x2c88de, b'Info: %s: usb_handle_usbin_fault: USBIN OV interrupt fired'),
+            (0x2c891a, b'Info: %s: usb_handle_usbin_fault: USBIN Collapse interrupt fired at AICL threshold=%d mV'),
+            (0x2cdcbe, b'usb_set_power_supply_properties'),
+            (0x2ceab7, b'oplus_pd_set_icl'),
+            (0x2d00e3, b'ERROR: %s: unkown device type,already retry'),
+            (0x290832, b'pmqbg_sdam_get_rsns_scale'),
+            (0x2a9e70, b'Info: %s: PmicTccPlatform_Schg_PDPhy_R1_HandleVbusOCPControl::CurrentLimit = %d * 50mA = %d'),
+            (0x2b1d98, b'Info: %s: PmicTccRegister_Write::(0x%02X)USBPD_TCPCI_VD_REGISTER_OFFSET_VBUS_OCP_CONTROL'),
+            (0x2cf34e, b'get_batt_gauge_type'),
+            (0x2cfc19, b'bq27541_i2c_read_byte')):
+        require(segment.startswith(label, offset), 'ADSP gauge and protection labels')
+    lower = segment.lower()
+    for data, name in ((lower, 'adsp.b17'), (tables.lower(), 'adsp.b18')):
+        check_input_markers(data, name)
+        require(not any(term in data for term in (b'rsense', b'shunt', b'sense_resist', b'sense resist', b'r_sns')),
+                'review remote shunt labels in ' + name)
+    return dict(adsp_platform=adsp_platform(platform),
+                aicl_descriptor=[0x2962, 63], smb_ocp_candidate=[75, 0x3010, 2],
+                project_candidates=[22825, 22877], gauge_registers=[12, 16, 20],
+                sdam_address_offset=6, icl_config_reads=[[0x1370, 127], [0x2952, 255]],
+                rsns_models=[74, 76], rsns_read_argument=0x86bf, rsns_tenths=[10, 20, 25],
+                project_gauge_offset=75, bcc_current_multiplier=-1000, bcc_gauge_offset=68,
+                rsns_slot=68, ocp_target='otg', hardware_feedback_verified=False,
+                file='image/adsp.b17', sha256=digest, usb_iin_adc_log_unit='mA',
+                battery_status_log_unit='uA', bcc_unit_verified=False, shunt_verified=False,
+                independent_protection_verified=False, sample_source_verified=False)
 
 
 def scan_blocks(image, *, monitor_blocks=()):
@@ -180,8 +1329,8 @@ def pmic_monitor(image):
 
 
 def module_matches(stream, manifest, base, staged):
-    system, digest_system = dlkm(stream, manifest, base, b'system_dlkm', 6615040)
-    image, digest_vendor = dlkm(stream, manifest, base, b'vendor_dlkm', 48820224)
+    system, digest_system = partition_image(stream, manifest, base, b'system_dlkm', 6615040)
+    image, digest_vendor = partition_image(stream, manifest, base, b'vendor_dlkm', 48820224)
     ranges = {'dwc3_msm.ko': (0x5a4, 0x5ba, 0),
               'protection/i2c_msm_geni.ko': (0x6d9, 0x6e7, 0),
               'protection/msm_gpi.ko': (0xe6f, 0xe7d, 3817),
@@ -251,6 +1400,9 @@ def read_odm(stream, staged):
     manifest = stream.read(size)
     require(selected(manifest, {3: 0}).get(3, 4096) == 4096, 'block size')
     base = 24+size+signatures
+    modem, digest = partition_image(stream, manifest, base, b'modem', 316043264)
+    remote = dict(remote_current(modem), partition_sha256=digest)
+    del modem
     chunks = read_chunks(stream, manifest, base, b'odm', {0, 0x200000, 0x16600000, 0x16800000, 0x5a600000, 0x5a800000})
     vendor = read_chunks(stream, manifest, base, b'vendor', {0, 0x1000000, 0x8800000})
     metadata = chunks[0] + chunks[0x200000]
@@ -281,7 +1433,7 @@ def read_odm(stream, staged):
     service['merged_policy']['selection']['loader']['fatal'] = fatal_dispatch(read_chunks(
         stream, manifest, base, b'system', {0, 0x31e00000, 0x28e00000, 0x29c00000, 0x2a800000,
                                            0x2e200000, 0x34600000, 0x2dc00000}))
-    return found, module_matches(stream, manifest, base, staged), service
+    return found, module_matches(stream, manifest, base, staged), service, remote
 
 
 def child(metadata, nid, component):
@@ -333,7 +1485,7 @@ def inspect_ota(path, staged):
         require(digest.hexdigest() == receipt['zip_sha256'], 'not the pinned full OTA')
         src.seek(0)
         with zipfile.ZipFile(src) as archive, archive.open('payload.bin') as stream:
-            data, modules, service = read_odm(stream, staged)
+            data, modules, service, remote = read_odm(stream, staged)
     for offset, label in INPUTS.items():
         require(label.encode() in data[offset].split(b'\0'), 'ODM input reference')
     require(OLC.encode() in data[0x13b000].split(b'\0') and
@@ -341,7 +1493,7 @@ def inspect_ota(path, staged):
             'ODM charger references')
     require(b'service oplus_charger_hal_service /odm/bin/hw/vendor.oplus.hardware.charger-V10-service'
             in data[0x166b5000].splitlines(), 'ODM service declaration')
-    return dict(zip_sha256=digest.hexdigest(), vendor_dlkm=modules, service=service, partition='odm', init_path='/odm/etc/init/'+INIT_FILE,
+    return dict(remote_current=remote, zip_sha256=digest.hexdigest(), vendor_dlkm=modules, service=service, partition='odm', init_path='/odm/etc/init/'+INIT_FILE,
                 fragment_sha256={hex(k): v for k, v in BLOCKS.items()},
                 olc=owner_rule(data[0x166b5000].decode()), input_path_literals=list(INPUTS.values()),
                 input_provider_verified=False, complete_policy=False)

@@ -1,6 +1,7 @@
 """Local PJD110 adapter for the offline diagnostic contract. No Binder or device access."""
 import json
 import re
+import struct
 from pathlib import Path
 import sys
 
@@ -20,6 +21,10 @@ class WaffleHal:
                         vendor_device='OP595DL1', soc='SM8650', abi='arm64-v8a')
         if any(product.get(k) != v for k, v in expected.items()):
             raise ValueError('unsupported product')
+        candidates = {f'board{i}.dtbo': [22825 if i < 15 else 22877] for i in (3, 7, 11, 15, 19, 23)}
+        if trees.get('candidates') != candidates:
+            raise ValueError('unexpected waffle project mapping')
+        self.projects = sorted({ids[0] for ids in candidates.values()})
         topology = trees['topology']
         bus = topology['switch_bus']
         if (bus['dma_provider'] != '/soc/qcom,gpi-dma@a00000' or bus['address'] != 14 or
@@ -128,6 +133,11 @@ class WaffleHal:
             raise ValueError('unreviewed stop command')
         if topology['protection']['shared_ocp_log'] != '/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@7000/ocp-log@76':
             raise ValueError('unreviewed protection log')
+        self.pmic_nodes = {0: '/soc/qcom,spmi@c42d000/qcom,pmk8550@0',
+                           7: '/soc/qcom,spmi@c42d000/qcom,pm8550b@7'}
+        if (topology['protection'].get('pmic_nodes') != list(self.pmic_nodes.values())
+                or topology['protection'].get('remote_model_verified') is not False):
+            raise ValueError('unreviewed PMIC identity')
         parent = observe['protection']['pmic']
         self._pmic_hash = observe['protection']['module_sha256']['qcom_spmi_pmic.ko']
         if (topology['protection']['pmk_can_sleep_property'] is not False
@@ -302,6 +312,36 @@ class WaffleHal:
             raise ValueError('unreviewed ODM access policy')
         if evidence['vendor_dlkm']['matching_vendor_boot_modules']['qcom_spmi_pmic.ko'] != self._pmic_hash:
             raise ValueError('PMIC driver mismatch')
+        remote = evidence.get('remote_current')
+        if not isinstance(remote, dict) or not {
+            'file', 'sha256', 'partition_sha256', 'usb_iin_adc_log_unit', 'battery_status_log_unit',
+            'project_gauge_offset', 'bcc_current_multiplier', 'bcc_gauge_offset', 'rsns_slot',
+            'adsp_platform', 'aicl_descriptor', 'smb_ocp_candidate',
+            'project_candidates', 'gauge_registers', 'sdam_address_offset', 'icl_config_reads',
+            'ocp_target', 'rsns_models', 'rsns_read_argument', 'rsns_tenths', 'hardware_feedback_verified',
+            'bcc_unit_verified', 'shunt_verified', 'independent_protection_verified', 'sample_source_verified',
+        }.issubset(remote):
+            raise ValueError('incomplete ADSP current evidence, regenerate the OTA report')
+        if (remote['file'] != 'image/adsp.b17'
+                or remote['sha256'] != 'f5024d5b6a5dcacef936ccecfb72b659fde377e2341e9d6e1ca9ad22c8c68e86'
+                or remote['partition_sha256'] != '89ee411d2cf9f6afad7674c4dc6cc8fbfc08e412d7fb4ae62d6fafa897383167'
+                or (remote['usb_iin_adc_log_unit'], remote['battery_status_log_unit']) != ('mA', 'uA')
+                or (remote['project_gauge_offset'], remote['bcc_current_multiplier'],
+                    remote['bcc_gauge_offset'], remote['rsns_slot'], remote['ocp_target']) !=
+                   (75, -1000, 68, 68, 'otg')
+                or remote['adsp_platform'] != dict(model='qcom,lanai-mtp', platform_id=4,
+                    ovp_fet_cfg=1, trace_resis_setting=0, live_selection_verified=False)
+                or remote['adsp_platform']['live_selection_verified'] is not False
+                or remote['aicl_descriptor'] != [0x2962, 63]
+                or remote['smb_ocp_candidate'] != [75, 0x3010, 2]
+                or remote['project_candidates'] != self.projects
+                or remote['gauge_registers'] != [12, 16, 20] or remote['sdam_address_offset'] != 6
+                or remote['icl_config_reads'] != [[0x1370, 127], [0x2952, 255]]
+                or remote['rsns_models'] != [74, 76] or remote['rsns_read_argument'] != 0x86bf
+                or remote['rsns_tenths'] != [10, 20, 25] or remote['hardware_feedback_verified'] is not False
+                or any(remote[k] is not False for k in ('bcc_unit_verified', 'shunt_verified',
+                                                        'independent_protection_verified', 'sample_source_verified'))):
+            raise ValueError('unreviewed ADSP current evidence')
         modules = evidence['vendor_dlkm']
         scans = modules['block_scan']
         if (modules['matching_vendor_boot_modules']['qti_ocp_notifier.ko'] != self._notifier_hash
@@ -640,6 +680,62 @@ class WaffleHal:
                     remaining=cleanup['remaining'], unregister_attempts=cleanup['unregister_attempts'],
                     counter_repair_verified=False, registration_verified=False, release_allowed=False)
 
+    def replay_scheduler_retry(self, selectors, failed_hook, outer):
+        """Repeat normal enable with unchanged selectors and no other users."""
+        first = self.replay_scheduler_file(selectors, failed_hook, outer)
+        if outer == 'enabled':
+            # Bit zero bypasses both helpers even when a nested hook failed.
+            retry = []
+            counts = first['remaining']
+        else:
+            # Outer error leaves bit zero clear. Disable also clears it.
+            # Model a second successful attach with no further injected errors.
+            second = self.replay_scheduler_file(selectors, None, 'enabled')
+            retry = second['registration_attempts']
+            counts = second['remaining']
+        return dict(first=first, retry_attempts=retry, remaining=counts,
+                    registration_verified=False, release_allowed=False)
+
+    def replay_scheduler_users(self, events):
+        """One event per locked selector operation. A user may hold both selectors."""
+        holders = set()
+        unregister_faults = []
+        counts = [0, 0]
+        steps = []
+        for event in events:
+            if not isinstance(event, tuple) or len(event) != 4:
+                raise ValueError('invalid scheduler operation')
+            action, user, selector, failure = event
+            if type(user) is not str or not user or type(selector) is not int or selector not in (1, 2):
+                raise ValueError('invalid scheduler user')
+            key = (user, selector)
+            if action == 'acquire' and key not in holders:
+                step = self.replay_scheduler_acquire(selector, counts, failure=failure)
+                holders.add(key)
+                counts = step['counts']
+                steps.append(dict(counts=counts, register=step['attempts'], undo=step['undo_attempts'],
+                                  unregister=[]))
+            elif action == 'release' and key in holders:
+                step = self.replay_scheduler_cleanup(1 << (14+selector), counts)
+                if failure is not None:
+                    # Assume continuation after a kernel warning. This does not
+                    # establish that a live kernel would actually continue.
+                    if (type(failure) is not tuple or len(failure) != 2
+                            or failure[0] not in step['unregister_attempts']
+                            or failure[1] not in ('missing_array', 'allocation_failure')):
+                        raise ValueError('invalid last-user fault')
+                    missing = failure[1] == 'missing_array'
+                    unregister_faults.append(dict(hook=failure[0], warning=missing,
+                                                  returned=-2 if missing else 0,
+                                                  in_place_stub=not missing))
+                holders.remove(key)
+                counts = step['remaining']
+                steps.append(dict(counts=counts, register=[], undo=[], unregister=step['unregister_attempts']))
+            else:
+                raise ValueError('unbalanced scheduler operation')
+        return dict(steps=steps, remaining=counts, unregister_faults=unregister_faults,
+                    registration_verified=False, release_allowed=False)
+
     def replay_scheduler_cleanup(self, flags, counts):
         """Assume no intervening users between the two independently locked helpers."""
         call = self.replay_trace_failure(0, -1, flags=flags)
@@ -683,8 +779,13 @@ class WaffleHal:
         """Successful GPU probe and non-null cell. Quarantine overlapping callbacks."""
         phase, running, overlap = 'bound', False, False
         waiting = False
+        readers = wakeups = 0
         for event in events:
-            if event == 'begin_set' and not running and phase in ('bound', 'cell_put'):
+            if event == 'begin_show' and phase in ('bound', 'cell_put', 'unbound'):
+                readers += 1
+            elif event == 'end_show' and readers:
+                readers -= 1
+            elif event == 'begin_set' and not running and phase in ('bound', 'cell_put', 'unbound'):
                 running = True
                 overlap |= phase != 'bound'
             elif event == 'end_set' and running:
@@ -700,11 +801,28 @@ class WaffleHal:
                     waiting = True
                 else:
                     phase = 'unbound'
+            elif event == 'remove_groups' and phase in ('cell_put', 'unbound') and not waiting:
+                # Ordinary kernfs references only. A self-removing callback
+                # or an explicitly broken active reference is outside this model.
+                phase = 'draining' if running or readers else 'groups_removed'
+            elif event == 'free_stats' and phase == 'groups_removed':
+                phase = 'stats_freed'
+            elif event == 'put_device' and phase == 'stats_freed':
+                phase = 'released'
             elif event == 'devres_unregister' and phase in ('cell_put', 'unbound') and not waiting:
+                # Compact replay of the same three teardown steps.
+                if running or readers:
+                    raise ValueError('active sysfs operation')
                 phase = 'released'
             else:
                 raise ValueError('invalid cooling order')
-        return dict(phase=phase, unbind_waiting=waiting, callback_pending=running, overlap=overlap,
+            if phase == 'draining' and not running and not readers:
+                # Only the decrement to the bias wakes the root waitqueue.
+                wakeups += 1
+                phase = 'groups_removed'
+        return dict(phase=phase, unbind_waiting=waiting, callback_pending=running or bool(readers),
+                    sysfs_waiting=phase == 'draining', readers=readers, overlap=overlap,
+                    wakeups=wakeups, active_refs=readers+int(running),
                     write_allowed=False,
                     quiescence_verified=False)
 
@@ -847,6 +965,1762 @@ class WaffleHal:
                     client_lifetime_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_rx_pending(events):
+        """Synthetic single producer. Start clears pending and snapshots a finite batch."""
+        producer = True
+        pending = running = False
+        receiving = closing = False
+        frames = batch = consumed = 0
+        queue_results = []
+        for event in events:
+            if event == 'begin_rx' and producer and not receiving:
+                receiving = True
+            elif event == 'end_rx' and receiving:
+                receiving = False
+                if closing:
+                    producer = closing = False
+            elif event == 'publish' and producer:
+                # An existing callback can still enqueue while destroy waits.
+                frames += 1
+                queue_results.append(not pending)
+                pending = True
+            elif event == 'start' and pending and not running:
+                pending, running = False, True
+                batch, frames = frames, 0
+            elif event == 'finish' and running:
+                consumed += batch
+                batch, running = 0, False
+            elif event == 'unregister_rpmsg' and producer and not closing:
+                closing = receiving
+                producer = receiving
+            else:
+                raise ValueError('invalid RX work sequence')
+        return dict(queue_results=queue_results, consumed=consumed, outstanding=frames+batch,
+                    pending=pending, running=running, producer_registered=producer,
+                    destroy_waiting=closing, receiving=receiving,
+                    callback_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_probe_retirement(path, events):
+        """One pre-existing reader and one array, including delayed early-list submission."""
+        if path not in ('early', 'replacement', 'stub'):
+            raise ValueError('invalid probe retirement')
+        state = {'early': 'held', 'replacement': 'rcu', 'stub': 'in_place'}[path]
+        reader = True
+        for event in events:
+            if event == 'reader_return' and reader:
+                reader = False
+            elif event == 'enable_retirement' and state == 'held':
+                state = 'rcu'
+            elif event == 'rcu_callback' and state == 'rcu':
+                state = 'srcu'
+            elif event == 'srcu_callback' and state == 'srcu' and not reader:
+                state = 'freed'
+            else:
+                raise ValueError('invalid probe retirement order')
+        return dict(array_state=state, srcu_reader_running=reader,
+                    all_callbacks_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_glink_id_reuse(cursor, occupied, remote_id, *, old_local, old_remote, peer_busy=False):
+        """Independent ID allocation attempts. Old IDs are synthetic test inputs."""
+        if (type(peer_busy) is not bool
+                or any(type(i) is not int or not 0 <= i <= 65535 for i in (remote_id, old_remote))
+                or type(cursor) is not int or not 0 <= cursor <= 65536
+                or type(old_local) is not int or not 1 <= old_local <= 65535
+                or type(occupied) is not set
+                or any(type(i) is not int or not 1 <= i <= 65535 for i in occupied)):
+            raise ValueError('invalid GLINK allocation')
+        start = max(cursor, 1)
+        local = next((i for span in (range(start, 65536), range(1, start))
+                      for i in span if i not in occupied), None)
+        # The remote allocation targets one exact peer-provided number.
+        return dict(local_id=local, next_cursor=cursor if local is None else local+1,
+                    remote_id=None if peer_busy else remote_id, late_ack_matches_new=old_local == local,
+                    late_close_matches_new=not peer_busy and old_remote == remote_id,
+                    generation_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_aicl_threshold(raw, status):
+        """USB descriptor only. Discard failed and out-of-range samples before decoding."""
+        if (type(raw) is not int or not 0 <= raw <= 255
+                or type(status) is not int or not 0 <= status <= 65535):
+            raise ValueError('invalid AICL sample')
+        mv = None
+        if not status:
+            if raw > 63:
+                status = 514
+            elif raw <= 6:
+                mv = 4100 + raw*100
+            elif raw <= 46:
+                mv = 3400 + raw*200
+            else:
+                mv = raw*400 - 6000
+        return dict(status=status, threshold_mv=mv, measured_mv=None, input_limit_ma=None,
+                    input_cutoff_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_fault(flags, partner, qc, *, read_status=0, first_write_status=0):
+        """Trace conditional calls as data only. Failed reads leave the branch unknown."""
+        if (any(type(x) is not int or not 0 <= x <= 255 for x in (flags, partner, qc))
+                or any(type(x) is not int or not 0 <= x <= 65535 for x in (read_status, first_write_status))):
+            raise ValueError('invalid USB fault sample')
+        writes = []
+        early = False
+        if not read_status and flags & 4 and partner == 11:
+            code = qc & 15
+            if code in (2, 4):
+                # The firmware accumulates the first result and still makes the second call.
+                writes = [(0x294c, 64 if code == 4 else 0), (0x2945, 1)]
+            else:
+                early = True
+        if first_write_status and not writes:
+            raise ValueError('write error without an observed branch')
+        return dict(write_arguments=None if read_status else writes, first_write_status=first_write_status,
+                    threshold_requested=None if read_status else not early and bool(flags & 2),
+                    overvoltage_checked=None if read_status else not early and bool(flags & 8),
+                    input_cutoff_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_latch(subtype, sample, statuses, *, slot_present):
+        """The log labels a bit in the SMB path. This cannot identify a board trip."""
+        if (type(slot_present) is not bool or type(statuses) is not tuple or len(statuses) != 4
+                or any(type(s) is not int or not 0 <= s <= 65535 for s in statuses)
+                or any(type(x) is not int or not 0 <= x <= 255 for x in (subtype, sample))):
+            raise ValueError('invalid SMB latch evidence')
+        valid = subtype == 75 and slot_present and not any(statuses)
+        return dict(candidate_latch=bool(sample & 4) if valid else None, device_present_verified=False,
+                    hardware_feedback_verified=False, independent_protection_verified=False,
+                    shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_selection(platform, layout, ovp_fet, project_byte, subtype, *, final_status):
+        """Conditional firmware branches only. No live selection from an overlay name."""
+        if (any(type(x) is not int or not 0 <= x <= 255
+                for x in (platform, layout, ovp_fet, project_byte, subtype))
+                or type(final_status) is not int or not 0 <= final_status <= 65535):
+            raise ValueError('invalid SMB configuration')
+        family = None
+        if platform in (1, 8, 21, 34) and layout == 0:
+            if ovp_fet == 0:
+                family = 'smb139x'
+            elif project_byte == 0:
+                family = 'smb150x'
+        # Assume successful preliminary reads. The readiness byte precedes two helpers.
+        ready = family == 'smb150x' and subtype == 75
+        return dict(candidate_family=family, ready_before_final=ready,
+                    candidate_latch_reader=ready and final_status == 0,
+                    live_selection_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_irq(ack_status, event_status, *, observed_after=None):
+        """Assume the subtype-75 index-two callback ran. No readback occurs inside it."""
+        if (any(type(x) is not int or not 0 <= x <= 65535 for x in (ack_status, event_status))
+                or (observed_after is not None and
+                    (type(observed_after) is not int or not 0 <= observed_after <= 255))):
+            raise ValueError('invalid SMB IRQ evidence')
+        return dict(ack_argument=0x3014, mask=4, ack_status=ack_status,
+                    event_attempted=15, event_status=event_status, callback_status=0,
+                    subsequent_bit=None if observed_after is None else bool(observed_after & 4),
+                    latch_clear_verified=False, input_cutoff_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_events(mask, current, target, *, parallel_smb=None,
+                          screen_flag=None, vin_word=None, vin_status=None):
+        """One wait result. State bytes are snapshots at event 15, after earlier events."""
+        if (type(mask) is not int or not 0 <= mask <= 0xffffffff
+                or any(type(x) is not int or not 0 <= x <= 255 for x in (current, target))
+                or any(x is not None and type(x) is not bool
+                       for x in (parallel_smb, screen_flag))
+                or (vin_status is not None and (type(vin_status) is not int or not 0 <= vin_status <= 65535))
+                or (vin_word is not None and
+                    (type(vin_word) is not int or not 0 <= vin_word <= 0xffffffff))):
+            raise ValueError('invalid charger event snapshot')
+        events = [] if mask & 1 else [i for i in range(1, 25) if mask & (1 << i)]
+        # State seven compares the raw output even on failure. None means missing evidence.
+        vin_compared = (15 in events and current == target == 7 and parallel_smb is True
+                        and screen_flag is True and vin_word is not None)
+        parent = request = None
+        if 15 not in events:
+            route = 'exit' if mask & 1 else 'absent'
+        elif current not in (6, 7, 8):
+            route = 'unmodeled'
+        elif current != target:
+            route = 'transition'
+        elif current == 6:
+            route, request = 'cv', 1
+        elif parallel_smb is None:
+            route = 'unknown'
+        elif not parallel_smb:
+            route, parent = 'parent_fallback', 4
+        elif screen_flag is None:
+            route = 'unknown'
+        elif not screen_flag:
+            route = 'bypass_switch'
+        elif current == 7 and vin_word is None:
+            route = 'unknown'
+        elif current == 7 and vin_word <= 9999:
+            route, parent = 'parent_fallback', 2
+        else:
+            route, request = ('cv_wls' if current == 7 else 'cv_dx_wls'), 1
+        return dict(events=events, route=route, requested_substate=request, requested_parent=parent,
+                    vin_compared=vin_compared,
+                    vin_read_ok=vin_status == 0 if vin_compared and vin_status is not None else None,
+                    latch_clear_verified=False, input_cutoff_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_cv_irq(cls, substate, rt, fault, config, iin_ma, statuses, *, slot_present):
+        """State six, event 15, subtype 75. Assume successful prior state exit."""
+        if (type(substate) is not int or not 0 <= substate <= 4
+                or any(type(v) is not int or not 0 <= v <= 255 for v in (fault, config))
+                or type(iin_ma) is not int or not -(1 << 31) <= iin_ma < (1 << 31)):
+            raise ValueError('invalid CV IRQ trace')
+        latch = cls.replay_smb_latch(75, rt, statuses, slot_present=slot_present)
+        # A missing callback and an error both leave the caller's initial byte intact.
+        request = 2
+        if latch['candidate_latch'] is not None:
+            if iin_ma <= 299:
+                request = 0
+            if fault & config & 1:
+                request = 0
+            elif fault & 128:
+                request = 1
+            if latch['candidate_latch']:
+                request = 1
+        return dict(handler='main' if substate == 1 else 'init',
+                    candidate_latch=latch['candidate_latch'], request=request,
+                    adjustment={0: 'increase', 1: 'decrease', 2: None}[request],
+                    next_target=4 if request == 2 else 1, handler_status=0,
+                    latch_clear_verified=False, input_cutoff_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_cv_four(previous, *, exit_status):
+        """State six only. Replay an already requested target four."""
+        if (type(previous) is not int or not 0 <= previous <= 4
+                or type(exit_status) is not int or not 0 <= exit_status <= 65535
+                or (previous == 4 and exit_status)):
+            raise ValueError('invalid CV transition')
+        entered = previous != 4 and not exit_status
+        return dict(handler='main' if previous == 4 else 'init' if entered else 'exit_failed',
+                    current=4 if entered else previous, step_write=20 if entered else None,
+                    interval_write=300 if entered else None, status=exit_status,
+                    input_cutoff_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wireless_irq(state, requests, *, previous=2, toggle_flags=(False, False),
+                            dx_double=False):
+        """Event 15 after screening. Use post-query bytes, including defaults for skipped slots."""
+        if (type(state) is not int or state not in (7, 8)
+                or type(requests) is not tuple or len(requests) != (3 if state == 7 else 2)
+                or any(type(x) is not int or x not in (0, 1, 2) for x in (*requests, previous))
+                or type(toggle_flags) is not tuple or len(toggle_flags) != 2
+                or any(type(x) is not bool for x in toggle_flags) or type(dx_double) is not bool
+                or (state == 7 and dx_double) or (state == 8 and any(toggle_flags))):
+            raise ValueError('invalid wireless IRQ evidence')
+        request = 1 if 1 in requests else 0 if 0 in requests else 2
+        # Neither neutral-after-increase path stores the neutral request.
+        repeat = request == 2 and previous == 0
+        adjustment = 'increase' if repeat else ('increase', 'decrease', None)[request]
+        return dict(request=request, retained=previous if repeat else request,
+                    adjustment=adjustment, double_step=dx_double and request == 0,
+                    next_target=4 if adjustment is None else 1,
+                    toggle_attempted=any(toggle_flags), handler_status=0,
+                    input_cutoff_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_dx_limit(cls, limit, offset, master, slave, *, prior_slave, requests,
+                        previous=2, low_master_retry=False):
+        """Post-retry current words. None means the slave checks skipped its update."""
+        words = (limit, offset, master) if slave is None else (limit, offset, master, slave)
+        if (any(type(x) is not int or not -(1 << 31) <= x < (1 << 31) for x in words)
+                or type(prior_slave) is not bool or type(low_master_retry) is not bool):
+            raise ValueError('invalid DX current snapshot')
+        if slave is not None:
+            limit = int(limit / 2)
+        threshold = ((limit + offset + (1 << 31)) & 0xffffffff) - (1 << 31)
+        master_flag = master > threshold
+        slave_flag = prior_slave if slave is None else slave > threshold
+        override = master_flag or slave_flag
+        if override:
+            if requests is not None:
+                raise ValueError('DX override bypasses queries')
+            requests = (1 if master_flag else 2, 1 if slave_flag else 2)
+        irq = cls.replay_wireless_irq(8, requests, previous=previous,
+                                     dx_double=low_master_retry and master <= 299)
+        return dict(irq, threshold=threshold, retained_slave=slave_flag,
+                    query_bypassed=override, independent_protection_verified=False)
+
+    @classmethod
+    def replay_dx_reentry(cls, limit, offset, master, slave, *, prior, requests):
+        """Replay the observed DX entry stores only. Assume no other writer during reentry."""
+        if (type(prior) is not dict or type(prior.get('retained_slave')) is not bool
+                or type(prior.get('retained')) is not int or prior['retained'] not in (0, 1, 2)):
+            raise ValueError('invalid DX history')
+        return cls.replay_dx_limit(limit, offset, master, slave, prior_slave=prior['retained_slave'],
+                                   previous=prior['retained'], requests=requests)
+
+    @staticmethod
+    def replay_adc_registration(logical, *, handle_ok, lookup_status, previous=False):
+        """One logical entry in the per-name pass. Supply the DAL result as evidence."""
+        rows = {46: (14, 0x17), 55: (3, 6), 56: (3, 6)}
+        if (type(logical) is not int or logical not in rows or type(handle_ok) is not bool
+                or type(previous) is not bool or (not handle_ok and lookup_status is not None)
+                or (handle_ok and (type(lookup_status) is not int
+                                   or not -(1 << 31) <= lookup_status < (1 << 32)))):
+            raise ValueError('invalid ADC registration')
+        index, code = rows[logical]
+        available = lookup_status == 0 if handle_ok else previous
+        return dict(physical_index=index, channel=code, availability_bit=available,
+                    pass_status=0 if handle_ok else 512, lookup_attempted=handle_ok,
+                    current_lookup_ok=handle_ok and available, live_binding_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_adc_dispatch(cls, logical, devices):
+        """Five DAL entries in order. Each has an attached flag, reported count and optional hit."""
+        registration = cls.replay_adc_registration(logical, handle_ok=True, lookup_status=0)
+        if type(devices) is not tuple or len(devices) != 5:
+            raise ValueError('invalid ADC directory')
+        selected = None
+        for index, entry in enumerate(devices):
+            if type(entry) is not tuple or len(entry) != 3:
+                raise ValueError('invalid ADC device')
+            attached, count, hit = entry
+            if (type(attached) is not bool or type(count) is not int or not 0 <= count <= 0xffffffff
+                    or (hit is not None and (type(hit) is not int or not 0 <= hit <= 0xffffffff))):
+                raise ValueError('invalid ADC lookup')
+            if selected is None and attached and hit is not None:
+                selected = (index, hit)
+        # Firmware stops at the first success. A later matching board row cannot repair it.
+        expected = ({46: 1, 55: 2, 56: 3}[logical], registration['physical_index'])
+        in_range = selected is not None and selected[1] < devices[selected[0]][1]
+        return dict(selected=selected, in_range=in_range, matches_board=in_range and selected == expected,
+                    live_binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_queue(events):
+        """Replay one ADC_WORK_LOOP with unique host tokens and a conservative timeout fence."""
+        if type(events) is not tuple:
+            raise ValueError('invalid ADC schedule')
+        active = owner = pending = callback = None
+        waiting, seen, timed_out = [], set(), set()
+        trace = []
+        for event in events:
+            if type(event) is not tuple or len(event) != 2:
+                raise ValueError('invalid ADC event')
+            action, token = event
+            if type(token) is not int or token < 0:
+                raise ValueError('invalid ADC token')
+            if action in ('enqueue', 'direct'):
+                if token in seen:
+                    raise ValueError('reused ADC token')
+                if timed_out:
+                    trace.append('quarantined')
+                    continue
+                if action == 'direct':
+                    if owner is not None:
+                        trace.append('busy')
+                        continue
+                    owner = token
+                elif active is None:
+                    active = token
+                elif len(waiting) == 9:
+                    trace.append('pool_full')
+                    continue
+                else:
+                    waiting.append(token)
+                seen.add(token)
+            elif action == 'start' and token == active and pending is None:
+                if owner is not None or timed_out:
+                    trace.append('quarantined' if timed_out else 'busy')
+                    continue
+                owner = token
+            elif action in ('finish', 'timeout') and token == owner:
+                if action == 'timeout':
+                    timed_out.add(token)
+                owner = None
+                if token == active:
+                    pending = token
+            elif action == 'callback' and token == pending and callback is None:
+                # Event 256 with bit 5 and a non-null function calls inline.
+                # The slot remains active until the callback returns via notify.
+                callback = token
+                if token in timed_out:
+                    trace.append('callback_quarantined')
+                    continue
+            elif action == 'notify' and token == active and token == pending:
+                callback = None
+                # The firmware unlocks before notifying and only then recycles.
+                active = waiting.pop(0) if waiting else None
+                pending = None
+                if token in timed_out:
+                    trace.append('discarded')
+                    continue
+            else:
+                raise ValueError('out-of-order ADC event')
+            trace.append(action)
+        return dict(trace=trace, active=active, waiting=waiting, owner=owner, callback=callback,
+                    quarantined=bool(timed_out), release_allowed=False)
+
+    @classmethod
+    def replay_adc_conversion(cls, logical, devices, *, raw=None, fail_at=None):
+        """Direct VADC path only. Offsets and lengths describe attempts, never bus transactions."""
+        route = cls.replay_adc_dispatch(logical, devices)
+        post = ('post_ready', 'post_mask', 'post_zero', 'post_trigger')
+        stages = ('ready', 'setup', 'channel', 'trigger', 'completion', *post, 'read')
+        if (fail_at is not None and fail_at not in stages and fail_at != 'timeout'
+                or (raw is not None and (type(raw) is not int or not 0 <= raw <= 65535))
+                or (fail_at is not None and fail_at not in post and raw is not None)):
+            raise ValueError('invalid ADC conversion trace')
+        result = dict(route, writes=[], diagnostic_passes=0, read_attempted=False, outcome='unresolved_route', candidate_ma=None,
+                      read_only_verified=False, restoration_verified=False,
+                      calibrated=False, shunt_verified=False, independent_protection_verified=False)
+        if not route['matches_board']:
+            return result
+        writes = {'setup': (0x4f, 3), 'channel': (0x52, 5), 'trigger': (0xe5, 1),
+                  'post_mask': (0x4b, 1), 'post_zero': (0x50, 1), 'post_trigger': (0xe5, 1)}
+        for stage in stages:
+            if stage in writes:
+                result['writes'].append(writes[stage])
+            if stage == 'completion' and fail_at == 'timeout':
+                # Both the polling timeout and the outer conversion error path
+                # request a diagnostic dump. Each may stop on its first read error.
+                result.update(outcome='timeout', diagnostic_passes=2)
+                return result
+            if stage == 'read':
+                result['read_attempted'] = True
+            if stage == fail_at:
+                # Polling ignores the post helper status. Model the subsequent read
+                # but discard its code after any incomplete post sequence.
+                if stage in post:
+                    result['read_attempted'] = True
+                result['diagnostic_passes'] = int(stage not in post)
+                result['outcome'] = stage + '_failed'
+                return result
+        if raw is None or raw == 0x8000:
+            result['diagnostic_passes'] = int(raw == 0x8000)
+            result['outcome'] = 'missing_code' if raw is None else 'invalid_code'
+            return result
+        code = raw if raw < 0x8000 else raw - 0x10000
+        if abs(code) > 28900:
+            result['outcome'] = 'outside_modeled_range'
+            return result
+        curve = cls.replay_current_curve(logical, code)
+        result.update(outcome='synthetic', candidate_ma=curve['candidate_ma'])
+        return result
+
+    @staticmethod
+    def replay_adc_event(source, *, listener_flags=None):
+        """Created events versus an externally supplied listener on the eligible alert path."""
+        if listener_flags is not None and (type(listener_flags) is not int or not 0 <= listener_flags <= 255):
+            raise ValueError('invalid ADC listener flags')
+        if source == 'worker' and listener_flags is None:
+            flags, callback, payload = 16, None, 0
+        elif source == 'threshold':
+            flags, callback, payload = 32, 0x1b280, 16
+        else:
+            raise ValueError('invalid ADC event source')
+        return dict(flags=flags, callback=callback, forwarded_bytes=payload,
+                    listener_may_reenter=callback is not None and
+                    (listener_flags is None or bool(listener_flags & 32)),
+                    listener_binding_verified=False, sample_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_listeners(events):
+        """One enabled row and no busy slots. Events carry client, side, handle, threshold and physical status."""
+        if type(events) is not tuple:
+            raise ValueError('invalid ADC listener trace')
+        slots = [None] * 3
+        listeners = {}
+        attempts = []
+        statuses = []
+        for event in events:
+            if type(event) is not tuple or len(event) != 5:
+                raise ValueError('invalid ADC listener event')
+            client, direction, handle, threshold, status = event
+            if (type(client) is not int or not 0 <= client <= 0xffffffff
+                    or type(direction) is not int or direction not in (0, 1)
+                    or type(status) is not int or not 0 <= status <= 0xffffffff
+                    or (threshold is None and handle is not None)
+                    or (threshold is not None and (type(threshold) is not int
+                        or not -(1 << 31) <= threshold < (1 << 31)
+                        or type(handle) is not int or not 0 < handle <= 0xffffffff))):
+                raise ValueError('invalid ADC listener request')
+            if client not in slots:
+                if None not in slots:
+                    statuses.append(10)
+                    continue
+                slots[slots.index(None)] = client
+            # Removal clears this direction only. The client slot survives.
+            key = (client, direction)
+            if threshold is None:
+                listeners.pop(key, None)
+            else:
+                listeners[key] = (handle, threshold)
+            values = [value for (_, side), (_, value) in listeners.items() if side == direction]
+            target = (min if direction else max)(values) if values else None
+            attempts.append((direction, target))
+            # State is published before physical programming. No rollback on error.
+            statuses.append((0, 10, 11, 12, 2, 13)[status] if status <= 5 else status)
+        return dict(slots=slots, listeners=listeners, attempts=attempts, statuses=statuses,
+                    live_binding_verified=False, hardware_state_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_retirement(events):
+        """One listener slot. Host tokens follow dispatches across detach and slot reuse."""
+        if type(events) is not tuple:
+            raise ValueError('invalid ADC lifecycle')
+        generation = 0
+        registered = False
+        pending = {}
+        seen = set()
+        outcomes = []
+        for event in events:
+            if type(event) is not tuple or len(event) != 2 or type(event[1]) is not int or event[1] < 0:
+                raise ValueError('invalid ADC lifecycle event')
+            action, token = event
+            if action == 'attach' and not registered and token > generation:
+                generation, registered = token, True
+            elif action == 'dispatch' and registered and token not in seen:
+                pending[token] = generation
+                seen.add(token)
+            elif action == 'detach' and registered and token == generation:
+                registered = False
+            elif action == 'return' and token in pending:
+                source = pending.pop(token)
+                action = 'current' if registered and source == generation else 'discarded'
+            else:
+                raise ValueError('out-of-order ADC lifecycle')
+            outcomes.append(action)
+        return dict(outcomes=outcomes, in_flight=len(pending), registered=registered,
+                    firmware_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_physical_adc_detach(cls, events, *, client_refs, device_refs, driver_refs,
+                                   driver_active):
+        """Valid physical handle, immediately after retiring the host listener."""
+        if (any(type(n) is not int or not 1 <= n <= 0xffffffff
+                for n in (client_refs, device_refs, driver_refs))
+                or not client_refs <= device_refs <= driver_refs
+                or type(driver_active) is not bool):
+            raise ValueError('invalid physical ADC references')
+        state = cls.replay_adc_retirement(events)
+        if not events or events[-1][0] != 'detach':
+            raise ValueError('listener must be retired first')
+        # b17:b7b8 serializes handle operations. Slot 12 on this table returns zero.
+        return dict(state, method_offsets=[12, 4] if device_refs == 1 else [4],
+                    driver_callback=0x6001c574 if driver_refs == 1 and driver_active else None,
+                    remaining_refs=(client_refs-1, device_refs-1, driver_refs-1))
+
+    @staticmethod
+    def replay_qbg_scale(*, status, raw=None, prior_status=0):
+        """Direct b17 callers seed 10 before reading the QBG scale for device 0."""
+        if (any(type(v) is not int or not 0 <= v <= 65535 for v in (status, prior_status))
+                or (status and raw is not None)
+                or (not status and (type(raw) is not int or not 0 <= raw <= 255))):
+            raise ValueError('invalid QBG scale result')
+        return dict(scale_tenths={1: 20, 2: 25}.get(raw, 10), read_succeeded=status == 0,
+                    merged_status=prior_status | status, usb_shunt_verified=False,
+                    independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_qbg_caller(cls, site, *, status, write_status, raw=None, prior_status=0, index=None):
+        """Valid device and arguments, on the branch reaching the direct scale call."""
+        targets = {0xec5c8: 0x2664, 0xece84: 0x2664, 0xfadfc: 0x4f6e}
+        if (type(site) is not int or type(write_status) is not int or not 0 <= write_status <= 65535
+                or (site != 0xfadfc and prior_status != 0)):
+            raise ValueError('invalid QBG caller')
+        if site in (0xf92a8, 0xfb760):
+            if type(index) is not int or not 0 <= index <= 3:
+                raise ValueError('invalid QBG index')
+            target = 0x4f50 + index
+        elif site in targets and index is None:
+            target = targets[site]
+        else:
+            raise ValueError('invalid QBG site or index')
+        result = cls.replay_qbg_scale(status=status, raw=raw, prior_status=prior_status)
+        preserve = site in (0xec5c8, 0xfadfc)
+        final = write_status | (result['merged_status'] if preserve else 0)
+        return dict(result, write_target=target, write_status=write_status, returned_status=final,
+                    scale_error_hidden=status != 0 and final == 0, hardware_write_verified=False)
+
+    @staticmethod
+    def replay_adc_destroy(*, pending, failures=()):
+        """One fully allocated queue. Failure names denote returned errors, not blocked calls."""
+        order = ('detach', 'physical_table', 'list_lock', 'log_lock', 'conversion_lock',
+                 'request_pool', 'unlink', 'event', 'queues')
+        if (type(pending) is not int or pending < 0 or type(failures) is not tuple
+                or any(step not in order for step in failures) or len(set(failures)) != len(failures)):
+            raise ValueError('invalid ADC destruction')
+        # The caller records -1 but continues, including event destruction after unlink failure.
+        return dict(attempts=order, status=-1 if failures else 0, unlink_failed='unlink' in failures,
+                    list_handle_cleared=True, event_handle_cleared=True,
+                    outstanding=pending, resume_at_risk=pending > 0,
+                    firmware_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_spmi_unregister(entries, *, token, remove, dynamic, owner_ok, irq_capable):
+        """One channel. Static lists can retain an empty slot after unregister."""
+        if (type(entries) is not tuple or type(token) is not int or not 0 <= token <= 0xffffffff
+                or type(remove) is not int or not 0 <= remove <= 255
+                or any(type(x) is not bool for x in (dynamic, owner_ok, irq_capable))):
+            raise ValueError('invalid SPMI unregister')
+        remaining = []
+        matched = False
+        for entry in entries:
+            if entry is None and not dynamic:
+                remaining.append(None)
+                continue
+            if (type(entry) is not tuple or len(entry) != 2 or type(entry[0]) is not int
+                    or not 0 <= entry[0] <= 65535 or type(entry[1]) is not int or not 1 <= entry[1] <= 255):
+                raise ValueError('invalid SPMI registration')
+            ident, mask = entry
+            if ident == token:
+                matched = True
+                mask &= ~remove
+            if mask:
+                remaining.append((ident, mask))
+            elif not dynamic:
+                remaining.append(None)
+        # Empty input jumps directly to the disable helper. A live peer suppresses it.
+        disable = not any(remaining)
+        eligible = disable and owner_ok and irq_capable
+        status = (0 if eligible else 4) if disable else (0 if matched else 29)
+        return dict(records=remaining, disable_attempted=disable, clear_bit_zero=eligible,
+                    status=status, hardware_mask_verified=False, callbacks_drained=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_spmi_client(slots, *, detach, remove=255):
+        """Up to eight matching client slots, each paired with a synthetic unregister result."""
+        if (type(slots) is not tuple or len(slots) > 8 or type(detach) is not bool
+                or type(remove) is not int or not 0 <= remove <= 255 or (detach and remove != 255)):
+            raise ValueError('invalid SPMI client')
+        for slot in slots:
+            if (type(slot) is not tuple or len(slot) != 2 or type(slot[0]) is not int
+                    or not 1 <= slot[0] <= 255 or type(slot[1]) is not int or not 0 <= slot[1] <= 255):
+                raise ValueError('invalid SPMI client slot')
+        masks = [mask for mask, _ in slots]
+        attempts = []
+        status = 0 if detach else -1
+        for index, (mask, result) in enumerate(slots):
+            requested = 255 if detach else mask & remove
+            if not requested:
+                continue
+            attempts.append((index, requested, result))
+            if detach:
+                continue
+            status = result
+            if status:
+                break
+            masks[index] &= ~requested
+        return dict(attempts=attempts, remaining=None if detach else masks, status=status,
+                    drop_reference=detach, hardware_mask_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_publication(*, flags, target, exchange_matches=True):
+        """Ordered writer snapshots for type 1 registration and attempted removal."""
+        if (type(exchange_matches) is not bool or type(flags) is not int or not 0 <= flags <= 15 or not flags & 1
+                or type(target) is not int or not 0 <= target <= 0xffffffff):
+            raise ValueError('invalid QRD descriptor')
+        # Start with an empty descriptor. This models source order, not visibility on other cores.
+        snapshots = []
+        def record(phase, occupied, value, kind, bits):
+            snapshots.append(dict(phase=phase, occupied=occupied, target=value, kind=kind, flags=bits,
+                                  dispatch_candidate=occupied and kind == 1 and bits & 5 == 5))
+        record('claim', True, 0, 0, flags)
+        record('target', True, target, 0, flags)
+        record('type', True, target, 1, flags)
+        record('enable', True, target, 1, flags | 4)
+        record('exchange', False, target, 1, flags | 4)
+        if exchange_matches:
+            record('disable', False, target, 1, flags & ~4)
+            record('clear', False, 0, 0, flags & ~4)
+        return dict(snapshots=snapshots, removal_status=0 if exchange_matches else 20,
+                    reader_sync_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_worker(signals, returns, *, before_clear=0, after_clear=0):
+        """One wait result followed by completed callbacks on the generic work loop."""
+        if (any(type(v) is not int or not 0 <= v <= 3 for v in (signals, before_clear, after_clear))
+                or not signals or type(returns) is not tuple
+                or any(type(v) is not int or not -(1 << 31) <= v < 1 << 31 for v in returns)):
+            raise ValueError('invalid ADC worker snapshot')
+        stop = bool(signals & 2)
+        if returns and (signals != 1 or 1 in returns[:-1]):
+            raise ValueError('callback outside ADC work drain')
+        exit_path = stop or bool(returns and returns[-1] == 1)
+        # 17f104 saves the wait snapshot in r18 and clears both bits. The newly
+        # returned pre-clear word from 6728 is not used for the stop test.
+        return dict(callback_count=len(returns), stop_selected=stop,
+                    late_stop_cleared=bool(before_clear & 2) and not stop,
+                    next_bits=after_clear,
+                    exit_path=exit_path, thread_id_store=-1 if exit_path else None,
+                    queue_empty_verified=False, join_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_spmi_retry(cls, *, token, mask, dynamic, attempts):
+        """Explicit full removal, with fixed channel and no intervening registration."""
+        if (type(token) is not int or not 0 <= token <= 65535 or type(mask) is not int
+                or not 1 <= mask <= 255 or type(dynamic) is not bool
+                or type(attempts) is not tuple or not attempts):
+            raise ValueError('invalid SPMI retry')
+        records = [(token, mask)]
+        local = mask
+        history = []
+        for gates in attempts:
+            if not local or type(gates) is not tuple or len(gates) != 2:
+                raise ValueError('invalid SPMI retry order')
+            # Inactive retained records have no callback and cannot keep the channel active.
+            result = cls.replay_spmi_unregister(tuple(records),
+                                                token=token, remove=local, dynamic=dynamic,
+                                                owner_ok=gates[0], irq_capable=gates[1])
+            records = result['records']
+            client = cls.replay_spmi_client(((local, result['status']),), detach=False)
+            local = client['remaining'][0]
+            history.append(dict(status=client['status'], client_mask=local,
+                                records=records, clear_requested=result['clear_bit_zero']))
+        return dict(history=history, automatic_retry_verified=False,
+                    hardware_mask_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_qrd_reuse(cls, *, old_target, new_target, claim_after):
+        """Two synthetic type 1 writers, assuming the lookup and tag checks succeed."""
+        old = cls.replay_qrd_publication(flags=1, target=old_target)['snapshots']
+        new = cls.replay_qrd_publication(flags=1, target=new_target)['snapshots']
+        if claim_after not in ('enable', 'exchange', 'disable', 'clear'):
+            raise ValueError('invalid QRD reuse point')
+        index = next(i for i, row in enumerate(old) if row['phase'] == claim_after)
+        occupied = old[index]['occupied']
+        # Run the new registration to completion before the old remover resumes.
+        # Neither the bitmap operation nor the trailing descriptor clears check the owner.
+        final = dict(old[-1] if occupied else next(row for row in new if row['phase'] == 'enable'))
+        if not occupied:
+            for row in old[index+1:]:
+                if row['phase'] == 'disable':
+                    final['flags'] &= ~4
+                elif row['phase'] == 'clear':
+                    final.update(target=0, kind=0)
+        return dict(claim_status=51 if occupied else 0, occupied=final['occupied'],
+                    flags=final['flags'], target=final['target'], kind=final['kind'],
+                    overwritten=not occupied and final['kind'] == 0,
+                    overlap_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_qbg_request(cls, model, *, value, status, write_status, raw=None):
+        """Device 7, initialized main table, successful dispatch through slot 60."""
+        if (type(model) is not int or model not in (50, 71)
+                or type(value) is not int or not -(1 << 31) <= value < 1 << 31):
+            raise ValueError('invalid QBG request')
+        site = 0xec5c8 if model == 50 else 0xece84
+        result = cls.replay_qbg_caller(site, status=status, write_status=write_status, raw=raw)
+        return dict(result, site=site, operation='PmSchgChgr_SetDigIterm',
+                    argument_word=(-value) & 0xffffffff,
+                    wrapper_status=512 if result['returned_status'] else 0,
+                    model_binding_verified=False)
+
+    @staticmethod
+    def replay_charger_batch(snapshot, *, arrived_before_clear=0, arrived_after_clear=0):
+        """One ChargerThread wake with successful event handlers, before state filtering."""
+        if any(type(x) is not int or not 0 <= x <= 0xffffffff
+               for x in (snapshot, arrived_before_clear, arrived_after_clear)):
+            raise ValueError('invalid charger event word')
+        # The signal clear uses the wait result, while dispatch masks to the low 25 bits.
+        stop = bool(snapshot & 1)
+        batch = snapshot & 0x1ffffff
+        order = [] if stop else [i for i in range(25) if batch & (1 << i)]
+        return dict(events=order, stop_selected=stop, coalesced=snapshot & arrived_before_clear,
+                    remaining=(arrived_before_clear & ~snapshot) | arrived_after_clear,
+                    event8_dispatched=8 in order, cross_thread_exclusion_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_adc_join(worker_id, state, *, exit_status=None):
+        """Synthetic trap 103 operation 19, following one target through exit."""
+        errors = {'missing': 30, 'claimed': 30, 'self': 4, 'foreign': 13,
+                  'occupied': 4, 'ineligible': 4}
+        if (type(worker_id) is not int or not -1 <= worker_id < 0xffffffff
+                or type(state) is not str or state not in (*errors, 'skipped', 'terminal', 'running')
+                or (worker_id == -1) != (state == 'skipped')
+                or (exit_status is not None and (state not in ('terminal', 'running')
+                    or type(exit_status) is not int or not -(1 << 31) <= exit_status < 1 << 31))
+                or (state == 'terminal' and exit_status is None)):
+            raise ValueError('invalid ADC join snapshot')
+        waiting = state == 'running' and exit_status is None
+        return dict(trap_requested=worker_id != -1, waiter_installed=state == 'running',
+                    waiting=waiting, error=errors.get(state), exit_status=exit_status,
+                    queue_empty_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adc_worker_destroy(cls, worker_id, state, *, header, queued, child, buffer,
+                           exit_status=None):
+        """Generic type 4 destructor, assuming nested cleanup calls return."""
+        if (type(header) is not int or not 0 <= header <= 0xffffffff or header & 15 != 4
+                or type(queued) is not int or queued < 0
+                or type(child) is not bool or type(buffer) is not bool):
+            raise ValueError('invalid ADC destructor snapshot')
+        join = cls.replay_adc_join(worker_id, state, exit_status=exit_status)
+        steps = ['signal_stop']
+        if join['trap_requested']:
+            steps.append('join')
+        if not join['waiting']:
+            steps.extend(('unlink_queue', 'reset_signal'))
+            if child:
+                steps.append('destroy_child')
+            if buffer:
+                steps.append('free_buffer')
+            steps.append('free_object' if header & 0x80000000 else 'zero_56_bytes')
+        return dict(steps=steps, join_error=join['error'],
+                    detached=0 if join['waiting'] else queued,
+                    destructor_status=None if join['waiting'] else 0,
+                    callbacks_drained_verified=False, release_allowed=False)
+
+    @staticmethod
+    def _icl_address(model):
+        if model in (32, 41, 46):
+            return 0x1370
+        if model in (50, 71, 76, 89):
+            return 0x2952
+        return None
+
+    @classmethod
+    def replay_device7_record(cls, records):
+        """Inspect the 113-byte scan copy, following only populated base SIDs."""
+        if type(records) is not bytes or len(records) != 113 or records[0] > 14:
+            raise ValueError('invalid PMIC record copy')
+        sid = 0
+        found = None
+        populated = 0
+        while sid < 14:
+            start = 1 + 8*sid
+            model, *fields = records[start:start+8]
+            if model in (0, 92):
+                sid += 1
+                continue
+            if model not in (30, 31, 32, 38, 39, 41, 46, 47, 48, 49, 50, 71, 74, 76, 89):
+                raise ValueError('invalid normalized PMIC model')
+            count, base = fields[4:6]
+            if not count or base != sid or sid + count > 255:
+                raise ValueError('inconsistent PMIC base SID')
+            populated += 1
+            if sid == 7:
+                found = (model, fields[3])
+            sid += count
+        if populated != records[0]:
+            raise ValueError('inconsistent PMIC record count')
+        # The copy holds normalized model codes. Raw codes 90 and 91 cannot
+        # independently identify a model after the scan has mapped them to 89.
+        model, revision = found or (None, None)
+        return dict(model=model, revision=revision, icl_argument=cls._icl_address(model),
+                    dcdc_revision=revision if revision in (1, 2) else None,
+                    physical_model_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_device7_cache(cls, records, *, caller, raw, read_ok, previous):
+        """Distinguish the last stored word from a fresh slot +88 result."""
+        destinations = {0x47868: 2024, 0x49324: 2692, 0x60184: 2024}
+        if (type(caller) is not int or caller not in destinations
+                or type(previous) is not int or not -1 <= previous <= 0xffffffff
+                or type(read_ok) is not bool or type(raw) is not int or not 0 <= raw <= 255):
+            raise ValueError('invalid USB configuration cache')
+        address = cls.replay_device7_record(records)['icl_argument']
+        value = None
+        if address is not None:
+            config = cls.replay_icl_config(address, raw, read_ok=read_ok,
+                                           collapse_cached=False)['config_value']
+            if config is not None:
+                value = config * 1000
+        return dict(destination=destinations[caller], fresh_config=value,
+                    stored=previous if value is None else value,
+                    effective_limit_ma=None, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_irq_bitmap_check(cls, *, bit_set, old_target, new_target, claim_after):
+        """Type 1 descriptor after lookup. The bitmap check ends before exchange."""
+        if type(bit_set) is not bool:
+            raise ValueError('invalid IRQ bitmap state')
+        if bit_set:
+            if claim_after is not None:
+                raise ValueError('no exchange after bitmap rejection')
+            cls.replay_qrd_publication(flags=1, target=old_target)
+            return dict(removal_status=13, reuse=None, outer_lock_verified=False,
+                        release_allowed=False)
+        reuse = cls.replay_qrd_reuse(old_target=old_target, new_target=new_target,
+                                     claim_after=claim_after)
+        return dict(removal_status=0, reuse=reuse, outer_lock_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_irq_removal(selector, *, ufcs_results=()):
+        """Trap 46 suboperation 1. Only UFCS close supplies a retry trace."""
+        if (type(selector) is not int or selector not in (0, 1, 2)
+                or type(ufcs_results) is not tuple or len(ufcs_results) > 3
+                or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in ufcs_results)
+                or 0 in ufcs_results[:-1]):
+            raise ValueError('invalid IRQ removal trace')
+        return dict(handler=0xfe537c30 if selector < 2 else None,
+                    ufcs_attempts=len(ufcs_results), ufcs_exhausted=len(ufcs_results) == 3
+                    and ufcs_results[-1] != 0, spmi_retry_verified=False,
+                    outer_lock_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_device7_limit(cls, identification, request, *, scan_ok, raw, read_ok,
+                             ram_offset=None):
+        """Replay candidate USB slots +28/+88 with synthetic scan and register bytes."""
+        if (type(scan_ok) is not bool or type(read_ok) is not bool
+                or type(request) is not int or not 0 <= request <= 0xffffffff
+                or type(raw) is not int or not 0 <= raw <= 255
+                or (ram_offset is not None and (type(ram_offset) is not int
+                    or not 0 <= ram_offset <= 0xffffffff))):
+            raise ValueError('invalid device 7 limit snapshot')
+        scan = cls.replay_sdam_device(7, identification)
+        model = scan['model'] if scan_ok else 92
+        address = scan['icl_argument'] if scan_ok else None
+        if ram_offset is not None and model not in (71, 76, 89):
+            raise ValueError('unexpected device 7 offset')
+        code = config = offset = None
+        if address is not None:
+            config = cls.replay_icl_config(address, raw, read_ok=read_ok,
+                                           collapse_cached=False)['config_value']
+            offset = 0
+            if request > 1500:
+                if model == 41:
+                    # Descriptor +3/+4 are scan bytes 2 and 3.
+                    offset = 0 if identification[2:4] == b'\x02\x02' else 500
+                elif model in (71, 76, 89):
+                    offset = ram_offset
+            if offset is not None:
+                adjusted = (request - offset) & 0xffffffff
+                code = min(120, adjusted // 50)
+        return dict(model=model, address=address, offset=offset, code=code,
+                    wrapped=offset is not None and offset > request, config_value=config,
+                    config_matches=None if config is None or code is None else config == code*50,
+                    setter_caller_verified=False, effective_limit_ma=None,
+                    independent_protection_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_node9(previous, events, *, serialized=False):
+        """One state 6 table with a bound callback. Inputs are already reduced signed votes."""
+        if (type(previous) is not int or not -(1 << 31) <= previous < 1 << 31
+                or type(events) is not tuple or type(serialized) is not bool):
+            raise ValueError('invalid node 9 trace')
+        current, enabled = previous, False
+        pending, delivered = {}, []
+        for event in events:
+            if type(event) is not tuple or len(event) != 2:
+                raise ValueError('invalid node 9 event')
+            action, value = event
+            if action == 'deliver' and type(value) is str and value in pending:
+                delivered.append(pending.pop(value))
+                continue
+            if serialized and pending:
+                raise ValueError('node 9 call still pending')
+            if action == 'update' and type(value) is int and -(1 << 31) <= value < 1 << 31:
+                if action in pending:
+                    raise ValueError('update still pending')
+                changed = current != value
+                current = value
+                if enabled and changed:
+                    pending[action] = value
+            elif action == 'enable' and type(value) is bool:
+                enabled = value
+            elif action == 'replay' and value is None and action not in pending:
+                if enabled:
+                    pending[action] = current
+            elif action == 'reset' and value is None:
+                current = 0
+            else:
+                raise ValueError('invalid node 9 order')
+        return dict(current=current, enabled=enabled, pending=pending, delivered=delivered,
+                    last_differs=bool(delivered) and delivered[-1] != current,
+                    cross_thread_exclusion_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adc_notify_detach(cls, events, *, notification, client_refs, device_refs,
+                                 driver_refs, driver_active):
+        """Retire during a synthetic unlocked notification on a single ADC queue."""
+        if notification not in ('request', 'listener'):
+            raise ValueError('invalid ADC notification')
+        state = cls.replay_physical_adc_detach(events, client_refs=client_refs,
+                                              device_refs=device_refs, driver_refs=driver_refs,
+                                              driver_active=driver_active)
+        if state['in_flight'] != 1 or state['outcomes'] != ['attach', 'dispatch', 'detach']:
+            raise ValueError('expected one pending dispatch')
+        # 1b200 takes the list lock after notification. 1b398 reacquires it.
+        return dict(state, released_offset=52 if notification == 'request' else 216,
+                    resume_offset=216, detach_lock_cell=1613906240,
+                    resume_requires_live_list=True, safe_to_destroy=False)
+
+    @staticmethod
+    def replay_spmi_channels(channels, *, sid, peripheral, owner, reserved=None, secondary=()):
+        """Stable map words for one controller, followed by the secondary SID map."""
+        if (type(channels) is not tuple or len(channels) > 1024
+                or type(sid) is not int or not 0 <= sid < 16
+                or type(peripheral) is not int or not 0 < peripheral < 256
+                or type(owner) is not int or not 0 <= owner < 32
+                or (reserved is not None and (type(reserved) is not int or not 0 <= reserved < 1024))):
+            raise ValueError('invalid SPMI map')
+        chain = []
+        candidate = selected = None
+        for index, pair in enumerate(channels):
+            if (type(pair) is not tuple or len(pair) != 2 or
+                    any(type(x) is not int or not 0 <= x <= 0xffffffff for x in pair)):
+                raise ValueError('invalid SPMI channel')
+            word, owner_word = pair
+            if index == reserved or (word >> 8) & 255 != peripheral:
+                continue
+            chain.append(index)
+            if selected is None and (word >> 16) & 15 == sid:
+                # 2208c stores the index before comparing the owner.
+                candidate = index
+                if owner_word & 15 == owner:
+                    selected = index
+        if (type(secondary) is not tuple or len(secondary) > 65535
+                or any(type(word) is not int or not 0 <= word <= 0xffffffff for word in secondary)):
+            raise ValueError('invalid secondary SPMI map')
+        # 21d90 walks the whole chain for each entry, ignoring owner. Keep the last hit.
+        by_sid = {word >> 16 & 15: i & 1023 for i, word in enumerate(secondary)
+                  if (word >> 8) & 255 == peripheral}
+        secondary_hits = {index: by_sid[channels[index][0] >> 16 & 15] for index in chain
+                          if channels[index][0] >> 16 & 15 in by_sid}
+        # The primary lookup output is passed to both 220b8 and 224c8.
+        return dict(chain=chain, secondary_hits=secondary_hits, output_index=candidate,
+                    channel=selected, status_code=27 if selected is None else 0,
+                    irq_enable_eligible=selected is not None and bool(channels[selected][0] & (1 << 24)),
+                    completion_clear_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_spmi_irq(*, pending, clear_word, polls, masks):
+        """One enabled primary channel. Never poll a device or fabricate a timeout."""
+        if (type(polls) is not tuple or type(masks) is not tuple
+                or any(type(v) is not int or not 0 <= v <= 0xffffffff
+                       for v in (pending, clear_word, *polls))
+                or any(type(v) is not int or not 0 <= v <= 255 for v in masks)):
+            raise ValueError('invalid SPMI IRQ snapshot')
+        bits = pending & 255
+        for count, value in enumerate(polls, 1):
+            if not value & bits:
+                return dict(clear_request=(clear_word & ~255) | bits, polls=count, waiting=False,
+                            callbacks=[mask & bits for mask in masks if mask & bits],
+                            completion_clear_verified=False, release_allowed=False)
+        return dict(clear_request=(clear_word & ~255) | bits, polls=len(polls), waiting=True,
+                    callbacks=[], completion_clear_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_qrd_registration(cls, *, handle, total, alternate_count, stored_handle, record_object,
+                                occupied, flags, ssr, primary, alternate, tag, target, cleared=None):
+        """Candidate b03 registration with a valid descriptor and stable table snapshots.
+
+        primary and alternate are synthetic object addresses. A successful lookup
+        requires a matching full handle in the selected 384-byte record.
+        """
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff
+                for x in (handle, total, alternate_count, stored_handle, flags))
+                or type(record_object) is not int or not 0 < record_object <= 0xffffffff
+                or alternate_count > total or type(occupied) is not bool):
+            raise ValueError('invalid QRD registration')
+        index = (handle & 1023) - 5
+        bank = 'alternate' if handle & (1 << 28) else 'main'
+        count = alternate_count if bank == 'alternate' else total - alternate_count
+        valid = (0 <= index < count and not handle & (1 << 27) and stored_handle == handle)
+        status = 4 if not valid else 51 if occupied else 0
+        # Registration claims word 0 before publishing +8 and type 1. Model
+        # completed records only, with the optional dispatch bitmap check passed.
+        dispatch = status == 0 and flags & 5 == 5
+        state = cls.replay_qrd_target(ssr=ssr, primary=primary, alternate=alternate,
+                                      registration=record_object if dispatch else 0,
+                                      tag=tag, target=target, cleared=cleared)
+        return dict(state, bank=bank, record_offset=index * 384 if valid else None,
+                    registration_status=status, candidate_dispatch=dispatch,
+                    candidate_target=target if dispatch and tag == 0xffff0100 else None)
+
+    @staticmethod
+    def replay_qrd_target(*, ssr, primary, alternate, registration, tag, target, cleared=None):
+        """Synthetic object identities for the b04 trap selector and tagged slot writer."""
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff
+                for x in (ssr, primary, alternate, registration, tag, target))
+                or (cleared is not None and (type(cleared) is not int or not 0 < cleared <= 0xffffffff))):
+            raise ValueError('invalid trap objects')
+        selected = alternate if ssr & (1 << 19) else primary
+        slot = None
+        if primary and selected:
+            if selected == registration and tag == 0xffff0100:
+                slot = target
+            if selected == cleared:  # successful tagged clear after registration
+                slot = 0
+        return dict(slot=slot, fallback_if_flag_set=3 if slot == 0 else None,
+                    binding_verified=False, normal_return_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_mode_overlap(events, *, exclusion='none'):
+        """Compare hypothetical exclusion scopes on one primary. Writes are atomic here."""
+        if exclusion not in ('none', 'transfer', 'through_cache'):
+            raise ValueError('invalid mode exclusion')
+        if type(events) is not tuple or len(events) != 4:
+            raise ValueError('invalid mode trace')
+        written = set()
+        cached = set()
+        for event in events:
+            if (type(event) is not tuple or len(event) != 3 or type(event[1]) is not int
+                    or event[1] not in (0, 2)):
+                raise ValueError('invalid mode event')
+            action, mode, status = event
+            bit = int(mode == 0)
+            if action == 'write' and mode not in written and type(status) is int and 0 <= status <= 65535:
+                if exclusion == 'through_cache' and written != cached:
+                    raise ValueError('overlap within protected mode call')
+                written.add(mode)
+                candidate = bit if status == 0 else None
+            elif action == 'cache' and mode in written - cached and status is None:
+                cached.add(mode)
+                cache = bit
+            else:
+                raise ValueError('invalid mode order or result')
+        return dict(candidate_bit=candidate, cache_byte=cache, competition_verified=False,
+                    cache_conflict=None if candidate is None else candidate != cache,
+                    hardware_state_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_spmi_chunks(cls, chunks):
+        """Consecutive read chunks with an explicit precheck and poll history per chunk."""
+        if type(chunks) is not tuple or not chunks:
+            raise ValueError('invalid SPMI chunks')
+        results = []
+        for chunk in chunks:
+            if (type(chunk) is not tuple or len(chunk) != 3
+                    or (results and results[-1]['status_code'])):
+                raise ValueError('invalid SPMI continuation')
+            before, samples, fallback = chunk
+            results.append(cls.replay_adsp_spmi_chunk(before, samples, fallback_bit=fallback))
+        return dict(results=results, copied=sum(r['data_copy_path'] for r in results),
+                    clear_verified=False, fresh_candidate=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_spmi_chunk(cls, before, samples, *, fallback_bit=None):
+        """One read chunk. The same channel status word gates submission and completion."""
+        if type(before) is not int or not 0 <= before <= 0xffffffff or type(samples) is not tuple:
+            raise ValueError('invalid SPMI read')
+        if not before & 1:
+            if samples or fallback_bit is not None:
+                raise ValueError('poll without submission')
+            result = dict(status_code=1, polls=0, exhausted=False, data_copy_path=False,
+                          conversion_generation_verified=False, fresh_candidate=False, release_allowed=False)
+        else:
+            result = cls.replay_spmi_poll(samples, fallback_bit=fallback_bit)
+        return dict(result, submitted=bool(before & 1), zero_observed=0 in samples,
+                    unchanged_done=bool(samples and samples[0] == before),
+                    stale_status_excluded=False)
+
+    @staticmethod
+    def replay_spmi_poll(samples, *, fallback_bit=None):
+        """One accepted read command. End at the first nonzero status or 400 polls."""
+        if (type(samples) is not tuple or not 1 <= len(samples) <= 400
+                or any(type(x) is not int or not 0 <= x <= 0xffffffff for x in samples)
+                or any(samples[:-1])):
+            raise ValueError('invalid SPMI poll trace')
+        status = samples[-1]
+        fallback = (status & 9) == 0
+        if (not status and len(samples) != 400
+                or (fallback and type(fallback_bit) is not bool)
+                or (not fallback and fallback_bit is not None)):
+            raise ValueError('invalid SPMI poll termination')
+        if status & 8:
+            code = 7
+        elif fallback:
+            code = 2 if fallback_bit else 8
+        elif status & 2:
+            code = 5
+        elif status & 4:
+            code = 6
+        else:
+            code = 0
+        return dict(status_code=code, polls=len(samples), exhausted=not status,
+                    data_copy_path=code == 0, conversion_generation_verified=False,
+                    fresh_candidate=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_register(statuses, *, retry_enabled, prior_timeout):
+        """One valid PMIC offset, attached provider, stable retry flag, low-byte status."""
+        if (type(statuses) is not tuple or not statuses or type(retry_enabled) is not bool
+                or type(prior_timeout) is not bool
+                or any(type(x) is not int or not 0 <= x <= 0xffffffff for x in statuses)):
+            raise ValueError('invalid ADC register trace')
+        limit = 2 if retry_enabled else 1
+        attempts = []
+        failed = True
+        for status in statuses:
+            if not failed or (len(attempts) == 4 and attempts[-1] == limit):
+                raise ValueError('unexpected PMIC read')
+            if not attempts or attempts[-1] == limit:
+                attempts.append(0)
+            attempts[-1] += 1
+            failed = bool(status & 0xff)
+        if failed and (len(attempts) < 4 or attempts[-1] < limit):
+            raise ValueError('incomplete PMIC read')
+        return dict(attempts=attempts, read_ok=not failed, quarantine_required=prior_timeout or failed,
+                    late_completion_excluded=False, fresh_candidate=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_timeout_dumps(failures):
+        """Two independent passes. Count failed outer reads before success at each offset."""
+        offsets = bytes.fromhex('454610111213151618191a1b4a4f50525354555c5d6c6de5')
+        if type(failures) is not tuple or len(failures) != 2:
+            raise ValueError('invalid ADC dump count')
+        passes = []
+        for counts in failures:
+            if (type(counts) is not tuple or len(counts) != len(offsets)
+                    or any(type(n) is not int or not 0 <= n <= 4 for n in counts)):
+                raise ValueError('invalid ADC retry profile')
+            attempts = []
+            for offset, failed in zip(offsets, counts):
+                attempts.extend([offset] * min(4, failed + 1))
+                if failed == 4:
+                    break
+            passes.append(attempts)
+        return dict(outer_reads=passes, fresh_candidate=False, idle_verified=False,
+                    restoration_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_result(physical, *, read_ok):
+        """Keep a failed method call distinct from a returned, possibly stale result."""
+        if type(physical) is not int or not 0 <= physical <= 0xffffffff or type(read_ok) is not bool:
+            raise ValueError('invalid physical ADC result')
+        mapping = (1, 0, 0, 2, 3, 4)
+        logical = mapping[physical] if read_ok and physical < len(mapping) else 0
+        return dict(result=logical, output_copied=logical in (1, 4),
+                    fresh_candidate=logical == 1, release_allowed=False)
+
+    @staticmethod
+    def replay_current_curve(logical, code):
+        """Synthetic signed ADC codes within the descriptor full scale only."""
+        if (type(logical) is not int or logical not in (46, 55, 56)
+                or type(code) is not int or not -28900 <= code <= 28900):
+            raise ValueError('invalid ADC curve input')
+        # Signed divisions truncate toward zero. The positive-domain table clamps negative inputs.
+        scaled = abs(code) * 1875000 // 28900
+        if logical != 46:
+            scaled = scaled * 41 // 40
+        if code < 0:
+            scaled = -scaled
+        point = (abs(scaled) + 500) // 1000
+        point = 0 if scaled < 0 else min(point, 1875)
+        return dict(table_input=point, candidate_ma=(point * 5859 + 937) // 1875,
+                    calibrated=False, shunt_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_trap39(*, flag, target, context, index):
+        """Candidate b04 vector only. Inputs describe successive conditional checks."""
+        if type(flag) is not bool or type(target) is not bool or type(context) is not bool or (
+                type(index) is not int or not 0 <= index <= 255):
+            raise ValueError('invalid trap snapshot')
+        if not flag:
+            reason = 2
+        elif not target:
+            reason = 3
+        elif not context:
+            reason = 1
+        elif index > 8:
+            reason = 4
+        else:
+            reason = None
+        return dict(entry=0xfe001fa0, fallback_reason=reason,
+                    next_path=0xfe000874 if reason is not None else 0xfe002088,
+                    normal_return_verified=False, cleanup_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_error(operation, *, registered, callback_returned=None):
+        """Type 1 transfer error after acquiring resources, with an optional matched handler."""
+        if (operation not in ('read', 'write') or type(registered) is not bool
+                or (registered and type(callback_returned) is not bool)
+                or (not registered and callback_returned is not None)):
+            raise ValueError('invalid QRD error callback')
+        # No normal return sequence follows the trap call in the pinned handler.
+        # A supplied return is a synthetic counterfactual, never observed evidence.
+        continued = not registered or callback_returned
+        return dict(callback_argument=int(operation == 'write') if registered else None,
+                    trap=39 if registered else None, cleanup_path=continued,
+                    normal_return_verified=False, synthetic_return=registered and callback_returned,
+                    transfer_status=512 if continued else None,
+                    merge_reached=continued and operation == 'read',
+                    hardware_state_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_vote(value, *, external, copy_ok, pending, state, previous, first_child, hook):
+        """Index zero, eligible state filter and valid slot 1. No assumption of hardware ICL."""
+        if (any(type(x) is not bool for x in (external, copy_ok, hook))
+                or any(type(x) is not int or not 0 <= x <= 0xffffffff
+                       for x in (value, previous, pending, first_child))
+                or type(state) is not int or state not in (6, 7, 8)):
+            raise ValueError('invalid USB vote trace')
+        # External callback is a no-op. Alternate callback signals even after copy failure.
+        unknown = not external and not copy_ok and first_child == 0xffffffff
+        changed = not external and first_child == 0xffffffff and value != previous
+        return dict(callback_status=0, pending=pending if external else pending | 0x100,
+                    coalesced=not external and bool(pending & 0x100),
+                    event_handler=None if external else {6: 0x1b3628, 7: 0x1b7464, 8: 0x1bbf8c}[state],
+                    candidate=value if not external and copy_ok else None,
+                    prior_payload_unknown=not external and not copy_ok,
+                    hook_attempted=None if unknown and hook else changed and hook,
+                    recompute_attempted=None if unknown else changed,
+                    hardware_limit_verified=False, independent_protection_verified=False,
+                    shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_vote_root(state, minimum, *, model, write_status=None):
+        """Changed, enabled node 9 on the QRD constructor path. Offsets only, no bus access."""
+        if (type(state) is not int or state not in (6, 7, 8)
+                or type(minimum) is not int or not -(1 << 31) <= minimum < (1 << 31)
+                or (model is not None and (type(model) is not int or model not in (53, 57, 84, 89)))):
+            raise ValueError('invalid vote root')
+        callback, boundary = {6: (0x1b3d70, 1000), 7: (0x1b8f10, 800), 8: (0x1bd530, 500)}[state]
+        low = minimum < boundary
+        base = {53: 0x2600, 57: 0x2600, 89: 0x2300}.get(model)
+        # Model 84 bypasses the base stores. Never infer a zero base.
+        attempted = low and base is not None
+        if ((attempted and (type(write_status) is not int or not 0 <= write_status <= 65535))
+                or (not attempted and write_status is not None)):
+            raise ValueError('invalid vote write evidence')
+        return dict(nodes=(1, 6, 9), callback=callback, low_branch=low,
+                    mode=2 if low else None, masked_attempt=(base + 49, 1, 0) if attempted else None,
+                    method_status=0 if low and model is None else write_status,
+                    cached_byte=0 if attempted else None, hardware_state_verified=False,
+                    independent_protection_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_high_vote(state, minimum, *, model, adjustment, partner_eligible,
+                             partner_cached, primary_cached, reduce_seven=False):
+        """Main node 9 setter sequence only, after any auxiliary state 7 request."""
+        if (type(state) is not int or state not in (6, 7, 8)
+                or type(minimum) is not int or not {6: 1000, 7: 800, 8: 500}[state] <= minimum < 1 << 31
+                or type(model) is not int or model not in (53, 57, 89)
+                or type(adjustment) is not int or not -(1 << 31) <= adjustment < 1 << 31
+                or any(type(flag) is not bool for flag in
+                       (partner_eligible, partner_cached, primary_cached, reduce_seven))
+                or (reduce_seven and state != 7)):
+            raise ValueError('invalid QRD high vote')
+
+        def signed(word):
+            return ((word + (1 << 31)) & 0xffffffff) - (1 << 31)
+
+        def divide(word, divisor):
+            return (abs(word) // divisor) * (-1 if word < 0 else 1)
+
+        value = divide(signed(minimum * 9), 10) if reduce_seven else minimum
+        split = partner_eligible and minimum >= (1200 if state == 8 else 1500)
+        if split:
+            value = divide(value, 2)
+        request = signed(value + adjustment)
+        # 0x1ed1ac narrows the signed quotient before the maximum comparison.
+        code = min(100, divide(request, 50) & 0xff)
+        address = (0x2369 if model == 89 else 0x2669) if state == 6 else 0x2651
+        calls = []
+        if split:
+            calls.append(('partner', request))
+            if not partner_cached:
+                calls.append(('mode', 1))
+        elif partner_eligible and partner_cached:
+            calls.append(('mode', 3))
+        calls.append(('primary', request))
+        if not primary_cached:
+            calls.append(('mode', 0))
+        return dict(calls=calls, split=split, primary_descriptor=(address, code),
+                    hardware_limit_verified=False, independent_protection_verified=False,
+                    shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_setting(state, model, *, status, raw):
+        """Read descriptor-backed settings only. These getters do not sample mode 2."""
+        if (type(state) is not int or state not in (6, 7, 8)
+                or type(model) is not int or model not in (53, 57, 89)
+                or type(status) is not int or not 0 <= status <= 65535
+                or (status and raw is not None)
+                or (not status and (type(raw) is not int or not 0 <= raw <= 255))):
+            raise ValueError('invalid QRD setting result')
+        address = (0x2369 if model == 89 else 0x2669) if state == 6 else 0x2651
+        if not status and raw > 100:
+            status = 514
+        return dict(method_offset=36 if state == 6 else 76, address=address, status=status,
+                    setting=None if status else raw * 50, mode_two_verified=False,
+                    independent_protection_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_cached_query(slot, *, selector, cached):
+        """Valid arguments. A zero cache can suppress a query or overwrite its output."""
+        if (type(slot) is not int or slot not in (152, 160, 164)
+                or type(selector) is not int or not 0 <= selector <= 255
+                or type(cached) is not int or not 0 <= cached <= 255):
+            raise ValueError('invalid QRD cached query')
+        # The constructor uses a separate local byte for slot 152 selection.
+        skipped = slot == 152 and selector != 89 and cached == 0
+        return dict(method={152: 0x1f26b0 if selector == 89 else 0x1f2390,
+                            160: 0x1f2c20, 164: 0x1f2cf0}[slot],
+                    skipped_with_zero_status=skipped, output_forced_zero=skipped or (slot == 160 and cached == 0),
+                    cache_only=slot == 164, fresh_candidate=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vote_parent(previous, children, *, enabled, hook):
+        """One parent, children in linked-list order, signed 32-bit values."""
+        if (type(previous) is not int or not -(1 << 31) <= previous < (1 << 31)
+                or type(enabled) is not bool or type(hook) is not bool
+                or type(children) is not tuple or not children):
+            raise ValueError('invalid vote parent')
+        minimum = (1 << 31) - 1
+        for entry in children:
+            if type(entry) is not tuple or len(entry) != 3:
+                raise ValueError('invalid vote child')
+            active, value, percent = entry
+            if (type(active) is not bool or type(value) is not int or not -(1 << 31) <= value < (1 << 31)
+                    or (percent is not None and (type(percent) is not int
+                                                 or not -(1 << 31) <= percent < (1 << 31)))):
+                raise ValueError('invalid vote value')
+            if active:
+                if percent is not None:
+                    product = ((value * percent + (1 << 31)) & 0xffffffff) - (1 << 31)
+                    value = (abs(product) // 100) * (-1 if product < 0 else 1)
+                minimum = min(minimum, value)
+        changed = minimum != previous
+        return dict(minimum=minimum, hook_attempted=changed and hook, propagate=changed and enabled,
+                    hardware_limit_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_masks(transport, after, samples):
+        """Type 1 assumes valid handles and an untouched zero scratch on read failure."""
+        if (type(transport) is not int or transport not in (0, 1, 2) or type(after) is not bool
+                or type(samples) is not tuple or len(samples) != 4):
+            raise ValueError('invalid QRD configuration')
+        attempts, status, read_errors = [], 0, 0
+        masks = ((0x2c5d, 1), (0x2ccf, 2), (0x2ca9, 1), (0x2c60, 8))
+        for index, ((offset, mask), sample) in enumerate(zip(masks, samples)):
+            if type(sample) is not tuple or len(sample) != 3:
+                raise ValueError('invalid QRD sample')
+            byte, read, write = sample
+            if (type(read) is not int or not 0 <= read <= 65535
+                    or (read and byte is not None)
+                    or (not read and (type(byte) is not int or not 0 <= byte <= 255))):
+                raise ValueError('invalid QRD read')
+            target = mask if index < 2 or after else 0
+            read_errors |= read
+            if read and transport != 1:
+                if write is not None:
+                    raise ValueError('unexpected QRD write')
+                merged = None
+                status |= read
+            else:
+                if type(write) is not int or not 0 <= write <= 65535:
+                    raise ValueError('invalid QRD write')
+                # 0xac920 ignores the read status and replaces it with the write result.
+                merged = ((0 if read else byte) & ~mask) | target
+                status |= write
+            attempts.append((offset, merged))
+        return dict(attempts=attempts, status_bits=status, read_error_bits=read_errors,
+                    restoration_verified=False, hardware_state_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_qrd_total(base, branches):
+        """Layout byte 1, matched QRD objects with byte 338 set. No register access."""
+        if (base is not None and (type(base) is not int or not -(1 << 31) <= base < (1 << 31))
+                or type(branches) is not tuple or len(branches) > 2):
+            raise ValueError('invalid QRD current snapshot')
+        total, scratch, status = base, 0, 0
+        reused = False
+        contributions = []
+        for branch in branches:
+            if type(branch) is not tuple or len(branch) != 4:
+                raise ValueError('invalid QRD current branch')
+            before, read, after, word = branch
+            if (any(type(x) is not int or not 0 <= x <= 65535 for x in (before, read, after))
+                    or (word is not None and (type(word) is not int or not -(1 << 31) <= word < (1 << 31)))):
+                raise ValueError('invalid QRD current evidence')
+            # The second call receives the first call's scaled output buffer.
+            status |= before | read | after
+            if word is None:
+                reused = True
+            else:
+                scratch = word
+            scratch = ((scratch * 1000 + (1 << 31)) & 0xffffffff) - (1 << 31)
+            contribution = (abs(scratch) // 1000) * (-1 if scratch < 0 else 1)
+            contributions.append(contribution)
+            if total is not None:
+                total = ((total + contribution + (1 << 31)) & 0xffffffff) - (1 << 31)
+        return dict(log_word=total, contributions=contributions, status_bits=status,
+                    scratch_reused=reused, configuration_calls=2 * len(branches),
+                    read_only_verified=False, restoration_verified=False,
+                    independent_protection_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_branch(low, high):
+        """Conversion only, assuming a completed subtype 75 index-zero pair."""
+        if any(type(x) is not int or not 0 <= x <= 255 for x in (low, high)):
+            raise ValueError('invalid SMB current bytes')
+        raw = int.from_bytes(bytes((low, high)), 'little', signed=True)
+        return dict(raw=raw, candidate_ma=int(raw * 0.48875), coherent_pair_verified=False,
+                    shunt_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_pm07_total(cls, base, branches, *, available, result, base_status=0):
+        """Direct-add path only. Each enabled branch supplies (status, output word or no write)."""
+        adc = cls.replay_pm07_adc(46, available=available, result=result, transport_status=base_status)
+        if (type(base) is not int or not -(1 << 31) <= base < (1 << 31)
+                or type(branches) is not tuple or len(branches) > 2):
+            raise ValueError('invalid current accumulator')
+        total = base if adc['output_copied'] else None
+        scratch = 0
+        failed = False
+        for branch in branches:
+            if type(branch) is not tuple or len(branch) != 2:
+                raise ValueError('invalid current branch')
+            status, word = branch
+            if (type(status) is not int or not 0 <= status <= 65535
+                    or (word is not None and (type(word) is not int or not -(1 << 31) <= word < (1 << 31)))):
+                raise ValueError('invalid current result')
+            failed |= status != 0 or word is None
+            if word is not None:
+                scratch = word
+            if total is not None:
+                total = ((total + scratch + (1 << 31)) & 0xffffffff) - (1 << 31)
+        return dict(log_word=total, branch_unreliable=failed,
+                    base_only_candidate=adc['candidate_sample'] and not branches,
+                    independent_protection_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vin_mux(model, previous, *, read_status=0, write_status=0):
+        """Synthetic PM07 selector three. Never issue the firmware's bus operations."""
+        if (type(model) is not int or model not in (32, 41, 46, 50, 71, 76, 89)
+                or type(previous) is not int or not 0 <= previous <= 255
+                or any(type(v) is not int or not 0 <= v <= 65535 for v in (read_status, write_status))):
+            raise ValueError('invalid VIN mux evidence')
+        callback = model in (71, 76, 89)
+        attempted = callback and not read_status
+        return dict(callback=callback, register=0x2cbc if callback else None,
+                    proposed_byte=(previous & 0xfc) | 3 if attempted else None,
+                    mux_status=(read_status or write_status) if callback else 513,
+                    adc_attempted=True, read_only_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_pm07_adc(logical, *, available, result, transport_status=0, mux_status=0):
+        """Model the reviewed VIN selector and type-five PM07 lookup independently."""
+        if (type(logical) is not int or logical not in (11, 46) or type(available) is not bool
+                or type(result) is not int or not 0 <= result <= 4
+                or any(type(x) is not int or not 0 <= x <= 65535 for x in (transport_status, mux_status))
+                or (logical == 46 and mux_status)):
+            raise ValueError('invalid PM07 ADC trace')
+        # Exhausting 41..46 leaves index 47, which passes the firmware's <=60 check.
+        # Never infer which channel an unchanged caller byte would select.
+        selected = logical if logical == 11 or available else None
+        copied = available and transport_status == 0 and result in (1, 4)
+        return dict(selected=selected, lookup_status=0 if logical == 46 else None,
+                    channel={11: 0x12, 46: 0x17}.get(selected), output_copied=copied,
+                    candidate_sample=copied and result == 1 and mux_status == 0,
+                    independent_protection_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smb_query(status_byte):
+        """Inspect the auxiliary selector-zero branch without invoking its operations."""
+        if type(status_byte) is not int or not 0 <= status_byte <= 255:
+            raise ValueError('invalid SMB status')
+        return dict(ocp_bit=bool(status_byte & 4), auxiliary_writes_possible=bool(status_byte & 2),
+                    read_only_verified=False, latch_clear_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_qc_update(cls, partner, command, count, *, command_status=0, threshold_status=0):
+        """Synthetic 5 V starting point with uninterrupted QC steps. No hardware I/O."""
+        if (type(partner) is not int or not 0 <= partner <= 255 or type(command) is not int
+                or command not in (16, 32) or type(count) is not int
+                or any(type(s) is not int or not 0 <= s <= 65535 for s in (command_status, threshold_status))):
+            raise ValueError('invalid QC request')
+        step, limit = (200, 35) if partner == 12 else (20, 350)
+        if not 0 <= count <= limit:
+            raise ValueError('invalid QC counter')
+        updated = count + (1 if command == 32 else -1)
+        result = dict(count=count, status=512, operations=[], requested_mv=None, encoded=None,
+                      candidate_mv=None, hardware_feedback_verified=False, release_allowed=False)
+        if not 0 <= updated <= limit:
+            if command_status or threshold_status:
+                raise ValueError('status without a QC operation')
+            return result
+        requested = 5000 + updated*step - 600
+        code = cls.encode_aicl(requested)
+        # Status is accumulated after both operations. A failure invalidates the
+        # expected pair even though the counter has already changed.
+        status = command_status | threshold_status
+        operations = ['command', 'threshold'] if command == 32 else ['threshold', 'command']
+        result.update(count=updated, status=status, operations=operations, requested_mv=requested,
+                      encoded=code, candidate_mv=None if status else cls.replay_aicl_threshold(code, 0)['threshold_mv'])
+        return result
+
+    @staticmethod
+    def encode_aicl(mv):
+        if type(mv) is not int or not -(1 << 31) <= mv < (1 << 31):
+            raise ValueError('invalid AICL voltage')
+        mv = max(4100, min(19200, mv))
+        if mv < 4800:
+            return (mv - 4100)//100
+        if mv < 12800:
+            return 7 + (mv - 4800)//200
+        return 47 + (mv - 12800)//400
+
+    @classmethod
+    def replay_platform_rebind(cls, selector, *, gate, prior_ready, teardown_called):
+        """Assume an existing gauge allocation and a second platform selection."""
+        if (type(selector) is not int or not 0 <= selector <= 0xffffffff
+                or any(type(x) is not bool for x in (gate, prior_ready, teardown_called))):
+            raise ValueError('invalid platform rebind')
+        events = ['init' if prior_ready else 'init_error']
+        if teardown_called:
+            events.append('platform_deinit')
+        if selector == 4 and gate:
+            events.append('init')
+        state = cls.replay_gauge_sampling(events)
+        return dict(state, external_selected=selector == 4,
+                    reconstructed=state['outcomes'][1:] == ['released', 'initialized'],
+                    teardown_invocation_verified=False)
+
+    @staticmethod
+    def replay_gauge_cleanup(pointer, *, ready, transport_status):
+        """Synthetic call to the external teardown with a previously published pointer."""
+        if (type(pointer) is not int or not 0 < pointer <= 0xffffffff or type(ready) is not bool
+                or (ready and (type(transport_status) is not int or not 0 <= transport_status <= 65535))
+                or (not ready and transport_status is not None)):
+            raise ValueError('invalid gauge cleanup')
+        complete = ready and transport_status == 0
+        return dict(free_requested=ready and 0x60332ed8 < pointer < 0x603d3ed8,
+                    pointer_cleared=ready, secondary_cleanup_attempted=ready,
+                    reset_calls=2 if complete else 0, ready_after=ready and not complete,
+                    status=transport_status if ready else 0, allocator_success_verified=False,
+                    teardown_invocation_verified=False, sample_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_gauge_sampling(events):
+        """Fresh boot, successful allocation, and the observed post-allocation error exit."""
+        allocated = ready = False
+        outcomes = []
+        for event in events:
+            if event == 'init':
+                if allocated:
+                    outcomes.append('already_allocated')
+                else:
+                    allocated = ready = True
+                    outcomes.append('initialized')
+            elif event == 'init_error' and not allocated:
+                allocated = True
+                outcomes.append('error_returned_zero')
+            elif event in ('deinit', 'platform_deinit'):
+                # The external-gauge platform calls the same wrapper but discards its status.
+                if ready:
+                    allocated = ready = False
+                    outcomes.append('released')
+                else:
+                    outcomes.append('cleanup_skipped')
+            elif event == 'sample':
+                outcomes.append('attempt_read' if allocated and ready else 'zero_without_read')
+            else:
+                raise ValueError('invalid gauge lifecycle')
+        return dict(allocated=allocated, ready=ready, outcomes=outcomes,
+                    retry_blocked=allocated and not ready,
+                    sample_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_glink_reconnect(cls, native_pending, client_pending, *, native_remove):
+        """Quiescent snapshot of two distinct queues. Native removal is optional."""
+        if (type(native_remove) is not bool or any(type(x) is not int or not 0 <= x <= 65535
+                                                   for x in (native_pending, client_pending))):
+            raise ValueError('invalid reconnect snapshot')
+        steps = []
+        if native_remove:
+            steps = ['disable_irq', 'cancel_work_sync', 'free_deferred', 'remove_children',
+                     'destroy_idrs', 'flush_worker', 'stop_thread']
+        client = cls.replay_glink_queue(['enqueue']*client_pending +
+                                        ['disconnect', 'unregister', 'connect', 'register'] +
+                                        ['consume']*client_pending)
+        return dict(native_steps=steps, native_remaining=0 if native_remove else native_pending,
+                    client_quarantined=client['outcomes'].count('quarantined'),
+                    producer_quiescence_verified=False, reuse_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_gauge_status(caller, prior, init_status, *, gate):
+        """Trace one gauge return through either caller on the reviewed paths."""
+        if (caller not in ('property38', 'stub') or type(gate) is not bool
+                or type(prior) is not int or not 0 <= prior <= 65535
+                or (gate and (type(init_status) is not int or not 0 <= init_status <= 65535))
+                or (not gate and init_status is not None)):
+            raise ValueError('invalid gauge status')
+        stub = (init_status if gate else 0) if caller == 'stub' else None
+        return dict(stub_status=stub, preserved_init_error=bool(stub),
+                    outer_status=prior, outer_checked_init=False,
+                    gauge_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_endpoint_close(events, *, rpmsg_present=True):
+        """Two initially mapped IDs. CLOSE and CLOSE_ACK may arrive independently."""
+        if type(rpmsg_present) is not bool:
+            raise ValueError('invalid RPMsg binding')
+        local = remote = True
+        actions = []
+        for event in events:
+            if event in ('close', 'close_tx_error'):
+                if not remote:
+                    actions.append('remote_miss')
+                    continue
+                actions.append('cancel_work_sync')
+                if rpmsg_present:
+                    actions.append('unregister_rpmsg')
+                actions += ['ack_failed' if event == 'close_tx_error' else 'send_ack',
+                            'remove_remote', 'put_remote']
+                remote = False
+            elif event == 'close_ack':
+                actions.append('wake')
+                if not local:
+                    actions.append('local_miss')
+                    continue
+                actions += ['remove_local', 'clear_280', 'clear_393', 'put_local']
+                local = False
+            else:
+                raise ValueError('invalid close event')
+        return dict(actions=actions, local_mapped=local, remote_mapped=remote,
+                    callbacks_drained=False, release_allowed=False)
+
+    @classmethod
+    def replay_endpoint_reset(cls, *, matched, notifications, queued):
+        """After the observed close branch or fresh allocation. Tag arrivals for tests only."""
+        if type(matched) is not bool or type(notifications) is not list:
+            raise ValueError('invalid endpoint reset')
+        cleared = [280] if matched else [280, 312]
+        origins = {}
+        for notice in notifications:
+            if (type(notice) is not tuple or len(notice) != 2 or type(notice[0]) is not int
+                    or notice[0] not in (280, 312) or notice[1] not in ('old', 'new')):
+                raise ValueError('invalid completion notification')
+            origins.setdefault(*notice)
+        completions = []
+        for offset in cleared:
+            completions.append(offset in origins)
+            if offset not in origins:
+                break
+        result = cls.replay_endpoint_rebuild(matched=matched, completions=completions, queued=queued)
+        return dict(result, cleared=cleared, stale_waits=[x for x in result['waits'] if origins.get(x) == 'old'])
+
+    @classmethod
+    def replay_endpoint_rebuild(cls, *, matched, completions, queued):
+        """Successful send-open, one old client, synthetic epochs on reconnect."""
+        waits = [280] if matched else [280, 312]
+        if (type(matched) is not bool or type(queued) is not bool or type(completions) is not list
+                or any(type(x) is not bool for x in completions)
+                or len(completions) > len(waits) or not completions or not all(completions[:-1])
+                or (completions[-1] and len(completions) != len(waits))):
+            raise ValueError('invalid endpoint completion order')
+        restored = completions[-1]
+        events = (['enqueue'] if queued else []) + ['disconnect', 'unregister']
+        if restored:
+            events += ['connect', 'register']
+        if queued:
+            events.append('consume')
+        return dict(waits=waits[:len(completions)], timeout_ticks=1250, callback_installed=restored,
+                    queue=cls.replay_glink_queue(events), live_generation_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
     def replay_glink_queue(events):
         """Serial FIFO replay for a single owner. Epochs are synthetic and not in RPMsg."""
         from collections import deque
@@ -889,6 +2763,206 @@ class WaffleHal:
         return dict(outcomes=outcomes, pending=len(pending), registrations=registrations,
                     platform_flush=removed, list_empty_verified=False,
                     reuse_drain_verified=False, freshness_verified=False, release_allowed=False)
+
+    def replay_pmic_scan(self, records):
+        """Synthetic sequential detection, advancing by the reported slave count."""
+        if type(records) is not dict or any(type(i) is not int or not 0 <= i <= 13 for i in records):
+            raise ValueError('invalid scan records')
+        devices = {}
+        index = 0
+        while index <= 13:
+            raw = records.get(index)
+            if raw is None:
+                index += 1
+                continue
+            device = self.replay_sdam_device(index, raw)
+            if device['model'] not in (32, 41, 46, 47, 50, 71, 74, 76, 89):
+                raise ValueError('unreviewed scan model')
+            if index + device['slave_count'] > 255:
+                raise ValueError('wrapped scan index')
+            devices[index] = device
+            index += device['slave_count']
+        if set(records) - devices.keys():
+            raise ValueError('unreachable scan record')
+        return dict(nodes=self.pmic_nodes.copy(), devices=devices,
+                    scale_argument=devices.get(0, {}).get('scale_argument'),
+                    icl_argument=devices.get(7, {}).get('icl_argument'),
+                    live_binding_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_collapse_cache(platform, events):
+        """Replay delivered IRQ rows and the ICL setters. No register transactions."""
+        if platform not in ('qbg', 'external'):
+            raise ValueError('invalid fault table')
+        cached = None
+        writes = []
+        for event in events:
+            if type(event) is not tuple or len(event) != 3:
+                raise ValueError('invalid collapse event')
+            kind, value, ok = event
+            if type(value) is not int or type(ok) is not bool:
+                raise ValueError('invalid collapse input')
+            if kind == 'irq' and value in ((2, 4, 8) if platform == 'qbg' else (2,)):
+                cached = True
+            elif kind in ('usb', 'pd') and -1 <= value < 2**31:
+                if value in (-1, 0):
+                    continue
+                cached = False
+                writes.append((min(value, 2000) if kind == 'pd' else value, ok))
+            else:
+                raise ValueError('unreviewed collapse event')
+        return dict(cached=cached, icl_attempts=writes, voltage_recovered=None,
+                    input_cutoff_verified=False, release_allowed=False)
+
+    def replay_gauge_detection(self, project, preliminary, attempts):
+        """Second preliminary status gates the ID loop. None models an unchanged word."""
+        if (type(project) is not int or project not in self.projects or type(preliminary) is not int
+                or not 0 <= preliminary <= 65535 or type(attempts) is not list
+                or (len(attempts) != 0 if preliminary else not 1 <= len(attempts) <= 5)):
+            raise ValueError('invalid gauge detection')
+        word = 0
+        candidate = None
+        for index, sample in enumerate(attempts):
+            if sample is not None:
+                if type(sample) is not int or not 0 <= sample <= 65535:
+                    raise ValueError('invalid gauge word')
+                word = sample
+            candidate = self.replay_gauge_register(project, word)['candidate_register']
+            if (word == 0 or candidate is not None or index == 4) != (index == len(attempts)-1):
+                raise ValueError('invalid gauge retry sequence')
+        return dict(saved_status=preliminary, retries=max(0, len(attempts)-1),
+                    table_register=None if preliminary else candidate or 0x14,
+                    candidate_register=candidate, active_gauge_verified=False, release_allowed=False)
+
+    def replay_gauge_register(self, project, device_id):
+        """Candidate address after the type table and both post-table overrides."""
+        if (type(project) is not int or project not in self.projects
+                or type(device_id) is not int or not 0 <= device_id <= 0xffff):
+            raise ValueError('invalid waffle gauge selection')
+        register = {0x0421: 0x10, 0x0602: 0x14, 0xa5ff: 0x0c, 0xffa5: 0x0c}.get(device_id)
+        return dict(candidate_register=register, active_gauge_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_device(index, identification):
+        """Seven synthetic bytes from the PMIC scan, including model and slave count."""
+        if (type(index) is not int or not 0 <= index <= 13 or type(identification) is not bytes
+                or len(identification) != 7):
+            raise ValueError('invalid PMIC identification')
+        model = 89 if identification[5] in (90, 91) else identification[5]
+        # Rows 2 and 17 overlap only for model 76. USB rejects 60 and 68
+        # after the outer model match. These are candidate operations only.
+        sdam = index <= 10 and model in (47, 74, 76)
+        icl = WaffleHal._icl_address(model) if index <= 10 else None
+        return dict(model=model, slave_count=identification[6] or 2,
+                    base_slave=index if sdam else None, icl_argument=icl,
+                    scale_argument=0x86bf if sdam and model in (74, 76) else None,
+                    physical_shunt_verified=False, input_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_icl_config(address, raw, *, read_ok, collapse_cached):
+        """A configured limit and cached collapse bit cannot confirm a trip."""
+        masks = {0x1370: 127, 0x2952: 255}
+        if (type(address) is not int or address not in masks or type(raw) is not int or not 0 <= raw <= 255
+                or type(read_ok) is not bool or type(collapse_cached) is not bool):
+            raise ValueError('invalid USB limit read')
+        return dict(config_value=(raw & masks[address])*50 if read_ok else None,
+                    collapse_cached=collapse_cached, effective_limit_ma=None,
+                    hardware_feedback_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_gauge_selection(project):
+        """A missing record and a real type zero can share the firmware return value."""
+        if project is not None and (type(project) is not bytes or len(project) != 100):
+            raise ValueError('invalid project record')
+        code = project[75] if project is not None else None
+        return dict(project_type=code, getter_result=code or 0,
+                    type_two_branch=None if code is None else code == 2,
+                    active_gauge_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_remote_bcc(cls, *, gate, sample, read_status, flags):
+        """Synthetic external-gauge branch. Only current and classifier are populated.
+        On failed reads sample represents the saved register, not a new observation.
+        """
+        if (type(gate) is not bool or type(sample) is not int or not -32768 <= sample <= 32767
+                or type(read_status) is not int or not 0 <= read_status <= 65535
+                or (not gate and read_status) or type(flags) is not tuple or len(flags) != 2
+                or any(type(x) is not bool for x in flags)):
+            raise ValueError('invalid remote BCC state')
+        flag185, flag186 = flags
+        classifier = 1 if flag186 else 0 if flag185 else -1
+        # The AP requests 512 bytes. The remote can fill a word even
+        # when its status causes the envelope to declare zero bytes.
+        wire = -1000*sample if gate else 0
+        frame = bytearray(528)
+        struct.pack_into('<III', frame, 0, 0x800a, 1, 0x10003)
+        struct.pack_into('<i', frame, 12+32, wire)
+        struct.pack_into('<i', frame, 12+68, classifier)
+        length = 0 if read_status else 512
+        struct.pack_into('<I', frame, 524, length)
+        candidate = cls.replay_bcc_frame(bytes(frame))['candidate_value'] if length and gate else None
+        return dict(frame=bytes(frame), candidate_value=candidate, units_verified=False,
+                    active_gauge_verified=False, freshness_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_remote_power(model, raw, control, *, read_ok, setter_ok):
+        """Independent synthetic IBAT scale and OTG control. No input budget."""
+        if (any(type(x) is not int or not 0 <= x <= 255 for x in (model, raw, control))
+                or type(read_ok) is not bool or type(setter_ok) is not bool):
+            raise ValueError('invalid remote scale or OTG control')
+        scale = {1: 20, 2: 25}.get(raw, 10) if read_ok and model in (74, 76) else None
+        return dict(ibat_scale_tenths=scale,
+                    otg_request_ma=(control & 127)*50, setter_ok=setter_ok,
+                    input_limit_ma=None, physical_shunt_verified=False,
+                    hardware_feedback_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smart_bcc(samples, mode):
+        """AP buffer word 8. Inputs are already scaled, with synthetic provenance.
+        Each tuple supplies the 490 status/value and optional 404 transport status/value.
+        """
+        if type(mode) is not int or mode not in (0, 1) or type(samples) is not list or len(samples) not in (1, 2):
+            raise ValueError('invalid smart BCC configuration')
+        def signed(value):
+            return type(value) is int and -(1 << 31) <= value < 1 << 31
+        paths = []
+        values = []
+        for sample in samples:
+            if type(sample) is not tuple or len(sample) != 4:
+                raise ValueError('invalid gauge tuple')
+            status, cached, transfer, fallback = sample
+            if not signed(status) or status > 0:
+                raise ValueError('invalid gauge status')
+            if status == 0 and signed(cached) and transfer is None and fallback is None:
+                paths.append(490)
+                values.append(cached)
+            elif status < 0 and cached is None and signed(transfer) and transfer <= 0 and signed(fallback):
+                paths.append(404)
+                # On failure the vendor can return a saved value with status 0.
+                if transfer == 0:
+                    values.append(fallback)
+            else:
+                raise ValueError('inconsistent current source')
+        total = sum(values)
+        candidate = None
+        if len(values) == len(samples) and signed(total):
+            candidate = (total + int(total < 0)) >> 1 if mode == 1 else total
+        return dict(paths=paths, candidate_value=candidate, freshness_verified=False,
+                    input_verified=False, units_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_bcc_query(cls, status, frame=None, *, same_epoch=False):
+        """A frame may be cached, late or delivered to a different request.
+        Epochs are test annotations, never inferred from the wire.
+        """
+        if type(status) is not int or not -4095 <= status <= 0 or type(same_epoch) is not bool:
+            raise ValueError('invalid BCC completion')
+        sample = cls.replay_bcc_frame(frame) if frame is not None else None
+        accepted = status == 0 and same_epoch and sample is not None
+        return dict(status=status, candidate_value=sample['candidate_value'] if accepted else None,
+                    freshness_verified=False, units_verified=False, input_verified=False,
+                    protection_verified=False, release_allowed=False)
 
     @classmethod
     def replay_bcc_frame(cls, frame):

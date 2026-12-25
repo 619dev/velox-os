@@ -14,7 +14,30 @@ else:
 
 
 START, END = 0x8d8000, 0x8e2000
-EXPORTS = {'thermal_cdev_update': (0x161be2c, 0xadef64),
+EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
+           'start_poll_synchronize_srcu': (0x161b598, 0x152594),
+           'cond_synchronize_rcu': (0x160c664, 0x156af4),
+           'poll_state_synchronize_srcu': (0x1617c5c, 0x152bdc),
+           'synchronize_srcu': (0x161b748, 0x152468),
+           'call_rcu': (0x160bdc4, 0x155b8c),
+           'call_srcu': (0x160bdf4, 0x15230c),
+           'tracepoint_srcu': (0x161c258, 0x20b7148),
+           'idr_alloc_cyclic': (0x15f9530, 0xf925c0),
+           '__wake_up': (0x15f35fc, 0x11327c),
+           'device_del': (0x160dcf0, 0x8a820c), 'sysfs_remove_groups': (0x161b9dc, 0x44f5f4),
+           'queue_work_on': (0x15fe5d0, 0xcd870),
+           '_raw_spin_unlock_irq': (0x15f3914, 0xfdcabc),
+           'down_write': (0x15f5be8, 0xfd7334),
+           'finish_wait': (0x15f8108, 0x113050),
+           'init_wait_entry': (0x15f9c38, 0x113e54),
+           'prepare_to_wait_event': (0x15fe108, 0x113e7c),
+           'schedule': (0x15fef9c, 0xfd30d8),
+           'unregister_rpmsg_driver': (0x1602560, 0xc12190),
+           'up_write': (0x16025c0, 0x121cc4),
+           'async_synchronize_full': (0x160b2b4, 0xdfcb4),
+           'driver_unregister': (0x160f790, 0x8afe54),
+           'klist_remove': (0x16137d4, 0xf9376c),
+           'thermal_cdev_update': (0x161be2c, 0xadef64),
            'thermal_zone_unbind_cooling_device': (0x161bf10, 0xadafcc),
            'device_release_driver': (0x160dec4, 0x8ae510), 'platform_bus_type': (0x16177d0, 0x213b868),
            'devm_thermal_of_cooling_device_register': (0x160ee30, 0xadb420),
@@ -141,10 +164,100 @@ def stage_kernel(kernel, dest):
         require(slot-4+value == entry and 0 < slot+label < len(kernel)
                 and kernel.startswith(name.encode()+b'\0', slot+label), 'kernel export ' + name)
     mmio_hooks(kernel)
+    # The relative entry references the early-list drain, without proving execution.
+    slot = 0x1fdaf30
+    require(len(kernel) >= slot+4 and slot+struct.unpack_from('<i', kernel, slot)[0] == 0x1c28394,
+            'early tracepoint retirement entry')
     require(struct.unpack_from('<Q', kernel, 0x213b868+80)[0] == 0xffffffc0088b24b8,
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Publish a replacement or remove the last probe and record grace periods.
+        (0x1d15b8, 0x1d168c, "1556b783e9a09e47855a02441acb616a07b6d473ba789b4f8a3e9538cc1006ef"),
+        # Copy survivors and select the synchronization path.
+        (0x1d16e4, 0x1d17cc, "03e3536be0f5caabf2a8d30e48ccdb273826402d804db6aa4d05bdfe3daf7fb6"),
+        # Conditional RCU and SRCU waits, then queue reclamation when ready.
+        (0x1d1810, 0x1d1894, "24853ec4bc68cd000748e961833179440366778faa2774e0a19508855612e6ea"),
+        # Cyclic ID allocation uses end minus one, retries from start and advances the cursor on success.
+        (0xf925c0, 0xf927a8, 'cddc158c6f7434924d7b1284702266277ebbe0a02b8bbc528376ed1322e29f6a'),
+        # Enable ordinary retirement and unlink each early array before call_rcu.
+        (0x1c28394, 0x1c283f0, 'e1ed719d1318a9ea93e5811de0ef847c54156cfe6bc82683618ed66151baf263'),
+        # Early list insertion.
+        (0x1d18cc, 0x1d18e4, "cab521c65f3e56d01b0a0f3c78286981da2aa7d5513891cc23a5c37805333ad5"),
+        # RCU callback queues tracepoint SRCU callback before kfree.
+        (0x1d1e24, 0x1d1e74, "819f50d3fba593df68639df4d00d30d838b1fb3d803551ce700bf10d4b7d8e4a"),
+        # Active reference acquisition refuses a negative count.
+        (0x449384, 0x4493f8, 'e1e898a1316ff9190854f3ab06cbca3fff93be892bb340546deec6a7d640e35d'),
+        # Both decrement paths wake root +72 only at the deactivation bias.
+        (0x4493fc, 0x449484, '4e7f87fc8ada1081a6891d157be71801a6affc4384eff9f34993b9065fc61a6f'),
+        # First indirect callback returns through active reference release.
+        (0x44c0d0, 0x44c150, 'bfffd06c6433485654539861ae2990d1d11ada2e8b1cd708f4c083e29449ef9b'),
+        # Second callback also releases after return, including negative status.
+        (0x44c2b8, 0x44c338, 'cc2323021bf5425e9ad22515ea3f67e45c78d6dea4bbbc90a643d026e48bda7f'),
+        # Missing probe array takes the -ENOENT warning path. Equal arrays skip replacement.
+        (0x1d14e8, 0x1d15b8, 'ea0d5179894c44492b63ee080b386855d37dbc6c8e25d7219d62d8e160a5f442'),
+        # Allocation failure branches to the in-place removal loop.
+        (0x1d168c, 0x1d16e4, '3212b8ad6003a736479a4557ba28fae00a4b5768b34cf85f0e11a41542d7c769'),
+        # Replace matching function/data pairs with the return stub.
+        (0x1d17cc, 0x1d1810, '4d09c6a446be3cf21b4ceb2c34f3fcab745c587789de6560cd8cb09cb0cae049'),
+        # Success and warning continuations release the mutex and return w19.
+        (0x1d1894, 0x1d18cc, 'cbb72730019cec1b489ab9e838c259a805bc3b47e3879b6aca855d0e1f396c5e'),
+        # No-op trace probe.
+        (0x1d1e78, 0x1d1e7c, '110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91'),
+        # All three unregister returns are ignored on the first last-user path.
+        (0x1eee78, 0x1eeecc, 'd3206d4026efad7ab5e97e131c0790d22491ed8f3fdc5f02f6b380d36f918a47'),
+        # Same on the second last-user path.
+        (0x1eef40, 0x1eef94, '89bde490b724949a5998e68e9f5661a3a2ef8884b085c8e922781d00dc2b3b1e'),
+        # Create endpoint with driver callback +200 before invoking probe +184.
+        (0xc122e4, 0xc123ac, 'c9e7116d8708bd40f0259b5dcfc65cd2078a711d13b1641a23359ff374520258'),
+        # sysfs_remove_groups walks the null-terminated array.
+        (0x44f610, 0x44f634, '4af0117ebbd691030d26c630aed026b15531ea32d111637ed14f39bd0a357158'),
+        # The regular attribute loop removes each name.
+        (0x44f538, 0x44f598, '12044b22cb725abd8dfd760ca737146ad743b6efe592f95fdfc3b550c9cd9bba'),
+        # Lookup under root write lock, then remove the matched node.
+        (0x44b48c, 0x44b524, '6cc6f36f814f2e6d045d3065c925ea3892bd2c8987df166b2211efab1a2dd198'),
+        # Deactivate with bias 0x80000001 and enter drain helper.
+        (0x44af9c, 0x44b0c0, 'a5b6726784592c0add377b319d15607d01de07b54691c2ae5904fcc2b19a84f7'),
+        # Drop root write lock, wait for bias alone, finish wait and relock.
+        (0x44ae68, 0x44af14, '365f297012f70ae68af3106590a367b1fd340b3eac67b7589a09cf83d8124b13'),
+        # RPMsg bus assignment and unregister wrapper.
+        (0xc12164, 0xc121ac, 'cbd2a3c4c1fcc886e8a9f12b05531f68a3d638df1e22ff5fb2700ee183feb9c1'),
+        # driver_unregister removes groups then detaches the driver.
+        (0x8afe54, 0x8afe8c, '39daf509e2137a668fdbcdb3fe144557b705fb368190a94543af30b68fce80e0'),
+        # Remove driver list entry before the detach loop.
+        (0x8abd18, 0x8abdb4, 'e6f505915dc31c0c88facab85f669b5a0ddb8835ca6ca18f66ae558116c49e2a'),
+        # Conditional async_synchronize_full, then detach bound devices.
+        (0x8ae560, 0x8ae624, 'ccb57eb26848e27a53606bcd96458ae3d55d6744e4168afea2cbd597746bff05'),
+        # Bus remove slot +80.
+        (0x8ae390, 0x8ae3c4, 'd1f73ef11423a87e3c90af5923eb286a8025bf42a9a8e8a44c0f01dbc2bbadb1'),
+        # RPMsg driver remove +192 before endpoint ops +0.
+        (0xc124e0, 0xc12598, '28bc47b4bf6e6f39a573ae8d7026aee34c31b98b870c358f0e36b37b50f9b7f4'),
+        # Work +24 callback saved, pending bit cleared by aligned store before invocation.
+        (0xd3254, 0xd3408, 'd710813ab3215572f9f852529b5ea310f773d7d39043c3433734adcfcb0045e3'),
+        # Unexpected pending state traps before the store.
+        (0xd34c4, 0xd34cc, 'a1f4efcc70bde827378e23fae8f4bc0f06a618903fdb4af4ac262813bc350795'),
+        # First decrement tests OR of remaining users before unregister.
+        (0x1eee60, 0x1eee90, '9420c7df40c9f7cc1e084f08b9da9adfeb215f254cf534548397ee2600aad46b'),
+        # Second decrement has the same last-user check.
+        (0x1eef28, 0x1eef58, '41a3aab92bff7e02c778ad2d33f11ea25f0bc495ba284cfac8cf2a3b7892d125'),
+        # Register cooling groups before publishing the device.
+        (0xadb28c, 0xadb294, 'feb8f8ee9fb5858f9f22d03d339fc91a0408bd172d536dd0da7802cc091933bb'),
+        # Store group array at cooling device +824 (device +800).
+        (0xadce4c, 0xadceec, 'c350b2ad05b4877a2233169c8cdb8c42d70963312b81b0035a682700175e696d'),
+        # Matching trip unbind precedes device_del, stats free and put_device.
+        (0xadb688, 0xadb6d0, 'af0cfe2a26be1b186067c11921cf45ef1e1f5edd32408505c55ed2290af8fc66'),
+        # device_del calls the attribute removal helper.
+        (0x8a83dc, 0x8a83e4, '4b5e1763a984bca9e6769e081aa9a769ee2b216a4a892e533033f48f099bd751'),
+        # Remove device +800 groups via sysfs_remove_groups.
+        (0x8a804c, 0x8a80f0, 'f1d44dc45d69c873adeb5973b1eb73615318f5465ecfc3e3c74f51018635dc84'),
+        # Free and clear cooling statistics at +952.
+        (0xadcfc0, 0xadcff0, '5281ab4f2db1fa56436ffcf67fa83be9c1920dca65acceb5497328f6e0b70188'),
+        # queue_work_on tests old pending bit 0 before calling the queue helper.
+        (0xcd870, 0xcd8f0, '772a26464f7f22c75114cdac21d09df2c933d8db3fad10f770cc6ef5a2c9c23d'),
+        # Normal enable checks bit 0 before consulting both selectors.
+        (0x1efdc4, 0x1efe0c, 'ac506e8f951f183dee66931d33644a38ed01dda64b49fd9b01386a2634f85c10'),
+        # Exclusive clear of bit 6 also skips acquisition when already enabled.
+        (0x1effc4, 0x1effe8, '0925739eac58a07a94d2c9318f4e3ee04f9f23519c1f1906361c5043f7d767c1'),
         # First selector unconditional continuation after acquisition.
         (0x1dd258, 0x1dd274, 'eda880c203bf22f0aa8b48ffa9ae989e4fb48f01ad95463975d7b7b68009428e'),
         # Flag-gated first selector returns directly.
@@ -208,6 +321,13 @@ def stage_kernel(kernel, dest):
     ):
         require(hashlib.sha256(kernel[start:end]).hexdigest() == digest, f'kernel lifecycle at {start:x}')
     base = 0xffffffc008000000
+    require(struct.unpack_from('<Q', kernel, 0x217e168+80)[0] == base+0xc124e0
+            and kernel.startswith(b'rpmsg\0', 0x1581466)
+            and struct.unpack_from('<Q', kernel, 0x217e168)[0] == base+0x1581466, 'RPMsg bus remove')
+    require(struct.unpack_from('<Q', kernel, 0x21673d0)[0] == base+0x121f4f8
+            and struct.unpack_from('<Q', kernel, 0x121f4f8+24)[0] == base+0x21676d0
+            and struct.unpack_from('<QQ', kernel, 0x21676d0+16) == (base+0x2167730, 0),
+            'cooling attribute group')
     require(struct.unpack_from('<4Q', kernel, 0x2167730) ==
             (base+0x1599807, 0o644, base+0xade5d8, base+0xade67c)
             and kernel.startswith(b'cur_state\0', 0x1599807), 'cooling sysfs attribute')

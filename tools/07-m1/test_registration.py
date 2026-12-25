@@ -438,6 +438,1723 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(['register_same_owner'])
 
+    def test_remote_project_type_and_runtime_flags_are_separate(self):
+        select = self.hal().replay_gauge_selection
+        self.assertIsNone(select(None)['project_type'])
+        self.assertEqual(select(None)['getter_result'], select(bytes(100))['getter_result'])
+        self.assertTrue(select(bytes(75)+bytes([2])+bytes(24))['type_two_branch'])
+        self.assertFalse(select(bytes(100))['active_gauge_verified'])
+        with self.assertRaises(ValueError):
+            select(bytes(99))
+
+    def test_remote_bcc_roundtrip_and_error_length(self):
+        hal = self.hal()
+        for value in (-32768, -1, 0, 1, 32767):
+            for flags, kind in [((False, False), -1), ((True, False), 0), ((False, True), 1), ((True, True), 1)]:
+                packed = hal.replay_remote_bcc(gate=True, sample=value, read_status=0, flags=flags)
+                frame = packed['frame']
+                self.assertEqual(struct.unpack_from('<i', frame, 44)[0], -1000*value)
+                self.assertEqual(struct.unpack_from('<i', frame, 80)[0], kind)
+                self.assertEqual(packed['candidate_value'], -value)
+                self.assertFalse(packed['freshness_verified'] or packed['release_allowed'])
+        stale = hal.replay_remote_bcc(gate=True, sample=42, read_status=514, flags=(True, False))
+        self.assertIsNone(stale['candidate_value'])
+        self.assertEqual(struct.unpack_from('<I', stale['frame'], 524)[0], 0)
+        with self.assertRaises(ValueError):
+            hal.replay_bcc_frame(stale['frame'])
+        disabled = hal.replay_remote_bcc(gate=False, sample=42, read_status=0, flags=(True, False))
+        self.assertIsNone(disabled['candidate_value'])
+        self.assertEqual(struct.unpack_from('<i', disabled['frame'], 44)[0], 0)
+        with self.assertRaises(ValueError):
+            hal.replay_remote_bcc(gate=True, sample=32768, read_status=0, flags=(True, False))
+
+    def test_ibat_scale_and_otg_do_not_authorize_input(self):
+        replay = self.hal().replay_remote_power
+        for model in (47, 74, 76, 255):
+            for raw in range(256):
+                out = replay(model, raw, raw, read_ok=True, setter_ok=True)
+                self.assertEqual(out['ibat_scale_tenths'], (20 if raw == 1 else 25 if raw == 2 else 10)
+                                 if model in (74, 76) else None)
+                self.assertEqual(out['otg_request_ma'], (raw % 128)*50)
+                self.assertIsNone(out['input_limit_ma'])
+                self.assertFalse(out['hardware_feedback_verified'] or out['release_allowed'])
+        self.assertIsNone(replay(74, 1, 100, read_ok=False, setter_ok=False)['ibat_scale_tenths'])
+
+    def test_last_active_reference_wakes_once(self):
+        replay = self.hal().replay_cooling_remove
+        pending = ['begin_show', 'begin_set', 'put_cell', 'remove_groups']
+        for first, last in [('end_show', 'end_set'), ('end_set', 'end_show')]:
+            self.assertEqual(replay(pending+[first])['wakeups'], 0)
+            done = replay(pending+[first, last])
+            self.assertEqual((done['active_refs'], done['wakeups']), (0, 1))
+        self.assertEqual(replay(['put_cell', 'remove_groups'])['wakeups'], 0)
+
+    def test_endpoint_rebuild_does_not_accept_previous_owner_frame(self):
+        replay = self.hal().replay_endpoint_rebuild
+        for matched, waits in [(True, [280]), (False, [280, 312])]:
+            result = replay(matched=matched, completions=[True]*len(waits), queued=True)
+            self.assertEqual(result['queue']['outcomes'], ['quarantined'])
+            self.assertEqual(result['waits'], waits)
+            for i in range(len(waits)):
+                failed = replay(matched=matched, completions=[True]*i+[False], queued=True)
+                self.assertFalse(failed['callback_installed'] or failed['release_allowed'])
+                self.assertEqual(failed['queue']['outcomes'], ['unmatched'])
+        with self.assertRaises(ValueError):
+            replay(matched=False, completions=[False, True], queued=False)
+
+    def test_last_user_unregister_failure_continuation(self):
+        replay = self.hal().replay_scheduler_users
+        for selector in (1, 2):
+            for fault in ('missing_array', 'allocation_failure'):
+                events = [('acquire', 'a', selector, None), ('release', 'a', selector, ('sched_switch', fault))]
+                out = replay(events)
+                self.assertEqual(out['remaining'], [0, 0])
+                self.assertEqual(len(out['steps'][-1]['unregister']), 3)
+                error = out['unregister_faults'][0]
+                self.assertEqual(error['returned'], -2 if fault == 'missing_array' else 0)
+                self.assertEqual(error['in_place_stub'], fault == 'allocation_failure')
+                self.assertFalse(out['registration_verified'] or out['release_allowed'])
+                with self.assertRaises(ValueError):
+                    replay([('acquire', 'b', 1, None)]+events)
+
+    def test_shared_scheduler_failure_until_last_release(self):
+        replay = self.hal().replay_scheduler_users
+        events = [('acquire', 'a', 1, 'sched_wakeup_new'), ('acquire', 'b', 2, None),
+                  ('acquire', 'b', 1, None), ('release', 'a', 1, None),
+                  ('release', 'b', 2, None), ('release', 'b', 1, None),
+                  ('acquire', 'c', 2, None)]
+        result = replay(events)
+        steps = result['steps']
+        self.assertEqual([s['counts'] for s in steps], [[1, 0], [1, 1], [2, 1], [1, 1], [1, 0], [0, 0], [0, 1]])
+        self.assertEqual(steps[0]['undo'], ['sched_wakeup'])
+        self.assertEqual([i for i, s in enumerate(steps) if s['register']], [0, 6])
+        self.assertEqual([i for i, s in enumerate(steps) if s['unregister']], [5])
+        self.assertFalse(result['registration_verified'] or result['release_allowed'])
+        for bad in (events[:1]*2, events[3:4], events[:1]+[('acquire', 'b', 2, 'sched_switch')]):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
+    def test_cooling_attribute_drain(self):
+        replay = self.hal().replay_cooling_remove
+        events = ['begin_show', 'begin_show', 'begin_set', 'put_cell', 'remove_groups']
+        for step in ['end_show', 'end_set', 'end_show']:
+            state = replay(events)
+            self.assertTrue(state['sysfs_waiting'] and state['callback_pending'])
+            for blocked in ('begin_show', 'begin_set', 'free_stats', 'put_device'):
+                with self.assertRaises(ValueError):
+                    replay(events+[blocked])
+            events.append(step)
+        done = replay(events+['free_stats', 'put_device'])
+        self.assertEqual(done['phase'], 'released')
+        self.assertTrue(done['overlap'])
+        self.assertFalse(done['sysfs_waiting'] or done['quiescence_verified'])
+        with self.assertRaises(ValueError):
+            replay(['begin_show', 'put_cell', 'devres_unregister'])
+
+    def test_endpoint_destroy_serializes_callback_only(self):
+        replay = self.hal().replay_rx_pending
+        events = ['begin_rx', 'unregister_rpmsg']
+        self.assertTrue(replay(events)['destroy_waiting'])
+        events += ['publish', 'end_rx']
+        state = replay(events)
+        self.assertTrue(state['pending'])
+        self.assertFalse(state['producer_registered'] or state['callback_drain_verified'])
+        self.assertEqual(replay(events+['start', 'finish'])['consumed'], 1)
+        for bad in ('begin_rx', 'publish', 'end_rx'):
+            with self.assertRaises(ValueError):
+                replay(events+[bad])
+
+    def test_smart_bcc_uses_transport_status_and_signed_average(self):
+        replay = self.hal().replay_smart_bcc
+        first = (0, -10, None, None)
+        other = (-5, None, 0, 3)
+        for mode, expected in [(0, -7), (1, -3)]:
+            result = replay([first, other], mode)
+            self.assertEqual(result['paths'], [490, 404])
+            self.assertEqual(result['candidate_value'], expected)
+            self.assertFalse(result['freshness_verified'] or result['input_verified'] or result['release_allowed'])
+        self.assertIsNone(replay([first, (-5, None, -110, 3)], 0)['candidate_value'])
+        self.assertIsNone(replay([(0, 2**30, None, None)]*2, 1)['candidate_value'])
+        for invalid in ([], [first]*3, [(0, 1, -5, 2)], [(-5, None, None, 2)]):
+            with self.assertRaises(ValueError):
+                replay(invalid, 0)
+
+    def test_bcc_error_cannot_release_cache(self):
+        query = self.hal().replay_bcc_query
+        frame = struct.pack('<III32xi476xI', 0x800a, 1, 0x10003, 1500, 512)
+        for status in (-107, -110, -5, 0):
+            for epoch in (True, False):
+                sample = query(status, frame, same_epoch=epoch)
+                self.assertEqual(sample['candidate_value'], 2 if status == 0 and epoch else None)
+                self.assertFalse(any(sample[key] for key in ('freshness_verified', 'units_verified',
+                                     'input_verified', 'protection_verified', 'release_allowed')))
+        self.assertIsNone(query(0, same_epoch=True)['candidate_value'])
+        with self.assertRaises(ValueError):
+            query(False, frame)
+
+    def test_smb_wait_mask_and_state_dispatch(self):
+        replay = self.hal().replay_smb_events
+        mask = (1 << 25) | (1 << 24) | (1 << 15) | 4
+        self.assertEqual(replay(mask | 1, 6, 6)['events'], [])
+        self.assertEqual(replay(mask, 6, 6)['events'], [2, 15, 24])
+        self.assertEqual(replay(mask, 6, 6)['requested_substate'], 1)
+        self.assertEqual(replay(mask, 6, 7)['route'], 'transition')
+        self.assertEqual(replay(4, 6, 6)['route'], 'absent')
+        self.assertEqual(replay(mask, 9, 9)['route'], 'unmodeled')
+        for bad in (-1, True, 1 << 32):
+            with self.assertRaises(ValueError):
+                replay(bad, 6, 6)
+            with self.assertRaises(ValueError):
+                replay(mask, 7, 7, vin_word=bad)
+
+    def test_smb_wireless_screening_never_proves_cutoff(self):
+        replay = self.hal().replay_smb_events
+        for state in (7, 8):
+            for present, flag, word, parent, sub in (
+                    (None, None, None, None, None), (False, True, 10000, 4, None),
+                    (True, False, 10000, None, None), (True, True, 10000, None, 1),
+                    (True, True, 9999, 2 if state == 7 else None, None if state == 7 else 1),
+                    (True, True, None, None, None if state == 7 else 1)):
+                result = replay(1 << 15, state, state, parallel_smb=present,
+                                screen_flag=flag, vin_word=word)
+                self.assertEqual((result['requested_parent'], result['requested_substate']), (parent, sub))
+                self.assertFalse(result['latch_clear_verified'] or result['input_cutoff_verified']
+                                 or result['release_allowed'])
+
+    def test_smb_vin_failure_does_not_suppress_unsigned_comparison(self):
+        replay = self.hal().replay_smb_events
+        for word, parent in ((0, 2), (9999, 2), (10000, None), (0xffffffff, None)):
+            result = replay(1 << 15, 7, 7, parallel_smb=True, screen_flag=True,
+                            vin_word=word, vin_status=512)
+            self.assertEqual(result['requested_parent'], parent)
+            self.assertTrue(result['vin_compared'])
+            self.assertFalse(result['vin_read_ok'] or result['input_cutoff_verified'])
+        with self.assertRaises(ValueError):
+            replay(1 << 15, 7, 7, vin_status=True)
+
+    def test_platform_teardown_cannot_recover_unready_gauge(self):
+        replay = self.hal().replay_gauge_sampling
+        for first in ('init_error', 'init'):
+            result = replay([first, 'platform_deinit', 'init', 'sample'])
+            self.assertEqual(result['retry_blocked'], first == 'init_error')
+            self.assertEqual(result['outcomes'][-1], 'zero_without_read' if first == 'init_error'
+                             else 'attempt_read')
+            self.assertFalse(result['sample_verified'] or result['release_allowed'])
+
+    def test_cv_irq_request_priority_and_entry(self):
+        replay = self.hal().replay_cv_irq
+        for rt, fault, config, ma, request in (
+                (0, 0, 0, 299, 0), (0, 0, 0, 300, 2), (0, 128, 0, 299, 1),
+                (0, 129, 1, 300, 0), (4, 129, 1, 300, 1)):
+            for state in range(5):
+                r = replay(state, rt, fault, config, ma, (0,)*4, slot_present=True)
+                self.assertEqual(r['handler'], 'main' if state == 1 else 'init')
+                self.assertEqual(r['request'], request)
+                self.assertEqual(r['candidate_latch'], bool(rt & 4))
+                self.assertEqual(r['adjustment'], ('increase', 'decrease', None)[request])
+                self.assertFalse(r['input_cutoff_verified'] or r['latch_clear_verified'] or r['release_allowed'])
+
+    def test_cv_irq_query_failures_leave_default_target(self):
+        replay = self.hal().replay_cv_irq
+        for failed in range(5):
+            statuses = tuple(int(i == failed) for i in range(4))
+            result = replay(1, 4, 128, 1, 0, statuses, slot_present=failed != 4)
+            self.assertIsNone(result['candidate_latch'])
+            self.assertEqual((result['request'], result['next_target'], result['handler_status']), (2, 4, 0))
+        with self.assertRaises(ValueError):
+            replay(5, 0, 0, 0, 0, (0,)*4, slot_present=True)
+
+    def test_vin_mux_masked_write_and_adc_after_error(self):
+        hal = self.hal()
+        for model in (32, 41, 46, 50):
+            result = hal.replay_vin_mux(model, 0)
+            self.assertEqual(result['mux_status'], 513)
+            self.assertIsNone(result['proposed_byte'])
+        for model in (71, 76, 89):
+            for previous in range(256):
+                result = hal.replay_vin_mux(model, previous)
+                self.assertEqual(result['proposed_byte'], previous | 3)
+                self.assertFalse(result['read_only_verified'] or result['release_allowed'])
+            for read, write in ((1, 0), (0, 2)):
+                result = hal.replay_vin_mux(model, 0, read_status=read, write_status=write)
+                self.assertEqual(result['proposed_byte'], None if read else 3)
+                self.assertTrue(result['adc_attempted'])
+                sample = hal.replay_pm07_adc(11, available=True, result=1, mux_status=result['mux_status'])
+                self.assertFalse(sample['candidate_sample'])
+        with self.assertRaises(ValueError):
+            hal.replay_vin_mux(60, 0)
+
+    def test_pm07_missing_current_lookup_does_not_infer_channel(self):
+        replay = self.hal().replay_pm07_adc
+        miss = replay(46, available=False, result=1)
+        self.assertEqual(miss['lookup_status'], 0)
+        self.assertIsNone(miss['selected'])
+        self.assertIsNone(miss['channel'])
+        self.assertFalse(miss['candidate_sample'])
+        with self.assertRaises(ValueError):
+            replay(46, available=True, result=1, mux_status=1)
+
+    def test_pm07_stale_copy_and_failed_selection(self):
+        replay = self.hal().replay_pm07_adc
+        for logical, channel in ((11, 0x12), (46, 0x17)):
+            for status in range(5):
+                r = replay(logical, available=True, result=status)
+                self.assertEqual(r['channel'], channel)
+                self.assertEqual(r['output_copied'], status in (1, 4))
+                self.assertEqual(r['candidate_sample'], status == 1)
+                self.assertFalse(r['shunt_verified'] or r['independent_protection_verified'] or r['release_allowed'])
+            self.assertFalse(replay(logical, available=True, result=1, transport_status=1)['output_copied'])
+        mux = replay(11, available=True, result=1, mux_status=513)
+        self.assertTrue(mux['output_copied'])
+        self.assertFalse(mux['candidate_sample'])
+
+    def test_platform_rebind_requires_release_and_matching_selector(self):
+        replay = self.hal().replay_platform_rebind
+        for selector in (3, 4, 5):
+            for gate in (True, False):
+                for ready in (True, False):
+                    for called in (True, False):
+                        r = replay(selector, gate=gate, prior_ready=ready, teardown_called=called)
+                        self.assertEqual(r['reconstructed'], selector == 4 and gate and ready and called)
+                        self.assertEqual(r['retry_blocked'], not ready)
+                        self.assertFalse(r['teardown_invocation_verified'] or r['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(True, gate=True, prior_ready=True, teardown_called=True)
+
+    def test_cv_four_initialization_is_not_main_or_cutoff(self):
+        hal = self.hal()
+        irq = hal.replay_cv_irq(1, 0, 0, 0, 300, (0,)*4, slot_present=True)
+        self.assertEqual(irq['next_target'], 4)
+        result = hal.replay_cv_four(1, exit_status=0)
+        self.assertEqual((result['current'], result['step_write'], result['interval_write']), (4, 20, 300))
+        for previous, status in ((4, 0), (1, 513)):
+            result = hal.replay_cv_four(previous, exit_status=status)
+            self.assertEqual(result['current'], previous)
+            self.assertIsNone(result['step_write'])
+            self.assertIsNone(result['interval_write'])
+            self.assertFalse(result['input_cutoff_verified'] or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            hal.replay_cv_four(4, exit_status=1)
+
+    def test_wireless_priority_and_neutral_history(self):
+        from itertools import product
+        replay = self.hal().replay_wireless_irq
+        for state, count in ((7, 3), (8, 2)):
+            for requests in product(range(3), repeat=count):
+                result = replay(state, requests)
+                expected = next(value for value in (1, 0, 2) if value in requests)
+                self.assertEqual(result['request'], expected)
+                self.assertFalse(result['release_allowed'] or result['input_cutoff_verified'])
+                for _ in range(2):
+                    result = replay(state, (2,)*count, previous=result['retained'])
+                    self.assertEqual(result['next_target'], 1 if expected == 0 else 4)
+                    self.assertEqual(result['adjustment'], 'increase' if expected == 0 else None)
+
+    def test_wireless_toggle_and_dx_adjustment(self):
+        replay = self.hal().replay_wireless_irq
+        for flags in ((False, True), (True, False), (True, True)):
+            self.assertTrue(replay(7, (1, 2, 2), toggle_flags=flags)['toggle_attempted'])
+        self.assertTrue(replay(8, (0, 2), dx_double=True)['double_step'])
+        self.assertFalse(replay(8, (2, 2), previous=0, dx_double=True)['double_step'])
+        for args in ((8, (1, 2, 2)), (7, (0, 1)), (8, (False, 0))):
+            with self.assertRaises(ValueError):
+                replay(*args)
+
+    def test_smb_branch_signed_conversion(self):
+        replay = self.hal().replay_smb_branch
+        for raw, ma in ((0, 0), (3, 1), (-3, -1), (32767, 16014), (-32768, -16015)):
+            result = replay(raw & 255, (raw >> 8) & 255)
+            self.assertEqual((result['raw'], result['candidate_ma']), (raw, ma))
+            self.assertFalse(result['coherent_pair_verified'] or result['shunt_verified'] or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(0, 256)
+
+    def test_pm07_branch_reuse_and_untrusted_output(self):
+        replay = self.hal().replay_pm07_total
+        self.assertTrue(replay(100, (), available=True, result=1)['base_only_candidate'])
+        for status in (0, 514):
+            result = replay(100, ((0, 25), (status, None)), available=True, result=1)
+            self.assertEqual(result['log_word'], 150)
+            self.assertTrue(result['branch_unreliable'])
+            self.assertFalse(result['base_only_candidate'] or result['release_allowed'])
+        self.assertIsNone(replay(100, ((0, 25),), available=False, result=1)['log_word'])
+        self.assertFalse(replay(100, (), available=True, result=4)['base_only_candidate'])
+        self.assertEqual(replay(2147483647, ((0, 1),), available=True, result=1)['log_word'], -2147483648)
+        with self.assertRaises(ValueError):
+            replay(0, ((0, 0),)*3, available=True, result=1)
+
+    def test_dx_skipped_slave_preserves_software_flag(self):
+        replay = self.hal().replay_dx_limit
+        trip = replay(601, 10, 310, 311, prior_slave=False, requests=None)
+        self.assertEqual(trip['threshold'], 310)
+        self.assertTrue(trip['retained_slave'])
+        skipped = replay(601, 10, 310, None, prior_slave=trip['retained_slave'], requests=None)
+        self.assertEqual(skipped['threshold'], 611)
+        self.assertTrue(skipped['query_bypassed'])
+        self.assertEqual(skipped['adjustment'], 'decrease')
+        self.assertFalse(skipped['independent_protection_verified'] or skipped['release_allowed'])
+        cleared = replay(601, 10, 299, 310, prior_slave=True, requests=(0, 2), low_master_retry=True)
+        self.assertFalse(cleared['query_bypassed'] or cleared['retained_slave'])
+        self.assertTrue(cleared['double_step'])
+        with self.assertRaises(ValueError):
+            replay(601, 10, 612, None, prior_slave=False, requests=(0, 0))
+
+    def test_dx_reentry_does_not_assume_slave_reset(self):
+        hal = self.hal()
+        prior = hal.replay_dx_limit(600, 10, 200, 311, prior_slave=False, requests=None)
+        skipped = hal.replay_dx_reentry(600, 10, 200, None, prior=prior, requests=None)
+        self.assertTrue(skipped['retained_slave'] and skipped['query_bypassed'])
+        updated = hal.replay_dx_reentry(600, 10, 200, 310, prior=skipped, requests=(2, 2))
+        self.assertFalse(updated['retained_slave'] or updated['query_bypassed'] or updated['release_allowed'])
+        with self.assertRaises(ValueError):
+            hal.replay_dx_reentry(600, 10, 200, None, prior={}, requests=None)
+
+    def test_adc_registration_failure_and_prior_availability(self):
+        hal = self.hal()
+        for logical, index, code in ((46, 14, 0x17), (55, 3, 6), (56, 3, 6)):
+            replay = hal.replay_adc_registration
+            ok = replay(logical, handle_ok=True, lookup_status=0)
+            self.assertEqual((ok['physical_index'], ok['channel']), (index, code))
+            self.assertTrue(ok['current_lookup_ok'])
+            missed = replay(logical, handle_ok=True, lookup_status=-1, previous=True)
+            self.assertEqual(missed['pass_status'], 0)
+            self.assertFalse(missed['availability_bit'])
+            stale = replay(logical, handle_ok=False, lookup_status=None, previous=True)
+            self.assertEqual(stale['pass_status'], 512)
+            self.assertTrue(stale['availability_bit'])
+            self.assertFalse(stale['current_lookup_ok'] or stale['release_allowed'])
+        sample = hal.replay_pm07_adc(46, available=missed['current_lookup_ok'], result=1)
+        self.assertFalse(sample['candidate_sample'])
+        with self.assertRaises(ValueError):
+            replay(46, handle_ok=False, lookup_status=0)
+
+    def test_qrd_failed_setup_still_attempts_read_and_followup(self):
+        replay = self.hal().replay_qrd_total
+        result = replay(100, ((1, 2, 4, 25), (0, 0, 0, -10)))
+        self.assertEqual((result['log_word'], result['configuration_calls'], result['status_bits']), (115, 4, 7))
+        self.assertFalse(result['restoration_verified'] or result['read_only_verified']
+                         or result['independent_protection_verified'] or result['release_allowed'])
+
+    def test_qrd_reuses_scaled_scratch_and_wraps_at_word_width(self):
+        replay = self.hal().replay_qrd_total
+        for status in (0, 514):
+            r = replay(100, ((0, 0, 0, 25), (0, status, 0, None)))
+            self.assertTrue(r['scratch_reused'])
+            self.assertEqual(r['contributions'], [25, 25000])
+            self.assertEqual(r['log_word'], 25125)
+        self.assertEqual(replay(0, ((0, 0, 0, 2147484),))['log_word'], -2147483)
+        self.assertIsNone(replay(None, ((0, 0, 0, 50),))['log_word'])
+        with self.assertRaises(ValueError):
+            replay(0, ((0, 0, 0, True),))
+
+    def test_current_curve_rounding_ratio_and_clamp(self):
+        replay = self.hal().replay_current_curve
+        for logical in (46, 55, 56):
+            for code, point, ma in ((-28900, 0, 0), (-8, 0, 0), (0, 0, 0), (7, 0, 0),
+                                    (8, 1, 3), (28900, 1875, 5859)):
+                result = replay(logical, code)
+                self.assertEqual((result['table_input'], result['candidate_ma']), (point, ma))
+                self.assertFalse(result['calibrated'] or result['shunt_verified']
+                                 or result['independent_protection_verified'] or result['release_allowed'])
+        self.assertEqual(replay(46, 14450)['candidate_ma'], 2931)
+        self.assertEqual(replay(55, 14450)['table_input'], 961)
+        self.assertEqual(replay(55, 14450), replay(56, 14450))
+        for args in ((11, 1), (46, True), (46, 28901)):
+            with self.assertRaises(ValueError):
+                replay(*args)
+
+    def test_adc_dispatch_stops_on_first_attached_match(self):
+        replay = self.hal().replay_adc_dispatch
+        absent = (False, 0, None)
+        for logical, device, count, row in ((46, 1, 28, 14), (55, 2, 5, 3), (56, 3, 5, 3)):
+            devices = [absent] * 5
+            self.assertIsNone(replay(logical, tuple(devices))['selected'])
+            devices[device] = (True, count, row)
+            devices[0] = (False, 1, 0)
+            self.assertTrue(replay(logical, tuple(devices))['matches_board'])
+            devices[0] = (True, 1, 0)
+            hit = replay(logical, tuple(devices))
+            self.assertEqual(hit['selected'], (0, 0))
+            self.assertFalse(hit['matches_board'] or hit['release_allowed'])
+            devices[0] = (True, 1, 1)
+            self.assertFalse(replay(logical, tuple(devices))['in_range'])
+        with self.assertRaises(ValueError):
+            replay(46, (absent,)*4)
+
+    def test_adc_listener_slots_are_per_client_and_not_per_event(self):
+        replay = self.hal().replay_adc_listeners
+        events = ((1, 0, 101, 10, 0), (1, 1, 102, 50, 0), (2, 0, 201, 20, 0),
+                  (2, 1, 202, 40, 0), (1, 0, None, None, 0), (1, 1, None, None, 0),
+                  (3, 1, 301, 45, 0), (4, 0, 401, 30, 0))
+        state = replay(events)
+        self.assertEqual(state['slots'], [1, 2, 3])
+        self.assertEqual(state['attempts'], [(0, 10), (1, 50), (0, 20), (1, 40), (0, 20), (1, 40), (1, 40)])
+        self.assertEqual(state['statuses'][-1], 10)
+        self.assertNotIn((1, 0), state['listeners'])
+        self.assertFalse(state['hardware_state_verified'])
+
+    def test_adc_failed_registration_can_affect_next_threshold(self):
+        replay = self.hal().replay_adc_listeners
+        state = replay(((7, 0, 1, 200, 3), (8, 0, 2, 100, 0), (7, 0, None, None, 5)))
+        self.assertEqual(state['statuses'], [12, 0, 13])
+        self.assertEqual(state['attempts'], [(0, 200), (0, 200), (0, 100)])
+        with self.assertRaises(ValueError):
+            replay(((7, 0, 0, 200, 0),))
+
+    def test_spmi_precheck_and_reused_done_do_not_prove_freshness(self):
+        replay = self.hal().replay_adsp_spmi_chunk
+        blocked = replay(8, ())
+        self.assertEqual(blocked['status_code'], 1)
+        self.assertFalse(blocked['submitted'])
+        for samples, same in (((1,), True), ((0, 1), False)):
+            result = replay(1, samples)
+            self.assertEqual(result['unchanged_done'], same)
+            self.assertTrue(result['data_copy_path'])
+            self.assertFalse(result['stale_status_excluded'] or result['fresh_candidate'])
+        with self.assertRaises(ValueError):
+            replay(0, (1,))
+
+    def test_qrd_root_low_branch_clears_cache_even_after_failed_write(self):
+        replay = self.hal().replay_qrd_vote_root
+        for state, boundary, callback in ((6, 1000, 0x1b3d70), (7, 800, 0x1b8f10), (8, 500, 0x1bd530)):
+            self.assertFalse(replay(state, boundary, model=53)['low_branch'])
+            for model, offset in ((53, 0x2631), (57, 0x2631), (89, 0x2331)):
+                result = replay(state, boundary-1, model=model, write_status=512)
+                self.assertEqual(result['callback'], callback)
+                self.assertEqual(result['masked_attempt'], (offset, 1, 0))
+                self.assertEqual((result['cached_byte'], result['method_status']), (0, 512))
+                self.assertFalse(result['hardware_state_verified'] or result['release_allowed'])
+        self.assertIsNone(replay(6, 0, model=84)['masked_attempt'])
+        self.assertEqual(replay(6, 0, model=None)['method_status'], 0)
+        with self.assertRaises(ValueError):
+            replay(6, 0, model=84, write_status=0)
+
+    def test_qrd_failed_write_can_hide_later_measurement(self):
+        hal = self.hal()
+        root = hal.replay_qrd_vote_root(6, 750, model=53, write_status=512)
+        replay = hal.replay_qrd_cached_query
+        for slot, selector, skip, forced in ((152, 0, True, True), (152, 89, False, False),
+                                            (160, 0, False, True), (164, 0, False, False)):
+            result = replay(slot, selector=selector, cached=root['cached_byte'])
+            self.assertEqual(result['skipped_with_zero_status'], skip)
+            self.assertEqual(result['output_forced_zero'], forced)
+            self.assertEqual(result['cache_only'], slot == 164)
+            self.assertFalse(result['fresh_candidate'] or result['release_allowed'])
+        self.assertFalse(replay(152, selector=0, cached=1)['output_forced_zero'])
+
+    def test_adc_retirement_keeps_old_dispatch_until_return(self):
+        replay = self.hal().replay_adc_retirement
+        early = (('attach', 1), ('dispatch', 10), ('detach', 1))
+        state = replay(early)
+        self.assertEqual(state['in_flight'], 1)
+        self.assertFalse(state['registered'] or state['firmware_drain_verified'])
+        late = early + (('attach', 2), ('dispatch', 11), ('return', 10), ('return', 11))
+        self.assertEqual(replay(late)['outcomes'][-2:], ['discarded', 'current'])
+        for event in (('return', 10), ('detach', 1), ('dispatch', 10)):
+            with self.assertRaises(ValueError):
+                replay(late + (event,))
+
+    def test_physical_adc_last_reference_does_not_drain_listener(self):
+        detach = self.hal().replay_physical_adc_detach
+        events = (('attach', 1), ('dispatch', 7), ('detach', 1))
+        def run(device, driver, active=True):
+            return detach(events, client_refs=1, device_refs=device, driver_refs=driver,
+                          driver_active=active)
+        last = run(1, 1)
+        self.assertEqual(last['method_offsets'], [12, 4])
+        self.assertEqual(last['driver_callback'], 0x6001c574)
+        self.assertEqual(last['in_flight'], 1)
+        self.assertFalse(last['firmware_drain_verified'] or last['release_allowed'])
+        self.assertIsNone(run(1, 1, False)['driver_callback'])
+        self.assertIsNone(run(1, 2)['driver_callback'])
+        self.assertEqual(run(2, 3)['method_offsets'], [4])
+        self.assertEqual(run(2, 3)['remaining_refs'], (0, 1, 2))
+        with self.assertRaises(ValueError):
+            run(2, 1)
+        with self.assertRaises(ValueError):
+            detach(events[:-1], client_refs=1, device_refs=1, driver_refs=1, driver_active=True)
+
+    def test_spmi_owner_mismatch_leaves_only_an_output_index(self):
+        lookup = self.hal().replay_spmi_channels
+        pairs = ((0, 2), (0x71200, 1), (0x71200, 0xf2), (0x71200, 2), (0x81200, 1))
+        match = lookup(pairs, sid=7, peripheral=18, owner=2)
+        self.assertEqual(match['chain'], [1, 2, 3, 4])
+        self.assertEqual(match['channel'], 2)
+        self.assertEqual(lookup(pairs, sid=7, peripheral=18, owner=2, reserved=2)['channel'], 3)
+        miss = lookup(pairs, sid=7, peripheral=18, owner=3)
+        self.assertEqual((miss['status_code'], miss['output_index'], miss['channel']), (27, 3, None))
+        self.assertFalse(miss['completion_clear_verified'] or miss['release_allowed'])
+        self.assertIsNone(lookup((), sid=0, peripheral=1, owner=0)['output_index'])
+        with self.assertRaises(ValueError):
+            lookup(((0, False),), sid=7, peripheral=18, owner=2)
+
+    def test_qrd_target_requires_same_tagged_object(self):
+        def slot(ssr, tag=0xffff0100, cleared=None):
+            return self.hal().replay_qrd_target(ssr=ssr, primary=1, alternate=2, registration=2,
+                                                tag=tag, target=0x400, cleared=cleared)
+        self.assertIsNone(slot(0)['slot'])
+        self.assertIsNone(slot(1 << 19, tag=1)['slot'])
+        self.assertEqual(slot(1 << 19, cleared=1)['slot'], 0x400)
+        clear = slot(1 << 19, cleared=2)
+        self.assertEqual(clear['slot'], 0)
+        self.assertEqual(clear['fallback_if_flag_set'], 3)
+        self.assertFalse(clear['binding_verified'] or clear['release_allowed'])
+        with self.assertRaises(ValueError):
+            slot(-1)
+
+    def test_qrd_mode_cache_can_reverse_write_order(self):
+        replay = self.hal().replay_qrd_mode_overlap
+        w0, w2 = ('write', 0, 0), ('write', 2, 0)
+        c0, c2 = ('cache', 0, None), ('cache', 2, None)
+        race = replay((w2, w0, c0, c2))
+        self.assertEqual((race['candidate_bit'], race['cache_byte']), (1, 0))
+        self.assertFalse(race['hardware_state_verified'] or race['competition_verified'] or race['release_allowed'])
+        failed = replay((w0, c0, ('write', 2, 512), c2))
+        self.assertEqual((failed['candidate_bit'], failed['cache_byte']), (None, 0))
+        for bad in ((c2, w2, w0, c0), (w0, c0, w0, c0), (w0, c0, ('write', 2, True), c2)):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
+    def test_qbg_scale_failure_can_be_hidden_by_write_status(self):
+        replay = self.hal().replay_qbg_caller
+        for site, target, preserve in ((0xec5c8, 0x2664, True), (0xece84, 0x2664, False),
+                                       (0xf92a8, 0x4f53, False), (0xfadfc, 0x4f6e, True),
+                                       (0xfb760, 0x4f53, False)):
+            index = 3 if target == 0x4f53 else None
+            result = replay(site, status=512, write_status=0, index=index)
+            self.assertEqual(result['write_target'], target)
+            self.assertEqual(result['returned_status'], 512 if preserve else 0)
+            self.assertEqual(result['scale_error_hidden'], not preserve)
+            self.assertFalse(result['read_succeeded'] or result['release_allowed'])
+            both = replay(site, status=512, write_status=4, index=index)
+            self.assertEqual(both['returned_status'], 516 if preserve else 4)
+        self.assertEqual(replay(0xfadfc, status=0, raw=2, write_status=4,
+                                prior_status=1)['returned_status'], 5)
+        with self.assertRaises(ValueError):
+            replay(0xfb760, status=1, write_status=0, index=4)
+
+    def test_adc_destroy_continues_after_unlink_failure(self):
+        replay = self.hal().replay_adc_destroy
+        state = replay(pending=1, failures=('list_lock', 'unlink'))
+        self.assertEqual(state['status'], -1)
+        self.assertEqual(state['attempts'][-4:], ('request_pool', 'unlink', 'event', 'queues'))
+        self.assertTrue(state['resume_at_risk'] and state['event_handle_cleared'])
+        self.assertFalse(state['release_allowed'] or state['firmware_drain_verified'])
+        self.assertEqual(replay(pending=0)['status'], 0)
+        with self.assertRaises(ValueError):
+            replay(pending=True)
+
+    def test_spmi_last_live_registration_controls_masking(self):
+        replay = self.hal().replay_spmi_unregister
+        def run(entries, **changes):
+            args = dict(token=7, remove=1, dynamic=True, owner_ok=True, irq_capable=True)
+            return replay(entries, **{**args, **changes})
+        self.assertEqual(run(((7, 3),))['records'], [(7, 2)])
+        self.assertFalse(run(((7, 1), (8, 4)))['disable_attempted'])
+        self.assertFalse(run(((8, 4), (7, 1)))['disable_attempted'])
+        self.assertEqual(run(((8, 4),))['status'], 29)
+        last = run(((7, 1),), dynamic=False)
+        self.assertEqual(last['records'], [None])
+        self.assertTrue(last['clear_bit_zero'])
+        self.assertFalse(last['hardware_mask_verified'] or last['callbacks_drained'])
+        self.assertEqual(run(((7, 1),), owner_ok=False)['status'], 4)
+        self.assertEqual(run((), irq_capable=False)['status'], 4)
+        with self.assertRaises(ValueError):
+            run(((True, 1),))
+
+    def test_spmi_detach_discards_errors_explicit_unregister_stops(self):
+        replay = self.hal().replay_spmi_client
+        slots = ((3, 0), (1, 4), (5, 0))
+        explicit = replay(slots, detach=False, remove=1)
+        self.assertEqual(explicit['remaining'], [2, 1, 5])
+        self.assertEqual(explicit['status'], 4)
+        self.assertEqual(len(explicit['attempts']), 2)
+        detached = replay(slots, detach=True)
+        self.assertEqual(detached['attempts'], [(0, 255, 0), (1, 255, 4), (2, 255, 0)])
+        self.assertTrue(detached['drop_reference'])
+        self.assertFalse(detached['hardware_mask_verified'] or detached['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(slots*3, detach=True)
+
+    def test_trap_claim_precedes_enable_and_exchange_precedes_clear(self):
+        replay = self.hal().replay_qrd_publication
+        state = replay(flags=1, target=0x400)
+        stages = {x['phase']: x for x in state['snapshots']}
+        self.assertEqual([k for k, v in stages.items() if v['dispatch_candidate']], ['enable'])
+        self.assertTrue(stages['claim']['occupied'])
+        self.assertEqual(stages['claim']['target'], 0)
+        self.assertEqual(stages['exchange']['target'], 0x400)
+        self.assertFalse(stages['exchange']['occupied'])
+        self.assertEqual(stages['exchange']['flags'], 5)
+        self.assertEqual(stages['clear']['flags'], 1)
+        self.assertFalse(state['reader_sync_verified'] or state['release_allowed'])
+        self.assertTrue(replay(flags=5, target=4)['snapshots'][2]['dispatch_candidate'])
+        with self.assertRaises(ValueError):
+            replay(flags=0, target=4)
+
+    def test_descriptor_mismatch_stops_after_atomic_exchange(self):
+        result = self.hal().replay_qrd_publication(flags=3, target=24, exchange_matches=False)
+        last = result['snapshots'][-1]
+        self.assertEqual(result['removal_status'], 20)
+        self.assertEqual((last['phase'], last['flags'], last['target']), ('exchange', 7, 24))
+        self.assertFalse(last['occupied'] or result['release_allowed'])
+
+    def test_adc_worker_uses_wait_snapshot_before_clearing_both_bits(self):
+        replay = self.hal().replay_adc_worker
+        late = replay(1, (0, -1), before_clear=2)
+        self.assertTrue(late['late_stop_cleared'])
+        self.assertFalse(late['exit_path'] or late['join_verified'] or late['release_allowed'])
+        self.assertEqual(replay(1, (), after_clear=2)['next_bits'], 2)
+        self.assertEqual(replay(3, ())['thread_id_store'], -1)
+        self.assertTrue(replay(1, (0, 1))['exit_path'])
+        for signals, returns in ((3, (0,)), (1, (1, 0)), (True, ()), (0, ())):
+            with self.assertRaises(ValueError):
+                replay(signals, returns)
+
+    def test_spmi_retries_after_removal_without_live_handler(self):
+        replay = self.hal().replay_spmi_retry
+        for dynamic in (False, True):
+            result = replay(token=7, mask=3, dynamic=dynamic,
+                            attempts=((False, True), (True, False), (True, True)))
+            steps = result['history']
+            self.assertEqual([s['status'] for s in steps], [4, 4, 0])
+            self.assertEqual([s['client_mask'] for s in steps], [3, 3, 0])
+            self.assertEqual([s['clear_requested'] for s in steps], [False, False, True])
+            self.assertTrue(all(s['records'] == ([] if dynamic else [None]) for s in steps))
+            self.assertFalse(result['automatic_retry_verified'] or result['hardware_mask_verified'])
+        with self.assertRaises(ValueError):
+            replay(token=7, mask=1, dynamic=True, attempts=((True, True), (True, True)))
+
+    def test_descriptor_reuse_before_trailing_clear(self):
+        replay = self.hal().replay_qrd_reuse
+        def run(phase):
+            return replay(old_target=4, new_target=8, claim_after=phase)
+        self.assertEqual(run('enable')['claim_status'], 51)
+        for phase, flags in [('exchange', 1), ('disable', 5)]:
+            result = run(phase)
+            self.assertTrue(result['occupied'] and result['overwritten'])
+            self.assertEqual((result['target'], result['flags']), (0, flags))
+            self.assertFalse(result['overlap_verified'] or result['release_allowed'])
+        self.assertEqual(run('clear')['target'], 8)
+        with self.assertRaises(ValueError):
+            run('unknown')
+
+    def test_qbg_main_table_error_normalization(self):
+        replay = self.hal().replay_qbg_request
+        for model, site, expected in ((50, 0xec5c8, 512), (71, 0xece84, 0)):
+            state = replay(model, value=7, status=4, write_status=0)
+            self.assertEqual((state['site'], state['wrapper_status']), (site, expected))
+            self.assertEqual(state['operation'], 'PmSchgChgr_SetDigIterm')
+            self.assertEqual(state['argument_word'], 0xfffffff9)
+            self.assertFalse(state['read_succeeded'] or state['model_binding_verified']
+                             or state['usb_shunt_verified'] or state['release_allowed'])
+            failed = replay(model, value=-(1 << 31), status=0, raw=2, write_status=9)
+            self.assertEqual((failed['argument_word'], failed['wrapper_status']), (1 << 31, 512))
+        with self.assertRaises(ValueError):
+            replay(76, value=0, status=1, write_status=0)
+
+    def test_charger_worker_drain_is_ordered_within_one_snapshot(self):
+        replay = self.hal().replay_charger_batch
+        word = (1 << 24) | (1 << 31) | 0x104
+        batch = replay(word, arrived_before_clear=0x108, arrived_after_clear=0x100)
+        self.assertEqual(batch['events'], [2, 8, 24])
+        self.assertEqual((batch['coalesced'], batch['remaining']), (0x100, 0x108))
+        self.assertTrue(batch['event8_dispatched'])
+        self.assertFalse(batch['cross_thread_exclusion_verified'] or batch['release_allowed'])
+        self.assertEqual(replay(word | 1)['events'], [])
+        with self.assertRaises(ValueError):
+            replay(1 << 32)
+
+    def test_adc_join_waiter_and_errors(self):
+        join = self.hal().replay_adc_join
+        self.assertFalse(join(-1, 'skipped')['trap_requested'])
+        self.assertTrue(join(7, 'running')['waiting'])
+        for state in ('running', 'terminal'):
+            row = join(7, state, exit_status=-3)
+            self.assertEqual(row['waiter_installed'], state == 'running')
+            self.assertEqual(row['exit_status'], -3)
+            self.assertFalse(row['waiting'] or row['queue_empty_verified'] or row['release_allowed'])
+        for state, error in [('missing', 30), ('claimed', 30), ('self', 4),
+                             ('foreign', 13), ('occupied', 4), ('ineligible', 4)]:
+            self.assertEqual(join(7, state)['error'], error)
+        with self.assertRaises(ValueError):
+            join(-1, 'running')
+        with self.assertRaises(ValueError):
+            join(7, 'terminal')
+
+    def test_adc_cleanup_after_join_failure(self):
+        def destroy(state, header=4, status=None):
+            return self.hal().replay_adc_worker_destroy(-1 if state == 'skipped' else 7, state,
+                header=header, queued=3, child=True, buffer=True, exit_status=status)
+
+        pending = destroy('running')
+        self.assertEqual(pending['steps'], ['signal_stop', 'join'])
+        self.assertIsNone(pending['destructor_status'])
+        self.assertEqual(pending['detached'], 0)
+        for state in ('missing', 'self', 'foreign', 'occupied'):
+            row = destroy(state)
+            self.assertIsNotNone(row['join_error'])
+            self.assertEqual(row['destructor_status'], 0)
+            self.assertEqual(row['detached'], 3)
+            self.assertEqual(row['steps'][2:], ['unlink_queue', 'reset_signal',
+                'destroy_child', 'free_buffer', 'zero_56_bytes'])
+            self.assertFalse(row['callbacks_drained_verified'] or row['release_allowed'])
+        self.assertNotIn('join', destroy('skipped')['steps'])
+        self.assertEqual(destroy('running', 0x80000004, -1)['steps'][-1], 'free_object')
+        with self.assertRaises(ValueError):
+            destroy('missing', 3)
+
+    def test_device7_record_base_and_revision(self):
+        hal = self.hal()
+        for raw in (89, 90, 91):
+            row = hal.replay_sdam_device(7, bytes(5)+bytes([raw, 2]))
+            self.assertEqual((row['model'], row['icl_argument']), (89, 0x2952))
+        data = bytearray(113)
+        data[0] = 1
+        data[57:65] = bytes([76, 0, 0, 0, 2, 2, 7, 8])
+        row = hal.replay_device7_record(bytes(data))
+        self.assertEqual((row['model'], row['dcdc_revision']), (76, 2))
+        self.assertFalse(row['physical_model_verified'] or row['release_allowed'])
+        data[63] = 8
+        with self.assertRaises(ValueError):
+            hal.replay_device7_record(bytes(data))
+        # SID 7 belongs to the device starting at 6. Ignore stale slot 7.
+        data[49:57] = bytes([41, 0, 0, 0, 1, 2, 6, 7])
+        self.assertIsNone(hal.replay_device7_record(bytes(data))['icl_argument'])
+        data[0] = 2
+        with self.assertRaises(ValueError):
+            hal.replay_device7_record(bytes(data))
+        with self.assertRaises(ValueError):
+            hal.replay_device7_record(bytes(112))
+
+    def test_device7_normalized_copy_matches_raw_dispatch(self):
+        hal = self.hal()
+        for raw in (30, 31, 32, 38, 39, 41, 46, 47, 48, 49, 50, 71, 74, 76, 89, 90, 91):
+            scan = hal.replay_sdam_device(7, bytes(5)+bytes([raw, 1]))
+            data = bytearray(113)
+            data[0] = 1
+            data[57:65] = bytes([scan['model'], 0, 0, 0, 1, 1, 7, 0])
+            record = hal.replay_device7_record(bytes(data))
+            self.assertEqual(record['icl_argument'], scan['icl_argument'])
+        for invalid in (60, 68, 90, 91, 92, 255):
+            data[57] = invalid
+            with self.assertRaises(ValueError):
+                hal.replay_device7_record(bytes(data))
+        data[0] = 0
+        data[57] = 92
+        self.assertIsNone(hal.replay_device7_record(bytes(data))['model'])
+
+    def test_device7_stale_config_is_not_feedback(self):
+        replay = self.hal().replay_device7_cache
+        records = bytes([1])+bytes(56)+bytes([41, 0, 0, 0, 1, 1, 7, 0])+bytes(48)
+        for caller, offset in [(0x47868, 2024), (0x49324, 2692), (0x60184, 2024)]:
+            sample = replay(records, caller=caller, raw=129, read_ok=True, previous=-1)
+            self.assertEqual((sample['destination'], sample['fresh_config']), (offset, 50000))
+            for data, ok in [(records, False), (bytes(113), True)]:
+                row = replay(data, caller=caller, raw=0, read_ok=ok, previous=sample['stored'])
+                self.assertEqual(row['stored'], 50000)
+                self.assertIsNone(row['fresh_config'])
+                self.assertIsNone(row['effective_limit_ma'])
+                self.assertFalse(row['independent_protection_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(records, caller=0x4a964, raw=0, read_ok=True, previous=0)
+
+    def test_irq_bitmap_guard_ends_before_exchange(self):
+        replay = self.hal().replay_irq_bitmap_check
+        targets = dict(old_target=4, new_target=8)
+        blocked = replay(bit_set=True, claim_after=None, **targets)
+        self.assertEqual(blocked['removal_status'], 13)
+        self.assertIsNone(blocked['reuse'])
+        with self.assertRaises(ValueError):
+            replay(bit_set=True, claim_after='exchange', **targets)
+        row = replay(bit_set=False, claim_after='exchange', **targets)
+        self.assertTrue(row['reuse']['overwritten'])
+        self.assertFalse(row['outer_lock_verified'] or row['release_allowed'])
+
+    def test_irq_retry_scope_and_dispatch(self):
+        remove = self.hal().replay_irq_removal
+        for selector in (0, 1, 2):
+            row = remove(selector, ufcs_results=(1, 2, 3))
+            self.assertEqual(row['handler'], None if selector == 2 else 0xfe537c30)
+            self.assertTrue(row['ufcs_exhausted'])
+            self.assertFalse(row['outer_lock_verified'] or row['spmi_retry_verified']
+                             or row['release_allowed'])
+        self.assertFalse(remove(0, ufcs_results=(1, 0))['ufcs_exhausted'])
+        for trace in ((0, 1), (1, 1, 1, 0), (False,)):
+            with self.assertRaises(ValueError):
+                remove(0, ufcs_results=trace)
+
+    def test_device7_limit_candidate_and_config(self):
+        def replay(model, request, revision=(0, 0), scan_ok=True, read_ok=True, **kwargs):
+            ident = bytes((0, 0, *revision, 0, model, 2))
+            return self.hal().replay_device7_limit(ident, request, scan_ok=scan_ok,
+                                                   raw=0x94, read_ok=read_ok, **kwargs)
+
+        for model in (32, 41, 46, 50, 71, 76, 89):
+            row = replay(model, 1500)
+            self.assertEqual(row['address'], 0x1370 if model < 50 else 0x2952)
+            self.assertEqual(row['code'], 30)
+        row = replay(41, 1501)
+        self.assertEqual(row['code'], 20)
+        self.assertTrue(row['config_matches'])
+        self.assertIsNone(row['effective_limit_ma'])
+        self.assertFalse(row['release_allowed'] or row['independent_protection_verified'])
+        self.assertEqual(replay(41, 1501, (2, 2))['code'], 30)
+        self.assertIsNone(replay(41, 1501, read_ok=False)['config_matches'])
+        self.assertEqual(replay(50, 5999)['code'], 119)
+        self.assertEqual(replay(50, 6001)['code'], 120)
+        self.assertIsNone(replay(76, 1550)['code'])
+        self.assertEqual(replay(76, 1550, ram_offset=50)['code'], 30)
+        self.assertTrue(replay(71, 1550, ram_offset=2000)['wrapped'])
+        failed = replay(76, 1500, scan_ok=False)
+        self.assertEqual(failed['model'], 92)
+        self.assertIsNone(failed['address'])
+        self.assertIsNone(replay(68, 1500)['config_value'])
+        with self.assertRaises(ValueError):
+            replay(32, True)
+
+    def test_node9_forced_replay_can_arrive_after_new_vote(self):
+        replay = self.hal().replay_node9
+        trace = (('update', 600), ('enable', True), ('replay', None), ('update', 1200),
+                 ('deliver', 'update'), ('deliver', 'replay'))
+        state = replay(0, trace)
+        self.assertEqual(state['delivered'], [1200, 600])
+        self.assertTrue(state['last_differs'])
+        self.assertFalse(state['cross_thread_exclusion_verified'] or state['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(0, trace, serialized=True)
+        serial = replay(0, trace[:3]+trace[-1:]+trace[3:5], serialized=True)
+        self.assertEqual(serial['delivered'], [600, 1200])
+        self.assertFalse(serial['last_differs'])
+        reset = replay(600, (('enable', True), ('update', 600), ('reset', None)))
+        self.assertEqual((reset['current'], reset['pending']), (0, {}))
+
+    def test_qbg_default_survives_read_error_without_proving_scale(self):
+        replay = self.hal().replay_qbg_scale
+        failed = replay(status=512, prior_status=1)
+        self.assertEqual((failed['scale_tenths'], failed['merged_status']), (10, 513))
+        self.assertFalse(failed['read_succeeded'] or failed['release_allowed'])
+        for raw, scale in ((0, 10), (1, 20), (2, 25), (255, 10)):
+            state = replay(status=0, raw=raw)
+            self.assertTrue(state['read_succeeded'])
+            self.assertEqual(state['scale_tenths'], scale)
+            self.assertFalse(state['usb_shunt_verified'] or state['independent_protection_verified'])
+        with self.assertRaises(ValueError):
+            replay(status=1, raw=1)
+        with self.assertRaises(ValueError):
+            replay(status=0)
+
+    def test_adc_unlocked_notification_requires_list_on_return(self):
+        replay = self.hal().replay_adc_notify_detach
+        events = (('attach', 1), ('dispatch', 7), ('detach', 1))
+        for kind, released in [('request', 52), ('listener', 216)]:
+            state = replay(events, notification=kind, client_refs=1, device_refs=1,
+                           driver_refs=1, driver_active=True)
+            self.assertEqual((state['released_offset'], state['resume_offset']), (released, 216))
+            self.assertTrue(state['resume_requires_live_list'])
+            self.assertFalse(state['safe_to_destroy'] or state['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(events[::2], notification='listener', client_refs=1, device_refs=1,
+                   driver_refs=1, driver_active=True)
+
+    def test_spmi_secondary_last_match_does_not_replace_primary(self):
+        lookup = self.hal().replay_spmi_channels
+        channels = ((0x1071200, 1), (0x71200, 2), (0x81200, 1), (0x71200, 1))
+        second = (0x71200, 0x81200, 0x71300, 0x71200)
+        state = lookup(channels, sid=7, peripheral=18, owner=1, reserved=3, secondary=second)
+        self.assertEqual(state['secondary_hits'], {0: 3, 1: 3, 2: 1})
+        self.assertEqual(state['channel'], 0)
+        self.assertTrue(state['irq_enable_eligible'])
+        other = lookup(channels, sid=7, peripheral=18, owner=2, secondary=(0,)*1024 + second)
+        self.assertEqual(other['secondary_hits'][1], 3)
+        self.assertFalse(other['irq_enable_eligible'])
+        with self.assertRaises(ValueError):
+            lookup(channels, sid=7, peripheral=18, owner=1, secondary=(True,))
+
+    def test_spmi_irq_waits_only_for_original_low_byte(self):
+        replay = self.hal().replay_spmi_irq
+        args = dict(pending=0x103, clear_word=0x12ff, masks=(1, 4, 3, 0))
+        wait = replay(**args, polls=(3, 2, 6))
+        self.assertTrue(wait['waiting'])
+        self.assertEqual(wait['callbacks'], [])
+        state = replay(**args, polls=(3, 2, 0x104, 0))
+        self.assertEqual((state['clear_request'], state['polls']), (0x1203, 3))
+        self.assertEqual(state['callbacks'], [1, 3])
+        self.assertFalse(state['completion_clear_verified'] or state['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(**args, polls=(-1,))
+
+    def test_trap_registration_rejects_reused_handle_and_occupied_record(self):
+        register = self.hal().replay_qrd_registration
+        args = dict(handle=6, stored_handle=6, total=3, alternate_count=1, record_object=2,
+                    occupied=False, flags=5, ssr=1 << 19, primary=1, alternate=2,
+                    tag=0xffff0100, target=0x400)
+        def run(**changes):
+            return register(**{**args, **changes})
+        result = run()
+        self.assertEqual((result['record_offset'], result['slot']), (384, 0x400))
+        self.assertFalse(result['binding_verified'] or result['release_allowed'])
+        self.assertEqual(run(occupied=True)['registration_status'], 51)
+        self.assertIsNone(run(occupied=True)['slot'])
+        self.assertEqual(run(stored_handle=1030)['registration_status'], 4)
+        for handle in (4, 7, (1 << 27) | 6, (1 << 28) | 6):
+            self.assertEqual(run(handle=handle, stored_handle=handle)['registration_status'], 4)
+        alt = (1 << 28) | 5
+        self.assertEqual(run(handle=alt, stored_handle=alt)['record_offset'], 0)
+        self.assertIsNone(run(flags=1)['slot'])
+        self.assertIsNone(run(ssr=0)['slot'])
+        self.assertEqual(run(cleared=2)['slot'], 0)
+        with self.assertRaises(ValueError):
+            run(total=0)
+
+    def test_qrd_transfer_exclusion_ends_before_cache(self):
+        replay = self.hal().replay_qrd_mode_overlap
+        w0, w2 = ('write', 0, 0), ('write', 2, 0)
+        c0, c2 = ('cache', 0, None), ('cache', 2, None)
+        self.assertTrue(replay((w0, w2, c2, c0), exclusion='transfer')['cache_conflict'])
+        with self.assertRaises(ValueError):
+            replay((w0, w2, c2, c0), exclusion='through_cache')
+        serial = replay((w0, c0, w2, c2), exclusion='through_cache')
+        self.assertFalse(serial['cache_conflict'] or serial['hardware_state_verified'])
+        error = replay((w0, c0, ('write', 2, 512), c2), exclusion='through_cache')
+        self.assertIsNone(error['cache_conflict'])
+
+    def test_spmi_repeated_completion_across_chunks(self):
+        replay = self.hal().replay_spmi_chunks
+        done = (1, (1,), None)
+        blocked = (0, (), None)
+        result = replay((done, done, blocked))
+        self.assertEqual(result['copied'], 2)
+        self.assertTrue(result['results'][1]['unchanged_done'])
+        self.assertFalse(result['clear_verified'] or result['fresh_candidate'])
+        with self.assertRaises(ValueError):
+            replay((blocked, done))
+
+    def test_trap39_gates_and_exception_return_are_distinct(self):
+        replay = self.hal().replay_qrd_trap39
+        for flag, target, context, index, reason in (
+                (False, False, False, 9, 2), (True, False, False, 9, 3),
+                (True, True, False, 9, 1), (True, True, True, 9, 4),
+                (True, True, True, 8, None)):
+            state = replay(flag=flag, target=target, context=context, index=index)
+            self.assertEqual(state['fallback_reason'], reason)
+            self.assertEqual(state['next_path'], 0xfe000874 if reason else 0xfe002088)
+            self.assertFalse(state['normal_return_verified'] or state['cleanup_verified'])
+
+    def test_qrd_high_vote_split_boundaries_and_cached_modes(self):
+        replay = self.hal().replay_qrd_high_vote
+        args = dict(model=89, adjustment=10, partner_eligible=True, partner_cached=False, primary_cached=False)
+        for state, boundary in ((6, 1500), (7, 1500), (8, 1200)):
+            before = replay(state, boundary-1, **dict(args, partner_cached=True))
+            self.assertEqual(before['calls'], [('mode', 3), ('primary', boundary+9), ('mode', 0)])
+            result = replay(state, boundary+1, **args)
+            target = boundary//2 + 10
+            self.assertEqual(result['calls'], [('partner', target), ('mode', 1),
+                                               ('primary', target), ('mode', 0)])
+            self.assertEqual(result['primary_descriptor'], (0x2369 if state == 6 else 0x2651, target//50))
+            self.assertFalse(result['hardware_limit_verified'] or result['independent_protection_verified'])
+        reduced = replay(7, 1500, **args, reduce_seven=True)
+        self.assertEqual(reduced['calls'][0], ('partner', 685))
+        with self.assertRaises(ValueError):
+            replay(6, 999, **args)
+
+    def test_qrd_primary_byte_narrows_before_clamping(self):
+        replay = self.hal().replay_qrd_high_vote
+        for value, expected in ((5050, 100), (12800, 0), (12850, 1)):
+            result = replay(6, value, model=53, adjustment=0, partner_eligible=False,
+                            primary_cached=True, partner_cached=False)
+            self.assertEqual(result['calls'], [('primary', value)])
+            self.assertEqual(result['primary_descriptor'], (0x2669, expected))
+
+    def test_qrd_setting_is_not_mode_two_feedback(self):
+        replay = self.hal().replay_qrd_setting
+        for state, model, expected in ((6, 89, 0x2369), (6, 57, 0x2669), (7, 89, 0x2651), (8, 53, 0x2651)):
+            result = replay(state, model, status=0, raw=100)
+            self.assertEqual((result['address'], result['setting']), (expected, 5000))
+            self.assertFalse(result['mode_two_verified'] or result['independent_protection_verified'])
+        self.assertEqual(replay(6, 53, status=0, raw=101)['status'], 514)
+        self.assertIsNone(replay(6, 53, status=512, raw=None)['setting'])
+        with self.assertRaises(ValueError):
+            replay(7, 84, status=0, raw=1)
+
+    def test_adc_created_events_and_threshold_reentry(self):
+        replay = self.hal().replay_adc_event
+        worker = replay('worker')
+        self.assertEqual(worker['flags'], 16)
+        self.assertIsNone(worker['callback'])
+        for flags, reentry in ((None, True), (16, False), (32, True), (48, True)):
+            alert = replay('threshold', listener_flags=flags)
+            self.assertEqual((alert['flags'], alert['callback'], alert['forwarded_bytes']),
+                             (32, 0x1b280, 16))
+            self.assertEqual(alert['listener_may_reenter'], reentry)
+            self.assertFalse(alert['sample_verified'])
+        with self.assertRaises(ValueError):
+            replay('worker', listener_flags=32)
+
+    def test_spmi_status_precedence_and_last_poll(self):
+        replay = self.hal().replay_spmi_poll
+        for status, code in ((1, 0), (3, 5), (5, 6), (7, 5), (15, 7), (8, 7)):
+            result = replay((0,)*399 + (status,))
+            self.assertEqual(result['status_code'], code)
+            self.assertEqual(result['data_copy_path'], code == 0)
+            self.assertFalse(result['fresh_candidate'] or result['exhausted'])
+        for bit, code in ((True, 2), (False, 8)):
+            self.assertEqual(replay((2,), fallback_bit=bit)['status_code'], code)
+            result = replay((0,)*400, fallback_bit=bit)
+            self.assertTrue(result['exhausted'])
+            self.assertEqual(result['status_code'], code)
+        for invalid in ((0,), (0,)*401, (1, 1), (True,), (2,)):
+            with self.assertRaises(ValueError):
+                replay(invalid)
+
+    def test_qrd_error_callback_can_interrupt_cleanup(self):
+        replay = self.hal().replay_qrd_error
+        for operation, arg in (('read', 0), ('write', 1)):
+            result = replay(operation, registered=True, callback_returned=False)
+            self.assertEqual((result['callback_argument'], result['trap']), (arg, 39))
+            self.assertIsNone(result['transfer_status'])
+            self.assertFalse(result['normal_return_verified'])
+            self.assertFalse(result['cleanup_path'] or result['merge_reached'])
+            self.assertEqual(replay(operation, registered=False)['transfer_status'], 512)
+        with self.assertRaises(ValueError):
+            replay('read', registered=True)
+
+    def test_vote_signal_coalesces_without_proving_execution(self):
+        replay = self.hal().replay_usb_vote
+        args = dict(external=False, copy_ok=True, pending=0x102, state=6, previous=50,
+                    first_child=0xffffffff, hook=True)
+        for state, handler in ((6, 0x1b3628), (7, 0x1b7464), (8, 0x1bbf8c)):
+            result = replay(100, **dict(args, state=state))
+            self.assertEqual((result['pending'], result['event_handler']), (0x102, handler))
+            self.assertTrue(result['coalesced'] and result['hook_attempted'])
+            self.assertFalse(result['hardware_limit_verified'] or result['shunt_verified'])
+        self.assertFalse(replay(50, **args)['recompute_attempted'])
+        self.assertFalse(replay(100, **dict(args, first_child=0))['recompute_attempted'])
+        failed = replay(100, **dict(args, copy_ok=False, pending=0))
+        self.assertEqual((failed['pending'], failed['callback_status']), (256, 0))
+        self.assertIsNone(failed['recompute_attempted'])
+        external = replay(100, **dict(args, external=True, pending=0))
+        self.assertEqual(external['pending'], 0)
+        self.assertIsNone(external['event_handler'])
+
+    def test_vote_minimum_and_unchanged_parent_stop_propagation(self):
+        replay = self.hal().replay_vote_parent
+        children = ((False, 1, None), (True, 300, None), (True, 501, 50))
+        result = replay(300, children, enabled=True, hook=True)
+        self.assertEqual(result['minimum'], 250)
+        self.assertTrue(result['hook_attempted'] and result['propagate'])
+        unchanged = replay(250, children, enabled=True, hook=True)
+        self.assertFalse(unchanged['hook_attempted'] or unchanged['propagate'])
+        disabled = replay(0, ((True, -501, 50),), enabled=False, hook=True)
+        self.assertEqual(disabled['minimum'], -250)
+        self.assertTrue(disabled['hook_attempted'])
+        self.assertFalse(disabled['propagate'] or disabled['hardware_limit_verified'])
+        self.assertEqual(replay(0, ((False, 1, None),), enabled=True, hook=False)['minimum'], 0x7fffffff)
+
+    def test_adc_inline_callback_keeps_slot_but_not_conversion_lock(self):
+        replay = self.hal().replay_adc_queue
+        prefix = (('enqueue', 1), ('start', 1), ('finish', 1), ('callback', 1))
+        nested = prefix + (('enqueue', 2), ('direct', 3))
+        state = replay(nested)
+        self.assertEqual((state['active'], state['callback'], state['owner']), (1, 1, 3))
+        self.assertEqual(state['waiting'], [2])
+        state = replay(nested + (('finish', 3), ('notify', 1), ('start', 2)))
+        self.assertEqual(state['owner'], 2)
+        self.assertIsNone(state['callback'])
+        for event in (('callback', 1), ('notify', 2), ('start', 2)):
+            with self.assertRaises(ValueError):
+                replay(prefix + (event,))
+
+    def test_adc_timeout_quarantines_inline_reentry(self):
+        replay = self.hal().replay_adc_queue
+        state = replay((('enqueue', 1), ('start', 1), ('timeout', 1), ('callback', 1),
+                        ('direct', 2), ('enqueue', 3), ('notify', 1)))
+        self.assertEqual(state['trace'][-4:], ['callback_quarantined', 'quarantined',
+                                              'quarantined', 'discarded'])
+        self.assertFalse(state['release_allowed'])
+
+    def test_adc_retry_bounds_and_late_success(self):
+        replay = self.hal().replay_adc_register
+        for enabled, limit in ((True, 2), (False, 1)):
+            errors = (1,)*(limit*4)
+            result = replay(errors, retry_enabled=enabled, prior_timeout=False)
+            self.assertEqual(result['attempts'], [limit]*4)
+            self.assertFalse(result['read_ok'])
+            result = replay(errors[:-1] + (0x100,), retry_enabled=enabled, prior_timeout=True)
+            self.assertTrue(result['read_ok'] and result['quarantine_required'])
+            self.assertFalse(result['late_completion_excluded'] or result['fresh_candidate'])
+            for invalid in (errors[:-1], errors + (0,), (0, 1), (False,), ()):
+                with self.assertRaises(ValueError):
+                    replay(invalid, retry_enabled=enabled, prior_timeout=False)
+
+    def test_qrd_type_one_write_can_hide_read_error(self):
+        replay = self.hal().replay_qrd_masks
+        result = replay(1, False, ((None, 512, 0), (0x80, 0, 0), (None, 2, 0), (0xff, 0, 0)))
+        self.assertEqual(result['attempts'], [(0x2c5d, 1), (0x2ccf, 130), (0x2ca9, 0), (0x2c60, 247)])
+        self.assertEqual((result['status_bits'], result['read_error_bits']), (0, 514))
+        self.assertFalse(result['hardware_state_verified'] or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(1, True, ((None, 512, None),)*4)
+
+    def test_gauge_cleanup_pointer_clear_and_ready_reset_are_distinct(self):
+        replay = self.hal().replay_gauge_cleanup
+        for pointer, requested in ((0x60332ed8, False), (0x60332ed9, True),
+                                   (0x603d3ed7, True), (0x603d3ed8, False)):
+            state = replay(pointer, ready=True, transport_status=512)
+            self.assertEqual(state['free_requested'], requested)
+            self.assertTrue(state['pointer_cleared'] and state['ready_after'])
+            self.assertEqual(state['reset_calls'], 0)
+        state = replay(0x60333000, ready=True, transport_status=0)
+        self.assertEqual(state['reset_calls'], 2)
+        self.assertFalse(state['ready_after'] or state['allocator_success_verified'])
+        state = replay(0x60333000, ready=False, transport_status=None)
+        self.assertFalse(state['free_requested'] or state['pointer_cleared'])
+        with self.assertRaises(ValueError):
+            replay(0x60333000, ready=False, transport_status=0)
+
+    def test_adc_queue_lock_and_notification_are_separate(self):
+        replay = self.hal().replay_adc_queue
+        events = (('enqueue', 1), ('start', 1), ('direct', 2), ('enqueue', 3),
+                  ('finish', 1), ('direct', 2), ('notify', 1), ('start', 3),
+                  ('finish', 2), ('start', 3))
+        result = replay(events)
+        self.assertEqual(result['trace'].count('busy'), 2)
+        self.assertEqual((result['owner'], result['active']), (3, 3))
+        for tail in (('notify', 3), ('finish', 2), ('enqueue', 1)):
+            with self.assertRaises(ValueError):
+                replay(events + (tail,))
+
+    def test_adc_request_pool_includes_completed_unnotified_slot(self):
+        replay = self.hal().replay_adc_queue
+        full = tuple(('enqueue', i) for i in range(10)) + (('start', 0), ('finish', 0))
+        result = replay(full + (('enqueue', 10), ('notify', 0), ('enqueue', 10)))
+        self.assertEqual(result['trace'][-3:], ['pool_full', 'notify', 'enqueue'])
+        self.assertEqual(result['waiting'], list(range(2, 11)))
+
+    def test_adc_timeout_dumps_do_not_restore_or_release(self):
+        hal = self.hal()
+        devices = ((False, 0, None), (True, 28, 14)) + ((False, 0, None),)*3
+        for failure, passes in (('timeout', 2), ('completion', 1)):
+            result = hal.replay_adc_conversion(46, devices, fail_at=failure)
+            self.assertEqual(result['diagnostic_passes'], passes)
+            self.assertEqual(len(result['writes']), 3)
+            self.assertFalse(result['read_attempted'] or result['restoration_verified'])
+        schedule = (('enqueue', 0), ('start', 0), ('enqueue', 1), ('timeout', 0),
+                    ('notify', 0), ('start', 1), ('direct', 2))
+        result = hal.replay_adc_queue(schedule)
+        self.assertEqual(result['trace'][-3:], ['discarded', 'quarantined', 'quarantined'])
+        self.assertTrue(result['quarantined'])
+        self.assertIsNone(result['owner'])
+        with self.assertRaises(ValueError):
+            hal.replay_adc_queue(schedule + (('notify', 0),))
+
+    def test_adc_dump_restarts_after_exhausted_register(self):
+        replay = self.hal().replay_adc_timeout_dumps
+        result = replay(((0, 4) + (0,)*22, (3,)*24))
+        first, second = result['outer_reads']
+        self.assertEqual(first, [0x45] + [0x46]*4)
+        self.assertEqual(len(second), 96)
+        self.assertEqual(second[:4], [0x45]*4)
+        self.assertIn(0x5c, second)
+        self.assertEqual(second[-1], 0xe5)
+        self.assertFalse(result['fresh_candidate'] or result['idle_verified'])
+        with self.assertRaises(ValueError):
+            replay(((0,)*24, (5,)*24))
+
+    def test_qrd_masks_preserve_other_bits_but_do_not_restore(self):
+        replay = self.hal().replay_qrd_masks
+        for transport in (0, 2):
+            before = replay(transport, False, ((0xa0, 0, 0),) * 4)
+            self.assertEqual(before['attempts'], [(0x2c5d, 161), (0x2ccf, 162),
+                                                  (0x2ca9, 160), (0x2c60, 160)])
+            after = replay(transport, True, ((None, 2, None), (0, 0, 4), (2, 0, 0), (0, 0, 0)))
+            self.assertEqual(after['attempts'], [(0x2c5d, None), (0x2ccf, 2), (0x2ca9, 3), (0x2c60, 8)])
+            self.assertEqual(after['status_bits'], 6)
+            self.assertFalse(after['restoration_verified'] or after['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(3, False, ((0, 0, 0),) * 4)
+        with self.assertRaises(ValueError):
+            replay(0, False, ((0, 1, 0),) * 4)
+
+    def test_gauge_extended_operands_reject_unexpected_segment(self):
+        from ota_policy import check_gauge_extenders
+        for pair in ('e24a030682c78049', '4d55000610c0423c'):
+            with self.assertRaises(ValueError):
+                check_gauge_extenders(18, bytes.fromhex(pair))
+        with self.assertRaises(ValueError):
+            check_gauge_extenders(17, b'')
+
+    def test_adc_partial_configuration_never_proves_restoration(self):
+        replay = self.hal().replay_adc_conversion
+        absent = (False, 0, None)
+        devices = (absent, (True, 28, 14), absent, absent, absent)
+        sequence = [(0x4f, 3), (0x52, 5), (0xe5, 1), (0x4b, 1), (0x50, 1), (0xe5, 1)]
+        for stage, count in (('ready', 0), ('setup', 1), ('channel', 2), ('trigger', 3),
+                             ('completion', 3), ('read', 6)):
+            result = replay(46, devices, fail_at=stage)
+            self.assertEqual(result['writes'], sequence[:count])
+            self.assertEqual(result['read_attempted'], stage == 'read')
+            self.assertIsNone(result['candidate_ma'])
+            self.assertFalse(result['release_allowed'] or result['read_only_verified']
+                             or result['restoration_verified'])
+        self.assertEqual(replay(55, devices, raw=10)['writes'], [])
+        with self.assertRaises(ValueError):
+            replay(46, devices, raw=1, fail_at='read')
+
+    def test_adc_ignored_post_error_quarantines_read(self):
+        replay = self.hal().replay_adc_conversion
+        devices = ((False, 0, None), (True, 28, 14)) + ((False, 0, None),)*3
+        for count, stage in enumerate(('post_ready', 'post_mask', 'post_zero', 'post_trigger'), 3):
+            result = replay(46, devices, raw=14450, fail_at=stage)
+            self.assertEqual(len(result['writes']), count)
+            self.assertTrue(result['read_attempted'])
+            self.assertEqual(result['outcome'], stage + '_failed')
+            self.assertIsNone(result['candidate_ma'])
+            self.assertFalse(result['restoration_verified'] or result['release_allowed'])
+
+    def test_adc_reserved_code_and_signed_conversion(self):
+        replay = self.hal().replay_adc_conversion
+        devices = ((False, 0, None), (True, 28, 14)) + ((False, 0, None),)*3
+        for raw, ma in ((None, None), (0x8000, None), (0x7fff, None), (0xffff, 0), (14450, 2931)):
+            result = replay(46, devices, raw=raw)
+            self.assertEqual(result['candidate_ma'], ma)
+            self.assertFalse(result['calibrated'] or result['independent_protection_verified'])
+        self.assertEqual(replay(46, devices, raw=0x8000)['outcome'], 'invalid_code')
+
+    def test_adc_physical_result_translation(self):
+        replay = self.hal().replay_adc_result
+        for physical, expected in enumerate((1, 0, 0, 2, 3, 4, 0)):
+            result = replay(physical, read_ok=True)
+            self.assertEqual(result['result'], expected)
+            self.assertEqual(result['fresh_candidate'], physical == 0)
+            self.assertEqual(result['output_copied'], physical in (0, 5))
+            self.assertFalse(replay(physical, read_ok=False)['output_copied'])
+
+    def test_gauge_literal_scan_includes_unaligned_pointers(self):
+        from ota_policy import check_gauge_literals
+        for address in (0x6032b8b8, 0x6032b8bc, 0x60055350):
+            raw = struct.pack('<I', address)
+            check_gauge_literals(raw[:2])
+            check_gauge_literals(raw[2:])
+            with self.assertRaises(ValueError):
+                check_gauge_literals(b'X' + raw + b'Y')
+
+    def test_remote_platform_is_static_evidence_only(self):
+        hal = self.hal()
+        for key, bad in [('model', 'other'), ('platform_id', 8), ('ovp_fet_cfg', 0),
+                         ('trace_resis_setting', 5), ('live_selection_verified', True)]:
+            data = record('odm')
+            data['remote_current']['adsp_platform'][key] = bad
+            with self.assertRaisesRegex(ValueError, 'ADSP current'):
+                hal.review_odm(data)
+
+    def test_smb_selection_needs_runtime_inputs_and_final_success(self):
+        replay = self.hal().replay_smb_selection
+        for platform in (1, 8, 21, 34):
+            ok = replay(platform, 0, 1, 0, 75, final_status=0)
+            self.assertEqual(ok['candidate_family'], 'smb150x')
+            self.assertTrue(ok['candidate_latch_reader'])
+            self.assertFalse(ok['live_selection_verified'] or ok['release_allowed'])
+        failed = replay(8, 0, 1, 0, 75, final_status=513)
+        self.assertTrue(failed['ready_before_final'])
+        self.assertFalse(failed['candidate_latch_reader'])
+        self.assertEqual(replay(8, 0, 0, 0, 75, final_status=0)['candidate_family'], 'smb139x')
+        for args in [(4, 0, 1, 0, 75), (8, 1, 1, 0, 75), (8, 0, 1, 1, 75), (8, 0, 1, 0, 74)]:
+            self.assertFalse(replay(*args, final_status=0)['candidate_latch_reader'])
+
+    def test_smb_ack_does_not_establish_latch_clear(self):
+        replay = self.hal().replay_smb_irq
+        for ack in (0, 513):
+            for event in (0, 514):
+                for sample, bit in [(None, None), (0, False), (4, True)]:
+                    result = replay(ack, event, observed_after=sample)
+                    self.assertEqual((result['ack_argument'], result['mask']), (0x3014, 4))
+                    self.assertEqual((result['event_attempted'], result['callback_status']), (15, 0))
+                    self.assertIs(result['subsequent_bit'], bit)
+                    self.assertFalse(result['latch_clear_verified'] or result['input_cutoff_verified']
+                                     or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(False, 0)
+
+    def test_smb_query_side_effect_is_independent_of_latch_bit(self):
+        replay = self.hal().replay_smb_query
+        for raw in range(256):
+            result = replay(raw)
+            self.assertEqual(result['ocp_bit'], bool(raw & 4))
+            self.assertEqual(result['auxiliary_writes_possible'], bool(raw & 2))
+            self.assertFalse(result['latch_clear_verified'] or result['read_only_verified'] or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(256)
+
+    def test_aicl_encoding_clamps_and_rounds_down(self):
+        hal = self.hal()
+        values = [hal.replay_aicl_threshold(code, 0)['threshold_mv'] for code in range(64)]
+        for mv in range(4000, 19301):
+            code = hal.encode_aicl(mv)
+            self.assertLessEqual(values[code], max(mv, 4100))
+            if code < 63:
+                self.assertGreater(values[code+1], mv)
+        for code, mv in enumerate(values):
+            self.assertEqual(hal.encode_aicl(mv), code)
+        for invalid in (True, 1 << 31, -2147483649):
+            with self.assertRaises(ValueError):
+                hal.encode_aicl(invalid)
+
+    def test_qc_order_limits_and_failed_updates(self):
+        replay = self.hal().replay_qc_update
+        for partner, cap, step in [(12, 35, 200), (11, 350, 20)]:
+            for command, count in [(16, 0), (32, cap)]:
+                failed = replay(partner, command, count)
+                self.assertEqual((failed['status'], failed['operations']), (512, []))
+            up = replay(partner, 32, 0)
+            self.assertEqual(up['requested_mv'], 4400+step)
+            self.assertEqual(up['operations'], ['command', 'threshold'])
+            down = replay(partner, 16, 1)
+            self.assertEqual(down['candidate_mv'], 4400)
+            self.assertEqual(down['operations'], ['threshold', 'command'])
+            for command in (16, 32):
+                failed = replay(partner, command, 1, command_status=1, threshold_status=512)
+                self.assertEqual((failed['status'], len(failed['operations'])), (513, 2))
+                self.assertIsNone(failed['candidate_mv'])
+                self.assertFalse(failed['hardware_feedback_verified'] or failed['release_allowed'])
+
+    def test_failed_gauge_object_suppresses_retry_and_sample(self):
+        replay = self.hal().replay_gauge_sampling
+        failed = replay(['init_error', 'sample', 'deinit', 'init', 'sample'])
+        self.assertEqual(failed['outcomes'], ['error_returned_zero', 'zero_without_read', 'cleanup_skipped',
+                                              'already_allocated', 'zero_without_read'])
+        self.assertTrue(failed['allocated'])
+        self.assertFalse(failed['ready'] or failed['sample_verified'] or failed['release_allowed'])
+        normal = replay(['init', 'sample', 'deinit', 'sample'])
+        self.assertEqual(normal['outcomes'], ['initialized', 'attempt_read', 'released', 'zero_without_read'])
+        self.assertFalse(normal['allocated'])
+        with self.assertRaises(ValueError):
+            replay(['init', 'init_error'])
+
+    def test_glink_remove_does_not_drain_client_queue(self):
+        replay = self.hal().replay_glink_reconnect
+        for remove in (True, False):
+            result = replay(3, 2, native_remove=remove)
+            self.assertEqual(result['native_remaining'], 0 if remove else 3)
+            self.assertEqual(result['client_quarantined'], 2)
+            self.assertFalse(result['reuse_drain_verified'] or result['producer_quiescence_verified']
+                             or result['release_allowed'])
+        self.assertEqual(replay(0, 0, native_remove=True)['native_steps'],
+                         ['disable_irq', 'cancel_work_sync', 'free_deferred', 'remove_children',
+                          'destroy_idrs', 'flush_worker', 'stop_thread'])
+        with self.assertRaises(ValueError):
+            replay(-1, 0, native_remove=True)
+
+    def test_aicl_voltage_segments_and_invalid_samples(self):
+        replay = self.hal().replay_aicl_threshold
+        expected = [*range(4100, 4800, 100), *range(4800, 12800, 200), *range(12800, 19600, 400)]
+        for raw in range(256):
+            result = replay(raw, 0)
+            self.assertEqual(result['threshold_mv'], expected[raw] if raw < 64 else None)
+            self.assertEqual(result['status'], 0 if raw < 64 else 514)
+            self.assertIsNone(result['measured_mv'])
+            self.assertIsNone(result['input_limit_ma'])
+            self.assertFalse(result['release_allowed'] or result['input_cutoff_verified'])
+            self.assertIsNone(replay(raw, 513)['threshold_mv'])
+        for raw in (-1, 256, True):
+            with self.assertRaises(ValueError):
+                replay(raw, 0)
+
+    def test_uv_write_failure_and_early_return(self):
+        replay = self.hal().replay_usb_fault
+        for nibble in range(16):
+            for mode in (10, 11):
+                result = replay(14, mode, 0xa0 | nibble)
+                eligible = mode == 11 and nibble in (2, 4)
+                expected = [(0x294c, 64 if nibble == 4 else 0), (0x2945, 1)] if eligible else []
+                self.assertEqual(result['write_arguments'], expected)
+                self.assertEqual(result['threshold_requested'], mode != 11 or eligible)
+                self.assertEqual(result['overvoltage_checked'], mode != 11 or eligible)
+                self.assertFalse(result['input_cutoff_verified'] or result['release_allowed'])
+        self.assertEqual(replay(4, 11, 4, first_write_status=513)['write_arguments'][-1], (0x2945, 1))
+        self.assertIsNone(replay(14, 11, 4, read_status=513)['write_arguments'])
+        self.assertEqual(replay(10, 11, 2)['write_arguments'], [])
+        with self.assertRaises(ValueError):
+            replay(4, 11, 1, first_write_status=1)
+
+    def test_smb_latch_needs_subtype_slot_and_all_reads(self):
+        replay = self.hal().replay_smb_latch
+        for raw in (0, 4, 8, 255):
+            ok = replay(75, raw, (0,)*4, slot_present=True)
+            self.assertEqual(ok['candidate_latch'], bool(raw & 4))
+            self.assertFalse(any(ok[key] for key in ('release_allowed', 'independent_protection_verified',
+                             'hardware_feedback_verified', 'shunt_verified', 'device_present_verified')))
+        for i in range(4):
+            errors = tuple(int(j == i) for j in range(4))
+            self.assertIsNone(replay(75, 4, errors, slot_present=True)['candidate_latch'])
+        for subtype, slot in [(74, True), (75, False)]:
+            self.assertIsNone(replay(subtype, 4, (0,)*4, slot_present=slot)['candidate_latch'])
+
+    def test_outer_success_does_not_confirm_gauge_initialization(self):
+        replay = self.hal().replay_gauge_status
+        for caller in ('property38', 'stub'):
+            for gate, status in [(False, None), (True, 0), (True, 513)]:
+                result = replay(caller, 0, status, gate=gate)
+                self.assertEqual(result['outer_status'], 0)
+                self.assertEqual(result['stub_status'], (status or 0) if caller == 'stub' else None)
+                self.assertFalse(result['gauge_verified'] or result['release_allowed'] or result['outer_checked_init'])
+            with self.assertRaises(ValueError):
+                replay(caller, 0, 0, gate=False)
+
+    def test_glink_identifier_wrap_and_peer_reuse(self):
+        replay = self.hal().replay_glink_id_reuse
+        first = replay(65535, set(), 9, old_local=1, old_remote=9)
+        self.assertEqual(first['next_cursor'], 65536)
+        self.assertFalse(first['late_ack_matches_new'])
+        self.assertTrue(first['late_close_matches_new'])
+        wrapped = replay(first['next_cursor'], {1}, 8, old_local=2, old_remote=9)
+        self.assertEqual(wrapped['local_id'], 2)
+        self.assertTrue(wrapped['late_ack_matches_new'])
+        self.assertFalse(wrapped['late_close_matches_new'] or wrapped['generation_verified'] or wrapped['release_allowed'])
+        busy = replay(3, set(), 9, old_local=1, old_remote=9, peer_busy=True)
+        self.assertIsNone(busy['remote_id'])
+        self.assertFalse(busy['late_close_matches_new'])
+        full = replay(3, set(range(1, 65536)), 9, old_local=1, old_remote=2)
+        self.assertIsNone(full['local_id'])
+        self.assertEqual(full['next_cursor'], 3)
+        with self.assertRaises(ValueError):
+            replay(1, {0}, 9, old_local=1, old_remote=2)
+
+    def test_pmic_identity_requires_both_static_nodes_and_no_live_claim(self):
+        protection = self.trees['topology']['protection']
+        protection['pmic_nodes'].reverse()
+        with self.assertRaisesRegex(ValueError, 'PMIC identity'):
+            self.hal()
+        protection['pmic_nodes'].reverse()
+        protection['remote_model_verified'] = True
+        with self.assertRaisesRegex(ValueError, 'PMIC identity'):
+            self.hal()
+
+    def test_distinct_pmic_scan_indices(self):
+        replay = self.hal().replay_pmic_scan
+        sid0 = bytes(5)+bytes([74, 0])
+        sid7 = bytes(5)+bytes([76, 1])
+        result = replay({0: sid0, 7: sid7})
+        self.assertEqual((result['scale_argument'], result['icl_argument']), (0x86bf, 0x2952))
+        self.assertFalse(result['live_binding_verified'] or result['shunt_verified'] or result['release_allowed'])
+        self.assertIsNone(replay({0: sid7})['icl_argument'])
+        self.assertIsNone(replay({7: sid7})['scale_argument'])
+        for bad in ({0: sid0, 1: sid7}, {7: bytes(7)}, {7: None}, {14: sid0}, {7: sid7[:6]+b'\xff'}):
+            with self.assertRaises(ValueError):
+                replay(bad)
+
+    def test_collapse_callback_aliases_and_failed_setter(self):
+        replay = self.hal().replay_collapse_cache
+        for mask in (2, 4, 8):
+            fault = [('irq', mask, False)]
+            self.assertTrue(replay('qbg', fault)['cached'])
+            for sentinel in (-1, 0):
+                self.assertTrue(replay('qbg', fault+[('pd', sentinel, True)])['cached'])
+            for path, arg in [('usb', 2500), ('pd', 2000)]:
+                result = replay('qbg', fault+[(path, 2500, False)])
+                self.assertEqual(result['icl_attempts'], [(arg, False)])
+                self.assertFalse(result['cached'] or result['input_cutoff_verified'] or result['release_allowed'])
+                self.assertIsNone(result['voltage_recovered'])
+        with self.assertRaises(ValueError):
+            replay('external', [('irq', 4, True)])
+        self.assertTrue(replay('external', [('pd', 100, True), ('irq', 2, True)])['cached'])
+        self.assertIsNone(replay('external', [])['cached'])
+
+    def test_gauge_failure_and_unknown_id_fallback(self):
+        replay = self.hal().replay_gauge_detection
+        self.assertIsNone(replay(22825, 513, [])['table_register'])
+        for attempts in ([None], [0], [123]*5, [123, None, None, None, None]):
+            result = replay(22877, 0, attempts)
+            self.assertEqual(result['saved_status'], 0)
+            self.assertEqual(result['table_register'], 0x14)
+            self.assertIsNone(result['candidate_register'])
+            self.assertFalse(result['active_gauge_verified'] or result['release_allowed'])
+        final = replay(22825, 0, [123]*4+[0xa5ff])
+        self.assertEqual((final['retries'], final['candidate_register']), (4, 12))
+        for invalid in ([0, 123], [123], [123]*6, [0x421, None], [], [True]):
+            with self.assertRaises(ValueError):
+                replay(22825, 0, invalid)
+
+    def test_glink_close_ids_are_independent(self):
+        replay = self.hal().replay_endpoint_close
+        close = replay(['close_tx_error'])
+        self.assertEqual(close['actions'], ['cancel_work_sync', 'unregister_rpmsg', 'ack_failed',
+                                            'remove_remote', 'put_remote'])
+        self.assertTrue(close['local_mapped'])
+        self.assertFalse(close['remote_mapped'])
+        self.assertEqual(replay(['close_ack'])['actions'],
+                         ['wake', 'remove_local', 'clear_280', 'clear_393', 'put_local'])
+        for order in (['close', 'close_ack'], ['close_ack', 'close']):
+            done = replay(order*2, rpmsg_present=False)
+            self.assertNotIn('unregister_rpmsg', done['actions'])
+            self.assertEqual(done['actions'].count('put_local'), 1)
+            self.assertEqual(done['actions'].count('put_remote'), 1)
+            self.assertFalse(any(done[key] for key in ('remote_mapped', 'local_mapped',
+                                                        'callbacks_drained', 'release_allowed')))
+        with self.assertRaises(ValueError):
+            replay(['reset'])
+
+    def test_early_retirement_queues_before_reader_exit(self):
+        replay = self.hal().replay_probe_retirement
+        events = ['enable_retirement', 'rcu_callback']
+        queued = replay('early', events)
+        self.assertEqual(queued['array_state'], 'srcu')
+        self.assertTrue(queued['srcu_reader_running'])
+        with self.assertRaises(ValueError):
+            replay('early', events+['srcu_callback'])
+        done = replay('early', events+['reader_return', 'srcu_callback'])
+        self.assertEqual(done['array_state'], 'freed')
+        self.assertFalse(done['release_allowed'])
+        for path in ('stub', 'replacement'):
+            with self.assertRaises(ValueError):
+                replay(path, ['enable_retirement'])
+
+    def test_project_mapping_rejects_swapped_overlays(self):
+        boards = self.trees['candidates']
+        boards['board3.dtbo'], boards['board23.dtbo'] = boards['board23.dtbo'], boards['board3.dtbo']
+        with self.assertRaisesRegex(ValueError, 'project mapping'):
+            self.hal()
+
+    def test_project_does_not_select_a_gauge_register_alone(self):
+        replay = self.hal().replay_gauge_register
+        for project in (22825, 22877):
+            for identifier, expected in [(0x421, 16), (0x602, 20), (0xa5ff, 12), (0xffa5, 12), (0, None)]:
+                result = replay(project, identifier)
+                self.assertEqual(result['candidate_register'], expected)
+                self.assertFalse(result['active_gauge_verified'] or result['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(22851, 0x421)
+
+    def test_sdam_scan_index_and_model(self):
+        replay = self.hal().replay_sdam_device
+        for index, model, base, argument in [(0, 47, 0, None), (7, 74, 7, 0x86bf),
+                (10, 76, 10, 0x86bf), (11, 76, None, None), (7, 71, None, None)]:
+            result = replay(index, bytes(5)+bytes([model, 0]))
+            self.assertEqual((result['base_slave'], result['scale_argument']), (base, argument))
+            self.assertEqual(result['slave_count'], 2)
+            self.assertFalse(result['physical_shunt_verified'] or result['input_verified'] or result['release_allowed'])
+        self.assertEqual(replay(7, bytes(5)+bytes([76, 1]))['slave_count'], 1)
+        for index, data in [(14, bytes(7)), (0, bytes(6)), (True, bytes(7))]:
+            with self.assertRaises(ValueError):
+                replay(index, data)
+
+    def test_usb_and_sdam_share_only_one_candidate_model(self):
+        replay = self.hal().replay_sdam_device
+        shared = []
+        for model in range(256):
+            device = replay(7, bytes(5)+bytes([model, 1]))
+            if device['icl_argument'] and device['scale_argument']:
+                shared.append(model)
+            if model in (60, 68):
+                self.assertIsNone(device['icl_argument'])
+        self.assertEqual(shared, [76])
+        self.assertEqual(replay(7, bytes(5)+bytes([76, 2]))['icl_argument'], 0x2952)
+        self.assertEqual(replay(7, bytes(5)+bytes([46, 2]))['icl_argument'], 0x1370)
+
+    def test_config_read_and_cached_collapse_cannot_confirm_shutdown(self):
+        replay = self.hal().replay_icl_config
+        for address, expected in [(0x1370, 50), (0x2952, 6450)]:
+            for ok in (True, False):
+                for cached in (True, False):
+                    result = replay(address, 129, read_ok=ok, collapse_cached=cached)
+                    self.assertEqual(result['config_value'], expected if ok else None)
+                    self.assertIsNone(result['effective_limit_ma'])
+                    self.assertFalse(result['release_allowed'] or result['hardware_feedback_verified']
+                                     or result['independent_protection_verified'])
+        with self.assertRaises(ValueError):
+            replay(0x86bf, 1, read_ok=True, collapse_cached=False)
+
+    def test_late_completion_after_reset(self):
+        replay = self.hal().replay_endpoint_reset
+        for matched in (True, False):
+            waits = [280] if matched else [280, 312]
+            result = replay(matched=matched, notifications=[(280, 'old'), (280, 'new'), (312, 'new')], queued=True)
+            self.assertEqual(result['cleared'], waits)
+            self.assertEqual(result['stale_waits'], [280])
+            self.assertTrue(result['callback_installed'])
+            self.assertFalse(result['release_allowed'] or result['live_generation_verified'])
+            self.assertFalse(replay(matched=matched, notifications=[(312, 'old')], queued=False)['callback_installed'])
+        self.assertFalse(replay(matched=False, notifications=[(280, 'new')], queued=False)['callback_installed'])
+        with self.assertRaises(ValueError):
+            replay(matched=True, notifications=[(393, 'new')], queued=False)
+
+    def test_probe_retirement_requires_both_callbacks(self):
+        replay = self.hal().replay_probe_retirement
+        for path, state in [('early', 'held'), ('stub', 'in_place'), ('replacement', 'rcu')]:
+            result = replay(path, [])
+            self.assertEqual(result['array_state'], state)
+            self.assertTrue(result['srcu_reader_running'])
+            self.assertFalse(result['release_allowed'] or result['all_callbacks_drained'])
+        for path, events in [('stub', ['rcu_callback']), ('early', ['rcu_callback']),
+                             ('replacement', ['reader_return', 'srcu_callback']),
+                             ('replacement', ['rcu_callback', 'srcu_callback'])]:
+            with self.assertRaises(ValueError):
+                replay(path, events)
+        done = replay('replacement', ['rcu_callback', 'reader_return', 'srcu_callback'])
+        self.assertEqual(done['array_state'], 'freed')
+        self.assertFalse(done['release_allowed'] or done['all_callbacks_drained'])
+
+    def test_incomplete_remote_report_is_rejected(self):
+        hal = self.hal()
+        for key in record('odm')['remote_current']:
+            evidence = record('odm')
+            del evidence['remote_current'][key]
+            with self.assertRaisesRegex(ValueError, 'incomplete ADSP current evidence'):
+                hal.review_odm(evidence)
+        del evidence['remote_current']
+        with self.assertRaisesRegex(ValueError, 'incomplete ADSP current evidence'):
+            hal.review_odm(evidence)
+
+    def test_remote_logs_cannot_establish_input_protection(self):
+        hal = self.hal()
+        for key, value in [('usb_iin_adc_log_unit', 'uA'), ('battery_status_log_unit', 'mA'),
+                           ('partition_sha256', ''), ('sha256', ''), ('bcc_unit_verified', True),
+                           ('sample_source_verified', True), ('independent_protection_verified', True),
+                           ('aicl_descriptor', [0x2962, 255]), ('smb_ocp_candidate', [75, 0x3010, 7]),
+                           ('project_candidates', [22825]), ('gauge_registers', [12]),
+                           ('sdam_address_offset', 5), ('icl_config_reads', [[0x1370, 255]]),
+                           ('rsns_models', [47]), ('rsns_tenths', [1]), ('ocp_target', 'input'),
+                           ('hardware_feedback_verified', True), ('bcc_current_multiplier', 1000),
+                           ('shunt_verified', True)]:
+            evidence = record('odm')
+            evidence['remote_current'][key] = value
+            with self.assertRaisesRegex(ValueError, 'ADSP current'):
+                hal.review_odm(evidence)
+
+    def test_duplicate_enable_after_nested_failure(self):
+        replay = self.hal().replay_scheduler_retry
+        for outer in ('enabled', 'disable', 'attach_error'):
+            result = replay([1, 2], 'sched_wakeup_new', outer)
+            self.assertEqual(result['remaining'], [1, 1])
+            self.assertEqual(result['retry_attempts'], [] if outer == 'enabled' else
+                             ['sched_wakeup', 'sched_wakeup_new', 'sched_switch'])
+            self.assertFalse(result['registration_verified'] or result['release_allowed'])
+
+    def test_cooling_sysfs_after_trip_unbind(self):
+        replay = self.hal().replay_cooling_remove
+        before = ['put_cell', 'unbind_trip']
+        after = ['remove_groups', 'free_stats', 'put_device']
+        result = replay(before+['begin_set', 'end_set']+after)
+        self.assertEqual(result['phase'], 'released')
+        self.assertTrue(result['overlap'])
+        self.assertFalse(result['write_allowed'] or result['quiescence_verified'])
+        for bad in (['remove_groups', 'begin_set'], ['free_stats'], ['remove_groups', 'put_device']):
+            with self.assertRaises(ValueError):
+                replay(before+bad)
+
+    def test_glink_pending_coalescing_and_running_requeue(self):
+        replay = self.hal().replay_rx_pending
+        events = ['publish', 'publish', 'start', 'publish', 'unregister_rpmsg', 'finish']
+        result = replay(events)
+        self.assertEqual(result['queue_results'], [True, False, True])
+        self.assertEqual((result['consumed'], result['outstanding']), (2, 1))
+        self.assertTrue(result['pending'])
+        drained = replay(events+['start', 'finish'])
+        self.assertEqual(drained['consumed'], 3)
+        self.assertFalse(drained['callback_drain_verified'] or drained['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(events+['publish'])
+
     def test_bcc_route_and_boundaries(self):
         decode = self.hal().replay_bcc_frame
         def frame(size, owner=0x800a, opcode=0x10003):

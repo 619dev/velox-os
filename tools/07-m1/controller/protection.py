@@ -5,9 +5,9 @@ import re
 import struct
 
 if __package__:
-    from .charge import check_sequence, command, function_body, jump, pointer_table, require, rodata
+    from .charge import check_sequence, command, function_body, jump, pointer_table, require, rodata, selector_entry
 else:
-    from charge import check_sequence, command, function_body, jump, pointer_table, require, rodata
+    from charge import check_sequence, command, function_body, jump, pointer_table, require, rodata, selector_entry
 
 
 def diagnostics(path, messages):
@@ -178,6 +178,90 @@ def glink_dispatch(path):
     def body(suffix):
         return function_body(code, 'pmic_glink_'+suffix)
 
+    slots = pointer_table(command('readelf', '-Wr', str(path)))
+    require([slots.get(('.data', 0x138+i)) for i in (192, 200)] ==
+            [('.text', 0x109c), ('.text', 0x1174)], 'RPMsg remove and receive slots')
+    check_sequence(body('probe'), 'ADD_ABS_LO12_NC .text+0xacc ', 'str x9, [x19, #208]')
+    native = path.with_name('qcom_glink.ko')
+    ops = pointer_table(command('readelf', '-Wr', str(native)))
+    require(ops.get(('.rodata', 0x128)) == ('.text', 0x28e4), 'endpoint destroy operation')
+    transport = command('objdump', '-dr', str(native))
+    check_sequence(function_body(transport, 'qcom_glink_alloc_channel'),
+                   '1edc:', 'str wzr, [x19, #312]', '1ef0:', 'str wzr, [x19, #280]')
+    check_sequence(function_body(transport, 'qcom_glink_work'),
+                   '908:', 'str wzr, [x23, #280]', '90c:', 'strb wzr, [x23, #393]',
+                   'd60:', 'add x0, x24, #0x138 ', 'CALL26 complete_all')
+    check_sequence(function_body(transport, 'qcom_glink_native_rx'),
+                   '39e0:', 'add x0, x22, #0x118 ', 'CALL26 complete_all')
+    check_sequence(function_body(transport, 'qcom_glink_announce_create'),
+                   '2544:', 'add x0, x19, #0x118 ', 'CALL26 completion_done',
+                   'tbz w0, #0, 2620 ', '2558:', 'strb w8, [x19, #393]')
+    work = function_body(transport, 'qcom_glink_work')
+    check_sequence(work, '7cc:', 'ldrh w1, [x20, #16]', 'ldrh w28, [x20, #18]',
+                   '874:', 'cmp w1, #0x3 ', 'b.eq 968 ', '884:', 'cmp w1, #0xb ', 'b.ne 770 ',
+                   'CALL26 __wake_up', 'add x0, x19, #0x50 ', 'CALL26 idr_find', 'cbz x0, fac ',
+                   '8e8:', 'ldr w1, [x23, #128]', 'CALL26 idr_remove', 'str wzr, [x23, #128]',
+                   'CALL26 _raw_spin_unlock_irqrestore', '908:', '90c:', 'b fd4 ')
+    check_sequence(work, '968:', 'add x0, x19, #0x68 ', 'CALL26 idr_find', 'cbz x22, f98 ',
+                   'add x0, x22, #0xc0 ', 'CALL26 kthread_cancel_work_sync', 'ldr x8, [x22, #96]',
+                   'cbz x8, 9fc ', 'CALL26 rpmsg_unregister_device', 'str xzr, [x22, #96]',
+                   'ldr w3, [x22, #132]', 'mov w8, #0xb ', 'strh w3, [sp, #10]',
+                   '<qcom_glink_tx>', 'a44:', 'CALL26 _raw_spin_lock_irqsave', 'ldr w1, [x22, #132]',
+                   'CALL26 idr_remove', 'str wzr, [x22, #132]', 'CALL26 _raw_spin_unlock_irqrestore',
+                   'b ff8 ', 'fdc:', 'ldxr', 'stlxr', 'b.eq 924 ', 'ff8:', 'ldxr', 'stlxr', 'b.eq a84 ')
+    check_sequence(work, 'd34:', 'add x0, x19, #0x68 ', 'add w3, w28, #0x1 ',
+                   'mov w2, w28', 'CALL26 idr_alloc ', 'tbnz w0, #31, f84 ',
+                   'str w0, [x24, #132]', 'CALL26 complete_all')
+    check_sequence(function_body(transport, 'qcom_glink_send_open_req'),
+                   '2738:', 'add x0, x19, #0x128 ', 'mov w2, #0x1 ', 'mov w3, #0x10000 ',
+                   'CALL26 idr_alloc_cyclic', 'mov w22, w0', 'tbnz w22, #31, 2864 ',
+                   'str w22, [x20, #128]', '2808:', '<qcom_glink_tx>', 'cbz w0, 2864 ',
+                   '2844:', 'ldr w1, [x20, #128]', 'CALL26 idr_remove', 'str wzr, [x20, #128]')
+    check_sequence(function_body(transport, 'qcom_glink_native_rx'),
+                   '344c:', 'ldrh w21, [sp, #42]', '397c:', 'add x0, x19, #0x128 ',
+                   'mov x1, x21', 'CALL26 idr_find', 'cbz x0, 3f68 ', 'mov x22, x0',
+                   'CALL26 _raw_spin_unlock_irqrestore', '39e0:', 'CALL26 complete_all')
+    smem = command('objdump', '-dr', str(path.with_name('qcom_glink_smem.ko')))
+    check_sequence(function_body(smem, 'qcom_glink_smem_unregister'),
+                   '67c:', 'CALL26 qcom_glink_native_remove')
+    check_sequence(function_body(transport, 'qcom_glink_rx_defer'),
+                   '4894:', 'add x24, x19, #0x110 ', 'CALL26 __list_add_valid',
+                   'str x21, [x19, #280]', 'CALL26 _raw_spin_unlock_irqrestore',
+                   'add x2, x19, #0xd8 ', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'qcom_glink_native_remove'),
+                   'CALL26 qcom_glink_early_ssr_notify', 'CALL26 disable_irq',
+                   'add x0, x19, #0xd8 ', 'CALL26 cancel_work_sync',
+                   'ldr x0, [x19, #272]', 'add x20, x19, #0x110 ', 'b.eq 1548 ',
+                   '1534:', 'ldr x21, [x0]', 'CALL26 kfree', 'b.ne 1534 ',
+                   'CALL26 device_for_each_child', 'CALL26 idr_remove', 'CALL26 idr_remove',
+                   '171c:', 'CALL26 idr_destroy', 'CALL26 idr_destroy',
+                   'CALL26 kthread_flush_worker', 'CALL26 kthread_stop')
+    create = function_body(transport, 'qcom_glink_create_ept')
+    check_sequence(create, 'mov x23, x1', 'CALL26 _raw_spin_lock_irqsave', 'add x0, x20, #0x140 ',
+                   'CALL26 idr_get_next', 'ldr x0, [x19, #120]', 'CALL26 strcmp', 'cbz w0, 221c ',
+                   '2170:', 'CALL26 _raw_spin_unlock_irqrestore', '<qcom_glink_alloc_channel>',
+                   '<qcom_glink_send_open_req>', 'cbz w0, 22c8 ', '221c:', 'CALL26 _raw_spin_unlock_irqrestore',
+                   '<qcom_glink_send_open_req>', 'cbz w0, 2340 ', '22c8:', 'add x0, x19, #0x118 ',
+                   'mov w1, #0x4e2 ', 'CALL26 wait_for_completion_timeout', 'cbz w0, 22e8 ',
+                   'add x0, x19, #0x138 ', 'mov w1, #0x4e2 ', 'CALL26 wait_for_completion_timeout',
+                   'cbnz w0, 2350 ', '22e8:', '2310:', 'CALL26 idr_remove', '2340:',
+                   'add x0, x19, #0x118 ', 'mov w1, #0x4e2 ', 'CALL26 wait_for_completion_timeout',
+                   'cbz w0, 23d0 ', '2350:', 'cbz x8, 23b8 ', '2388:', 'str x23, [x19, #16]',
+                   '23b8:', 'str x23, [x19, #16]', 'stp x21, x8, [x19, #80]')
+    check_sequence(create,
+                   'ADD_ABS_LO12_NC .rodata+0x128 ', 'str x23, [x19, #16]', 'stp x21, x9, [x19, #80]')
+    check_sequence(function_body(transport, 'qcom_glink_native_rx'), '4034:', 'add x0, x28, #0x74 ',
+                   'CALL26 _raw_spin_lock_irqsave', 'ldr x8, [x28, #16]', 'cbz x8, 42a0 ',
+                   '4074:', 'blr x8', 'tbz w0, #31, 42f0 ', '42f0:', 'add x0, x28, #0x74 ',
+                   'CALL26 _raw_spin_unlock_irqrestore')
+    check_sequence(function_body(transport, 'qcom_glink_destroy_ept'), 'mov x20, x0',
+                   'add x0, x0, #0x74 ', 'CALL26 _raw_spin_lock_irqsave', 'ldr x8, [x20, #16]',
+                   'cbz x8, 29c4 ', 'str xzr, [x20, #16]', 'CALL26 _raw_spin_unlock_irqrestore')
+    # Driver exit unregisters the RPMsg producer first. Ordinary endpoint
+    # removal and platform unbind are separate entry points.
+    check_sequence(function_body(code, 'cleanup_module'), 'ADD_ABS_LO12_NC .data+0x138 ',
+                   'CALL26 unregister_rpmsg_driver', 'ADD_ABS_LO12_NC .data+0x40 ',
+                   'CALL26 platform_driver_unregister')
     register = body('register_client')
     check_sequence(register, 'sub x22, x23, #0x130 ', 'sub x19, x23, #0xc0 ', 'CALL26 down_read',
                    'ldr w20, [x23, #16]', 'CALL26 up_read', 'cbz w20, 39c ', 'CALL26 kmalloc_trace', 'CALL26 kstrdup',
@@ -225,7 +309,9 @@ def glink_dispatch(path):
                    '11f8:', 'str x19, [x21]', 'CALL26 _raw_spin_unlock_irqrestore',
                    'ldr x1, [x23, #280]', 'add x2, x23, #0xb8 ', 'CALL26 queue_work_on',
                    '1218:', 'mov w0, wzr')
-    check_sequence(rx, 'ldr x2, [x21, #16]', 'bcc:', 'blr x8')
+    check_sequence(rx, 'ldr x2, [x21, #16]', 'bcc:', 'blr x8', 'c54:',
+                   'CALL26 _raw_spin_unlock_irqrestore', 'ret')
+    require('queue_work_on' not in rx, 'review receive work requeue')
     check_sequence(body('remove'), 'CALL26 pdr_handle_release', 'CALL26 qcom_unregister_ssr_notifier',
                    'CALL26 debugfs_remove', 'ldr x0, [x21, #280]', 'CALL26 __flush_workqueue',
                    'ldr x0, [x21, #280]', 'CALL26 destroy_workqueue', 'CALL26 idr_destroy',
@@ -578,6 +664,49 @@ def ibus_monitor(path, code):
     for name, offset in [('bcc_max_current', 7712), ('bcc_min_current', 7716), ('atl_last_geat_current', 7732)]:
         check_sequence(function_body(code, 'oplus_adsp_voocphy_get_'+name), 'LDST64_ABS_LO12_NC g_bcdev ',
                        'cbz x8,', f'ldr w0, [x8, #{offset}]', 'ret')
+    # Distinguish the AP smart charging buffer from the incoming ADSP buffer.
+    check_sequence(function_body(code, 'oplus_smart_chg_bcc_set_buffer'), 'mov x19, x0',
+                   'CALL26 oplus_gauge_get_real_time_current ', 'mov w20, w0', 'stp w20, w22, [x19, #32]')
+    check_sequence(function_body(code, 'oplus_gauge_get_bcc_parameters'),
+                   'mov w1, #0x1b7 ', 'CALL26 oplus_chg_ic_debug_get_func', '14c1d0:', 'blr x8')
+    check_sequence(function_body(code, 'oplus_gauge_get_real_time_current'),
+                   'mov w1, #0x1ea ', 'CALL26 oplus_chg_ic_debug_get_func', '14cb18:', 'blr x8',
+                   'tbz w0, #31, 14cbb0 ', 'mov w1, #0x194 ', '14cb80:', 'blr x8',
+                   '14cbb0:', 'ldr w8, [x9, #5988]', 'cbz w8, 14ccc4 ', 'mov w1, #0x1ea ',
+                   'mov w1, #0x194 ', '14ccc4:', 'ldp w10, w9, [sp]', 'ldr w8, [x8, #5996]',
+                   'cmp w8, #0x1', 'add w0, w10, w9', 'b.ne 14cce4 ', 'add w8, w0, w0, lsr #31',
+                   'asr w0, w8, #1')
+    check_sequence(function_body(code, 'oplus_gauge_register_work'), 'ADD_ABS_LO12_NC .text+0x1c3504 ',
+                   'str x8, [sp, #232]', 'CALL26 devm_oplus_chg_ic_register')
+    selector = function_body(code, 'oplus_chg_8350_gauge_get_func')
+    check_sequence(selector, 'mov w3, w1', 'cmp w3, #0x1f3', 'mov w8, w3',
+                   'ADD_ABS_LO12_NC .rodata+0xef82 ', 'adr x10, 1c3538 ', 'ldrb w11, [x9, x8]',
+                   'add x10, x10, x11, lsl #2', 'br x10')
+    for index, target in [(439, 0x1c526c), (490, 0x1c42ac), (404, 0x1c3fd0)]:
+        selector_entry(selector, jump(data, 0xef82, 1, index, 0x1c3538), target)
+    check_sequence(function_body(code, 'oplus_sm8350_get_batt_curr'), '1c4130:', 'ldr w8, [x20, #616]',
+                   'ldr x9, [x20, #600]', 'cmp w10, #0x11', 'b.eq 1c4168 ', '1c4168:',
+                   'mov w2, #0x18 ', 'stp w22, wzr, [sp, #16]', 'ldr w8, [x20, #620]',
+                   '<battery_chg_write>', 'tbnz w0, #31, 1c41cc ', 'ldr x8, [x20, #608]',
+                   'ldr w8, [x8, w22, sxtw #2]', 'mov w9, #0x1f4 ', 'asr x8, x8, #38',
+                   'LDST32_ABS_LO12_NC .bss+0xc5b8 ', '1c41cc:', '1c41d8:',
+                   'LDST32_ABS_LO12_NC .bss+0xc5b8 ', 'mov w0, wzr', 'str w8, [x19]')
+    # The request contains four little-endian words. Formatting is reachable
+    # after timeout, link loss and transport error as well as after completion.
+    request = function_body(code, 'oplus_get_bcc_parameters_from_adsp')
+    check_sequence(request, 'mov x9, #0x3 ', 'mov x8, #0x800a ', 'movk x9, #0x1, lsl #16',
+                   'movk x8, #0x1, lsl #32', 'movk x9, #0x200, lsl #32', 'stp x8, x9, [sp, #8]',
+                   'ldr w8, [x24, #776]', 'cbz w8, 1c534c ', 'mov w20, #0x1da0 ',
+                   'CALL26 mutex_lock', 'ldr x0, [x24, #432]', 'add x1, sp, #0x8',
+                   'mov w2, #0x10 ', 'str wzr, [x24, #7632]', 'CALL26 pmic_glink_write',
+                   'mov w23, w0', 'cbnz w0, 1c5310 ', 'mov w8, #0x1dd0 ', 'mov w1, #0x7d ',
+                   'add x0, x24, x8', 'CALL26 wait_for_completion_timeout', 'cbz w0, 1c54f8 ',
+                   '1c5310:', 'CALL26 mutex_unlock', 'b 1c5360 ', '1c534c:', 'mov w23, #0xffffff95 ',
+                   '1c5360:', 'CALL26 kmalloc_trace', 'mov w8, #0x1dfc ', 'mov x26, xzr',
+                   'add x27, x24, x8', '1c5398:', 'ldr w3, [x27, x26]', 'CALL26 snprintf',
+                   'add x26, x26, #0x4', 'CALL26 memcpy', 'cmp x26, #0x48', 'b.ne 1c5398 ',
+                   'ldr w3, [x24, #7748]', 'CALL26 snprintf', '1c549c:', 'mov w0, w23',
+                   '1c54f8:', '1c5508:', 'CALL26 mutex_unlock', 'mov w23, #0xffffff92 ', 'b 1c5360 ')
     # Current is at +32 in a variable-length cache update. The getter
     # itself copies the stored word without a transport or a timestamp.
     check_sequence(function_body(code, 'battery_chg_probe'), '1b8424:', 'mov w8, #0x800a ',
@@ -598,6 +727,8 @@ def ibus_monitor(path, code):
                    'cneg w9, w9, le', 'add w9, w9, w10', 'mov w10, #0x4dd3',
                    'movk w10, #0x1062, lsl #16', 'smull x9, w9, w10', 'asr x9, x9, #38',
                    'add w9, w9, w9, lsr #31', 'str w9, [x19, #7708]')
+    check_sequence(callback, '1bd588:', 'CALL26 complete', '1bdfc8:', 'str w9, [x19, #7708]',
+                   'mov x8, x19', '1bdff8:', 'mov w9, #0x1dd0 ', 'add x0, x8, x9', 'b 1bd588 ')
     check_sequence(callback, '1be724:', 'ADD_ABS_LO12_NC .rodata.str1.1+0x15af2 ',
                    'ADD_ABS_LO12_NC .rodata.str1.1+0x15c54 ', 'ldr w13, [x8, #7708]',
                    'ADD_ABS_LO12_NC .rodata.str1.1+0x60024 ', 'str w13, [sp, #24]', 'CALL26 _printk')

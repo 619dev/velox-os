@@ -25,6 +25,69 @@
     "trigger": "sys.boot_completed=1"
   },
   "partition": "odm",
+  "remote_current": {
+    "adsp_platform": {
+      "live_selection_verified": false,
+      "model": "qcom,lanai-mtp",
+      "ovp_fet_cfg": 1,
+      "platform_id": 4,
+      "trace_resis_setting": 0
+    },
+    "aicl_descriptor": [
+      10594,
+      63
+    ],
+    "battery_status_log_unit": "uA",
+    "bcc_current_multiplier": -1000,
+    "bcc_gauge_offset": 68,
+    "bcc_unit_verified": false,
+    "file": "image/adsp.b17",
+    "gauge_registers": [
+      12,
+      16,
+      20
+    ],
+    "hardware_feedback_verified": false,
+    "icl_config_reads": [
+      [
+        4976,
+        127
+      ],
+      [
+        10578,
+        255
+      ]
+    ],
+    "independent_protection_verified": false,
+    "ocp_target": "otg",
+    "partition_sha256": "89ee411d2cf9f6afad7674c4dc6cc8fbfc08e412d7fb4ae62d6fafa897383167",
+    "project_candidates": [
+      22825,
+      22877
+    ],
+    "project_gauge_offset": 75,
+    "rsns_models": [
+      74,
+      76
+    ],
+    "rsns_read_argument": 34495,
+    "rsns_slot": 68,
+    "rsns_tenths": [
+      10,
+      20,
+      25
+    ],
+    "sample_source_verified": false,
+    "sdam_address_offset": 6,
+    "sha256": "f5024d5b6a5dcacef936ccecfb72b659fde377e2341e9d6e1ca9ad22c8c68e86",
+    "shunt_verified": false,
+    "smb_ocp_candidate": [
+      75,
+      12304,
+      2
+    ],
+    "usb_iin_adc_log_unit": "mA"
+  },
   "service": {
     "credentials": [
       "system",
