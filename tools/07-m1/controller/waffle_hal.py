@@ -1497,7 +1497,7 @@ class WaffleHal:
 
     @classmethod
     def replay_physical_adc_detach(cls, events, *, client_refs, device_refs, driver_refs,
-                                   driver_active):
+                                   driver_active, table=0x259a9c):
         """Valid physical handle, immediately after retiring the host listener."""
         if (any(type(n) is not int or not 1 <= n <= 0xffffffff
                 for n in (client_refs, device_refs, driver_refs))
@@ -1507,9 +1507,13 @@ class WaffleHal:
         state = cls.replay_adc_retirement(events)
         if not events or events[-1][0] != 'detach':
             raise ValueError('listener must be retired first')
-        # b17:b7b8 serializes handle operations. Slot 12 on this table returns zero.
+        # Both +12 methods and both driver release callbacks return zero
+        # immediately. Neither provides a wait for an outstanding notification.
+        callbacks = {0x259a9c: 0x6001c574, 0x259ae8: 0x6001d09c}
+        if type(table) is not int or table not in callbacks:
+            raise ValueError('unknown physical ADC table')
         return dict(state, method_offsets=[12, 4] if device_refs == 1 else [4],
-                    driver_callback=0x6001c574 if driver_refs == 1 and driver_active else None,
+                    driver_callback=callbacks[table] if driver_refs == 1 and driver_active else None,
                     remaining_refs=(client_refs-1, device_refs-1, driver_refs-1))
 
     @staticmethod
@@ -1923,6 +1927,36 @@ class WaffleHal:
                     slot=slot, slot_action=action, callback=life, release_allowed=False)
 
     @staticmethod
+    def replay_iwls_vote(previous, candidate, *, bound=True, write_status=None):
+        """Four-node configuration, resolved node 1, direct path (r4=0).
+
+        Assume successful registration and returning diagnostics. The status
+        is from the shared object's setter, never a measured current.
+        """
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff for x in (previous, candidate))
+                or type(bound) is not bool):
+            raise ValueError('invalid wireless vote')
+        changed = previous != candidate
+        attempt = changed and bound
+        if ((attempt and (type(write_status) is not int or not 0 <= write_status <= 65535))
+                or (not attempt and write_status is not None)):
+            raise ValueError('inconsistent wireless setter result')
+        code = None
+        if attempt:
+            # 0x1ed1ac truncates the signed quotient before range limiting.
+            signed = candidate if candidate < 1 << 31 else candidate - (1 << 32)
+            quotient = (abs(signed) // 50) * (-1 if signed < 0 else 1)
+            code = min(quotient & 255, 100)
+        # +284 is set before dispatch. 0x5e670 returns zero even on error,
+        # bypassing both the second callback and the error snapshot restore.
+        return dict(published=candidate, callbacks=int(changed),
+                    setter_status=(write_status if bound else 514) if changed else None,
+                    callback_status=0 if changed else None,
+                    descriptor_argument=0x2a52 if attempt else None, code=code,
+                    feedback_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
     def replay_wireless_icl(function, *, argument, mode=0):
         """Synthetic physical buck dispatch. Never serialize a write request."""
         if (type(function) is not int or function not in (235, 236)
@@ -1947,7 +1981,7 @@ class WaffleHal:
         """
         if (type(cache) is not tuple or len(cache) != 16
                 or any(type(x) is not int or not 0 <= x <= 0xffffffff for x in cache)
-                or type(requested) is not int or requested not in (1, 3)
+                or type(requested) is not int or requested not in (1, 3, 6)
                 or type(generation) is not int or generation < 0 or type(connected) is not bool
                 or (packet is None) != (reply_generation is None)
                 or (packet is not None and (not connected or type(packet) is not bytes
@@ -1967,7 +2001,9 @@ class WaffleHal:
                 completed, result = True, 0
         # The shared completion permits a getter to observe an older cache cell.
         matched = updated == requested and reply_generation == generation
-        observed = cache[requested] // 1000 if result == 0 else None
+        # The class attribute prints the unscaled boost flag from cache[6].
+        divisor = 1 if requested == 6 else 1000
+        observed = cache[requested] // divisor if result == 0 else None
         return dict(cache=cache, updated=updated, completed=completed, transport_status=result,
                     getter_value=observed, candidate=observed if matched else None,
                     freshness_verified=False, release_allowed=False)

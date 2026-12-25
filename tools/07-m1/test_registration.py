@@ -1275,6 +1275,55 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_iwls_masked_error_and_equal_vote_skip(self):
+        vote = self.hal().replay_iwls_vote
+        failed = vote(100, 750, write_status=512)
+        self.assertEqual((failed['descriptor_argument'], failed['code']), (0x2a52, 15))
+        self.assertEqual((failed['setter_status'], failed['callback_status']), (512, 0))
+        self.assertEqual(failed['callbacks'], 1)
+        repeated = vote(failed['published'], 750)
+        self.assertEqual(repeated['callbacks'], 0)
+        self.assertIsNone(repeated['code'])
+        missing = vote(100, 750, bound=False)
+        self.assertEqual((missing['setter_status'], missing['callback_status']), (514, 0))
+        for row in (failed, repeated, missing):
+            self.assertFalse(row['feedback_verified'] or row['independent_protection_verified']
+                             or row['release_allowed'])
+
+    def test_iwls_conversion_truncates_before_clamping(self):
+        vote = self.hal().replay_iwls_vote
+        for value, code in ((49, 0), (50, 1), (5500, 100), (12800, 0),
+                            (0xffffffff, 0), (0xffffffce, 100)):
+            row = vote(0, value, write_status=0)
+            self.assertEqual(row['code'], code)
+            self.assertFalse(row['feedback_verified'])
+        for value, status in ((0, 0), (1, None), (True, 0), (1, True), (-1, 0)):
+            with self.assertRaises(ValueError):
+                vote(0, value, write_status=status)
+
+    def test_boost_class_reads_unscaled_cell_and_rejects_late_limit(self):
+        reply = self.hal().replay_dc_reply
+        for index, expected in ((6, 1), (8, None)):
+            row = reply((0,)*16, requested=6, generation=2, reply_generation=2,
+                        packet=struct.pack('<6I', 32778, 1, 52, index, 1, 0))
+            self.assertEqual(row['candidate'], expected)
+            self.assertEqual(row['getter_value'], int(index == 6))
+            self.assertTrue(row['completed'])
+            self.assertFalse(row['release_allowed'])
+
+    def test_second_adc_child_drop_does_not_wait_for_return(self):
+        detach = self.hal().replay_physical_adc_detach
+        args = dict(events=(('attach', 1), ('dispatch', 9), ('detach', 1)),
+                    client_refs=1, device_refs=1, driver_active=True)
+        row = detach(**args, driver_refs=1, table=0x259ae8)
+        self.assertEqual(row['remaining_refs'], (0, 0, 0))
+        self.assertEqual(row['driver_callback'], 0x6001d09c)
+        self.assertEqual(row['in_flight'], 1)
+        self.assertFalse(row['firmware_drain_verified'] or row['release_allowed'])
+        self.assertIsNone(detach(**args, driver_refs=2, table=0x259ae8)['driver_callback'])
+        with self.assertRaises(ValueError):
+            detach(**args, driver_refs=1, table=0x259a4c)
+
     def test_wireless_getter_success_preserves_output_without_request(self):
         replay = self.hal().replay_wireless_icl
         for prior in (0, 1234, 0xffffffff):

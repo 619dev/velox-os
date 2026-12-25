@@ -6,6 +6,7 @@ from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import zipfile
 
@@ -160,6 +161,25 @@ def check_usb_aliases(index, part):
     require(hits == (expected if index == 17 else {}), 'USB alias extender set')
 
 
+# The peripheral table contains one distinct teardown slot per row.
+PERIPHERAL_TEARDOWN = (
+    0x600ddeb0, 0x600dd020, 0x600e9dd0, 0x60101820, 0x600e21e0,
+    0x600e5600, 0x600df130, 0x600ee6b0, 0x600eed30, 0x600f3110,
+    0x600f4cc0, 0x600f54b0, 0x600f6ce0, 0x600f7830, 0x600f7d40,
+    0x600f8610, 0x600fc600, 0x600ff630, 0x600fd6f0, 0x60103300,
+    0x601036a0, 0x601089e0, 0x60105e90, 0x60106780, 0x60107df0,
+)
+TEARDOWN_PATTERN = re.compile(b'|'.join(re.escape(struct.pack('<I', x)) for x in PERIPHERAL_TEARDOWN))
+
+
+def check_teardown_slots(index, part):
+    start = {6: 0x6590, 18: 0x73e8}.get(index)
+    expected = [] if start is None else [(start+24*i, address)
+                                         for i, address in enumerate(PERIPHERAL_TEARDOWN)]
+    require([(m.start(), int.from_bytes(m.group(), 'little')) for m in TEARDOWN_PATTERN.finditer(part)]
+            == expected, 'peripheral teardown references')
+
+
 def check_usb_references(index, part):
     """Exact little-endian literals and selected aligned Hexagon extender forms."""
     delta = {6: -0xe58, 18: 0}.get(index)
@@ -225,6 +245,7 @@ def remote_current(image):
         check_gauge_literals(part)
         check_gauge_extenders(index, part)
         check_usb_references(index, part)
+        check_teardown_slots(index, part)
         if index in (1, 2, 3, 4, 5, 6, 17, 18):
             retained[index] = part
         entry += 64
@@ -289,8 +310,9 @@ def remote_current(image):
             and struct.unpack_from('<II', segment, 0x2572a0) == (0x6025653b, 0xc422529a)
             and struct.unpack_from('<4I', tables, 0x1658) == (0x6025653b, 0xc422529a, 0, 0x6025afcc)
             and struct.unpack_from('<I', segment, 0x25afcc)[0] == 0x600207c0
-            and struct.unpack_from('<I', segment, 0x25afd8+36)[0] == 0x60020ac0,
-            'SPMI named device and read slot')
+            and struct.unpack_from('<I', segment, 0x25afd8+36)[0] == 0x60020ac0
+            and struct.unpack_from('<I', segment, 0x25afd8+40)[0] == 0x60020bac,
+            'SPMI named device and read/write slots')
     for table, index, target in ((0x2c7b50, 3, 0x1d2374), (0x2bf36c, 6, 0x19d778),
                                  (0x2c1fd4, 0, 0x1b3628), (0x2c26c4, 0, 0x1b7464),
                                  (0x2c3708, 2, 0x1bbf8c)):
@@ -350,7 +372,8 @@ def remote_current(image):
             (0x6001ab30, 0x6001ab40, 1, 280), 'ADC driver callbacks and device stride')
     for base, methods in ((0x259a4c, {4: 0x1a4c8, 8: 0x1a4fc, 12: 0x1a53c,
                                     40: 0x1a5e0, 44: 0x1a5f8, 56: 0x1a640, 64: 0x1a674}),
-                          (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc})):
+                          (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc}),
+                          (0x259ae8, {4: 0x1a9e8, 8: 0x1a9f8, 12: 0x1aa0c})):
         for offset, target in methods.items():
             require(struct.unpack_from('<I', segment, base+offset)[0] == 0x60000000+target,
                     'ADC method dispatch')
@@ -403,6 +426,11 @@ def remote_current(image):
         require(struct.unpack_from('<I', tables, main+60)[0] == 0x60000000+method and
                 struct.unpack_from('<I', tables, indexed+28)[0] == 0x60000000+slot and
                 struct.unpack_from('<I', tables, indexed+60)[0] == 0x600fa8a0, 'QBG model slots')
+    require(struct.unpack_from('<4I', tables, 0x45b0) == (0x6001d098, 0x6001d09c, 1, 0x568),
+            'alternate ADC driver callbacks and device layout')
+    require(struct.unpack_from('<6I', tables, 0x9f38) == (0x2a52, 0, 50, 100, 0, 0)
+            and struct.unpack_from('<12sII', segment, 0x26e7ac) == (b'iwls_tot'.ljust(12, b'\0'), 0, 100)
+            and segment.startswith(b'WLS_ICL\0', 0x26e807), 'wireless vote and limit descriptor')
     require(struct.unpack_from('<4I', tables, 0x25b8) == (0x6001c570, 0x6001c574, 5, 0x660),
             'physical ADC driver callbacks and device layout')
     require(struct.unpack_from('<6I', segment, 0x25a398) == (1, 0, 0, 2, 3, 4), 'ADC result mapping')
@@ -808,6 +836,29 @@ def remote_current(image):
         (0xaaef0, 0xaaf04, '058b052888be1a9477730854ef09d5a147e2cdb8c99a7f9bcec4099e144f2096'),
         # Final reset stores.
         (0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+        # Alternate ADC child attach, no-op removal and driver release.
+        (0x1a918, 0x1aa20, '11df673939eda52731fbc0c6cf96fb39bcf1e8340d0a3df8ab0e88256dd91f0d'),
+        (0x1d098, 0x1d0a0, '5e65920c6520068a83c5bfb33e42094471bfac2af7e930c3df0f1db6b840ccca'),
+        (0x1d3b8, 0x1d3bc, '98b077c097e48d9e4c4a052de0d1cde3a3f9228b5bbb437301dc9e0702a1a6a2'),
+        (0x218a8, 0x218d0, '867fa34a5a8f321a051222ec2785495d834cae02927dd4c25e955f0eb0843a96'),
+        (0x20bac, 0x20c38, '81d5fe0769b01b282819076af116bc1a8df3eebd66ada7ae0bf44b6102934f5b'),
+        # SPMI write wrapper, descriptor return and repeated-vote bypass.
+        (0xa86f0, 0xa8750, '8f464cf013ca891c532f1ad6ffbe47883a632c36368f42700d27fb3556ffb25c'),
+        (0xa8510, 0xa8680, 'c499c4b32d6fee676bbea0eaff429d58f227af485f6b346d2958b06b5e7d60d2'),
+        (0x1ec5a8, 0x1ec68c, '2bdc19f967c3c948776a3f7333b077003041343aa52e8c6387ec01d3b3901dd2'),
+        (0x8d47c, 0x8d5a8, '590c54846811d16aabdbd32acf8900721234a86f7eda43901fad14ae26f97338'),
+        (0x8d018, 0x8d050, 'fb154a77979a6dbd077f7a2eab63773cdecbe5692f6d6c4de6befb9a9fbd6020'),
+        # Wireless direct vote branch, framework retry and masked callback status.
+        (0x53324, 0x53368, '09bde5b11123a2995fbec9caf5d735183dabbd3c3c2882a68d1912d12ee3e87c'),
+        (0x5349c, 0x534b0, '290c86d2e13437919fc4e6127d03b9b54e21b54e9383da771c26556225d84064'),
+        (0x8d0d0, 0x8d1d8, 'da2bd7743613a485e71dea311c8535ad43a128727025d247270b9c738f00626c'),
+        (0x8d210, 0x8d24c, '6eedfa738ccaf26110e23f770613ab3dc6f0b5e1c97feb72fa2b2d373b100b22'),
+        (0x8e284, 0x8e4ac, 'f335b12971c7f7229e6449f55761bf21f3c1514738e85bf71ebb37504270271b'),
+        (0x5e590, 0x5e678, 'b001cc34651035e9f9faff1bff15db6b9124159bf82590539cc62c0aca6c9732'),
+        # Shared object slot 64, descriptor selection and type zero transport.
+        (0x1ed570, 0x1ed5d8, '9c2de4261c140ded00d24b70a3c91e092a09ae0bc6e0c40b5c0aa544f61939c6'),
+        (0x1f6d90, 0x1f6e50, 'e24f20bd1742b49cbed0e8027d709705c6528cfb21e26a0295677888ffe88f6a'),
+        (0x1ec690, 0x1ec6cc, 'de1a01714f7ed23f776cfef389e4acdabb2967f9979dfa45c01f141ee000083a'),
         # External gauge vote setup.
         (0x52a68, 0x52a78, 'c3263bb60671e69f5971546685e537a7efed5e201e1d5bffa54a4de2769136f5'),
         # Four entries and type one callback for index zero.

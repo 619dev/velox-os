@@ -489,6 +489,15 @@ def transport_trace(driver, code):
 
 def check_dc_consumers(data, code, probe, rx):
     """Pin the two direct wireless readers and the shared opcode 52 completion."""
+    # The class pointer is embedded at +280. The callback uses relative
+    # offsets 436 and 424 to reach the same DC opcode and cache.
+    check_sequence(probe, 'add x0, x19, #0x118', 'ADD_ABS_LO12_NC .data+0x16780 ',
+                   'str x8, [x19, #296]', 'CALL26 __class_register')
+    check_sequence(function_body(code, 'wireless_boost_en_show'), 'mov x9, #0x600000000 ',
+                   'mov x20, x0', 'mov w2, #0x18 ', 'mov x8, #0x800a ', 'stur x9, [sp, #12]',
+                   'ldr w9, [x0, #436]', 'sub x0, x0, #0x118', 'str w9, [sp, #8]',
+                   '<battery_chg_write>', 'tbnz w0, #31,', 'ldr x8, [x20, #424]',
+                   'ldr w3, [x8, #24]', 'CALL26 scnprintf')
     check_sequence(probe, 'mov w8, #0x300 ', 'str w8, [x0, #272]',
                    'mov w8, #0x35 ', 'str w8, [x19, #720]')
     check_sequence(function_body(code, 'oplus_chg_set_wls_icl'),
@@ -676,6 +685,15 @@ def trace(driver):
         require(f'{section}+0x{offset:x}' in address[owner], 'missing reference ' + target)
 
     require('__oplus_chg_module_start' in address['oplus_chg_modules_init'], 'no charger table')
+    # Follow class_groups through its attribute array to both accessors.
+    for key, expected in (
+            (('.data', 0x16780), ('.rodata', 0xfb00)),
+            (('.rodata', 0xfb18), ('.data', 0x167b0)),
+            (('.data', 0x167d0), ('.data', 0x168b0)),
+            (('.data', 0x168b0), ('.rodata.str1.1', 0x573b5)),
+            (('.data', 0x168c0), ('.text', symbol('wireless_boost_en_show', '.text')[0])),
+            (('.data', 0x168c8), ('.text', symbol('wireless_boost_en_store', '.text')[0]))):
+        require(table.get(key) == expected, 'wireless boost class attribute binding')
     registered = {}
     for stem in ('oplus_mms_wired', 'oplus_virtual_buck', 'oplus_vooc'):
         descriptor, length = symbol(stem + '_module', '.oplus_chg_module.data')

@@ -6,7 +6,7 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
-from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references
+from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
 
@@ -14,6 +14,15 @@ class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.action = 'on property:sys.boot_completed=1\n    chown system system ' + OLC
         self.odm = record('odm')
+
+    def test_peripheral_teardown_references_are_confined_to_table_copies(self):
+        check_teardown_slots(20, bytes(32))
+        for address in (0x600ddeb0, 0x600e9dd0, 0x600ff630, 0x60107df0):
+            with self.assertRaises(ValueError):
+                check_teardown_slots(20, b'x'+struct.pack('<I', address))
+        for index in (6, 18):
+            with self.assertRaises(ValueError):
+                check_teardown_slots(index, bytes(16))
 
     def test_usb_references_reject_unexpected_segments(self):
         check_usb_references(20, bytes(8))
