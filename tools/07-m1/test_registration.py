@@ -1244,6 +1244,272 @@ class RegistrationTests(unittest.TestCase):
         data[57] = 92
         self.assertIsNone(hal.replay_device7_record(bytes(data))['model'])
 
+    def test_adc_close_orders_methods_and_masks_returned_error(self):
+        close = self.hal().replay_adc_client_close
+        shared = close(device_refs=2, driver_refs=2)
+        self.assertEqual(shared['methods'], [4])
+        self.assertIsNone(shared['removal'])
+        last = close(device_refs=1, driver_refs=2, pending=1, failures=('unlink',))
+        self.assertEqual(last['methods'], [12, 4])
+        self.assertEqual(last['remaining_refs'], (0, 1))
+        self.assertIsNone(last['driver_callback'])
+        self.assertEqual(last['removal']['status'], -1)
+        self.assertTrue(last['removal']['resume_at_risk'])
+        self.assertEqual(last['close_status'], 0)
+        self.assertFalse(last['callback_drain_verified'] or last['release_allowed'])
+        self.assertEqual(close(device_refs=1, driver_refs=1)['driver_callback'], 0x1ab40)
+
+    def test_usb_reused_table_address_does_not_revive_alias(self):
+        replay = self.hal().replay_usb_lifetime
+        def bind(model):
+            return ('bind', bytes(5) + bytes((model, 2)))
+        rows = replay((bind(76), ('capture',), ('unbind',), bind(89), ('capture',)))['history']
+        self.assertEqual(rows[1]['captured'], (1, 0x602f5e10))
+        self.assertIsNone(rows[2]['table_pointer'])
+        self.assertEqual(rows[3]['table_pointer'], rows[1]['table_pointer'])
+        self.assertEqual([r['alias_current'] for r in rows], [False, True, False, False, True])
+        for model, index in ((32, 0), (46, 0), (41, 1), (50, 2), (71, 3)):
+            row = replay((bind(model),))['history'][0]
+            self.assertEqual(row['table_pointer'], 0x602f5c20 + 124*index)
+        for trace in ((('capture',),), (bind(76), ('sdam_failed',), ('capture',))):
+            with self.assertRaises(ValueError):
+                replay(trace)
+
+    def test_wireless_getter_success_preserves_output_without_request(self):
+        replay = self.hal().replay_wireless_icl
+        for prior in (0, 1234, 0xffffffff):
+            row = replay(236, argument=prior)
+            self.assertEqual((row['output'], row['status']), (prior, 0))
+            self.assertIsNone(row['opcode'])
+            self.assertFalse(row['fresh'] or row['release_allowed'])
+        for mode, expected in ((0, (53, 8)), (1, (768, 115)), (2, (53, 8))):
+            row = replay(235, argument=500, mode=mode)
+            self.assertEqual((row['opcode'], row['property']), expected)
+            self.assertEqual(row['payload'], 500000)
+            self.assertFalse(row['release_allowed'])
+        for key, value in ((234, 0), (235, True), (236, -1)):
+            with self.assertRaises(ValueError):
+                replay(key, argument=value)
+
+    def test_adc_rollback_slot_recompute_does_not_drain_dispatch(self):
+        replay = self.hal().replay_adc_rollback
+        events = (('attach', 1), ('dispatch', 8), ('detach', 1))
+        for slots, slot, action in (((None, 4, 9), 1, 'retire'),
+                                    ((3, None, 9), 1, 'claim_then_retire'),
+                                    ((3, 5, 9), None, 'full')):
+            row = replay(slots=slots, client=4, events=events, init_error=-1)
+            self.assertEqual((row['slot'], row['slot_action']), (slot, action))
+            self.assertEqual(row['remaining_refs'], (1, 1))
+            self.assertEqual(row['callback']['in_flight'], 1)
+            self.assertFalse(row['release_allowed'])
+        row = replay(slots=(4, None, None), client=4, events=events+(('return', 8),),
+                     init_error=-1, init_ref_released=True)
+        self.assertEqual(row['methods'], [12, 4])
+        self.assertIsNone(row['remaining_refs'])
+        self.assertEqual(row['callback']['outcomes'][-1], 'discarded')
+        self.assertFalse(row['callback']['firmware_drain_verified'])
+        for invalid in ((), events[:-1]):
+            with self.assertRaises(ValueError):
+                replay(slots=(None,)*3, client=4, events=invalid, init_error=-1)
+
+    def test_dc_shared_completion_can_return_another_property(self):
+        hal = self.hal()
+        cache = tuple(1000*i+999 for i in range(16))
+        dc8 = hal.replay_dc8(platform=3, gate=0, stored=77, address=None, raw=0, status=0)
+        packet = struct.pack('<6I', 32778, 1, 52, 8, dc8['reply_value'], dc8['reply_status'])
+        for requested in (1, 3):
+            row = hal.replay_dc_reply(cache, requested=requested, generation=2,
+                                      packet=packet, reply_generation=1)
+            self.assertTrue(row['completed'])
+            self.assertEqual(row['cache'][8], 0)
+            self.assertEqual(row['getter_value'], requested)
+            self.assertIsNone(row['candidate'])
+            self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+
+    def test_dc_reply_validation_and_late_completion(self):
+        replay = self.hal().replay_dc_reply
+        args = dict(cache=(7000,)*16, requested=3, generation=2)
+        packet = struct.pack('<6I', 32778, 1, 52, 3, 12345, 0)
+        for generation, expected in ((1, None), (2, 12)):
+            row = replay(**args, packet=packet, reply_generation=generation)
+            self.assertEqual(row['candidate'], expected)
+            self.assertEqual(row['getter_value'], 12)
+            self.assertFalse(row['freshness_verified'] or row['release_allowed'])
+        offline = replay(**args, connected=False)
+        self.assertEqual(offline['getter_value'], 7)
+        self.assertIsNone(offline['candidate'])
+        bad = struct.pack('<6I', 32778, 1, 52, 0x108, 5, 0)
+        for data, status in ((packet[:-4], -110), (bad, -110), (bad[:-1]+b'X', -61)):
+            row = replay(**args, packet=data, reply_generation=2)
+            self.assertEqual(row['cache'], args['cache'])
+            self.assertEqual(row['transport_status'], status)
+            self.assertEqual(row['completed'], status == -61)
+            self.assertIsNone(row['getter_value'])
+        for change in (dict(requested=8), dict(cache=(0,)*15), dict(generation=True),
+                       dict(packet=packet), dict(packet=bytes(24), reply_generation=1)):
+            with self.assertRaises(ValueError):
+                replay(**{**args, **change})
+
+    def test_adc_init_failure_preserves_attach_error(self):
+        close = self.hal().replay_adc_client_close
+        row = close(device_refs=1, driver_refs=1, init_error=-7)
+        self.assertEqual(row['methods'], [4])
+        self.assertEqual(row['refs_at_close'], (2, 2))
+        self.assertEqual(row['remaining_refs'], (1, 1))
+        self.assertFalse(row['next_attach_would_init'] or row['callback_drain_verified'])
+        balanced = close(device_refs=1, driver_refs=2, init_error=-7, init_ref_released=True)
+        self.assertEqual(balanced['methods'], [12, 4])
+        self.assertEqual(balanced['remaining_refs'], (0, 1))
+        self.assertTrue(balanced['next_attach_would_init'])
+        self.assertIsNone(balanced['removal'])
+        self.assertFalse(balanced['callback_drain_verified'] or balanced['release_allowed'])
+        self.assertTrue(row['nested_lock'])
+        self.assertIsNone(row['removal'])
+        self.assertEqual((row['close_status'], row['attach_error']), (0, -7))
+        for args in (dict(device_refs=2, driver_refs=1), dict(device_refs=1, driver_refs=True),
+                     dict(device_refs=2, driver_refs=2, init_error=-1),
+                     dict(device_refs=1, driver_refs=1, init_error=-1, pending=1),
+                     dict(device_refs=1, driver_refs=1, init_ref_released=True),
+                     dict(device_refs=1, driver_refs=0xffffffff, init_error=-1)):
+            with self.assertRaises(ValueError):
+                close(**args)
+
+    def test_slot28_dispatchers_use_other_pointer_cells(self):
+        load = self.hal().replay_slot28_load
+        for caller in (0xc4fcc, 0xd31cc, 0xd405c, 0xd6cf8):
+            for device in range(11):
+                row = load(caller, device)
+                self.assertFalse(row['usb_cell'] or row['setter_verified'] or row['release_allowed'])
+        self.assertEqual(load(0xc4fcc, 10)['cell'], 0x603d6cb0)
+        with self.assertRaises(ValueError):
+            load(0xc4fcc, 11)
+        with self.assertRaises(ValueError):
+            load(0xc980c, 7)
+
+    def test_dc8_zero_reply_does_not_prove_fresh_configuration(self):
+        trace = self.hal().replay_usb_lifetime((
+            ('bind', bytes(5)+bytes([76, 2])), ('dc8', 3, 0, 10, 0),
+            ('dc8', 3, 1, 0, 0), ('dc8', 3, 0, 0, 7),
+            ('defaults',), ('dc8', 3, 1, 0, 0), ('dc8', 3, 0, 0, 0),
+            ('dc8', 4, 0, 12, 0), ('unbind',), ('dc8', 3, 0, 0, 0)))
+        rows = trace['history']
+        self.assertEqual(rows[1]['fresh'][2692], 500000)
+        self.assertEqual(rows[2]['dc8']['reply_value'], 500000)
+        self.assertFalse(rows[2]['dc8']['attempted'])
+        self.assertEqual(rows[3]['stored'][2692], 500000)
+        for index, status in ((3, 7), (5, 0), (6, 0), (7, 514), (9, 513)):
+            reply = rows[index]['dc8']
+            self.assertEqual((reply['inner_status'], reply['reply_status'], reply['reply_value']),
+                             (status, 0, 0))
+            self.assertEqual(2692 in rows[index]['fresh'], index == 6)
+            self.assertFalse(reply['independent_protection_verified'] or reply['release_allowed'])
+        self.assertEqual(rows[6]['fresh'][2692], 0)
+        with self.assertRaises(ValueError):
+            self.hal().replay_usb_lifetime((('dc8', 3, True, 1, 0),))
+
+    def test_adc_slot4_alone_does_not_dispatch_device_removal(self):
+        replay = self.hal().replay_adc_driver_method
+        args = dict(selector=3, driver_refs=1, init_latched=True)
+        last = replay(4, **args)
+        self.assertEqual((last['driver_refs'], last['target']), (0, 0x1ab40))
+        self.assertFalse(last['remove_attempted'])
+        self.assertIsNone(replay(4, selector=3, driver_refs=2, init_latched=True)['target'])
+        remove = replay(12, **args)
+        self.assertEqual(remove['target'], 0x1b41c)
+        self.assertTrue(remove['remove_attempted'])
+        self.assertFalse(remove['worker_destroy_verified'] or remove['release_allowed'])
+        self.assertIsNone(replay(8, **args)['target'])
+        self.assertEqual(replay(8, selector=3, driver_refs=1, init_latched=False)['target'], 0x1ab44)
+        self.assertIsNone(replay(12, selector=2, driver_refs=1, init_latched=True)['target'])
+        with self.assertRaises(ValueError):
+            replay(4, selector=3, driver_refs=0, init_latched=True)
+
+    def test_adc_rollback_before_and_after_worker_publication(self):
+        replay = self.hal().replay_adc_ownership
+        for stage, order in [('worker', []), ('sync', ['worker']),
+                             ('stack', ['sync', 'worker']),
+                             ('start', ['reset_signal', 'stack', 'sync', 'worker'])]:
+            row = replay(failure=stage)
+            self.assertEqual(row['cleanup'], order)
+            self.assertEqual(row['remaining_at_return'], {})
+            self.assertFalse(row['worker_published'] or row['release_allowed'])
+        worker = {'worker': 56, 'sync': 32, 'stack': 8192}
+        for stage, remaining in [('event', worker), ('bind', dict(worker, event=80))]:
+            row = replay(failure=stage)
+            self.assertEqual(row['remaining_at_return'], remaining)
+            self.assertFalse(row['device_remove_called'] or row['worker_destroy_called'])
+        with self.assertRaises(ValueError):
+            replay(failure='bind', callback_return='after_event')
+
+    def test_adc_event_removal_does_not_join_worker(self):
+        row = self.hal().replay_adc_ownership(callback_return='after_queues')
+        self.assertEqual(row['cleanup'], ['unlink', 'event', 'queues'])
+        self.assertEqual(row['remaining_at_return'], {'worker': 56, 'sync': 32, 'stack': 8192})
+        self.assertTrue(row['device_remove_called'] and row['callback_event_at_risk'])
+        self.assertTrue(row['callback_queue_at_risk'])
+        self.assertFalse(row['worker_destroy_called'] or row['callback_drain_verified']
+                         or row['release_allowed'])
+
+    def test_adc_return_after_event_free_precedes_queue_free(self):
+        replay = self.hal().replay_adc_ownership
+        for phase in ('before_unlink', 'after_unlink', 'after_event', 'after_queues'):
+            row = replay(callback_return=phase)
+            self.assertEqual(row['callback_event_at_risk'], phase in ('after_event', 'after_queues'))
+            self.assertEqual(row['callback_queue_at_risk'], phase == 'after_queues')
+            self.assertFalse(row['release_allowed'] or row['callback_drain_verified'])
+        with self.assertRaises(ValueError):
+            replay(callback_return='unknown')
+
+    def test_usb_rebind_invalidates_samples_and_offset_provenance(self):
+        replay = self.hal().replay_usb_lifetime
+        result = replay((('bind', bytes(5)+bytes([41, 2])), ('read', 0x47868, 129, True),
+                         ('read', 0x49324, 2, True), ('unbind',), ('read', 0x47868, 0, True),
+                         ('bind', bytes(5)+bytes([76, 2])), ('read', 0x60184, 129, True),
+                         ('read', 0x47868, 0, False), ('defaults',)))
+        rows = result['history']
+        self.assertEqual(rows[2]['fresh'], {2024: 50000, 2692: 100000})
+        self.assertTrue(rows[2]['offset_known_for_binding'])
+        for i in (3, 4, 5):
+            self.assertFalse(rows[i]['fresh'] or rows[i]['offset_known_for_binding'])
+            self.assertEqual(rows[i]['ram_offset'], 500)
+            self.assertEqual(rows[i]['stored'], rows[2]['fresh'])
+        self.assertIsNone(rows[3]['address'])
+        self.assertEqual(rows[6]['fresh'], {2024: 6450000})
+        self.assertFalse(rows[7]['fresh'])
+        self.assertEqual(rows[7]['stored'][2024], 6450000)
+        self.assertEqual(rows[8]['stored'], {2024: -1, 2692: 0})
+        self.assertFalse(result['teardown_caller_verified'] or result['release_allowed'])
+
+    def test_later_sdam_failure_quarantines_active_usb_table(self):
+        replay = self.hal().replay_usb_lifetime
+        bind = ('bind', bytes(5)+bytes([76, 2]))
+        sample = ('read', 0x47868, 1, True)
+        failure = ('sdam_failed',)
+        rows = replay((bind, failure, sample, ('defaults',), sample, bind, sample))['history']
+        for i in (2, 4):
+            self.assertTrue(rows[i]['active'] and rows[i]['partial'])
+            self.assertEqual(rows[i]['stored'][2024], 50000)
+            self.assertEqual(rows[i]['fresh'], {})
+        self.assertEqual(rows[6]['fresh'], {2024: 50000})
+        reply = replay((bind, failure, ('dc8', 3, 0, 1, 0)))['history'][-1]
+        self.assertEqual(reply['dc8']['reply_value'], 50000)
+        self.assertIsNone(reply['dc8']['fresh_config'])
+        self.assertFalse(reply['fresh'])
+        for invalid in ((failure,), (bind, sample, failure),
+                        (('bind', bytes(5)+bytes([41, 2])), failure)):
+            with self.assertRaises(ValueError):
+                replay(invalid)
+
+    def test_usb_initial_unknown_offset_and_invalid_traces(self):
+        replay = self.hal().replay_usb_lifetime
+        row = replay((('bind', bytes(5)+bytes([90, 2])),))['history'][0]
+        self.assertIsNone(row['ram_offset'])
+        self.assertFalse(row['offset_known_for_binding'])
+        for event in (('bind', bytes(7)), ('read', 0x49324, 0, 1),
+                      ('read', 0x4a964, 0, True), ('unbind', 0), ('write',)):
+            with self.assertRaises(ValueError):
+                replay((event,))
+
     def test_device7_stale_config_is_not_feedback(self):
         replay = self.hal().replay_device7_cache
         records = bytes([1])+bytes(56)+bytes([41, 0, 0, 0, 1, 1, 7, 0])+bytes(48)

@@ -6,7 +6,7 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
-from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS
+from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references
 from test_protection import record
 
 
@@ -14,6 +14,20 @@ class PolicyTests(unittest.TestCase):
     def setUp(self):
         self.action = 'on property:sys.boot_completed=1\n    chown system system ' + OLC
         self.odm = record('odm')
+
+    def test_usb_references_reject_unexpected_segments(self):
+        check_usb_references(20, bytes(8))
+        for target in (0x602f53e0, 0xe0f53590, 0x602f5c3c, 0xe0f53e20, 0x603d6d10):
+            with self.assertRaisesRegex(ValueError, 'USB pointer literal'):
+                check_usb_references(20, struct.pack('<I', target))
+        for target in (0x600e5eb0, 0x600e7750, 0x600e6b50, 0x600e86f0, 0x600e9dd0):
+            with self.assertRaises(ValueError):
+                check_usb_references(20, bytes(1)+struct.pack('<I', target))
+        for prefix in ('7a790006', 'dd790006', '777a0006', 'b2750306'):
+            with self.assertRaises(ValueError):
+                check_usb_references(20, bytes.fromhex(prefix))
+        with self.assertRaises(ValueError):
+            check_usb_references(6, bytes(0x7034))
 
     def test_event_socket_buffer_and_credential_failure(self):
         replay = WaffleHal.replay_event_socket

@@ -130,6 +130,59 @@ def check_gauge_extenders(index, part):
         require(hits == (expected if index == 17 else {}), 'Gauge extended operands')
 
 
+def usb_alias_words():
+    """Aligned addresses for the two table copies and all eleven runtime records."""
+    words = set()
+    for base in (0x602f53e0, 0xe0f53588):
+        words.update(base + 24*i + field for i in range(25) for field in (0, 4, 8))
+    for base in (0x602f5c20, 0xe0f53dc8):
+        words.update(base + 124*i + field for i in range(5) for field in (0, 28, 88))
+    words.update(0x603d6cb8 + 12*i + field for i in range(11) for field in (0, 4, 8))
+    return frozenset(words)
+
+
+USB_ALIAS_WORDS = usb_alias_words()
+# A Hexagon extender supplies the high 26 bits. An aligned hit can also
+# belong to unrelated data or a neighboring object in the same 64-byte range.
+USB_ALIAS_PREFIXES = frozenset(0x4000 | ((v >> 6) & 0x3fff) | ((v >> 20) << 16)
+                               for v in USB_ALIAS_WORDS)
+
+
+def check_usb_aliases(index, part):
+    hits = {}
+    for (word,) in struct.iter_unpack('<I', memoryview(part)[:len(part) & ~3]):
+        if word in USB_ALIAS_WORDS:
+            raise ValueError('unexpected USB pointer literal')
+        if word in USB_ALIAS_PREFIXES:
+            hits[word] = hits.get(word, 0) + 1
+    expected = {0x60375b2: 116, 0x60375b3: 2, 0x6027d4f: 2, 0x6027d58: 2,
+                0x6027d70: 2, 0x6027d72: 1, 0x6027d74: 1, 0x6027d76: 1, 0x6027d78: 1}
+    require(hits == (expected if index == 17 else {}), 'USB alias extender set')
+
+
+def check_usb_references(index, part):
+    """Exact little-endian literals and selected aligned Hexagon extender forms."""
+    delta = {6: -0xe58, 18: 0}.get(index)
+    for address, offsets in (
+            (0x600e9a00, (0x7414,)), (0x600e9dd0, (0x7418,)),
+            (0x600e5eb0, (0x7c3c, 0x7cb8)), (0x600e7750, (0x7d34, 0x7db0, 0x7e2c)),
+            (0x600e6b50, (0x7c78, 0x7cf4)), (0x600e86f0, (0x7d70, 0x7dec, 0x7e68))):
+        literal = struct.pack('<I', address)
+        expected = () if delta is None else tuple(offset + delta for offset in offsets)
+        require(part.count(literal) == len(expected) and
+                all(part.startswith(literal, off) for off in expected), 'USB method references')
+    # A prefix identifies a 64-byte range, not a unique address or a call.
+    check_usb_aliases(index, part)
+    for prefix, count in (('7a790006', 0), ('dd790006', 0), ('777a0006', 0)):
+        key = bytes.fromhex(prefix)
+        pos = part.find(key)
+        hits = 0
+        while pos >= 0:
+            hits += pos % 4 == 0
+            pos = part.find(key, pos+1)
+        require(hits == (count if index == 17 else 0), 'USB extended operands')
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -171,7 +224,8 @@ def remote_current(image):
         digest.update(part)
         check_gauge_literals(part)
         check_gauge_extenders(index, part)
-        if index in (1, 2, 3, 4, 5, 17, 18):
+        check_usb_references(index, part)
+        if index in (1, 2, 3, 4, 5, 6, 17, 18):
             retained[index] = part
         entry += 64
     require(entry == 0x1e560 and digest.hexdigest() ==
@@ -182,6 +236,7 @@ def remote_current(image):
     for index, base, part in [(1, 0xfe100000, retained[1]), (2, 0xfe106000, retained[2]),
                               (3, 0xfe523000, retained[3]),
                               (4, 0xfe000000, retained[4]), (5, 0xfe007000, retained[5]),
+                              (6, 0xe0f4d000, retained[6]),
                               (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
         require(struct.unpack_from('<I4xI4xI', header, 52+index*32) == (1, base, len(part)),
                 'ADSP load segment')
@@ -291,7 +346,10 @@ def remote_current(image):
         require((kind, slot, end) == (0x1280019c, 24+device, 0xff00ff00)
                 and struct.unpack_from('<II', segment, 0x256b88+8*slot) == (4, 0x60000000+bsp),
                 'ADC physical BSP binding')
-    for base, methods in ((0x259a4c, {40: 0x1a5e0, 44: 0x1a5f8, 56: 0x1a640, 64: 0x1a674}),
+    require(struct.unpack_from('<4I', tables, 0x2488) ==
+            (0x6001ab30, 0x6001ab40, 1, 280), 'ADC driver callbacks and device stride')
+    for base, methods in ((0x259a4c, {4: 0x1a4c8, 8: 0x1a4fc, 12: 0x1a53c,
+                                    40: 0x1a5e0, 44: 0x1a5f8, 56: 0x1a640, 64: 0x1a674}),
                           (0x259a9c, {4: 0x1a7a8, 12: 0x1a7cc, 40: 0x1a850, 48: 0x1a8b4, 52: 0x1a8cc})):
         for offset, target in methods.items():
             require(struct.unpack_from('<I', segment, base+offset)[0] == 0x60000000+target,
@@ -304,6 +362,21 @@ def remote_current(image):
     _, _, base, _, filesz, memsz = struct.unpack_from('<6I', header, 52+18*32)
     require(base + filesz <= 0x603d6998 and 0x603d6998 + 121 <= base + memsz,
             'runtime PMIC records outside file data')
+    require(retained[6][0x65b8:0x65d0] == tables[0x7410:0x7428] and
+            retained[6][0x6dc8:0x7034] == tables[0x7c20:0x7e8c], 'USB duplicate dispatch tables')
+    for offset, name in (
+            (0x287b48, b'PmSchgTypec_GetCcOrientation'),
+            (0x28ff26, b'PmWls_SetAiclOptionsCfg'),
+            (0x2903fe, b'pmqbg_sdam_get_periph_fifo_data'),
+            (0x2912aa, b'PmSchgVooc_SetVoocTxData'),
+            (0x2ce631, b'dc_get_power_supply_properties'),
+            (0x26429a, b'battmngr_plat_scpqchg_qbg_r1_enable_wireless_tx'),
+            (0x266236, b'battmngr_plat_scpqchg_qbg_r1_update_wlstx_otg_context'),
+            (0x26d5a9, b'battmngr_plat_scpqchg2s_extfg_r1_enable_wireless_tx'),
+    ):
+        require(segment.startswith(name+b'\0', offset), 'PMIC dispatch label')
+    require(struct.unpack_from('<3I', tables, 0x7410) == (2, 0x600e9a00, 0x600e9dd0),
+            'USB peripheral init and removal slots')
     # Only the observed two-word table load followed immediately by a word load.
     # The low five bits of the latter select its destination register.
     loads = segment.split(bytes.fromhex('b275030682c78291'))[1:]
@@ -890,6 +963,83 @@ def remote_current(image):
         (0x20dc8, 0x20ebc, 'c6cbb22e9fd6a5cafed637e5d939c22bd545792b6416790483728de43c73ad52'),
         (0x34e0, 0x35a4, '4b2e6ba52fa4a1527533e170a49198432f945cee1a6a6cb44fa741953cfc40ae'),
         (0x66e0, 0x6744, '39d09fe81533088d2feaeff76224a5654bbf4f802105935493be5b47f0cf5c85'),
+        # Adjacent slot +28 dispatchers and peripheral iteration.
+        (0xc4e90, 0xc4fdc, 'd29f791ee079d08815055bd1f3cf2efd13673bf4c1ece3af74d887b71838b30e'),
+        (0xd3080, 0xd31d0, 'f9fcd8263eb76f53d336e34df886cfbb2efa368ed96ab0ef8ee074bad1dfba03'),
+        (0xd3f20, 0xd4060, 'c42affb4951d622be8310019eca62897399f99d31b3213013f411797f1d83c90'),
+        (0xd6bd0, 0xd6cfc, 'f1682cbab33c69eb7fa5438c9f637a44c54157e124d933202295ce3882c25596'),
+        (0xdbcd8, 0xdbe00, '124a9a5df52a98a78406b36e018003da324bfc2f3e9aa08e508d8a7a7285ac23'),
+        (0xdbe60, 0xdbf74, '9ec13a5a3b653b1bd664a59c1684f23d22d5e4330c432226367613fa23ee5a65'),
+        (0xdbf94, 0xdc234, '4a887c6ecf8cc42061e8cf20c546c5b861f0c8ab5c3e909dd5ad7bbfda7d25bc'),
+        # Nearby callr candidates use a callback at +0 and a linked list at +8.
+        (0x213c0, 0x213ec, '5618813441c2e22c23686d226b99abf21093458a850b42c682ee81c1f7055198'),
+        (0x197da4, 0x197dd0, 'ef95844202eca9743ea770bd262433adad7e8eda25081593c73794978b126b5c'),
+        # Parent return on peripheral failure and DC set (53), distinct from get (52).
+        (0xc1558, 0xc1568, '9a5f45f7dfe39ef8c6b503eadd5fcb80b13f0bb8469776f449c77985c79c6251'),
+        (0xc1680, 0xc16a0, '2a3cb03a46a2544a97da8dcfe1d883667d27ab9b138937c9db6f63abd3d9eb59'),
+        (0xc17a4, 0xc17ac, 'd76fb9461f31dd9bad89f77527293b6fb9813504874d87d84642bb04963a561f'),
+        (0xbb06c, 0xbb080, '56c624d28a2ae1d7ee30e705dd3ca429066102903a5a86614fac9e4d3665c65f'),
+        (0xbc4d0, 0xbc4fc, '51e844082f37c61e19c9046b9372a9c491038d4fdbf3eb262862e92d0134e324'),
+        (0x204200, 0x2042b8, 'c8f67bdebc2b3fe1f8776580cad2bf1abff7efa50409de22b8e3485cfc9298e4'),
+        (0x2cccc8, 0x2ccccc, '24bf43235a6c766589b252203aba4fc608d4712851f78a7fa7c100879aa959ee'),
+        (0x2d600, 0x2d640, '051e5d8e37efb5293fb116ee1a8de8bfc8a2b09947e2d19d83ac72b973a94950'),
+        (0x2b658, 0x2b664, '097a7295c21fa7bce3ecde8d5eb5daf182ed33505dddf98065f9b05378b03446'),
+        (0x2b8e8, 0x2b8f8, '730961694c8b5e6400fd80ee3ec6810175078a7a272881106f02a94d91e788f4'),
+        (0x2bb68, 0x2bb74, '097a7295c21fa7bce3ecde8d5eb5daf182ed33505dddf98065f9b05378b03446'),
+        (0x5fb90, 0x5fbc0, 'e82764738412433e09262bf5295df011f31e2cfe0ff29097ba0c961fb21d8ac3'),
+        # DC property 8, platform selection, context reset and opcode 52 reply.
+        (0x2b5f8, 0x2b618, '19af898cf9e4e7343b87c0c33501ab3d012964b2d35cb46819b2424664ffa306'),
+        (0x2b890, 0x2b8ac, '3c4b406f46420c3712d88c7ec0e29d24dc172e1660b60a97297e3f41c39eb46b'),
+        (0x2bb28, 0x2bb44, '43cb688ac3f5d24ab489d73371b6cf2b9304c8f41de09e34a68f8f79f515a958'),
+        (0x2d400, 0x2d4f8, 'e4b71a9d3e18097abab09601bc3a7f69489a531a7e5c280d234e7de90a8c8b8d'),
+        (0x3039c, 0x30400, 'cc2a4248f8fcc9d15cab164baaf08a766e489200df335a488bbde9aa164d7ce3'),
+        (0x53288, 0x532bc, '326dcf4ab8951d67c627bcba79dc505bc961b3fdfd73484232a5df9fde2a728e'),
+        (0xaaa90, 0xaaabc, '1de9edd16eb418a972f08094c08cbc83042dbd78cd399da4ee2d87dc0d91f699'),
+        (0x49010, 0x4939c, 'cab0eb0de8a03f0c0ac32280179d15e719c9504dfd2b7a436700e78ea60cea26'),
+        (0xbaf80, 0xbb06c, '4f9ddf11f78818da945014690c15ce5c443e099b58362c7f916f00c966f5cf8e'),
+        (0xbc3bc, 0xbc4cc, 'b544501d10c004a3b9d6546c21b51945e9054e6a9b6e7224b79fb8ce8b5eeb32'),
+        (0x204060, 0x2041f8, 'fd0525a37bea9573a5f306e30da914617a2495b9ea698d8d6008ee484538855f'),
+        # Wireless transmit state writers to the DC property cache gate at +2684.
+        (0x3d420, 0x3d434, 'dff26727c160977148cb1ee58c25b95d60320fbc1667d7fa64305ffef624d3fc'),
+        (0x3ed00, 0x3ed40, 'b20d274e40204ecb81cebdd38bd0978a5266bb24d64c28e5fc8e5524f1f6f5b4'),
+        (0x43950, 0x439c8, 'b56b8b1dbb5e5cee7a59a4d55aa17e6a95e7bd189e2625d9443358e7a93f09cd'),
+        (0x59950, 0x59964, 'a34409b8b03602958743d43875e4d65690e7712666addbc8954fdf0a75665cd9'),
+        (0x59f28, 0x5a000, '92f34bed133f3a48fb4d7a550526f47c2935a1ef33f0d340b335b2c6401f6399'),
+        # Table boundary operands and USB record address construction.
+        (0xc00b0, 0xc0130, 'b8bcc43d8479be9a4913d5ed6cfef71eb467f616406c3e7c3604cce58c991192'),
+        (0xdcf00, 0xdcf30, '0cf9126cb18b239e64997564e2b7ef36e6dd0ce0e22019ed45ced99cffd8ebb5'),
+        (0xe9adc, 0xe9afc, 'a8fef132bea52d4bbf710c0f4364f7990e256080bab0d18328924b51ff82c04f'),
+        # ADC initialization reference, early failures and publication.
+        (0x1ab44, 0x1abe0, 'd0d06ad4b72734bb929d28028b1b9db304de13dd6b6664544e33242a26d8efaa'),
+        (0x1ade8, 0x1ae24, '3b2252dc48203bba6306057f50375eee817d71e2c9db60f5acbedb5ca7e4c90f'),
+        (0x1af3c, 0x1b06c, '3298388f7b7277b6476a83d61937afb51f46b62ae714b11b1a1bcd343a80b216'),
+        # First attach, rollback, last-device removal and recursive lock paths.
+        (0xb610, 0xb69c, '3f1936e608c47e0c52fda2282fa4396a5bf16009cd59494c900030c80b32700d'),
+        (0xb83c, 0xb8f4, 'c54fc21da3dec3df9699bf50b0830d7974282c2c110302b9819a705aaa64ef60'),
+        (0xb924, 0xb9f8, '331ef801f95afcbcc751cc6b0650f133a92fc7212da6c4a9162e6bf70ae801d2'),
+        (0xbaa0, 0xbad4, 'a8bb58d463956175506aadf38e36385bd724f76aa19917cbbde9a0d3935ee778'),
+        (0x3878, 0x38d0, 'efb582ad71a419c68d565f1178e57941a1e218141fc227d31fbdc2a8899fbc33'),
+        (0x47e0, 0x47e8, '93cf05ed0e5bb2e9b25799fcc2ea7aca41f1bf6cc034d60c2f2a9ecbe4b551a0'),
+        (0x2d20, 0x2d90, '10d87a8660832512c7f41565693a7d91936d5ffcbd80f9bc0bc138c55e6b59a6'),
+        (0x2e20, 0x2e70, '04de744fe787a3ec82a0402d3d88076e161a57ec053181a4ec6237984f9e2cb6'),
+        # USB teardown and configuration context defaults.
+        (0xe9dd0, 0xe9ee4, '664e5b23fa4ce82a7dcd6a63afbbdd0b42b822a8701ac2bf02f8b63a567be83b'),
+        (0x2eae0, 0x2eb2c, '42e4a46cf6c263d179347bb9e3e61d7a6a739aab18057b4f77fb8c08b6229e72'),
+        (0x2fcf0, 0x3039c, 'fc7263b8763e68a47728654f1add00acf1895081db0a53050c53d218fecb1856'),
+        (0x52a30, 0x52a50, '0bb0d974b84c35a672b3314933c45d6120f819fbd85b4549e7c7b2888d919253'),
+        (0x52ed0, 0x53288, '239b2cad230e59cd91d132fee2450d06989d73e5ab7ea9836fba307aa0808773'),
+        # ADC dispatch, event cleanup, synchronization child and NPA rollback.
+        (0x1a3e8, 0x1a47c, '78b60acfcd1ec6ccc10a8d24493011863f42a19abddd19da6a3960a824361aaa'),
+        (0x1ab30, 0x1ab44, '5fdc75797a537ae41b5701eb6a656bb1df9206494c8f9339b930bc8123c3abb7'),
+        (0x1a4fc, 0x1a550, '583cb1aa722b1d18892ccc1db0cb85dded36325c371893f6301c9edc719a3d0d'),
+        (0x17ee10, 0x17eeb0, 'aa486cd6e3a50cf693dde7ee249bc4d67ba72c6553f621c95d7d846beabedf21'),
+        (0xc70c, 0xc860, '8245133cf387f588832075d95e79798867b45a10897bf40995afbd920e60f9a9'),
+        (0xee38, 0xee40, 'ce88cedecaff437b4b8cefa7e751a62b576f1ffe2497d855b639b418a6434f26'),
+        (0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+        (0x103c8, 0x10410, '471aeb02b09e054c3f5418bb6729d5964f9d8291646ec7efdefba6cb4c7d89ef'),
+        (0x18d780, 0x18d804, 'd5c92a08d9662327d18fd21b9ad8f2438b5e204d5e0efbbd98b2baca1a801608'),
+        (0x190374, 0x1904c4, 'bb70e003450d69ab2fac60d66240baeb715818bff9de74f15d9744d24602e764'),
+        (0x1f130, 0x1f1d4, 'ffbbb5b1ec55717a0b2d4e701021a5cdf5a66370542704919278280ef40d4d06'),
         # Thread cleanup and IRQ wrapper dispatch.
         (0x3080, 0x30d0, '1b31bc5543770fffd0e5432eae140152f7aa9bbfed3fa0522a75cc6b46891114'),
         (0x48ec, 0x4970, '676fec15c3277a54b928f8e532ea444673184c8d1fb585b77a6befed06b8b134'),

@@ -269,6 +269,19 @@ def dispatch_trace(data, code, symbol):
         ('oplus_chg_vb_get_func', 0xb0b0, 2, 0x10241c, 'oplus_chg_vb_'),
         ('oplus_chg_8350_buck_get_func', 0xf176, 1, 0x1cb4d8, 'oplus_chg_8350_'),
     ]
+    # Wireless ICL uses a different prefix in the physical driver.
+    for key, op in ((235, 'set_wls_icl'), (236, 'get_wls_icl')):
+        for owner, offset, width, base, prefix in selectors:
+            target = ('oplus_chg_' if width == 1 else prefix) + op
+            selector_entry(function_body(code, owner), jump(data, offset, width, key, base),
+                           symbol(target, '.text')[0])
+    require(symbol('oplus_chg_get_wls_icl', '.text') == (0x1d214c, 8), 'wireless ICL stub size')
+    check_sequence(function_body(code, 'oplus_chg_get_wls_icl'),
+                   '1d214c: 2a1f03e0 mov w0, wzr 1d2150: d65f03c0 ret')
+    check_sequence(function_body(code, 'oplus_chg_vb_get_wls_icl'),
+                   'str wzr, [sp, #4]', 'str wzr, [x1]', 'mov w1, #0xec ',
+                   'mov x1, x19', 'blr x8', 'mov w1, #0xec ', 'blr x8',
+                   'ldr w8, [sp, #4]', 'ldr w9, [x19]', 'add w8, w9, w8', 'str w8, [x19]')
     result = {}
     power = ['input_present', 'input_suspend', 'input_is_suspend', 'output_suspend', 'output_is_suspend']
     for key, op in [*enumerate(power, 200), (205, 'set_icl'), (206, 'get_icl'), (211, 'get_input_curr'), (245, 'get_usb_aicl_enhance')]:
@@ -474,6 +487,41 @@ def transport_trace(driver, code):
                 physical_current_source_verified=False)
 
 
+def check_dc_consumers(data, code, probe, rx):
+    """Pin the two direct wireless readers and the shared opcode 52 completion."""
+    check_sequence(probe, 'mov w8, #0x300 ', 'str w8, [x0, #272]',
+                   'mov w8, #0x35 ', 'str w8, [x19, #720]')
+    check_sequence(function_body(code, 'oplus_chg_set_wls_icl'),
+                   'mov w8, #0x16b7 ', 'ldrb w9, [x0, x8]', 'mov w8, #0x3e8 ',
+                   'mul w8, w1, w8', 'cmp w9, #0x1', 'b.ne 1d2050 ',
+                   'ldr w10, [x0, #272]', 'mov x9, #0x7300000000 ', 'stur x9, [sp, #12]',
+                   'str w10, [sp, #8]', 'b 1d2070 ', '1d2050:', 'str w8, [sp, #20]',
+                   'mov x9, #0x800000000 ', 'stur x9, [sp, #12]', 'ldr w8, [x0, #720]',
+                   'str w8, [sp, #8]', 'mov w2, #0x18 ', '<battery_chg_write>')
+    require(struct.unpack_from('<16I', data, 0xf85c) ==
+            (4, 12, 8, 17, 16, 0, 0, 0, 38, 0, 52, 0, 0, 0, 0, 0), 'DC property map')
+    check_sequence(probe, '.rodata+0xf85c ', 'str x8, [x19, #696]', 'mov x8, #0x10 ',
+                   'movk x8, #0x34, lsl #32', 'str x8, [x19, #712]', 'ldr w8, [x19, #712]',
+                   'lsl x1, x8, #2', 'CALL26 devm_kmalloc', 'str x0, [x19, #704]')
+    require(jump(data, 0xee38, 2, 52-4, 0x1bcf1c) == 0x1bd2dc, 'DC response case')
+    check_sequence(rx, '1bd2dc:', 'cmp x2, #0x18', 'b.ne 1bd648 ', 'ldr w5, [x1, #20]',
+                   'cbz w5, 1bd920 ', 'b.lt 1bd570 ', 'b 1bd568 ', '1bd570:', 'mov w8, #0x1 ',
+                   'strb w8, [x20, #649]', '1bd578:', 'ldrb w8, [x20, #649]', 'cmp w8, #0x1',
+                   'b.ne 1bd58c ', '1bd584:', 'add x0, x0, #0x1e8', 'CALL26 complete',
+                   '1bd648:', 'b.lt 1bd578 ', '1bd920:', 'ldr w8, [x1, #12]',
+                   'ldr w9, [x0, #712]', 'cmp w8, w9', 'b.cs 1bd578 ', 'ldr x9, [x0, #704]',
+                   'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
+                   'b 1bd584 ')
+    for suffix, index in [('curr', 3), ('vol', 1)]:
+        getter = function_body(code, 'oplus_chg_get_wls_input_' + suffix)
+        check_sequence(getter, f'mov x9, #{index << 32:#x} ', 'stur x9, [sp, #12]',
+                       'mov x8, #0x800a ', 'mov w2, #0x18 ', 'ldr w8, [x20, #716]',
+                       'str w8, [sp, #8]', '<battery_chg_write>', 'tbnz w0, #31,',
+                       'ldr x8, [x20, #704]', 'mov w9, #0x4dd3 ', 'movk w9, #0x1062, lsl #16',
+                       f'ldr w8, [x8, #{4*index}]', 'umull x8, w8, w9', 'lsr x8, x8, #38',
+                       'str w8, [x19]')
+
+
 def glink_trace(data, code, driver):
     probe = function_body(code, 'battery_chg_probe')
     check_sequence(probe, 'ADD_ABS_LO12_NC .rodata+0xf9b4 ', 'str x8, [x19, #648]',
@@ -497,6 +545,7 @@ def glink_trace(data, code, driver):
                    'add x0, x19, #0x1e8 ', 'CALL26 wait_for_completion_timeout ',
                    'cbz w0, 1b7744 ', 'mov w0, #0xffffffc3 ', 'mov w0, #0xffffff92 ')
     rx = function_body(code, 'battery_chg_callback')
+    check_dc_consumers(data, code, probe, rx)
     check_sequence(rx, 'ldr w9, [x1, #8]', 'sub w8, w9, #0x4 ', '.rodata+0xee38 ',
                    'adr x11, 1bcf1c ', 'ldrh w12, [x10, x8, lsl #1]', 'add x11, x11, x12, lsl #2')
     require(jump(data, 0xee38, 2, 0x30-4, 0x1bcf1c) == 0x1bd19c, 'battery get dispatch')

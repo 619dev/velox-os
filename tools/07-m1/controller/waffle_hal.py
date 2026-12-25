@@ -1783,6 +1783,323 @@ class WaffleHal:
             return 0x2952
         return None
 
+    @staticmethod
+    def replay_adc_driver_method(slot, *, selector, driver_refs, init_latched):
+        """One valid client, active driver and successful method body if invoked."""
+        if (type(slot) is not int or slot not in (4, 8, 12)
+                or type(selector) is not int or not 0 <= selector <= 0xffffffff
+                or type(driver_refs) is not int or not 1 <= driver_refs <= 0xffffffff
+                or type(init_latched) is not bool):
+            raise ValueError('invalid ADC dispatch')
+        target = None
+        if selector == 3:
+            if slot == 4:
+                driver_refs -= 1
+                if not driver_refs:
+                    target = 0x1ab40
+            elif slot == 8 and not init_latched:
+                target = 0x1ab44
+                init_latched = True
+            elif slot == 12:
+                target = 0x1b41c
+        return dict(target=target, driver_refs=driver_refs, init_latched=init_latched,
+                    remove_attempted=target == 0x1b41c, worker_destroy_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_adc_client_close(cls, *, device_refs, driver_refs, pending=0, failures=(),
+                                init_error=None, init_ref_released=False):
+        """Counts at close, or before virtual +8 on first-init failure.
+
+        Assume nested locks and detach return. An early failure can leave +216
+        unset, so even returning from detach is conditional.
+        """
+        if (type(device_refs) is not int or type(driver_refs) is not int
+                or not 1 <= device_refs <= driver_refs <= 0xffffffff
+                or type(pending) is not int or pending < 0 or type(failures) is not tuple
+                or (device_refs != 1 and failures) or type(init_ref_released) is not bool
+                or (init_error is None and init_ref_released)
+                or (init_error is not None and (pending or failures or driver_refs == 0xffffffff))
+                or (init_error is not None and (device_refs != 1 or type(init_error) is not int
+                    or not -(1 << 31) <= init_error < 1 << 31 or init_error == 0))):
+            raise ValueError('invalid ADC close trace')
+        # 0x1ab54 takes a device and driver reference before allocating queues.
+        # Only model a balancing release when explicitly supplied by the trace.
+        if init_error is not None and not init_ref_released:
+            device_refs += 1
+            driver_refs += 1
+        methods = []
+        removal = None
+        if device_refs == 1:
+            methods.append(12)
+            # Fully allocated queue only. Failed initialization may leave a
+            # partial queue, so do not invent a cleanup result for rollback.
+            if init_error is None:
+                removal = cls.replay_adc_destroy(pending=pending, failures=failures)
+        methods.append(4)
+        detach = cls.replay_adc_driver_method(4, selector=3, driver_refs=driver_refs,
+                                             init_latched=init_error is None)
+        return dict(methods=methods, removal=removal, refs_at_close=(device_refs, driver_refs),
+                    next_attach_would_init=device_refs == 1 if init_error is not None else None,
+                    driver_callback=detach['target'],
+                    remaining_refs=(device_refs-1, detach['driver_refs']),
+                    close_status=0, attach_error=init_error, nested_lock=init_error is not None,
+                    callback_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adc_ownership(*, failure=None, callback_return=None):
+        """One heap-backed ADC work loop. Stop at the selected returned failure."""
+        if (failure not in (None, 'worker', 'sync', 'stack', 'start', 'event', 'bind')
+                or callback_return not in (None, 'before_unlink', 'after_unlink',
+                                           'after_event', 'after_queues')
+                or (failure is not None and callback_return is not None)):
+            raise ValueError('invalid ADC creation snapshot')
+        # The worker pointer at queue +44 and the stack at worker +44
+        # belong to different objects. The event only borrows the worker.
+        resources = {'worker': 56, 'sync': 32, 'stack': 8192, 'event': 80}
+        owned = {}
+        cleanup = []
+        published = False
+        for step in ('worker', 'sync', 'stack', 'start', 'event', 'bind'):
+            if step == failure:
+                if not published:
+                    if step == 'start':
+                        cleanup.append('reset_signal')
+                    for name in ('stack', 'sync', 'worker'):
+                        if name in owned:
+                            cleanup.append(name)
+                            del owned[name]
+                break
+            if step == 'start':
+                published = True
+            elif step in resources:
+                owned[step] = resources[step]
+        if failure is None:
+            # Slot +12, selector 3. Successful explicit unlink clears event +16.
+            # Event destruction retries unlink without a worker and ignores its result.
+            cleanup.extend(('unlink', 'event', 'queues'))
+            del owned['event']
+        # A dequeued callback is outside the work-list lock. The instruction
+        # packet at +0x17f178 reads the old node +12 (event +28) on return.
+        event_at_risk = callback_return in ('after_event', 'after_queues')
+        return dict(remaining_at_return=owned, cleanup=cleanup, worker_published=published,
+                    device_remove_called=failure is None, worker_destroy_called=False,
+                    callback_event_at_risk=event_at_risk,
+                    callback_queue_at_risk=callback_return == 'after_queues',
+                    callback_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adc_rollback(cls, *, slots, client, events, init_error, init_ref_released=False):
+        """First virtual attach, with a usable +216 lock and valid channel storage.
+
+        Tokens model notifications already dispatched outside the lock. The
+        listener generation and firmware client identifier are separate.
+        """
+        if (type(slots) is not tuple or len(slots) != 3 or type(client) is not int
+                or not 0 <= client <= 0xffffffff or init_error is None
+                or any(x is not None and (type(x) is not int or not 0 <= x <= 0xffffffff)
+                       for x in slots)):
+            raise ValueError('invalid ADC rollback')
+        life = cls.replay_adc_retirement(events)
+        if life['registered'] or life['outcomes'].count('detach') != 1:
+            raise ValueError('expected one retired listener')
+        close = cls.replay_adc_client_close(device_refs=1, driver_refs=1,
+                                            init_error=init_error,
+                                            init_ref_released=init_ref_released)
+        # If +12 ran it may already have freed the lock and channel table.
+        # Do not walk them or infer that +4 completed.
+        if 12 in close['methods']:
+            return dict(methods=close['methods'], remaining_refs=None, slot=None,
+                        slot_action='unknown', callback=life, release_allowed=False)
+        # 0x1bdc8 can claim an unused slot even on detach. 0x1c0dc
+        # immediately disables it before recomputing remaining thresholds.
+        if client in slots:
+            slot, action = slots.index(client), 'retire'
+        elif None in slots:
+            slot, action = slots.index(None), 'claim_then_retire'
+        else:
+            slot, action = None, 'full'
+        return dict(methods=close['methods'], remaining_refs=close['remaining_refs'],
+                    slot=slot, slot_action=action, callback=life, release_allowed=False)
+
+    @staticmethod
+    def replay_wireless_icl(function, *, argument, mode=0):
+        """Synthetic physical buck dispatch. Never serialize a write request."""
+        if (type(function) is not int or function not in (235, 236)
+                or type(argument) is not int or not 0 <= argument <= 0xffffffff
+                or type(mode) is not int or not 0 <= mode <= 255):
+            raise ValueError('invalid wireless ICL trace')
+        # For the getter, argument is the prior output word. The virtual
+        # wrapper zeroes it, but the physical stub leaves any caller's word intact.
+        if function == 236:
+            return dict(opcode=None, property=None, payload=None, status=0, output=argument,
+                        fresh=False, release_allowed=False)
+        opcode, prop = (768, 115) if mode == 1 else (53, 8)
+        return dict(opcode=opcode, property=prop, payload=(argument * 1000) & 0xffffffff,
+                    status=None, output=None, fresh=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dc_reply(cache, *, requested, generation, packet=None, reply_generation=None,
+                        connected=True):
+        """One wireless getter with a cleared error flag and at most one DC reply.
+
+        Generations come from the test harness only. The wire carries no such tag.
+        """
+        if (type(cache) is not tuple or len(cache) != 16
+                or any(type(x) is not int or not 0 <= x <= 0xffffffff for x in cache)
+                or type(requested) is not int or requested not in (1, 3)
+                or type(generation) is not int or generation < 0 or type(connected) is not bool
+                or (packet is None) != (reply_generation is None)
+                or (packet is not None and (not connected or type(packet) is not bytes
+                    or type(reply_generation) is not int or reply_generation < 0
+                    or not packet.startswith(struct.pack('<3I', 32778, 1, 52))))):
+            raise ValueError('invalid DC reply trace')
+        updated = None
+        completed = False
+        result = -110 if connected else 0
+        if packet is not None and len(packet) == 24:
+            index, value, error = struct.unpack_from('<3I', packet, 12)
+            if error:
+                completed, result = True, -61
+            elif index < len(cache):
+                updated = index
+                cache = cache[:index] + (value,) + cache[index+1:]
+                completed, result = True, 0
+        # The shared completion permits a getter to observe an older cache cell.
+        matched = updated == requested and reply_generation == generation
+        observed = cache[requested] // 1000 if result == 0 else None
+        return dict(cache=cache, updated=updated, completed=completed, transport_status=result,
+                    getter_value=observed, candidate=observed if matched else None,
+                    freshness_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_slot28_load(caller, device):
+        """Resolve the pointer cell, without assuming any two tables share a target."""
+        bases = {0xc4fcc: (0x603d6c38, 12), 0xd31cc: (0x603d71c4, 12),
+                 0xd405c: (0x603d724c, 8), 0xd6cf8: (0x603d72a4, 8)}
+        if (type(caller) is not int or caller not in bases
+                or type(device) is not int or not 0 <= device <= 10):
+            raise ValueError('invalid slot 28 load')
+        base, stride = bases[caller]
+        cell = base + stride*device
+        return dict(cell=cell, usb_cell=cell in range(0x603d6cbc, 0x603d6cbc+11*12, 12),
+                    setter_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_dc8(cls, *, platform, gate, stored, address, raw, status):
+        """Opcode 52, property 8. Model the zero-initialized output and outer status."""
+        if (type(platform) is not int or not 0 <= platform <= 0xffffffff
+                or type(gate) is not int or not 0 <= gate <= 0xffffffff
+                or (stored is not None and (type(stored) is not int or not 0 <= stored <= 0xffffffff))
+                or (address is not None and (type(address) is not int or address not in (0x1370, 0x2952)))
+                or type(raw) is not int or not 0 <= raw <= 255
+                or type(status) is not int or not 0 <= status <= 65535):
+            raise ValueError('invalid DC property trace')
+        # Only the platform 3 branch installs 0x49010. A nonzero word at
+        # +2684 selects the cached array for this property.
+        attempted = platform == 3 and gate == 0
+        inner = 0 if platform == 3 else 514
+        fresh = None
+        if attempted:
+            inner = 513 if address is None else status
+            if inner == 0:
+                config = cls.replay_icl_config(address, raw, read_ok=True, collapse_cached=False)
+                fresh = stored = config['config_value'] * 1000
+        return dict(attempted=attempted, inner_status=inner, reply_status=0,
+                    reply_value=0 if inner else stored, stored=stored, fresh_config=fresh,
+                    independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_lifetime(cls, events):
+        """Compare firmware storage with HAL freshness across synthetic device 7 bindings."""
+        if type(events) is not tuple or not events:
+            raise ValueError('invalid USB lifetime')
+        model = table = offset = None
+        pointer = captured = None
+        generation = 0
+        active = False
+        partial = False
+        stored = {2024: None, 2692: None}
+        fresh = {}
+        history = []
+        for event in events:
+            if type(event) is not tuple or not event or type(event[0]) is not str:
+                raise ValueError('invalid USB event')
+            action = event[0]
+            reply = None
+            if action == 'bind' and len(event) == 2:
+                scan = cls.replay_sdam_device(7, event[1])
+                model = scan['model']
+                table = scan['icl_argument']
+                if table is None:
+                    raise ValueError('unsupported USB binding')
+                # The record holds a static table address, separate from the
+                # register argument. Rebinding may publish the same address.
+                row = {32: 0, 46: 0, 41: 1, 50: 2, 71: 3, 76: 4, 89: 4}[model]
+                pointer = 0x602f5c20 + 124 * row
+                generation += 1
+                active = True
+                partial = False
+                fresh.clear()
+                # Only these initialization branches explicitly set RAM +8.
+                if model in (32, 41, 46, 50):
+                    offset = 500 if model == 41 and event[1][2:4] != b'\x02\x02' else 0
+            elif action == 'sdam_failed' and len(event) == 1:
+                # Only model 76 matches both rows 2 and 17. A later returned
+                # error leaves the USB table installed in this loop.
+                if not active or model != 76 or history[-1]['action'] != 'bind':
+                    raise ValueError('unexpected SDAM initialization failure')
+                partial = True
+                fresh.clear()
+            elif action == 'capture' and len(event) == 1 and active and not partial:
+                # Hypothetical external alias, not evidence of a firmware copy.
+                captured = (generation, pointer)
+            elif action == 'unbind' and len(event) == 1:
+                if active:
+                    table = pointer = None
+                active = False
+                partial = False
+                fresh.clear()
+            elif action == 'defaults' and len(event) == 1:
+                # Assume the caller supplied the same context to the defaults helper.
+                # Both helpers zero 60 bytes starting at +2660, including +2692.
+                stored.update({2024: -1, 2692: 0})
+                fresh.clear()
+            elif action == 'dc8' and len(event) == 5:
+                _, platform, gate, raw, status = event
+                reply = cls.replay_dc8(platform=platform, gate=gate, raw=raw, status=status,
+                                       address=table, stored=stored[2692])
+                stored[2692] = reply['stored']
+                if partial:
+                    reply['fresh_config'] = None
+                fresh.pop(2692, None)
+                if reply['fresh_config'] is not None:
+                    fresh[2692] = reply['fresh_config']
+            elif action == 'read' and len(event) == 4:
+                _, caller, raw, ok = event
+                if (type(caller) is not int or caller not in cls._USB_CONFIG_DESTINATIONS
+                        or type(raw) is not int or not 0 <= raw <= 255 or type(ok) is not bool):
+                    raise ValueError('invalid configuration read')
+                dest = cls._USB_CONFIG_DESTINATIONS[caller]
+                fresh.pop(dest, None)
+                if table is not None and ok:
+                    sample = cls.replay_icl_config(table, raw, read_ok=True, collapse_cached=False)
+                    fresh[dest] = stored[dest] = sample['config_value'] * 1000
+            else:
+                raise ValueError('invalid USB lifetime transition')
+            # Keep firmware storage observable while quarantining samples
+            # from incomplete device initialization until the next binding.
+            if partial:
+                fresh.clear()
+            history.append(dict(action=action, active=active, partial=partial,
+                                address=table, ram_offset=offset, table_pointer=pointer,
+                                captured=captured, alias_current=active and not partial and
+                                captured == (generation, pointer),
+                                offset_known_for_binding=active and model in (32, 41, 46, 50),
+                                stored=stored.copy(), fresh=fresh.copy(), dc8=reply))
+        return dict(history=history, teardown_caller_verified=False,
+                    independent_protection_verified=False, release_allowed=False)
+
     @classmethod
     def replay_device7_record(cls, records):
         """Inspect the 113-byte scan copy, following only populated base SIDs."""
@@ -1815,10 +2132,12 @@ class WaffleHal:
                     dcdc_revision=revision if revision in (1, 2) else None,
                     physical_model_verified=False, release_allowed=False)
 
+    _USB_CONFIG_DESTINATIONS = {0x47868: 2024, 0x49324: 2692, 0x60184: 2024}
+
     @classmethod
     def replay_device7_cache(cls, records, *, caller, raw, read_ok, previous):
         """Distinguish the last stored word from a fresh slot +88 result."""
-        destinations = {0x47868: 2024, 0x49324: 2692, 0x60184: 2024}
+        destinations = cls._USB_CONFIG_DESTINATIONS
         if (type(caller) is not int or caller not in destinations
                 or type(previous) is not int or not -1 <= previous <= 0xffffffff
                 or type(read_ok) is not bool or type(raw) is not int or not 0 <= raw <= 255):
