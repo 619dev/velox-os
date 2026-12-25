@@ -5,9 +5,9 @@ import re
 import struct
 
 if __package__:
-    from .charge import check_sequence, command, function_body, pointer_table, require
+    from .charge import check_sequence, command, function_body, pointer_table, require, rodata
 else:
-    from charge import check_sequence, command, function_body, pointer_table, require
+    from charge import check_sequence, command, function_body, pointer_table, require, rodata
 
 
 def diagnostics(path, messages):
@@ -129,6 +129,71 @@ def sense_names(data):
     return sorted({name.decode() for name in block.split(b'\0') if pattern.search(name)})
 
 
+def pmic_parent(path):
+    diagnostics(path, {14: 'qcom,can-sleep'})
+    require(b'alias=of:N*T*Cqcom,spmi-pmic\0' in path.read_bytes(), 'PMIC parent binding')
+    code = command('objdump', '-dr', str(path))
+    check_sequence(function_body(code, 'pmic_spmi_probe'), 'ADD_ABS_LO12_NC .rodata.str1.1+0xe ',
+                   'CALL26 of_find_property', 'ADD_ABS_LO12_NC .rodata+0x1838 ', 'cmp x0, #0x0',
+                   'ADD_ABS_LO12_NC .rodata+0x1980 ', 'csel x1, x9, x8, eq',
+                   'CALL26 __devm_regmap_init_spmi_ext', 'cmn x0, #0xfff', 'd0 <',
+                   'CALL26 devm_regmap_qti_debugfs_register', 'CALL26 devm_of_platform_populate')
+    require(struct.unpack_from('<I16xI', rodata(path), 0x1988) == (16, 8), 'PMIC config words')
+    return dict(compatible='qcom,spmi-pmic', absent_config=0x1980, present_config=0x1838,
+                extended_bus=True, live_binding_verified=False)
+
+
+def pps_input(path, code):
+    if __package__:
+        from .definitions import btf_blob, enums, decode
+    else:
+        from definitions import btf_blob, enums, decode
+    diagnostics(path, {0x21129: 'node_name', 0x73cc2: 'pps_input'})
+    require(b'pps_rmos_mohm' not in path.read_bytes(), 'new PPS resistance literal')
+    blob = btf_blob(path)
+    base, _, fields = decode(blob)
+    layouts = []
+    _, strings = enums(blob, structures=layouts)
+    key = base + strings.index(b'rmos_mohm\0')
+    require(sorted((len(group), bits) for group in layouts for field, _, bits in group if field == key)
+            == [(144, 2936*8), (179, 3644*8)], 'PPS resistance field layout')
+    ids = fields('OPLUS_IC_FUNC_EXIT')
+    require([ids['OPLUS_IC_FUNC_'+k] for k in ('CP_GET_VAC', 'CP_GET_IIN', 'GET_PPS_STATUS')]
+            == [310, 307, 1007], 'PPS function ids')
+    probe = function_body(code, 'oplus_pps_probe')
+    check_sequence(probe, 'ADD_ABS_LO12_NC .rodata.str1.1+0x21129 ', 'ADD_ABS_LO12_NC .rodata.str1.1+0x73cc2 ',
+                   'ADD_ABS_LO12_NC .text+0x9f090 ', 'CALL26 of_property_read_string', 'CALL26 strcmp',
+                   'cbz w0, 9622c ', '9622c:', 'mov x3, x26', 'CALL26 oplus_imp_node_register')
+    read = function_body(code, 'oplus_pps_get_input_node_impedance')
+    check_sequence(read, 'mov w1, #0x136 ', 'CALL26 oplus_chg_ic_debug_get_func', 'add x1, sp, #0x4',
+                   'blr x8', 'mov w1, #0x133 ', 'CALL26 oplus_chg_ic_debug_get_func', 'mov x1, sp',
+                   'blr x8', 'mov w1, #0x3ef ', 'CALL26 oplus_chg_ic_debug_get_func', 'add x1, x19, #0xb18',
+                   'blr x8', 'tbnz w0, #31, 9f330 ', 'ldrh w8, [x19, #2840]', 'ldr w9, [sp, #4]',
+                   'sub w8, w8, w9', 'mov w9, #0x3e8 ', 'mul w8, w8, w9', 'ldr w9, [sp]', 'sdiv w0, w8, w9')
+    require(not re.search(r'#(?:2936|0xb78)\b', probe + read), 'direct PPS resistance access')
+    return dict(rmos_offsets=[2936, 3644], input_callback=0x9f090, functions=[310, 307, 1007],
+                direct_consumer_verified=False, shunt_calibration_verified=False)
+
+
+def sdam_provider(path):
+    code = command('objdump', '-dr', str(path))
+    require(b'alias=of:N*T*Cqcom,spmi-sdam\0' in path.read_bytes(), 'SDAM binding')
+    check_sequence(function_body(code, 'sdam_probe'), 'CALL26 dev_get_regmap', 'CALL26 regmap_read',
+                   'lsl w9, w9, #5', 'str w9, [x20, #164]', 'ADD_ABS_LO12_NC .text+0x278 ',
+                   'ADD_ABS_LO12_NC .text+0x19c ', 'stp x8, x9, [x20, #96]', 'CALL26 devm_nvmem_register')
+    read = function_body(code, 'sdam_read')
+    check_sequence(read, 'mov x19, x3', 'mov w20, w1', 'cbz x3, 22c ', 'cmp w20, #0x40',
+                   'ldr w8, [x0, #164]', 'add w8, w8, #0x3f', 'cmp w20, w8',
+                   'add x9, x19, w20, uxtw', 'sub x9, x9, #0x1', 'cmp x9, w8, uxtw',
+                   'b.ls 1fc ', '1fc:', 'ldr w9, [x0, #160]', 'mov x3, x19',
+                   'add w1, w9, w20', 'CALL26 regmap_bulk_read', 'tbnz w0, #31, 24c ')
+    require(read.count('CALL26 regmap_bulk_read') == 1 and not re.search(
+        r'CALL26 (?:mutex_|.*spin_lock|regmap_.*write|regmap_update)', read), 'SDAM serialization')
+    return dict(ext_read_limits=[16, 8], long_read_opcode=0x38, runtime_segmentation_verified=False,
+                binding='qcom,spmi-sdam', read_offset=0x19c, bulk_sites=1, regmap_lock_slots=[48, 56],
+                effective_lock_verified=False, cross_read_snapshot_verified=False)
+
+
 def audit(folder, charger, switch):
     extra = folder / 'protection'
     arb, bcl, ocp = [extra / (name + '.ko') for name in ('spmi_pmic_arb', 'bcl_pmic5', 'qti_ocp_notifier')]
@@ -148,6 +213,8 @@ def audit(folder, charger, switch):
     def disassemble(driver):
         return command('objdump', '-dr', str(driver))
 
+    parent = extra/'qcom_spmi_pmic.ko'
+    sdam = extra/'nvmem_qcom_spmi_sdam.ko'
     battery = disassemble(bcl)
     check_sequence(function_body(battery, 'bcl_read_ibat'), 'CALL26 regmap_read', 'CALL26 regmap_bulk_read')
     check_sequence(function_body(battery, 'bcl_set_ibat'), 'CALL26 disable_irq_nosync',
@@ -159,8 +226,9 @@ def audit(folder, charger, switch):
                    'CALL26 regulator_notifier_call_chain')
     trees = ['base2.dtb'] + [f'board{i}.dtbo' for i in range(3, 24, 4)]
     candidates = {name: sense_names((folder / name).read_bytes()) for name in trees}
-    return dict(bus=bus_trace(folder / "wcd_usbss_i2c.ko", switch), feedback=feedback_trace(folder, charger),
-                sense_name_candidates=candidates, module_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (arb, bcl, ocp)},
+    return dict(pmic=pmic_parent(parent), pps=pps_input(folder / "oplus_chg_v2.ko", charger),
+                sdam=sdam_provider(sdam), bus=bus_trace(folder / "wcd_usbss_i2c.ko", switch), feedback=feedback_trace(folder, charger),
+                sense_name_candidates=candidates, module_sha256={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (arb, bcl, ocp, sdam, parent)},
                 adc=adc_clear(disassemble(adc), disassemble(arb)), switch=disconnect_trace(switch),
                 thermal=temperature_trace(charger), bcl_ibat_write_path=True, ocp_notification=True,
                 independent_input_protection_verified=False, load_permitted=False)

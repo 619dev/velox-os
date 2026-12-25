@@ -14,7 +14,12 @@ else:
 
 
 START, END = 0x8d8000, 0x8e2000
-EXPORTS = {'kmemdup': (0x15fae5c, 0x2dcf44), 'kfree': (0x15fac70, 0x2ed2c8),
+EXPORTS = {'__devm_regmap_init_spmi_ext': (0x1605fbc, 0x8e4000),
+           'spmi_ext_register_read': (0x161b400, 0x955d1c),
+           'spmi_ext_register_readl': (0x161b40c, 0x955d6c),
+           'nvmem_cell_read': (0x1615c70, 0xc5ba14), 'regmap_bulk_read': (0x16187b4, 0x8de518),
+           'regmap_raw_read': (0x161894c, 0x8ddbfc),
+           'kmemdup': (0x15fae5c, 0x2dcf44), 'kfree': (0x15fac70, 0x2ed2c8),
            '__kmalloc': (0x15f2bb8, 0x2ece34),
            'i2c_get_dma_safe_msg_buf': (0x1611f14, 0xa6ee00),
            'i2c_put_dma_safe_msg_buf': (0x1611f98, 0xa6ee68), 'memcpy': (0x15fb654, 0xf8a820),
@@ -44,6 +49,8 @@ EXPORTS = {'kmemdup': (0x15fae5c, 0x2dcf44), 'kfree': (0x15fac70, 0x2ed2c8),
 def board_sense_names(blob):
     # Raw DT strings include labels and node names as well as property keys.
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'
+                         rb'(?:usb|vbus|ibus|iin|usbin|input|wired)[-_]?(?:ocp|ovp|over[-_]?current|fuse|protect|cutoff|resist|sample|ilim|r[-_]?det|cali|det[-_]?r|adc|rsh)|'
+                         rb'(?:ocp|ovp|protect)[-_]?(?:usb|vbus|wired|iin)|(?:micro|milli)[-_]?ohm|'
                          rb'(?:ibus|iin|usbin|usb[-_]in)[-_]?(?:gain|scale|ratio|adc|fb|imon|trim|calib|sense|shunt)',
                          re.I)
     return {m.group() for m in re.finditer(rb'[ -~]{4,}', blob)
@@ -81,7 +88,12 @@ def stage_kernel(kernel, dest):
     require(struct.unpack_from('<Q', kernel, 0x20a8850+24)[0] == 0xffffffc008000000 + 0x13e434,
             'IRQ resend tasklet callback')
     require(kernel.startswith(b'thermal_zone%d\0', 0x151c00e), 'thermal device name')
-    require(b'input_current_now' not in kernel.lower(), 'review kernel input current provider')
+    lower = kernel.lower()
+    require(not any(term in lower for term in (b'input_current_now', b'oplus_usb_node_add',
+                b'oplus_usb_node_delete', b'vbus_ocp', b'usbin_ocp', b'usbin_shunt', b'vbus_fuse',
+                b'ibus_sample_resistor', b'input_shunt_uohm', b'current_sense_resistor')),
+            'review kernel USB attribute or protection provider')
+    del lower
     require(not sense_literals(kernel), 'review kernel input feedback strings')
     kernel_types(kernel)
     require(kernel.startswith(b'io-channel-names\0', 0x14c33db) and
@@ -100,6 +112,32 @@ def stage_kernel(kernel, dest):
     dest.with_name('geni.bin').write_bytes(kernel[0x7d8000:0x7da000])
     dest.with_name('irq.bin').write_bytes(kernel[0x13a000:0x140000])
     dest.with_name('thermal.bin').write_bytes(kernel[0xada000:0xae2000])
+    # Extended SPMI bus table read slot at +56. The low-address loop tests
+    # the start of each chunk, not its end. Errors exit before cursor advance.
+    require(struct.unpack_from('<Q', kernel, 0x11f04e8+56)[0] == 0xffffffc008000000+0x8e4394,
+            'SPMI extended bus read slot')
+    # Cell read, indirect provider call, regmap bulk and raw paths. Lock slots
+    # bracket individual operations. Their runtime implementation remains unknown.
+    for pc, words in {
+        0x8e4018: (0x90004861, 0x9113a021), 0x8e4394: (0xf100085f, 0x54000661),
+        0x8e43b4: (0x79400036, 0xaa0403f3, 0xaa0303f4, 0xaa0003f5, 0x7103fedf, 0x54000248),
+        0x8e43d0: (0x52800218, 0xf100427f), 0x8e43e0: (0x9a983277,),
+        0x8e43ec: (0x9401c64c, 0x350002e0, 0x0b1702d6, 0x8b170294, 0xcb170273,
+                   0x12003ec8, 0x7103fd1f, 0x54000048, 0xb5fffe53),
+        0x8e4410: (0xb40001d3, 0x52800118, 0xf100227f), 0x8e4424: (0x9a983277,),
+        0x8e4430: (0x9401c64f, 0x350000c0, 0xeb170273, 0x0b1702d6, 0x8b170294, 0x54fffea1),
+        0x955d1c: (0xd1004468, 0xb100411f, 0x54000062, 0x128002a0),
+        0x955d50: (0x52800401, 0xaa0803e0, 0x97ffff63),
+        0x955d6c: (0xd1002468, 0xaa0303e5, 0xb100211f, 0x54000062, 0x128002a0),
+        0x955da0: (0x52800701, 0xaa0803e0, 0x97ffff4f),
+        0xc5ba60: (0x94000010, 0x34000120), 0xc5baf8: (0xf94216c8, 0xb4000488, 0xf94226c0),
+        0xc5bb20: (0xd63f0100, 0x350009a0),
+        0x8de600: (0xf9401aa8, 0xf94022a0), 0x8de620: (0xd63f0100,),
+        0x8de674: (0x97fffcca,), 0x8de6dc: (0xa94382a8,), 0x8de6f8: (0xd63f0100,),
+        0x8de728: (0x97fffd35,), 0x8ddc68: (0xf9401a68, 0xf9402260),
+        0x8ddc90: (0xd63f0100,), 0x8dddcc: (0xa9438268,), 0x8ddde8: (0xd63f0100,),
+    }.items():
+        require(struct.unpack_from(f'<{len(words)}I', kernel, pc) == words, f'SDAM read path {pc:x}')
     dest.write_bytes(kernel[START:END])
 
 

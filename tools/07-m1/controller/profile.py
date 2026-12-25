@@ -207,6 +207,25 @@ def protection_paths(t, paths, functions):
         require(compat in t.strings(t.node(path), 'compatible'), 'protection binding')
     logs = t.strings(t.node(ocp), 'nvmem-cell-names')
     require(logs == ['ocp_log', 'alarm_log'], 'OCP logs')
+    vendor_log = '/soc/oplus-ocp-state-log'
+    pmk = spmi+'/qcom,pmk8550@0'
+    log, alarm = t.resolve(ocp, 'nvmem-cells', 2)
+    require(t.strings(t.node(vendor_log), 'compatible') == ['oplus,pmic-ocp-log'] and
+            t.strings(t.node(vendor_log), 'nvmem-cell-names') == ['ocp_log'] and
+            t.resolve(vendor_log, 'nvmem-cells', 1) == [log] and
+            log == pmk+'/sdam@7000/ocp-log@76' and t.cells(t.node(log), 'reg') == [0x76, 6] and
+            alarm == pmk+'/sdam@7100/alarm-log@76', 'review shared OCP log')
+    parent = t.node(pmk)
+    require(t.strings(parent, 'compatible') == ['qcom,spmi-pmic'] and t.cells(parent, 'reg') == [0, 0]
+            and t.prop(parent, 'qcom,can-sleep') is None, 'PMK8550 regmap selection')
+    require(not any('pps_input' in t.strings(n, 'node_name') for n in t.nodes()), 'PPS input impedance node')
+    sdam = t.node(pmk+'/sdam@7000')
+    require('qcom,spmi-sdam' in t.strings(sdam, 'compatible') and t.cells(sdam, 'reg') == [0x7000],
+            'OCP SDAM provider')
+    device = t.node(pmk+'/oplus-ocp-dev@8200')
+    require(t.strings(device, 'compatible') == ['oplus,pmic-ocp-device'] and
+            t.cells(device, 'reg') == [0x8200] and t.prop(device, 'oplus-ocp-device') == b'',
+            'review PMK8550 OCP device')
     rails = {}
     for driver in ('phy_msm_snps_eusb2', 'repeater_qti_pmic_eusb2', 'wcd_usbss_i2c'):
         for prop in t.properties(t.node(paths[driver])):
@@ -218,9 +237,9 @@ def protection_paths(t, paths, functions):
     require(t.prop(t.node(paths['dwc3_msm']), 'dpdm-supply') is None, 'review DPDM notifier')
     require(not any(b'pm8008' in (t.prop(n, 'compatible') or b'') for n in t.nodes()),
             'review PM8008 subscriber')
-    return dict(dpdm_supply_present=False, pm8008_compatible_present=False, adc_banks=banks, irq_specifiers=[irqs[:4], irqs[4:]], usb_temperature=dict(zip(names, channels)),
+    return dict(pmk_can_sleep_property=False, pps_input_node_present=False, dpdm_supply_present=False, pm8008_compatible_present=False, adc_banks=banks, irq_specifiers=[irqs[:4], irqs[4:]], usb_temperature=dict(zip(names, channels)),
                 discharge_provider=provider, gpio=6, enable_high=True, child_discharge_ids=[],
-                bcl=bcl, ocp_logs=logs, ocp_rail_refs={k: sorted(p for p, v in refs.items() if v == h)
+                bcl=bcl, ocp_logs=logs, shared_ocp_log=log, ocp_rail_refs={k: sorted(p for p, v in refs.items() if v == h)
                                                     for k, h in rails.items()},
                 independent_input_protection_verified=False, physical_shunt_verified=False)
 
@@ -265,7 +284,8 @@ def switch_bus(t, switch):
             t.strings(t.node(parent), 'dma-names') == ['tx', 'rx'] and
             t.cells(t.node(parent), 'dmas') == handles + [0, 3, 3, 64, 0] + handles + [1, 3, 3, 64, 0],
             'WCD GPI binding')
-    return dict(controller=parent, compatible='qcom,i2c-geni', address=14, dma_provider=provider)
+    dma = t.cells(t.node(parent), 'dmas')
+    return dict(channel_flags=[dma[5], dma[11]], controller=parent, compatible='qcom,i2c-geni', address=14, dma_provider=provider)
 
 
 def olc_defaults(t):

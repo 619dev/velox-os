@@ -11,6 +11,27 @@ else:
     from protection import diagnostics, transfer_result
 
 
+def verify_visibility(image):
+    """Pinned power_supply attribute group and ARM64 is_visible callback."""
+    require(struct.unpack_from('<Q', image, 0x121f088)[0] == 0xffffffc008000000+0xad83ac,
+            'visibility callback')
+    groups = {
+        # Bound index, look up an 88-byte entry, reject absent names. TYPE (64) is special.
+        0xad83b8: (0x7101305f, 0x54000582, 0x52800b08, 0x9000b469, 0x912b6129,
+                   0x9ba87c48, 0xf8686928, 0xb4000268, 0x7101005f, 0x54000061, 0x52802480),
+        # Walk desc->properties, returning zero on a miss.
+        0xad83e8: (0xf9404c00, 0xf9400008, 0xf9401509, 0xb4000169, 0xf940110a,
+                   0xaa1f03ec, 0x5280002b, 0xb86c794c, 0x6b02019f, 0x54000120,
+                   0x93407d6c, 0x1100056b, 0xeb0c013f, 0x54ffff48, 0x2a1f03e0),
+        # Optional property_is_writeable callback, then 0644 for positive results, 0444 otherwise.
+        0xad8430: (0xf9402108, 0xb4fffd68, 0x2a0203e1),
+        0xad8454: (0xd63f0100, 0x52803488, 0x7100001f, 0x52802480, 0x1a80c100),
+    }
+    for offset, expected in groups.items():
+        require(struct.unpack_from(f'<{len(expected)}I', image, offset) == expected,
+                f'power visibility at {offset:x}')
+
+
 def kernel_types(image):
     # BTF from this boot image, not a host kernel header.
     start = 0x168fb08
@@ -36,12 +57,33 @@ def kernel_types(image):
             require(found.get(field) == offset * (8 if kind == 4 else 1), 'BTF ' + field)
         return width
 
-    fields(0x179cc04, 'power_supply_property', dict(POWER_SUPPLY_PROP_CURRENT_NOW=17,
-                                                  POWER_SUPPLY_PROP_INPUT_CURRENT_LIMIT=38), kind=6)
+    fields(0x16940b0, 'completion', dict(done=0, wait=8))
+    fields(0x1694598, 'work_struct', dict(data=0, entry=8, func=24))
+    fields(0x169b64c, 'delayed_work', dict(work=0, timer=48, wq=104))
+    fields(0x16c5638, '', dict(WORK_STRUCT_PENDING_BIT=0, WORK_STRUCT_INACTIVE_BIT=1,
+                              WORK_STRUCT_PWQ_BIT=2, WORK_STRUCT_LINKED_BIT=3), kind=6)
+    verify_visibility(image)
+    fields(0x179ca50, 'power_supply_desc', dict(name=0, properties=32, num_properties=40,
+           get_property=48, set_property=56, property_is_writeable=64))
+    stride = fields(0x17c3530, 'power_supply_attr', dict(prop_name=0, attr_name=8, dev_attr=40))
+    props = {4: 'ONLINE', 12: 'VOLTAGE_NOW', 8: 'VOLTAGE_MAX', 17: 'CURRENT_NOW',
+             16: 'CURRENT_MAX', 38: 'INPUT_CURRENT_LIMIT', 65: 'USB_TYPE', 52: 'TEMP', 64: 'TYPE'}
+    fields(0x179cc04, 'power_supply_property', {'POWER_SUPPLY_PROP_'+v: k for k, v in props.items()}, kind=6)
+    require(stride == 88, 'power attribute stride')
+    for index, label in props.items():
+        pos = 0x21650b0+(index-17)*stride
+        offset = struct.unpack_from('<Q', image, pos)[0]-0xffffffc008000000
+        literal = label.encode()+b'\0'
+        require(offset > 0 and image.startswith(literal, offset) and image.startswith(literal, pos+8),
+                'power attribute '+label)
     fields(0x177fc74, 'regmap_format', dict(reg_bytes=8, pad_bytes=16, val_bytes=32,
                                            format_reg=48, format_val=56, parse_val=64))
     fields(0x17e823c, 'iio_map', dict(adc_channel_label=0, consumer_dev_name=8, consumer_channel=16))
-    fields(0x175e320, 'regmap_config', dict(reg_stride=12, reg_base=20, pad_bits=24, val_bits=28, cache_type=236, num_reg_defaults=232,
+    # PMK8550 parent config, extended bus and child SDAM callback slots.
+    require(fields(0x1769398, 'regmap_bus', dict(read=56, max_raw_read=112)) == 144, 'SPMI bus width')
+    fields(0x1768030, 'nvmem_config', dict(reg_read=88))
+    fields(0x175e320, 'regmap_config', dict(reg_bits=8, fast_io=168, use_single_read=273,
+                                          reg_stride=12, reg_base=20, pad_bits=24, val_bits=28, cache_type=236, num_reg_defaults=232,
                                           volatile_reg=48, use_single_write=274))
     fields(0x177f8e4, 'regmap', dict(work_buf=88, format=96, defer_caching=512, reg_stride=540, cache_dirty=608, no_sync_defaults=609,
                                    cache_bypass=581, patch_regs=624, reg_defaults=584,

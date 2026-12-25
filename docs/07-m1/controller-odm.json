@@ -41,6 +41,74 @@
         "system_ext": "ff0b659c5cc0b7f5514aa19acf93a04e965f2fc985c8a4693967c856400b7060"
       },
       "selected_at_boot_verified": false,
+      "selection": {
+        "compiler": {
+          "path": "/system/bin/secilc",
+          "successful_load_verified": false,
+          "unlink_after_launch": true,
+          "zero_exit_required": true
+        },
+        "digest_pairs": 3,
+        "init_sha256": "4f816082c2520163e8d5639faf1bc57839223e3b48170a373b285059b5cad238",
+        "loaded_verified": false,
+        "loader": {
+          "conditional_setenforce": true,
+          "conditional_sysrq": true,
+          "default_sites": [
+            499744,
+            1261140
+          ],
+          "default_slot": 2839680,
+          "enforcement_verified": false,
+          "failure_exit_verified": false,
+          "fatal": {
+            "active_aborter_verified": false,
+            "default_calls_abort": true,
+            "dispatch": [
+              "__android_log_call_aborter",
+              "indirect"
+            ],
+            "libbase_sha256": "bd2626b21562ca16d44290f1bbc6e55feb43955d6a32e5935fbb1e56cbe29e4b",
+            "non_rel_uses_liblog": true,
+            "sdk_threshold": 30,
+            "setter_before_once_guard": true,
+            "severity": 6,
+            "wrapper": 93568
+          },
+          "kernel_acceptance_verified": false,
+          "later_override_excluded": false,
+          "load": "security_load_policy",
+          "load_error_log": 1212560,
+          "log_severity": 6,
+          "panic_flag": 2859124,
+          "panic_key": "androidboot.init_fatal_panic",
+          "pid1_handler": 1193920,
+          "pid_aware_sites": [
+            582296,
+            582812
+          ],
+          "read_error_log": 1212152,
+          "reader": "ReadFdToString",
+          "restart_request": true,
+          "second_stage_exec": 1211224,
+          "stage_calls": {
+            "second_stage": [
+              942284,
+              942292
+            ],
+            "selinux_setup": [
+              1202796,
+              1202804
+            ]
+          }
+        },
+        "open_failure_fallback": true,
+        "read_order": [
+          "odm",
+          "vendor"
+        ],
+        "skip_both_unreadable": true
+      },
       "sha256": "632f984e7e0d03afd9ebae49a23b5258a87b3d6f186f99b8c6489d7fc81d6230",
       "symlink_read": true,
       "target_context_verified": false,
@@ -105,6 +173,10 @@
       "system_dlkm": {
         "blocks": 1615,
         "decoded_blocks": 521,
+        "helper_blocks": {
+          "oplus_usb_node_add": [],
+          "oplus_usb_node_delete": []
+        },
         "terms": [
           "input_current_now",
           "usb_in_imon",
@@ -114,12 +186,33 @@
           "bus_shunt",
           "iin_monitor",
           "input_sense_resistor",
-          "ibus_rsns"
+          "ibus_rsns",
+          "vbus_ocp",
+          "usb_ocp",
+          "vbus_fuse",
+          "ibus_shunt",
+          "usbin_ocp",
+          "ibus_rsense",
+          "input_shunt",
+          "vsense_ohm",
+          "ibus_sense_resistor",
+          "overcurrent_gpio"
         ]
       },
       "vendor_dlkm": {
         "blocks": 11919,
         "decoded_blocks": 11418,
+        "helper_blocks": {
+          "oplus_usb_node_add": [
+            5491,
+            5857,
+            5917
+          ],
+          "oplus_usb_node_delete": [
+            5854,
+            5917
+          ]
+        },
         "terms": [
           "input_current_now",
           "usb_in_imon",
@@ -129,7 +222,17 @@
           "bus_shunt",
           "iin_monitor",
           "input_sense_resistor",
-          "ibus_rsns"
+          "ibus_rsns",
+          "vbus_ocp",
+          "usb_ocp",
+          "vbus_fuse",
+          "ibus_shunt",
+          "usbin_ocp",
+          "ibus_rsense",
+          "input_shunt",
+          "vsense_ohm",
+          "ibus_sense_resistor",
+          "overcurrent_gpio"
         ]
       }
     },
@@ -140,12 +243,30 @@
       "oplus_chg_v2.ko": "e756addf6f7677c1b39faee08452e4f24c51bd849a1e76cc5626210f8350662d",
       "pmic_glink.ko": "56294572dda25c413375ea38a8b16f3d9f24e77cbe1534d7bfdc70cc9deca0c6",
       "qcom_spmi_adc5_gen3.ko": "80d0c656f4340945d4bfe0e1ce368b49cf9e41a6435eeb90e5eea32c6e5046d6",
+      "qcom_spmi_pmic.ko": "e95aaf8c63153986ed8f6e3c52c919ebd3b1eb976606fc0eaa806d78691151a8",
       "qcom_vadc_common.ko": "35cf58453ce734d1892208286b31eb2c58bc171981e05a4f201cb3d23e546485",
       "qti_glink_adc.ko": "c33921e80b21184bf7041ad11d4ca5038da22eeaa99a0b899a987b3d98004332",
       "spmi_pmic_arb.ko": "4ce68a7cbf17269ab6eaffdc77d811c6d42f14d35b08cc9753c499445613554c",
       "wcd_usbss_i2c.ko": "79ad85225a5b7f74e1dbef758c09cf7583bfd230979e184a09aa3f0ca14e6e0a"
     },
     "partition_sha256": "61d8e74ba22c32d668277611d0462e0fdf529e6cfe24219ae26b963e84338a1e",
+    "pmic_monitor": {
+      "coherent_snapshot_verified": false,
+      "conditional_regmap_update": true,
+      "empty_count_reaches_device_check": true,
+      "entry_bytes": 2,
+      "high_shift": 4,
+      "independent_protection_verified": false,
+      "low_mask": 7,
+      "mask": 255,
+      "missing_device_errno": -517,
+      "name": "oplus_bsp_dfr_pmic_monitor",
+      "register_offset": 229,
+      "reread_per_entry": true,
+      "sha256": "90b3d9edb089fe290b01bd2ee2e10a2fb740ae4ad1ecbca731efe451aa07cb86",
+      "short_entry_errno": -22,
+      "value": 1
+    },
     "system_partition_sha256": "5c5093d4a0b86572fba5f8b15cdce05ca77bf395d945e95a080657bb3a18234b"
   },
   "zip_sha256": "f87f6fc64568333d25bb2d7dc3a83fa0c537a4aaf168dcf9047ab76da25851b0"

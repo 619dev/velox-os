@@ -1,11 +1,11 @@
 """Static checks against the staged waffle vendor_boot modules."""
 if __package__:
     from . import publication, registration
-    from .charge import function_body as body, check_sequence as seq, command, require
+    from .charge import function_body as body, check_sequence as seq, command, require, rodata
     from .protection import diagnostics
 else:
     import publication, registration
-    from charge import function_body as body, check_sequence as seq, command, require
+    from charge import function_body as body, check_sequence as seq, command, require, rodata
     from protection import diagnostics
 
 
@@ -35,7 +35,8 @@ def dma(folder, geni):
     seq(body(code, 'gpi_process_events'), '7788:', 'blr x9', '778c:', 'ldp x9, x8, [x27, #32]',
         'ldrb w19, [x22, #14]', 'cmp w19, #0x30', 'b.le 78fc ', 'cmp w19, #0x31',
         'cmp w19, #0x35', 'cmp w19, #0x36', 'b.ne 778c ')
-    return dict(event31=registration.event31(code, geni), publication=publication.events(code), terminate_slot=328, event_lock=0x3b4, stale_tag=255, reset_can_skip_mark=True,
+    return dict(stop=registration.stop_command(code, rodata(folder/'msm_gpi.ko')),
+                event31=registration.event31(code, geni), publication=publication.events(code), terminate_slot=328, event_lock=0x3b4, stale_tag=255, reset_can_skip_mark=True,
                 restart_path=True, all_callbacks_drained=False)
 
 

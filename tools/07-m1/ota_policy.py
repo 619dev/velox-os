@@ -10,6 +10,7 @@ import struct
 import zipfile
 
 from device import require
+from input_markers import check_input_markers, OCP_BINDINGS
 from extract import decode
 from kit import fields, selected
 
@@ -82,10 +83,13 @@ def dlkm(stream, manifest, base, partition, size):
     return image, info[2].hex()
 
 
-def scan_blocks(image):
+def scan_blocks(image, *, monitor_blocks=()):
     # Separate raw and single-block LZ4 views. Neither reconstructs split strings.
     terms = (b'input_current_now', b'usb_in_imon', b'rsense', b'current_shunt', b'ibus_adc',
-             b'bus_shunt', b'iin_monitor', b'input_sense_resistor', b'ibus_rsns')
+             b'bus_shunt', b'iin_monitor', b'input_sense_resistor', b'ibus_rsns',
+             b'vbus_ocp', b'usb_ocp', b'vbus_fuse', b'ibus_shunt', b'usbin_ocp', b'ibus_rsense',
+             b'input_shunt', b'vsense_ohm', b'ibus_sense_resistor', b'overcurrent_gpio')
+    helpers = {'oplus_usb_node_add': [], 'oplus_usb_node_delete': []}
     decoded = 0
     for start in range(0, len(image), 4096):
         raw = bytes(image[start:start+4096])
@@ -95,8 +99,60 @@ def scan_blocks(image):
             view = b''
         decoded += bool(view)
         text = raw.lower()+b'\0'+view.lower()
+        check_input_markers(text, 'DLKM', monitor_block=start//4096 in monitor_blocks)
+        for name, hits in helpers.items():
+            if name.encode() in text:
+                hits.append(start//4096)
         require(not any(term in text for term in terms), 'review DLKM current provider or shunt')
-    return dict(blocks=len(image)//4096, decoded_blocks=decoded, terms=[t.decode() for t in terms])
+    return dict(helper_blocks=helpers, blocks=len(image)//4096, decoded_blocks=decoded, terms=[t.decode() for t in terms])
+
+
+def pmic_monitor(image):
+    # Resolve both alias hits and pin the whole module before interpreting any offsets.
+    def block(i):
+        return inflate(bytes(image[i*4096:(i+1)*4096]))
+
+    aliases = block(0xaee).splitlines()
+    name = b'oplus_bsp_dfr_pmic_monitor'
+    module = b''.join(block(i) for i in range(0x10df, 0x10e5))
+    digest = hashlib.sha256(module).hexdigest()
+    require(digest == '90b3d9edb089fe290b01bd2ee2e10a2fb740ae4ad1ecbca731efe451aa07cb86' and
+            b'name='+name+b'\0' in module, 'PMIC monitor module')
+    for token in OCP_BINDINGS:
+        require(b'alias of:N*T*C'+token+b' '+name in aliases and
+                b'alias=of:N*T*C'+token+b'\0' in module, 'OCP binding')
+    # RELA CALL26 records for the two reads and the regmap update in ocp_reg_clear.
+    for offset, pc, symbol in [(0x9df8, 0x2a80, 248), (0x9f60, 0x2b30, 248), (0xa188, 0x2c88, 250)]:
+        require(struct.unpack_from('<QQq', module, offset) == (pc, symbol << 32 | 283, 0),
+                'monitor call relocation')
+    require(struct.unpack_from('<II', module, 0x64a8+0xc0) == (0x5ac00908, 0x79002268) and
+            struct.unpack_from('<II', module, 0x16e0+0x2be4) == (0xb4000120, 0x9400001a) and
+            struct.unpack_from('<11I', module, 0x16e0+0x2c60) ==
+            (0x79402008, 0xaa0003f3, 0xf9400400, 0x52801fe2, 0x52800023, 0xaa1f03e4,
+             0x11039514, 0x2a1f03e5, 0x2a1f03e6, 0x12003e81, 0x94000000), 'conditional OCP clear')
+    # The first successful read supplies a byte count. Each entry triggers a fresh cell read.
+    # Zero entries also reach the device check. No nonzero fault flag gates the clear there.
+    for pc, words in {
+            0x2a88: (0xb13ffc1f, 0x54000143),
+            0x2ab4: (0xf94007e8,), 0x2ac4: (0xd341fd02, 0xb9001282),
+            0x2ad8: (0xb9401288, 0x7100051f, 0x540007eb),
+            0x2b20: (0xeb0802df, 0x540008c2), 0x2b30: (0x94000000, 0xaa0003f8, 0xb140041f, 0x54000109),
+            0x2b58: (0x17ffffb8, 0xf9400be8, 0x910006a9, 0xeb09011f, 0x540005c9),
+            0x2ae4: (0xaa1f03f5, 0xaa1f03f6),
+            0x2b6c: (0x8b150308, 0xaa1803e0, 0x39400109, 0x39400519, 0x53047d2a,
+                     0x1200093c, 0x33180d59, 0x94000000),
+            0x2b9c: (0x78357b59,), 0x2bbc: (0x383b6b5c,),
+            0x2bc8: (0x910006d6, 0x91000ab5, 0x9100137b, 0xeb0802df, 0x54fff98b),
+            0x2be0: (0xf9400100, 0xb4000120, 0x9400001a, 0x2a0003f8, 0x34fff240),
+            0x2c18: (0x12804098, 0x17ffff87), 0x2c3c: (0x128002b8,),
+            0x2a4c: (0x2a1803e0,),
+    }.items():
+        require(struct.unpack_from(f'<{len(words)}I', module, 0x16e0+pc) == words, f'OCP branch {pc:x}')
+    return dict(name=name.decode(), sha256=digest, conditional_regmap_update=True,
+                entry_bytes=2, reread_per_entry=True, low_mask=7, high_shift=4,
+                coherent_snapshot_verified=False, empty_count_reaches_device_check=True,
+                missing_device_errno=-517, short_entry_errno=-22,
+                register_offset=0xe5, mask=255, value=1, independent_protection_verified=False)
 
 
 def module_matches(stream, manifest, base, staged):
@@ -106,6 +162,7 @@ def module_matches(stream, manifest, base, staged):
               'protection/i2c_msm_geni.ko': (0x6d9, 0x6e7, 0),
               'protection/msm_gpi.ko': (0xe6f, 0xe7d, 3817),
               'pmic_glink.ko': (0x184d, 0x1850, 3474),
+              'protection/qcom_spmi_pmic.ko': (0x28a8, 0x28aa, 0),
               'protection/spmi_pmic_arb.ko': (0x2b4a, 0x2b50, 0),
               'wcd_usbss_i2c.ko': (0x2d59, 0x2d63, 0),
               'oplus_chg_v2.ko': (0x13ff, 0x1721, 2042),
@@ -126,8 +183,14 @@ def module_matches(stream, manifest, base, staged):
             'dcd741d76b4248c10392b30eb3abe6a4ac44b170bb906c95c7b7619231f0f9cc' and
             b'depends=pmic_glink\0' in debug and b'pmic_glink_write\0' in debug,
             'review QTI battery debug transport')
-    return dict(partition_sha256=digest_vendor, system_partition_sha256=digest_system,
-                block_scan=dict(system_dlkm=scan_blocks(system), vendor_dlkm=scan_blocks(image)), matching_vendor_boot_modules=matches,
+    monitor = pmic_monitor(image)
+    scans = dict(system_dlkm=scan_blocks(system), vendor_dlkm=scan_blocks(image, monitor_blocks=(0xaee, 0x10e1)))
+    start, stop, _ = ranges['oplus_chg_v2.ko']
+    require(not any(scans['system_dlkm']['helper_blocks'].values()) and
+            all(hits and all(start <= block < stop for block in hits)
+                for hits in scans['vendor_dlkm']['helper_blocks'].values()), 'review USB table consumers')
+    return dict(pmic_monitor=monitor, partition_sha256=digest_vendor, system_partition_sha256=digest_system,
+                block_scan=scans, matching_vendor_boot_modules=matches,
                 battery_debug_depends_on_glink=True)
 
 
@@ -182,10 +245,15 @@ def read_odm(stream, staged):
     require(len(found[0x166b5000]) == 8308, 'partial charger init')
     from service_policy import audit
     service = audit(chunks, vendor, found[0x166b5000], child, inflate, INPUTS, OLC)
-    from merged_policy import review, mapping_digests
+    from merged_policy import review, mapping_digests, init_selection, fatal_dispatch
     service['merged_policy'] = review(chunks, child, inflate, service['selinux']['genfs_prefixes'])
     service['merged_policy']['matching_digest_files'] = mapping_digests(
         chunks, child, lambda name, wanted: read_chunks(stream, manifest, base, name, wanted))
+    service['merged_policy']['selection'] = init_selection(read_chunks(
+        stream, manifest, base, b'system', {0, 0x13e00000, 0x15c00000, 0x15200000, 0x15400000}))
+    service['merged_policy']['selection']['loader']['fatal'] = fatal_dispatch(read_chunks(
+        stream, manifest, base, b'system', {0, 0x31e00000, 0x28e00000, 0x29c00000, 0x2a800000,
+                                           0x2e200000, 0x34600000, 0x2dc00000}))
     return found, module_matches(stream, manifest, base, staged), service
 
 

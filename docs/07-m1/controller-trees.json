@@ -387,6 +387,9 @@
       },
       "physical_shunt_verified": false,
       "pm8008_compatible_present": false,
+      "pmk_can_sleep_property": false,
+      "pps_input_node_present": false,
+      "shared_ocp_log": "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@7000/ocp-log@76",
       "usb_temperature": {
         "usb_temp_adc_l": 1867,
         "usb_temp_adc_r": 1865
@@ -395,6 +398,10 @@
     "role_switch_property": true,
     "switch_bus": {
       "address": 14,
+      "channel_flags": [
+        0,
+        0
+      ],
       "compatible": "qcom,i2c-geni",
       "controller": "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000",
       "dma_provider": "/soc/qcom,gpi-dma@a00000"

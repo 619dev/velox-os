@@ -21,6 +21,29 @@ class Profiles(unittest.TestCase):
     def setUp(self):
         self.tree.buf.raw = self.buf
 
+    def test_pmk_sleep_config_change(self):
+        parent = self.tree.node('/soc/qcom,spmi@c42d000/qcom,pmk8550@0')
+        checked(lib.fdt_setprop(self.tree.buf, parent, b'qcom,can-sleep', b'', 0))
+        self.assertRaisesRegex(ValueError, 'PMK8550 regmap selection', simulate, self.tree, self.spec)
+
+    def test_pps_input_alias(self):
+        node = self.tree.node('/soc/oplus,ufcs_charge/oplus,impedance_node/ufcs_input_impedance')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'node_name', b'pps_input\0', 10))
+        self.assertRaisesRegex(ValueError, 'PPS input impedance node|UFCS input impedance policy',
+                               simulate, self.tree, self.spec)
+
+    def test_ocp_provider_base_change(self):
+        node = self.tree.node('/soc/qcom,spmi@c42d000/qcom,pmk8550@0/sdam@7000')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'reg', struct.pack('>I', 0x7100), 4))
+        self.assertRaisesRegex(ValueError, 'OCP SDAM provider', simulate, self.tree, self.spec)
+
+    def test_ocp_log_alias_change(self):
+        node = self.tree.node('/soc/oplus-ocp-state-log')
+        notifier = self.tree.node('/soc/regulator-ocp-notifier')
+        alarm = self.tree.cells(notifier, 'nvmem-cells')[1]
+        checked(lib.fdt_setprop(self.tree.buf, node, b'nvmem-cells', struct.pack('>I', alarm), 4))
+        self.assertRaisesRegex(ValueError, 'shared OCP log', simulate, self.tree, self.spec)
+
     def test_new_input_sensor_property(self):
         node = self.tree.node(LOCAL_ADC)
         checked(lib.fdt_setprop(self.tree.buf, node, b'qcom,usbin-imon', struct.pack('>I', 1), 4))
@@ -40,6 +63,25 @@ class Profiles(unittest.TestCase):
         node = self.tree.node(LOCAL_ADC + '/usb_con_therm_adc')
         checked(lib.fdt_setprop(self.tree.buf, node, b'qcom,adc-tm-type', bytes(4), 4))
         self.assertRaisesRegex(ValueError, 'duplicate monitor configuration', duplicate_monitors, self.tree)
+
+    def test_pps_resistance_scope(self):
+        # This is only a property location check. Do not calibrate ADC 0x717 with it.
+        for index in (3, 7, 11, 15, 19, 23):
+            tree = Tree('/input/base2.dtb')
+            tree.apply(Tree(f'/input/board{index}.dtbo'))
+            prop = 'oplus,pps_rmos_mohm'
+            hits = [(tree.path(node).rsplit('/', 1)[-1], tree.cells(node, prop))
+                    for node in tree.nodes() if tree.prop(node, prop) is not None]
+            expected = [] if index in (3, 15) else [('oplus,pps_charge', [5])]
+            self.assertEqual(hits, expected, f'board{index}')
+
+    def test_dma_mode_change(self):
+        path = topology(self.tree, self.spec)['wcd_usbss_i2c']
+        parent = self.tree.node(path.rsplit('/', 1)[0])
+        cells = self.tree.cells(parent, 'dmas')
+        cells[5] = cells[11] = 1
+        checked(lib.fdt_setprop(self.tree.buf, parent, b'dmas', struct.pack('>12I', *cells), 48))
+        self.assertRaisesRegex(ValueError, 'WCD GPI binding', switch_bus, self.tree, path)
 
     def test_wrong_dma_order(self):
         path = topology(self.tree, self.spec)['wcd_usbss_i2c']

@@ -22,9 +22,16 @@
   "vendor_unresolved": [
     "abnormal_work_drained",
     "event_generation",
+    "irq_reschedule_excluded",
     "normal_boot_policy_complete",
     "resend_tasklet_idle",
+    "reset_irq_mask_verified",
+    "residual_events_excluded",
+    "ring_irq_masked_before_free",
+    "stop_generation",
+    "stop_timeout_recovered",
     "subscribers_idle",
-    "tracking_thread_stopped"
+    "tracking_thread_stopped",
+    "upload_retry_idle"
   ]
 }

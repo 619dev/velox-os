@@ -162,11 +162,13 @@
         "oplus_chg_v2"
       ],
       "ibus_measure": [],
+      "ibus_ocp_gpio": [],
       "ibus_offset": [],
       "ibus_ratio": [],
       "ibus_raw": [],
       "ibus_resistor": [],
       "ibus_rsns": [],
+      "ibus_sample_resistor": [],
       "ibus_scale": [],
       "ibus_sense": [],
       "ibus_shunt": [],
@@ -223,8 +225,15 @@
       "input_current_sense": [],
       "input_rsense": [],
       "input_shunt": [],
+      "input_shunt_uohm": [],
       "isense_gain": [],
       "isense_offset": [],
+      "oplus_usb_node_add": [
+        "oplus_chg_v2"
+      ],
+      "oplus_usb_node_delete": [
+        "oplus_chg_v2"
+      ],
       "oplus_wired_output_is_enable": [
         "oplus_chg_v2"
       ],
@@ -294,6 +303,7 @@
         "qcom_vadc_common"
       ],
       "usb_in_imon": [],
+      "usb_ocp_gpio": [],
       "usb_shunt": [],
       "usbin_adc": [],
       "usbin_current": [],
@@ -305,6 +315,7 @@
       "usbin_iadc": [],
       "usbin_icl": [],
       "usbin_imon": [],
+      "usbin_ocp": [],
       "usbin_sense": [],
       "usbin_shunt": [],
       "vbat_sns_qbg": [
@@ -314,6 +325,7 @@
         "oplus_chg_v2"
       ],
       "vbus_divider": [],
+      "vbus_fuse": [],
       "vbus_imon": [],
       "vbus_scale": [],
       "vbus_sense": [],
@@ -380,8 +392,45 @@
           "current_message_offset": 1312,
           "event_class": 0,
           "generation_verified": false,
+          "irq_reschedule_excluded": false,
+          "irq_schedule_bit": 3,
           "nack_uses_current_message": true,
+          "release": {
+            "clear_masks": [
+              127,
+              1,
+              3,
+              1,
+              15,
+              15,
+              1
+            ],
+            "disable_previous_state": 3,
+            "prior_mask_verified": false,
+            "ring_free_before_disable": true
+          },
           "release_tasklet_offset": 976,
+          "scheduling": {
+            "channel_offsets": [
+              280,
+              672
+            ],
+            "channel_stop_state": 4,
+            "controller_state_offset": 944,
+            "direct_when_zero": true,
+            "dispatch_min_state": 2,
+            "mode_offset": 800,
+            "post_reset_delivery_verified": false,
+            "reset_masks": {
+              "allocated_state": 3,
+              "config_state": 2,
+              "event_bit": 3,
+              "initial_shadow": 79,
+              "mask_bits": 7,
+              "reset_mask_verified": false
+            }
+          },
+          "tasklet_state_offset": 984,
           "terminate_kills_tasklet": false
         },
         "event_lock": 948,
@@ -401,6 +450,25 @@
         "reset_can_skip_mark": true,
         "restart_path": true,
         "stale_tag": 255,
+        "stop": {
+          "callback_before_advance": true,
+          "channel_states": [
+            296,
+            688
+          ],
+          "command": 2,
+          "completion_offset": 1016,
+          "cursor_offset": 48,
+          "error_can_continue": true,
+          "event31_state_gate": false,
+          "expected_state": 3,
+          "generation_verified": false,
+          "reset_error_skips_mark_and_free": true,
+          "residual_events_excluded": false,
+          "restart_can_hide_stop_error": true,
+          "timeout_recovery_verified": false,
+          "timeout_ticks": 63
+        },
         "terminate_slot": 328
       },
       "irq_generation_verified": false,
@@ -456,17 +524,61 @@
       "message": {
         "attribute": {
           "declared_mode": "0644",
+          "descriptor": {
+            "always_visible_id": 64,
+            "helper_unwind_refs": 2,
+            "property_ids": [
+              4,
+              12,
+              8,
+              17,
+              16,
+              38,
+              65,
+              52
+            ],
+            "runtime_access_verified": false,
+            "visibility_callback": 11371436,
+            "writable_id": 38
+          },
+          "dynamic_table_provider_verified": false,
+          "dynamic_usb_add": true,
           "effective_access_verified": false,
+          "proc_candidates": [
+            "charger_factorymode_test",
+            "integrate_gauge_fcc_flag",
+            "hmac",
+            "reserve_soc_debug",
+            "dec_cv_cc"
+          ],
           "runtime_mask_immutable": false,
-          "store_returns_count": true
+          "store_returns_count": true,
+          "usb_get_property": 11244,
+          "wired_files": [
+            "otg_online",
+            "otg_switch",
+            "usb_status",
+            "typec_cc_orientation",
+            "fast_chg_type",
+            "usbtemp_volt_l",
+            "usbtemp_volt_r",
+            "reverse_chg_type",
+            "power_role"
+          ]
         },
         "cancellation": {
           "abnormal_work_drained": false,
+          "cancel_test_bit": 0,
           "completion_offset": 2056,
+          "counter_write_after_complete": true,
           "initial_retries": 3,
           "rcu_wait_site": true,
+          "reset_after_processing_unlock": true,
+          "retry_after_unlock": true,
+          "retry_quiescence_verified": false,
           "retry_ticks": 125,
-          "timeout_target": 2128
+          "timeout_target": 2128,
+          "timeout_ticks": 750
         },
         "delivery_verified": false,
         "item": 34,
@@ -779,10 +891,50 @@
     "load_permitted": false,
     "module_sha256": {
       "bcl_pmic5.ko": "4705449d2d96d0cc3952a1e6bf0e76257c246cb19e7c59cff34c65b93d10977f",
+      "nvmem_qcom_spmi_sdam.ko": "e0e65aadf71574db36fc3dd166a945a886c4ff490c124560821959558d6bd5a2",
+      "qcom_spmi_pmic.ko": "e95aaf8c63153986ed8f6e3c52c919ebd3b1eb976606fc0eaa806d78691151a8",
       "qti_ocp_notifier.ko": "22c65ba5eb8671503695e04dc50eff46bfc5037bfa1f3d7c7b9304163084fc7c",
       "spmi_pmic_arb.ko": "4ce68a7cbf17269ab6eaffdc77d811c6d42f14d35b08cc9753c499445613554c"
     },
     "ocp_notification": true,
+    "pmic": {
+      "absent_config": 6528,
+      "compatible": "qcom,spmi-pmic",
+      "extended_bus": true,
+      "live_binding_verified": false,
+      "present_config": 6200
+    },
+    "pps": {
+      "direct_consumer_verified": false,
+      "functions": [
+        310,
+        307,
+        1007
+      ],
+      "input_callback": 651408,
+      "rmos_offsets": [
+        2936,
+        3644
+      ],
+      "shunt_calibration_verified": false
+    },
+    "sdam": {
+      "binding": "qcom,spmi-sdam",
+      "bulk_sites": 1,
+      "cross_read_snapshot_verified": false,
+      "effective_lock_verified": false,
+      "ext_read_limits": [
+        16,
+        8
+      ],
+      "long_read_opcode": 56,
+      "read_offset": 412,
+      "regmap_lock_slots": [
+        48,
+        56
+      ],
+      "runtime_segmentation_verified": false
+    },
     "sense_name_candidates": {
       "base2.dtb": [],
       "board11.dtbo": [
@@ -824,6 +976,7 @@
       "bypass_skips_drop": true,
       "drop_end_inclusive_delta": 1,
       "exports": {
+        "__devm_regmap_init_spmi_ext": 9322496,
         "__i2c_transfer": 10936308,
         "__kmalloc": 3067444,
         "__tasklet_schedule": 735884,
@@ -852,10 +1005,15 @@
         "kfree": 3068616,
         "kmemdup": 3002180,
         "memcpy": 16295968,
+        "nvmem_cell_read": 12958228,
         "regcache_mark_dirty": 9308136,
         "regcache_sync": 9305836,
+        "regmap_bulk_read": 9299224,
+        "regmap_raw_read": 9296892,
         "regmap_read": 9296108,
         "regmap_update_bits_base": 9292580,
+        "spmi_ext_register_read": 9788700,
+        "spmi_ext_register_readl": 9788780,
         "thermal_of_zone_register": 11406084,
         "thermal_of_zone_unregister": 11405988,
         "thermal_zone_device_disable": 11379812,

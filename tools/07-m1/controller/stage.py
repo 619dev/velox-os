@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from device import require
+from input_markers import check_input_markers
 from layout import aligned, layout
 from rehearse import record
 from usb_report import module
@@ -50,11 +51,13 @@ def drivers(src, dest, headers):
     spec = json.loads((Path(__file__).resolve().parents[3] / 'platform/oneplus12/usb-lab.json').read_text())
     wanted = set(record('usb')['vendor_usb_set']) | set(spec['additional_vendor_modules'])
     adc = {'qcom_spmi_adc5_gen3', 'qcom_vadc_common', 'qti_glink_adc'}
-    protection = {'msm_gpi', 'spmi_pmic_arb', 'bcl_pmic5', 'qti_ocp_notifier', 'i2c_msm_geni', 'qcom_pm8008_regulator', 'ufs_qcom'}
+    protection = {'qcom_spmi_pmic', 'nvmem_qcom_spmi_sdam', 'msm_gpi', 'spmi_pmic_arb', 'bcl_pmic5', 'qti_ocp_notifier', 'i2c_msm_geni', 'qcom_pm8008_regulator', 'ufs_qcom'}
     subscribers, sense = [], {}
     terms = ('shunt', 'rsense', 'r_sense', 'sense_resist', 'sense-resist',
              'r_sample', 'sense_ratio', 'sense_mohm', 'sense-resistor')
-    adc_names = {key: [] for key in ('iin_adc_scale', 'ibus_adc_scale',
+    adc_names = {key: [] for key in ('oplus_usb_node_add', 'oplus_usb_node_delete',
+                                     'usb_ocp_gpio', 'usbin_ocp', 'ibus_ocp_gpio', 'vbus_fuse',
+                                     'input_shunt_uohm', 'ibus_sample_resistor', 'iin_adc_scale', 'ibus_adc_scale',
                                      'usb_ibus', 'iin_rsns', 'shunt_res_uohm',
                                      'sense_res_uohm', 'shunt_res_mohm', 'rsns_milliohm', 'iin_sense_gain', 'iin_scale_factor',
                                      'usb_in_imon', 'iin_monitor', 'input_current_sense',
@@ -103,6 +106,7 @@ def drivers(src, dest, headers):
             if data.find(b'regulator_register_notifier', pos, end) >= 0:
                 subscribers.append(driver)
             raw = data[pos:end].lower()
+            check_input_markers(raw, driver)
             for key, matches in adc_names.items():
                 if has_adc_name(raw, key):
                     matches.append(driver)
@@ -137,4 +141,6 @@ if __name__ == '__main__':
     (folder / "protection/scope.json").write_text(json.dumps(scan(images, info), sort_keys=True))
     with (images / 'boot.img').open('rb') as fp:
         fp.seek(4096)
-        stage_kernel(fp.read(info['boot']['kernel_bytes']), folder / 'protection/regmap.bin')
+        kernel = fp.read(info['boot']['kernel_bytes'])
+        check_input_markers(kernel.lower(), 'boot kernel')
+        stage_kernel(kernel, folder / 'protection/regmap.bin')
