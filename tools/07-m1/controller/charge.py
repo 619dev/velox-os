@@ -429,6 +429,11 @@ def aicl_trace(driver, code):
 
 
 def alternate_trace(driver, code):
+    data = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
+                     command('readelf', '-WS', str(driver)))
+    require(data and int(data[2], 16) >= 0x4904 and
+            struct.unpack_from('<I', driver.read_bytes(), int(data[1], 16) + 0x4900)[0] == 3000,
+            'wireless initial retry budget')
     # Connect DT presence, the per-device flag and the alternate cache in this build.
     strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
     require(re.search(r'\[\s*eabb3\]\s+oplus,soccp_support\s*$', strings, re.M), 'selector property')
@@ -1026,6 +1031,36 @@ def supply_trace(driver, disassembly, table, symbol):
                 runtime_provider_verified=False, independent_switch_verified=False, load_permitted=False)
 
 
+def check_bulk_targets(region):
+    """Check destination setup in this build. Caller buffers can still alias other objects."""
+    body = ' '.join(region.split())
+    for site, offset, reg in ((0x1bd8a8, 0x27dc, 9), (0x1bd8f8, 0x200c, 8),
+                              (0x1bd968, 0x1dfc, 8), (0x1bdd14, 0x26f8, 9),
+                              (0x1bde14, 0x1b9c, 8)):
+        check_sequence(body, f'{site-20:x}:', f'mov w{reg}, #{offset:#x} ',
+                       f'add x0, x0, x{reg} ', f'{site:x}:', 'CALL26 memcpy')
+    check_sequence(body, '1bde6c:', 'ldr x8, [x0, #8800]', 'add x0, x8, #0x10 ', 'CALL26 memcpy')
+    # Two additional clears via aliases are checked separately in the caller.
+    for site in (0x1c623c, 0x1c62c8, 0x1c63c4, 0x1c645c, 0x1c86ec, 0x1c8824,
+                 0x1c88b0, 0x1c899c, 0x1c8a28, 0x1c8af4, 0x1c8b6c, 0x1d2f38):
+        start = site - (32 if site == 0x1c645c else 12)
+        base = 20 if site == 0x1d2f38 else 19
+        check_sequence(body, f'{start:x}:', f'ldr x0, [x{base}, #8800]', 'mov w2, #0x214 ',
+                       f'{site:x}:', 'CALL26 memset')
+    check_sequence(body, '1c52a0:', 'mov x19, x1 ', 'add x0, x19, w25, sxtw', 'CALL26 memcpy',
+                   'add x8, x19, w25, sxtw', 'mov x0, x8 ', 'CALL26 memcpy', 'mov x0, x19 ', 'CALL26 memcpy')
+    for source, site in ((0x1c6210, 0x1c62b8), (0x1c65ec, 0x1c6634), (0x1c87f8, 0x1c88a0),
+                         (0x1c8970, 0x1c8a18), (0x1c8ac4, 0x1c8b5c)):
+        reg = 20 if site == 0x1c8b5c else 21
+        check_sequence(body, f'{source:x}:', f'mov x{reg}, x1 ', f'{site-8:x}:',
+                       f'mov x0, x{reg} ', f'{site:x}:', 'CALL26 memcpy')
+    check_sequence(body, '1c94c8 <', 'add x24, sp, #0x4 ', 'add x0, x24, #0x10 ', 'CALL26 memset',
+                   'add x0, x24, #0x10 ', 'CALL26 memcpy', '1ca58c:', 'add x21, sp, #0x8 ',
+                   'add x0, x21, #0xc ', 'CALL26 memcpy', '1cb430:', 'sub x9, x29, #0x18 ',
+                   'add x0, x9, x8 ', 'CALL26 memset', '1d2ff0:', 'add x0, sp, #0x8 ', 'CALL26 memcpy',
+                   *('add x10, sp, #0xc ', 'add x0, x10, #0x1c ', 'CALL26 memcpy') * 2)
+
+
 def check_soccp_and_ic_lifetime(code):
     """Bounded first textual use, without inferring register liveness across branches."""
     region = code[code.index('00000000001b59ac <'):code.index('00000000001d7130 <')]
@@ -1044,6 +1079,31 @@ def check_soccp_and_ic_lifetime(code):
     bulk = re.findall(r'R_AARCH64_CALL26\s+(memcpy|memset|memmove)\b', region)
     require(bulk.count('memcpy') == 19 and bulk.count('memset') == 17 and len(bulk) == 36,
             'charger bulk operation sites')
+    check_bulk_targets(region)
+    gauge = function_body(code, 'oplus_chg_8350_gauge_get_func')
+    for offset in (0x1c61d4, 0x1c9010, 0x1c65b4, 0x1c526c, 0x1c87bc, 0x1c8934):
+        check_sequence(gauge, f'ADD_ABS_LO12_NC .text+{offset:#x} ', 'b 1c3538 ')
+    check_sequence(function_body(code, 'oplus_get_three_level_term_volt0'),
+                   'mov x19, x1 ', 'mov x1, sp ', 'mov w2, #0x12 ',
+                   'bl 1c8a84 <oplus_get_three_level_term_volt>', 'cbnz w0, 1c9068 ',
+                   'ldrh w8, [sp]', 'str w8, [x19]')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '7b3dc:', 'system_wq', 'add x2, x19, #0xed0 ', 'mov x3, xzr ', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   '86c84:', 'LDST32_ABS_LO12_NC .data+0x4900 ', 'subs w8, w8, #0x1 ',
+                   'b.lt 86d24 ', 'str w8, [x20]', 'LDST32_ABS_LO12_NC .data+0x4900 ',
+                   'CALL26 queue_delayed_work_on', '86cc0:', 'str wzr, [x9]',
+                   'LDST32_ABS_LO12_NC .data+0x4900 ', '86d34:', 'str wzr, [x20]',
+                   'LDST32_ABS_LO12_NC .data+0x4900 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x868f8 ', 'str x8, [x19, #3816]')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   'sub x20, x0, #0xed0 ', 'mov x19, x0 ', '86c90:', 'system_wq',
+                   'mov x2, x19 ', 'mov w3, #0x19 ', 'CALL26 queue_delayed_work_on',
+                   'sub x2, x19, #0xaa0 ', 'system_wq', 'CALL26 queue_delayed_work_on',
+                   'system_wq', 'sub x2, x19, #0xbb0 ', 'CALL26 queue_delayed_work_on')
+    remove = function_body(code, 'oplus_chg_wls_driver_remove')
+    require('cancel_delayed_work' not in remove, 'review wireless removal cancellation')
     check_sequence(function_body(code, 'battery_chg_probe'),
                    'mov w1, #0x2b98 ', 'CALL26 devm_kmalloc', 'mov x19, x0 ',
                    'mov w1, #0x214 ', 'CALL26 devm_kmalloc', 'str x0, [x19, #8800]',

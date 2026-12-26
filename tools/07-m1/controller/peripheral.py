@@ -99,6 +99,12 @@ def retry_after_timeout(handshake, old_signal, *, new_irq=False, polled_done=Fal
 
 
 def check_usb_attributes(controller):
+    check_sequence(function_body(controller, 'dwc3_msm_update_interfaces'),
+                   'ADD_ABS_LO12_NC .text.unlikely.+0x8d4 ', 'stp x21, x22, [x9, #-56]',
+                   'ldrb w9, [x9, #5]', 'cmp w9, #0x1 ', 'ldr x9, [x8, #184]', 'cbnz x9, 84b4')
+    check_sequence(function_body(controller, 'usb_audio_post_reset'),
+                   'mov x19, x0 ', 'ldur x8, [x20, #-96]', 'ldr x8, [x8, #72]',
+                   'cbnz x8, 914', 'add x0, x19, #0x30 ', 'mov w1, #0x2 ', 'CALL26 kobject_uevent')
     check_sequence(function_body(controller, 'mode_store'),
                    'CALL26 sysfs_streq', 'CALL26 sysfs_streq', 'bl 8a9c <dwc3_msm_set_role>')
     check_sequence(function_body(controller, 'dynamic_disable_store'),
@@ -164,8 +170,26 @@ def data_path(controller, switch):
                 enable_result_checked=False, runtime_path_verified=False, safe_supply_verified=False)
 
 
+def check_usb_groups(path):
+    """Driver +112 -> group list -> attributes -> mode and dynamic_disable stores."""
+    rel = command('objdump', '-r', str(path))
+    for name, entries in (('.data', ((0, '.rodata+0x690'), (0xb0, '.data'),
+                                     (0x170, '.data+0x1c8'), (0x198, '.data+0x268'),
+                                     (0x1e0, '.text+0x906c'), (0x280, '.text+0x9674'))),
+                          ('.rodata', ((0x6a8, '.data+0x168'),))):
+        section = rel.split('RELOCATION RECORDS FOR [' + name + ']:', 1)
+        require(len(section) == 2, 'missing USB group section')
+        rows = section[1].split('RELOCATION RECORDS FOR', 1)[0]
+        for address, target in entries:
+            symbol, _, offset = target.partition('+')
+            expected = re.escape(symbol) + (r'\+0x0*' + offset[2:] if offset else '')
+            require(re.search(rf'^{address:016x}\s+R_AARCH64_ABS64\s+{expected}\s*$', rows, re.M),
+                    f'USB attribute relocation {address:x}')
+
+
 def peripheral_path(folder, switch):
     path = folder / 'dwc3_msm.ko'
+    check_usb_groups(path)
     require(re.search(r'\[\s*25d9\]\s+qcom,wcd_usbss\s*$',
                       command('readelf', '-p', '.rodata.str1.1', str(path)), re.M), 'WCD property')
     return data_path(command('objdump', '-dr', str(path)), switch)

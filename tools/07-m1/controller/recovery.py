@@ -183,7 +183,13 @@ def mmio_hooks(kernel):
 def stage_kernel(kernel, dest):
     """Resolve both signed PREL32 offsets relative to their own entry fields."""
     require(len(kernel) >= END and kernel[56:60] == b'ARMd', 'wrong ARM64 kernel')
-    for name, (slot, entry) in EXPORTS.items():
+    event_exports = {'of_platform_device_create': (0x15fced8, 0xbf38dc),
+                     'device_add_groups': (0x160dc78, 0x8a6ecc),
+                     'device_remove_groups': (0x160def4, 0x8a6eec),
+                     'device_add': (0x160dc6c, 0x8a7418),
+                     'device_bind_driver': (0x160dc9c, 0x8ad84c),
+                     'kobject_uevent': (0x1613894, 0xf96670)}
+    for name, (slot, entry) in {**EXPORTS, **event_exports}.items():
         require(slot + 4 <= len(kernel), 'short kernel export')
         value, label = struct.unpack_from('<ii', kernel, slot-4)
         require(slot-4+value == entry and 0 < slot+label < len(kernel)
@@ -203,6 +209,17 @@ def stage_kernel(kernel, dest):
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Successful probe, driver +112 groups, rollback and binding.
+        (0x8aef50, 0x8af030, '1f079a2a589ee4042140a4cd1359432eae9ee70dbc3f758d5fc6ac7221816fe7'),
+        (0x8af078, 0x8af090, '7677b8052a8ab1bd2f2e01b61323901cf6a9b2109abcb2433f0a5eecb8f8d11e'),
+        (0x8af154, 0x8af16c, 'de157f079658486a94430113c17c6244ff98ad6b18d421a9c0609b91a7210779'),
+        (0x8ae37c, 0x8ae390, '125d57ba321d0914d90f3fc824bebde5a4c714ebc5e45fec8b4713ec0b06029e'),
+        # OF platform registration, device_add (add) and successful binding (bind).
+        (0xbf38dc, 0xbf39a0, '11699f22d197f08fa59a4246b102751e86fe1056b45d49c0a0b8f5b0713fae61'),
+        (0xbf2c5c, 0xbf2c90, '3a38928c796f256bcedbefc25f669bd6c20d4546db9638d0e08ffdfff0991277'),
+        (0x8a7418, 0x8a7770, '66573aacecc257fa6d0aaaed91345529a7b4bf85eac6ae07a50bbbf63705a7ba'),
+        (0x8ad84c, 0x8ad89c, '7d47fb6824b046fcdd4fc49adea3cf5f316d776a43fe171cce87f4447d756bc6'),
+        (0x8ad984, 0x8adaf4, 'e79c533fc6b176a0be5208502321ed8960ec333b74c0560ee23e24407a8b0dd4'),
         # Publish a replacement or remove the last probe and record grace periods.
         (0x1d15b8, 0x1d168c, "1556b783e9a09e47855a02441acb616a07b6d473ba789b4f8a3e9538cc1006ef"),
         # Copy survivors and select the synchronization path.

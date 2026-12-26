@@ -101,6 +101,11 @@ def adsp_platform(container):
     require(field(0x651c, b'port-idx', 4) == bytes(range(4)) and
             all(field(offset, name, 4) == bytes((1, 0, 0, 0)) for offset, name in (
                 (0x652c, b'en-pd'), (0x653c, b'en-pan'), (0x654c, b'en-dp'))), 'LPM port selection')
+    # Separate sink, source and liquid detection policies, all in mA.
+    for offset, key, value in ((0x65cc, b'snk-max-current-ma', 5000),
+                               (0x660c, b'src-max-current-ma', 1000),
+                               (0x6838, b'mitigation-current-ma', 500)):
+        require(field(offset, key, 4) == struct.pack('>I', value), 'USB policy current')
     # These are AICL, timing and voltage settings. None provides a shunt calibration.
     require(field(0x5bd8, b'dam-aicl-cfg', 1) == b'\x01' and
             field(0x691c, b'vbus-rampdown-wait-ms', 16) == struct.pack('>4I', 20, 0, 0, 0) and
@@ -638,6 +643,35 @@ def remote_current(image):
             'trap 2 candidate dispatcher')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
+            # Startup zero ranges and separate pointer publication.
+            (17, 0x0, 0x110, 'a8f85753f5d602cabf0eba47e432bdf59f3e92301b6d23cb7270d599ef3f124f'),
+            (17, 0xf7d4, 0xf7e8, '29ae95f09212eee7f838af04b1682a94d37bf3d8a7ee670170bc36c9d05886f3'),
+            (17, 0x2b0e0, 0x2b100, '245f1ff50fe76d4584a40561a146a2117e01e85421f251e5dbbdfd66ac4482e6'),
+            (17, 0xa7950, 0xa7980, '6b094114fa9e9210f10a9f0cb083e7f854e5ad38d4ca474cb51eedda5636530f'),
+            (17, 0xa7a94, 0xa7ab4, '032f1db0fd22c31787bc209ff0bc0ceb76e12f02d5c886277470be14a0981aa8'),
+            (17, 0xa7bc8, 0xa7bd4, '86fea8c0bf4aa2603a0ffa596a2c264933b21a689f24d3e4f7ba7b4e9ac9e24b'),
+            (17, 0xa7cd0, 0xa7d04, 'ef03e8a37f2d853f8cd359799e4034a7a2d781acbec5aae939698c131d1864a8'),
+            (17, 0xdc7d4, 0xdc800, '8d9ea89d7e9a04eb2e049b418f44ffec763274ea0b5a2570eab0e97576349929'),
+            (17, 0xdc8a0, 0xdc8c4, 'c3f177c43e3e270498d9504a46347cc9479c40bc31a54c0cbce020c6aab87f33'),
+            (17, 0xf848, 0xf8d8, '096bf64167daaad7d10cad7063a44d25f0600d4c041140c244721f339c9c82fb'),
+            (17, 0x259a20, 0x259a38, '33eaf8b18e26ed3b0d5829738ccf20dc70ddbc4c36d4ccc840c4d6a22ba8921c'),
+            (3, 0x2c28, 0x2c54, '64eb6ba5b490ac5ca26188d9daa8834a735a97eeb8428e19c5d76bedb9fb3526'),
+            (3, 0x3f1c, 0x3fd4, '0439233e4368d5420b29e9ea92033de7e6dcdbbd1df76f8c5808a6f0a0451d6d'),
+            (3, 0x9508, 0x9520, '266869aca65c1ce78032be0cacace107c7e2edfd563aa0f0f26bae4080e8d254'),
+            (3, 0x4600, 0x4614, 'a8bca4e54ffa628c0543784f861fc129e39fdf86c1aa3d300d81ae2819cab8c2'),
+            (4, 0x4464, 0x44cc, 'd443ba0d3412715a9e31415d43412b67c9f70f2c993ca49f1a19b8be2f08e9df'),
+            (17, 0xa7a84, 0xa7a94, '0e4fadd98619f5e6411cf019bbf8f04f876fcc4a4c6b6deb67e68e4d2c311419'),
+            (17, 0xa7bb8, 0xa7bc8, '9c35befb4bd9fe72392e0625caa26df895c287a51839aef15c657970e88c660e'),
+            (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
+            # VOOC before configuration reset, parser guards and trap vector inheritance.
+            (17, 0x2b0fc, 0x2b184, 'abd7e1671ad626a229fd1bb72d046b9e6f9fd033af94b3c9d7576d87741c9be9'),
+            (17, 0x2b278, 0x2b2ac, '6cb6058c545338d3974491b98e745a0d33c440955224bcd92004acd9ee862a32'),
+            (17, 0xb25f0, 0xb266c, '369aa39b38dc523717741f211e923e3d05e6faef179cfbe05d22b44aaad2c25a'),
+            (17, 0xb276c, 0xb27a4, 'd3eea143e27dddeafd45acd5e96839036a42d245acaf02b654356aa7b206675c'),
+            (17, 0xb27cc, 0xb2844, '33d399bdb03611edd042654dab70fe31da38bf69ee05095bb3624e4e24201956'),
+            (3, 0x5bac, 0x5bb8, '71503cbf35d817ebc7cce6a94a9cb588ca2ec3d76430010ddd401b2508caf545'),
+            (3, 0x5d44, 0x5d5c, '685e0edfd284ed48f6eb180f3cbadc87d05a164328c833f28828d862e6fc2d57'),
+            (3, 0x626c, 0x6288, '00c161c938f7539229a1af3a3c4376511c72f348295fb24fdc21eddfaf8ca2a9'),
             (3, 0x14a34, 0x14ab8, '34485a15b1fc750bce7d49133ce65a09002dc34c3c97c5c48b6d6c1f7027ef61'),
             (9, 0x7c2b4, 0x7c2dc, '823624ee120d19819bdb5cacf5641b6762f56aa941d28673635d6278fb7fc261'),
             (9, 0x74270, 0x742d4, '3f2036a3cd36eea82b842f05641204d52877c8a0acbca44bffb00eb708a0a5ad'),
@@ -774,6 +808,12 @@ def remote_current(image):
     require(segment.startswith(b'PmSchgChgr_SetDigIterm\0', 0x28a5d9) and
             segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
             'charge termination and USB input limit labels')
+    require(struct.unpack_from('<I', tables, 0x7194)[0] == 0x6025653b and
+            segment.startswith(b'DALDEVICEID_SPMI_DEVICE\0', 0x25653b), 'pre-scan DAL device')
+    # Literal pointers only. Calculated addresses and runtime writes remain possible.
+    for address in (0xfe528bac, 0xfe528bad, 0x602ef760, 0x602f0460):
+        require(all(struct.pack('<I', address) not in data for data in retained.values()),
+                'review vector setter or b18 table reference')
     require(struct.unpack_from('<5i', tables, 0x2460) == (0, -1, 0, -1, -1),
             'second b17 trap table defaults')
     require(struct.unpack_from('<5I', tables, 0x1760) == (0, 0xffffffff, 0, 0xffffffff, 0xffffffff),

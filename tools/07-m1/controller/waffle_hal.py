@@ -2700,6 +2700,141 @@ class WaffleHal:
         return dict(configured=configured, selected=selected, plausible_base=base, status=status,
                     vooc_binding_verified=False, release_allowed=False)
 
+    @staticmethod
+    def replay_spmi_start(*, attach_ok, open_ok, initialized, sample=None):
+        """One candidate PMIC row. Assume earlier gates pass and the read reports full data."""
+        if (any(type(v) is not bool for v in (attach_ok, initialized))
+                or (attach_ok and type(open_ok) is not bool) or (not attach_ok and open_ok is not None)
+                or (sample is not None and (not open_ok or initialized
+                                            or type(sample) is not bytes or len(sample) != 7))):
+            raise ValueError('invalid pre-scan SPMI state')
+        scan = bool(open_ok) and not initialized
+        return dict(setup_status=0 if open_ok else 512, scan=scan, address=0x100 if scan else None,
+                    raw_model=sample[5] if sample is not None else None,
+                    binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wls_budget(events):
+        """Serial snapshots of one loaded module. A fresh probe does not reload .data."""
+        if type(events) is not tuple:
+            raise ValueError('invalid retry history')
+        budget = 3000
+        pending = False
+        for event in events:
+            if event == 'probe' and not pending:
+                pending = True
+            elif event == 'failure' and pending:
+                pending = budget > 0
+                budget = max(0, budget - 1)
+            elif event == 'success' and pending:
+                pending = False
+                budget = 0
+            else:
+                raise ValueError('invalid wireless producer sequence')
+        return dict(remaining=budget, pending=pending, drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_probe(cls, attribute, *, devpath, outcome, delayed_add=False):
+        """Model event handling time separately from the kernel emission order."""
+        if (outcome not in ('probe_error', 'group_error', 'bound', 'removed')
+                or type(delayed_add) is not bool):
+            raise ValueError('invalid platform probe')
+        bound = outcome in ('bound', 'removed')
+        # In the removed case assume both events are processed after group removal.
+        return cls.replay_usb_platform(attribute, devpath=devpath, present_at_add=delayed_add and outcome == 'bound',
+                                       bound=bound, present_at_bind=outcome == 'bound')
+
+    @staticmethod
+    def replay_thread_attach(*, handle, stored, last_index, active, owner, old_parent, new_parent,
+                             previous_byte, source_byte):
+        """b3+3f60 after the caller flag check, assuming a valid thread handle under lock."""
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff
+                for x in (handle, stored, owner, old_parent, new_parent))
+                or any(type(x) is not int or not 0 <= x <= 255 for x in (previous_byte, source_byte))
+                or type(last_index) is not int or not 0 <= last_index <= 127 or type(active) is not bool):
+            raise ValueError('invalid object attachment')
+        index = (handle - 1) & 127
+        found = index <= last_index and handle == stored and active
+        attached = found and old_parent == new_parent == owner
+        return dict(object_offset=index * 184 if found else None, attached=attached,
+                    inherited=source_byte if attached else previous_byte,
+                    trap_identity_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_lpm_startup(vooc_status, *, source_ready, statuses, pointers):
+        """Assume the intermediate startup checks succeed. No prior pointer survives b25f0."""
+        if (type(vooc_status) is not int or not 0 <= vooc_status <= 0xffff
+                or type(source_ready) is not bool or type(statuses) is not tuple
+                or type(pointers) is not tuple or len(statuses) != 4 or len(pointers) != 4
+                or any(type(x) is not int or not 0 <= x <= 0xffff for x in statuses)
+                or any(type(x) is not bool for x in pointers)):
+            raise ValueError('invalid configuration trace')
+        parsed = vooc_status == 0 and source_ready
+        status = None
+        if vooc_status == 0:
+            status = 512
+            if parsed and all(pointers):
+                status = statuses[0] | statuses[1] | statuses[2] | statuses[3]
+        return dict(reset=vooc_status == 0, selectors=(0, 1, 2, 3) if parsed else (),
+                    config_status=status, selector3_available=parsed and pointers[2] and pointers[3],
+                    reaches_success_branch=status == 0, binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wls_retry(events):
+        """Model one system_wq retry. A synchronous drain is a hypothetical host barrier."""
+        if type(events) is not tuple:
+            raise ValueError('invalid wireless trace')
+        state = 'running'
+        stopped = private_destroyed = freed = blocked = False
+        for event in events:
+            if event == 'retry' and state == 'running' and not freed:
+                state = 'idle' if stopped else 'queued'
+            elif event == 'stop' and not stopped and not freed:
+                stopped = True
+            elif event == 'cancel_sync' and stopped and not freed and state != 'drained':
+                state = 'drained'
+            elif event == 'free_holder' and not freed:
+                freed = True
+            elif event == 'destroy_private' and freed and not private_destroyed:
+                private_destroyed = True
+            elif event == 'dispatch' and state == 'queued':
+                blocked = freed
+                state = 'rejected' if blocked else 'running'
+            elif event == 'use_holder' and state == 'running':
+                blocked = freed
+                if blocked:
+                    state = 'rejected'
+            else:
+                raise ValueError('invalid wireless retry order')
+        return dict(system_work=state, private_destroyed=private_destroyed, blocked=blocked,
+                    drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_platform(cls, attribute, *, devpath, present_at_add, bound, present_at_bind):
+        """Assume both permissions calls succeed if attempted. No event delivery inferred."""
+        if (any(type(x) is not bool for x in (present_at_add, bound, present_at_bind))
+                or (present_at_bind and not bound)):
+            raise ValueError('invalid USB platform sequence')
+        events = [('add', present_at_add)]
+        if bound:
+            events.append(('bind', present_at_bind))
+        return tuple(cls.replay_usb_uevent(attribute, action=action, subsystem='platform', devpath=devpath,
+                                           exists=exists, chown_ok=True, chmod_ok=True)
+                     for action, exists in events)
+
+    @classmethod
+    def replay_trap_objects(cls, *, vector_ssr, inherited, **trap39):
+        """Compare independent trap snapshots. The inherited byte is a copy, not a live pointer."""
+        if (type(vector_ssr) is not int or not 0 <= vector_ssr <= 0xffffffff
+                or type(inherited) is not int or not 0 <= inherited <= 255):
+            raise ValueError('invalid trap vector')
+        state = cls.replay_qrd_target(**trap39)
+        vector = 0 if vector_ssr & (1 << 19) else inherited
+        # b4+13bc may redirect again. Never infer the final handler from the initial slot.
+        slots = (0xfe537a35, 0xfe0013bc, 0xfe0013bc)
+        return dict(state, initial_slot=slots[vector] if vector < len(slots) else None,
+                    vector_verified=False, cleanup_verified=False)
+
     @classmethod
     def replay_lpm_scan(cls, records, *, port, configured, worker_ordinal=None, copy_ok=True):
         """Pinned LPM configuration, assuming a successful parse and thread creation for port 0."""

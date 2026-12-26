@@ -1391,6 +1391,125 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_dal_open_precedes_scan(self):
+        replay = self.hal().replay_spmi_start
+        for attach, opened in ((False, None), (True, False)):
+            row = replay(attach_ok=attach, open_ok=opened, initialized=False)
+            self.assertEqual((row['setup_status'], row['scan']), (512, False))
+        args = dict(attach_ok=True, open_ok=True, initialized=False)
+        self.assertFalse(replay(**dict(args, initialized=True))['scan'])
+        row = replay(**args, sample=bytes((1, 2, 3, 4, 5, 91, 89)))
+        self.assertEqual((row['address'], row['raw_model']), (0x100, 91))
+        self.assertFalse(row['binding_verified'] or row['release_allowed'])
+        for change in (dict(initialized=True), dict(open_ok=False), dict(sample=bytes(6))):
+            with self.assertRaises(ValueError):
+                replay(**(dict(args, sample=bytes(7)) | change))
+
+    def test_retry_exhaustion_is_not_drain(self):
+        replay = self.hal().replay_wls_budget
+        last = ('probe',) + ('failure',) * 3000
+        row = replay(last)
+        self.assertEqual((row['remaining'], row['pending']), (0, True))
+        for events in (last + ('failure',), ('probe', 'success', 'probe', 'failure')):
+            row = replay(events)
+            self.assertFalse(row['pending'] or row['drain_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('failure',))
+
+    def test_group_creation_and_late_delivery(self):
+        replay = self.hal().replay_usb_probe
+        path = '/devices/platform/soc/a600000.ssusb'
+        for outcome, delayed, modes in (('probe_error', False, [None]), ('group_error', True, [None]),
+                                        ('bound', False, [None, 0o220]), ('bound', True, [0o220, 0o220]),
+                                        ('removed', True, [None, None])):
+            rows = replay('dynamic_disable', devpath=path, outcome=outcome, delayed_add=delayed)
+            self.assertEqual([row['mode'] for row in rows], modes)
+            self.assertFalse(any(row['access_verified'] or row['release_allowed'] for row in rows))
+        with self.assertRaises(ValueError):
+            replay('mode', devpath=path, outcome='unknown')
+
+    def test_parent_and_handle_guard_vector_copy(self):
+        replay = self.hal().replay_thread_attach
+        args = dict(handle=130, stored=130, last_index=1, active=True, owner=3,
+                    old_parent=3, new_parent=3, previous_byte=1, source_byte=2)
+        row = replay(**args)
+        self.assertEqual((row['object_offset'], row['attached'], row['inherited']), (184, True, 2))
+        self.assertFalse(row['trap_identity_verified'] or row['release_allowed'])
+        for change in (dict(stored=2), dict(last_index=0), dict(active=False),
+                       dict(old_parent=4), dict(new_parent=4)):
+            row = replay(**dict(args, **change))
+            self.assertEqual((row['attached'], row['inherited']), (False, 1))
+        with self.assertRaises(ValueError):
+            replay(**dict(args, source_byte=256))
+
+    def test_vooc_precedes_config_reset(self):
+        replay = self.hal().replay_lpm_startup
+        args = dict(source_ready=True, statuses=(1, 2, 4, 8), pointers=(True,) * 4)
+        failed = replay(1, **args)
+        self.assertFalse(failed['reset'])
+        self.assertIsNone(failed['config_status'])
+        missing = replay(0, **dict(args, source_ready=False))
+        self.assertEqual((missing['selectors'], missing['config_status']), ((), 512))
+        row = replay(0, **args)
+        self.assertEqual((row['selectors'], row['config_status']), ((0, 1, 2, 3), 15))
+        self.assertFalse(row['reaches_success_branch'])
+        for i in range(4):
+            pointers = tuple(j != i for j in range(4))
+            row = replay(0, **dict(args, pointers=pointers))
+            self.assertEqual(row['config_status'], 512)
+            self.assertEqual(row['selector3_available'], i < 2)
+        ok = replay(0, **dict(args, statuses=(0,) * 4))
+        self.assertTrue(ok['reaches_success_branch'])
+        self.assertFalse(ok['binding_verified'] or ok['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(False, **args)
+
+    def test_system_queue_survives_private_destroy(self):
+        replay = self.hal().replay_wls_retry
+        teardown = ('free_holder', 'destroy_private')
+        queued = replay(('retry',) + teardown)
+        self.assertEqual(queued['system_work'], 'queued')
+        self.assertTrue(replay(('retry',) + teardown + ('dispatch',))['blocked'])
+        self.assertTrue(replay(('retry', 'dispatch') + teardown + ('use_holder',))['blocked'])
+        for start in (('retry', 'stop'), ('stop', 'retry')):
+            row = replay(start + ('cancel_sync',) + teardown)
+            self.assertEqual(row['system_work'], 'drained')
+            self.assertFalse(row['drain_verified'] or row['release_allowed'])
+        for order in (('cancel_sync',), ('destroy_private',), ('stop', 'cancel_sync', 'dispatch')):
+            with self.assertRaises(ValueError):
+                replay(order)
+
+    def test_platform_add_before_attribute_creation(self):
+        hal = self.hal()
+        path = '/devices/platform/soc/a600000.ssusb'
+        args = dict(devpath=path, present_at_add=False, bound=True, present_at_bind=True)
+        before, after = hal.replay_usb_platform('mode', **args)
+        self.assertTrue(before['matched'])
+        self.assertEqual((before['mode'], after['mode']), (None, 0o660))
+        self.assertFalse(after['access_verified'] or after['release_allowed'])
+        self.assertEqual(hal.replay_usb_platform('mode', **dict(args, bound=False, present_at_bind=False)),
+                         (before,))
+        row = hal.replay_usb_uevent('mode', action='change', subsystem='usb', devpath=path+'/1-1:1.0',
+                                    exists=True, chown_ok=True, chmod_ok=True)
+        self.assertFalse(row['matched'])
+        with self.assertRaises(ValueError):
+            hal.replay_usb_platform('mode', **dict(args, bound=False))
+
+    def test_trap_object_identity_and_inheritance(self):
+        replay = self.hal().replay_trap_objects
+        args = dict(primary=11, alternate=12, registration=11, tag=0xffff0100, target=42, cleared=12)
+        for selector in (0, 1, 2, 3, 255):
+            row = replay(ssr=0, vector_ssr=0, inherited=selector, **args)
+            self.assertEqual(row['slot'], 42)
+            self.assertEqual(row['initial_slot'], {0: 0xfe537a35, 1: 0xfe0013bc, 2: 0xfe0013bc}.get(selector))
+            row = replay(ssr=1 << 19, vector_ssr=0, inherited=selector, **args)
+            self.assertEqual(row['fallback_if_flag_set'], 3)
+            row = replay(ssr=0, vector_ssr=1 << 19, inherited=selector, **args)
+            self.assertEqual((row['slot'], row['initial_slot']), (42, 0xfe537a35))
+            self.assertFalse(row['vector_verified'] or row['cleanup_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(ssr=0, vector_ssr=0, inherited=256, **args)
+
     def test_lpm_port_index_and_worker_reread(self):
         records = bytearray(113)
         records[0] = 2
@@ -1601,7 +1720,9 @@ class RegistrationTests(unittest.TestCase):
 
     def test_input_feedback_markers_force_review(self):
         from input_markers import check_input_markers
-        for marker in (b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
+        for marker in (b'usbin_overcurrent_latched', b'vbus_efuse_readback', b'usb_in_trip_status',
+                       b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
+                       b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
                        b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm'):
             with self.assertRaises(ValueError):
                 check_input_markers(marker, 'synthetic', monitor_block=True)
