@@ -1275,6 +1275,134 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_debug_byte_cannot_confirm_trip_clear(self):
+        replay = self.hal().replay_debug_read
+        self.assertEqual(replay(0, 0)['returned'], replay(512, None)['returned'])
+        row = replay(512, 255)
+        self.assertEqual(row['returned'], 255)
+        self.assertFalse(row['status_forwarded'] or row['hardware_trip_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(0, 256)
+
+    def test_tcpci_signal_snapshot(self):
+        hal = self.hal()
+        for status in (0, 47):
+            row = hal.replay_tcpci_writer(0x125760, 1500, wait_status=status)
+            self.assertEqual((row['wait_status'], row['signal_status']), (status, 0))
+            self.assertFalse(row['consumed_verified'])
+        row = hal.replay_tcpci_wake(6, 3)
+        self.assertEqual((row['dispatch'], row['pending']), ('request', 5))
+        self.assertTrue(row['coalesced'])
+        self.assertFalse(row['token_post_verified'])
+        self.assertEqual(hal.replay_tcpci_wake(3)['dispatch'], 'exit')
+        self.assertEqual(hal.replay_tcpci_wake(2, 2)['pending'], 0)
+        for invalid in (True, 0, -1, 32768):
+            with self.assertRaises(ValueError):
+                hal.replay_tcpci_wake(invalid)
+
+    def test_rx_override_grace_and_replacement(self):
+        replay = self.hal().replay_rx_override
+        trace = ('publish', 'lookup', 'remove')
+        with self.assertRaises(ValueError):
+            replay(trace + ('grace_free',))
+        self.assertFalse(replay(trace + ('unlock', 'consume', 'grace_free'))['stale_reader'])
+        trace += ('unlock', 'grace_free')
+        self.assertIsNone(replay(trace + ('validation_failed',))['active'])
+        row = replay(trace + ('publish', 'consume'))
+        self.assertEqual(row['active'], 2)
+        self.assertTrue(row['stale_reader'])
+        self.assertFalse(row['release_allowed'])
+
+    def test_transport_drain_needs_separate_record_evidence(self):
+        replay = self.hal().replay_dc_server
+        trace = (('post', 1), ('post', 2), ('receive', 2), ('close', 0),
+                 ('state_1', 0), ('transport_drain', 0))
+        row = replay(trace)
+        self.assertEqual(row['drained_envelopes'], (1,))
+        self.assertEqual(row['posted_unaccounted'], (1,))
+        self.assertEqual(row['free_calls'], (2,))
+        trace += (('event_8', 1),)
+        self.assertEqual(replay(trace)['free_calls'], (2, 1))
+        for event in (('event_8', 1), ('transport_drain', 0), ('receive', 1)):
+            with self.assertRaises(ValueError):
+                replay(trace + (event,))
+
+    def test_tcpci_writer_quantization_and_signal_error(self):
+        hal = self.hal()
+        for value in (0, 49, 50, 1500, 6350, 6399, 6400, 65535):
+            row = hal.replay_tcpci_writer(0x125760, value, target='lost')
+            self.assertEqual(row['packet'], bytes((133, 1, (value // 50) & 127)))
+            self.assertEqual(row['wrapped'], value >= 6400)
+            self.assertEqual((row['signal_status'], row['writer_status']), (521, 0))
+            self.assertFalse(row['consumed_verified'] or row['release_allowed'])
+        skipped = hal.replay_tcpci_writer(0x125760, 3000, target='absent')
+        self.assertIsNone(skipped['packet'])
+        self.assertEqual(skipped['writer_status'], 0)
+        for value in (True, -1, 65536):
+            with self.assertRaises(ValueError):
+                hal.replay_tcpci_writer(0x125760, value)
+
+    def test_tcpci_table_request_and_conditional_consumption(self):
+        hal = self.hal()
+        for field in range(1024):
+            row = hal.replay_tcpci_writer(0x1426d8, 0xfffffc00 | field)
+            self.assertEqual(row['request'], field * 10)
+            offset, size, byte = row['packet']
+            self.assertEqual((offset, size), (133, 1))
+            result = hal.replay_tcpci_133(offset=offset, payload=bytes([byte]), prior=55,
+                                          model=76, handler_status=0)
+            self.assertEqual(result['handler']['request'], ((field // 5) % 128) * 50)
+            self.assertFalse(result['handler']['hardware_trip_verified'])
+
+    def test_rx_override_precedence_and_invalid_fallback(self):
+        replay = self.hal().replay_rx106
+        for online in (False, True):
+            row = replay(online=online, virtual_override=0, chip_override=200)
+            self.assertEqual((row['source'], row['fallback']['value']), ('virtual_override', 0))
+            self.assertIsNone(row['raw'])
+        offline = replay(online=False, virtual_override='invalid', chip_override=200)
+        self.assertEqual(offline['status'], -524)
+        self.assertTrue(offline['fallback']['initialized_only'])
+        chip = replay(online=True, virtual_override='invalid', chip_override=-3)
+        self.assertEqual((chip['source'], chip['fallback']['value']), ('chip_override', -3))
+        self.assertFalse(chip['fallback']['fresh'] or chip['runtime_binding_verified'])
+        bus = replay(online=True, chip_override='invalid', transfer=(2, 2, bytes((1, 2))))
+        self.assertEqual((bus['source'], bus['raw']), ('i2c', 513))
+        for args in (dict(online=True), dict(online=False, transfer=(1,)),
+                     dict(online=True, chip_override=10, transfer=(1,)), dict(online=True, chip_override=True)):
+            with self.assertRaises(ValueError):
+                replay(**args)
+
+    def test_qdi_rx_channel_close_and_callback_order(self):
+        replay = self.hal().replay_dc_server
+        pending = (('post', 3), ('post', 1), ('receive', 3), ('close', 0))
+        for result in (0, 249):
+            before = replay(pending + (('close_return', result),))
+            self.assertEqual((before['closing_count'], before['linked']), (1, (3,)))
+            self.assertFalse(before['channel_released'])
+            for order in ((('state_1', 0), ('close_return', result)),
+                          (('close_return', result), ('state_1', 0))):
+                row = replay(pending + order)
+                self.assertEqual(row['closing_count'], 0)
+                self.assertEqual(row['posted_unaccounted'], (1,))
+                self.assertEqual(row['free_calls'], (3,))
+                self.assertEqual(row['return_calls'], ())
+                self.assertFalse(row['client_buffers_verified'] or row['release_allowed'])
+
+    def test_qdi_final_cleanup_and_reuse(self):
+        replay = self.hal().replay_dc_server
+        trace = (('post_failed', 9), ('post', 2), ('receive', 2), ('reuse', 2),
+                 ('post', 3), ('receive', 3), ('delivery_failed', 3),
+                 ('receive', 2), ('post', 1), ('receive', 1), ('service_cleanup', 0))
+        row = replay(trace)
+        self.assertEqual(row['return_calls'], (2, 3, 2, 1))
+        self.assertEqual(row['free_calls'], (9, 3, 2, 1))
+        self.assertTrue(row['awaiting_close_return'])
+        self.assertFalse(row['channel_released'] or row['client_buffers_verified'])
+        for event in (('done', 3), ('post', 4), ('close', 0), ('receive', 2)):
+            with self.assertRaises(ValueError):
+                replay(trace + (event,))
+
     def test_tcpci_writable_window_projects_byte_133(self):
         replay = self.hal().replay_tcpci_133
         for offset in range(256):
@@ -1291,6 +1419,19 @@ class RegistrationTests(unittest.TestCase):
                 else:
                     self.assertIsNone(row['handler'])
                 self.assertFalse(row['generation_verified'] or row['release_allowed'])
+
+    def test_computed_pmic_reader_never_targets_ocp_for_known_bindings(self):
+        read = self.hal().replay_pmic_bit_reader
+        for model in (32, 41, 46, 50, 71, 76, 89):
+            for byte in (0, 1, 254, 255):
+                row = read(model, status=0, byte=byte)
+                self.assertEqual(row['address'], 0x1550 if model < 50 else 0x2b50)
+                self.assertNotEqual(row['address'], 0x2753)
+                self.assertEqual(row['bit'], byte & 1)
+                self.assertFalse(row['hardware_trip_verified'] or row['release_allowed'])
+            self.assertIsNone(read(model, status=512, byte=None)['bit'])
+        with self.assertRaises(ValueError):
+            read(0, status=0, byte=0)
 
     def test_ocp_read_precedes_masked_write_without_feedback(self):
         replay = self.hal().replay_ocp_rmw

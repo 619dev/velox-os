@@ -488,6 +488,60 @@ def transport_trace(driver, code):
                 physical_current_source_verified=False)
 
 
+def check_rx106_binding(data, code):
+    """Keep probe, online gating and both layers of function 106 observable."""
+    # Both charger frameworks define these names. Match only the IC implementation.
+    def ic_store(address, name):
+        marker = f'{address:016x} <{name}>:'
+        require(code.count(marker) == 1, 'missing IC ' + name)
+        return ' '.join(code.split(marker, 1)[1].split('\n\n', 1)[0].split())
+
+    check_sequence(ic_store(0xe391c, 'overwrite_store'), 'CALL26 oplus_chg_ic_overwrite_support',
+                   'CALL26 mutex_lock', 'ldr w9, [x26, #568]', 'CALL26 __list_del_entry_valid',
+                   'CALL26 synchronize_rcu', 'CALL26 devm_kfree', 'CALL26 mutex_unlock',
+                   'CALL26 oplus_chg_ic_debug_data_check', 'CALL26 devm_kmalloc',
+                   'ldr w8, [x26, #568]', 'CALL26 memcpy', 'CALL26 mutex_lock',
+                   'CALL26 __list_add_valid', 'stlr x23, [x20]', 'CALL26 mutex_unlock')
+    check_sequence(ic_store(0xe3c4c, 'clean_overwrite_store'), 'CALL26 mutex_lock',
+                   'CALL26 __list_del_entry_valid', 'CALL26 synchronize_rcu',
+                   'CALL26 devm_kfree', 'CALL26 mutex_unlock')
+    require(jump(data, 0x8e20, 2, 106, 0xe42b8) == 0xe4564 and
+            [jump(data, 0x19e58, 1, i, 0x232400) for i in (0, 1)] == [0x232438, 0x232400],
+            'RX debug and lifecycle selectors')
+    check_sequence(function_body(code, 'p9415_driver_probe'), 'CALL26 __devm_regmap_init_i2c',
+                   'ADR_PREL_PG_HI21 .text+0x2323cc', 'ADD_ABS_LO12_NC .text+0x2323cc',
+                   'str x8, [sp, #224]', '<devm_oplus_chg_ic_register>', 'str x0, [x19, #16]',
+                   'cbz x0, 231ba0 ', 'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231d14 ',
+                   'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ',
+                   '<devm_oplus_chg_ic_unregister>', 'CALL26 queue_delayed_work_on',
+                   'ADR_PREL_PG_HI21 .bss+0x19e80', 'str x19, [x9]')
+    # Multiple drivers use the same local symbol name. Anchor on the probe's relocation.
+    start = code.find('00000000002323cc <oplus_chg_get_func>:')
+    require(start >= 0, 'missing P9415 selector')
+    check_sequence(' '.join(code[start:start+5000].split()), 'cmp w1, #0x2', 'b.cc 23240c ',
+                   'ldrb w8, [x0, #224]', 'tbnz w8, #0, 23240c ', 'mov x0, xzr',
+                   'ADR_PREL_PG_HI21 .text+0x232d60', 'br x10', 'ADR_PREL_PG_HI21 .text+0x232dcc')
+    check_sequence(function_body(code, 'p9415_init'), 'ADR_PREL_PG_HI21 .bss+0x19e80',
+                   'mov w9, #0x1 ', 'strb w9, [x0, #224]', 'cbz x8, 232db4 ',
+                   'CALL26 queue_delayed_work_on', 'mov w3, #0x7d ', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'p9415_exit'), 'ldrb w8, [x0, #224]', 'cmp w8, #0x1',
+                   'b.ne 232ddc ', 'strb wzr, [x0, #224]')
+    check_sequence(function_body(code, 'oplus_chg_ic_debug_get_func'),
+                   'ADR_PREL_PG_HI21 .rodata+0x8e20', 'adr x11, e42b8 ',
+                   'ldrh w12, [x10, x9, lsl #1]', 'br x11',
+                   'e4564: R_AARCH64_ADR_PREL_PG_HI21 .text+0xeb890')
+    check_sequence(function_body(code, 'ic_auto_debug_oplus_ic_func_rx_get_iout'),
+                   'ldr x8, [x0, #280]', 'mov w1, #0x6a ', 'blr x8', 'cbz x0, eb91c ',
+                   'mov w1, #0x6a ', '<oplus_chg_ic_get_overwrite_data>', 'cbnz x0, eb93c ',
+                   'eb8f4:', 'blr x21', 'eb91c:', 'mov w0, #0xfffffdf4',
+                   'eb93c:', '<oplus_chg_ic_debug_data_check>', 'tbz w0, #0, eb970 ',
+                   'mov w1, wzr', '<oplus_chg_ic_get_item_data>', 'mov w0, wzr',
+                   'str w8, [x19]', 'b.lt eb8f4 ', 'b eb8f4 ')
+    check_sequence(function_body(code, 'oplus_chg_ic_get_overwrite_data'),
+                   'CALL26 __rcu_read_lock', 'add x8, x20, #0x240', 'cmp w10, w19',
+                   'CALL26 __rcu_read_unlock', 'mov x0, x19')
+
+
 def check_dc_consumers(data, code, probe, rx):
     """Pin the two direct wireless readers and the shared opcode 52 completion."""
     # A literal 52 can be a byte offset into a cache, not the GLINK opcode.
@@ -575,6 +629,7 @@ def check_dc_consumers(data, code, probe, rx):
                    'ldr w9, [x0, #712]', 'cmp w8, w9', 'b.cs 1bd578 ', 'ldr x9, [x0, #704]',
                    'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
                    'b 1bd584 ')
+    check_rx106_binding(data, code)
     # Both selectors use byte offsets in instruction units. The physical
     # selector name is shared by several independent chip implementations.
     require(jump(data, 0xc658, 1, 106, 0x12e43c) == 0x12e64c

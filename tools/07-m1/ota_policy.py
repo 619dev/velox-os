@@ -209,7 +209,7 @@ def check_remote_dispatch(segment):
                 0xc96e0, 0xc98f0, 0xc9b00, 0xc9d10, 0xc9f20, 0xca160, 0xca390)
     targets = {addr: [] for addr in (*wrappers, 0x1ed730, 0x1ed6c0, 0x1ed650, 0xbdb20,
                                      0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0, 0x6a5f0, 0x6a750,
-                                     0x172830, 0x173170, 0x187b18, 0x187d00)}
+                                     0x172830, 0x173170, 0x187b18, 0x187d00, 0x129630)}
     for index, (word,) in enumerate(struct.iter_unpack('<I', segment)):
         if word & 0xfe00c001 != 0x5a00c000:
             continue
@@ -233,6 +233,13 @@ def check_remote_dispatch(segment):
     require(targets[0x1ef2c0] == [0x3623c, 0x5580c], 'AICL object cleanup')
     require(targets[0x6a5f0] == [0x554a4] and targets[0x6a750] == [0x6a5fc],
             'shared lock teardown callers')
+    # The OR 0x50 reader is a candidate only until its base is resolved.
+    # All five bound tables reference the same method at byte offset 72.
+    for model, entry in ((32, 0xe5480), (41, 0xe549c), (46, 0xe5480), (50, 0xe54b8),
+                         (71, 0xe54d4), (76, 0xe54f0), (89, 0xe54f0)):
+        require(struct.unpack_from('<I', segment, 0x29456c+4*(model-32))[0] == 0x60000000+entry,
+                'PMIC computed reader base selection')
+    require(targets[0x129630] == [0x125760, 0x1426d8], 'TCPCI 133 request producers')
     require(targets[0x172830] == [0x1592bc] and targets[0x173170] == [0x176a3c]
             and struct.unpack_from('<I', segment, 0x2b1610+4*(133-25))[0] == 0x601740f8,
             'TCPCI byte 133 dispatch')
@@ -335,6 +342,8 @@ def remote_current(image):
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
     check_remote_dispatch(segment)
+    require(all(struct.unpack_from('<I', tables, 0x7938+148*i+72)[0] == 0x600e3270
+                for i in range(5)), 'PMIC OR 0x50 reader slots')
     require([struct.unpack_from('<I', tables, 0x7698+112*i+80)[0] for i in range(6)] ==
             [0, 0, 0, 0x600e1250, 0x600e1ae0, 0x600e1c60], 'TCPCI OCP method slots')
     require(struct.unpack_from('<5I', tables, 0x582c) == (1, 0x700, 0, 0x2500, 4)
@@ -354,6 +363,31 @@ def remote_current(image):
                 'ADSP load segment')
     # Server registration and the operation-133 proxy live outside b17.
     server = retained[9]
+    require(server.startswith(b'/dev/glink\0', 0x232931)
+            and struct.unpack_from('<4I', server, 0x2328c0) ==
+            (0xf0197154, 0xf0197428, 0xf0197434, 0xf01974c8), 'GLINK server operations')
+    # QDI service entry, receive list, close callback and final object cleanup.
+    for start, end, expected in (
+            # Channel teardown, transport envelopes and event 8.
+            (0x8e11c, 0x8e14c, '653ad6bcf51d01f913ae2cde3dc097e153c5a6c77772a831c14f42be2287f3e9'),
+            (0x8e408, 0x8e438, 'bb481c6320d0f57887266aac1458fbf349cca557991fec0e7d1e6bcb7c52b019'),
+            (0x8f510, 0x8f748, '0a56211299c9d18a9f0165fc7ba199987800324ea9a64fd364675a2437bd263f'),
+            (0x90144, 0x90174, '824709dbe4d7e634672c8acc271fbf76b0548392638f045db09a0551f0f63214'),
+            (0x90224, 0x902f8, '6a8a7b79870b70415b500d7f78a4a6457334e0f57e6c4101936215b9ec8d8944'),
+            (0x92b6c, 0x92ba0, 'd3944a11db3ec0ab383998d934eb0ecc5aeb39483b55a3a2b9f416adcd03110c'),
+            (0x92e98, 0x92ebc, '761fb14ddd45462dd0e6501f6db4094b2c5eeff55d5a1bab4807d7c87335db4d'),
+            (0x92ef0, 0x92f48, 'd053fb267d40092f5d5854fbcba6f9e6e1d3d7bce6290c7041dd9ffeab8a4588'),
+            (0x930e4, 0x93154, '53ee0ef71944fe00a3f6d9de78dc6ffef10ee9de64e40029d58a145c0243a55f'),
+            (0x931e0, 0x93248, 'f509076034eeddd3d461f31128096a6c6b2463a545867962bbd909210ba9c359'),
+            (0x93428, 0x9359c, '010591e6d392e6e9fb232c683dbc62034bfbfba5874f217a1b728681b2cc27ec'),
+            (0x92908, 0x92990, 'c61e9ebd9d21f308b4d1d356bbdcc16e57a64e0eef8bafcaf529fee8189cc5aa'),
+            (0x92ae0, 0x92b6c, '349e8f9cadb249d336d7206520636907e5767bd53ba061b8ee0eac96e03a77e5'),
+            (0x92bfc, 0x92d00, 'ca39bc6640dd9ccd241775ebb12a0e8c27d95a92de1e5b0bcec66495e997240b'),
+            (0x93b70, 0x93fb8, 'a878f3870b6df2e8ac944d3363b877a071f5be1af8d2b08c57fe388c81680480'),
+            (0x93fb8, 0x94098, '288b47002e0384c18765c34e09d7c2076026fd40d7378754d939d18d41483f43'),
+            (0x94220, 0x942b4, 'a218c944e3c6ebf48b2e3d8b84c1ee798ef99985198a95316308e37c9eb4b98b'),
+    ):
+        require(hashlib.sha256(server[start:end]).hexdigest() == expected, 'GLINK server RX lifecycle')
     require(server.startswith(b'qdi_dal_dispatcher\0', 0x21af15)
             and struct.unpack_from('<III', server, 0x21af34) == (0xf0149654, 0x51ffff, 0)
             and struct.unpack_from('<I', retained[10], 0x227b8)[0] == 1, 'DAL service descriptor')
@@ -1063,6 +1097,39 @@ def remote_current(image):
         (0x1ef2c0, 0x1ef338, '5351ddf688ce72e223e0b5f2a52a8ca98803f6e26719aa6ec4e6bde83f614cf7'),
         (0x1a15e0, 0x1a16f8, 'ab40c93553e31edd24a5f99d0f2a9a678831dffe441cb929f47db805f43252af'),
         (0x1b18d8, 0x1b18ec, 'a621aae391061de2c1a94e40617b5e69b1df5790d9b6e5f7cb59bdf5556895a8'),
+        # Device stride, model-specific base and single-bit result of the OR 0x50 reader.
+        (0xe3270, 0xe332c, '302b8942e13183c029ae1fb6ac2118c9b6f7b5f16ea9845073f5aca35676c50e'),
+        (0xe5390, 0xe53a0, '8c013a66460dd566d4f7832f197ad9fd4222275098f064d419dc5c911835d554'),
+        (0xe5458, 0xe550c, '69f14ae895bcd14c0c56d6a624865c601dc55fc94e04776c7f04b60382ec090b'),
+        # Dynamic debug selector, shared address, byte return and two consumers.
+        (0x102c80, 0x102dd4, 'b8ba2bb405358cf36807b9ea43b2f3ec0e11f67440e3395341aca000479dffda'),
+        (0x202630, 0x2026ec, 'cbc3152fff83efb3751025212365b509230d73b82ac0b2b1bbb8111300467b46'),
+        (0x483b8, 0x483e0, '0bc467942bd09a58da866891647d19d6a07a28537540b09e7515b141cefa1d5d'),
+        (0x60a34, 0x60a5c, '8bc2b225770627b57b8c0121077516602952619cb3e6de5fa653644cf6189b86'),
+        (0x296de6, 0x296e32, '61fda86a63793fdb4927cd22ac500e705e179927a6588ead59f6753248f891f0'),
+        (0x2cdfa3, 0x2cdfdf, 'a42d3ee4c7622caaf59495a1f12186405145668252175cc29bcad9f45ec20a18'),
+        # TCPCI wait, signal, dispatch and two stack-selected PMIC reads.
+        (0x1591c8, 0x1591dc, '2267c6651f27ad1895d682df1dd872f9f1bcb26501f98f8ac25c70f6aa01ecca'),
+        (0x7fd8, 0x8080, '1ec3f28a845262e4cdf6cc13509f7baab4e706304fbd45ac4d483c5d25b40b9d'),
+        (0xa75e0, 0xa76e0, '9a15c3979cdd4275361b8c98fe1221ba1185f41c133504b6bac6983a380fd985'),
+        (0xa7900, 0xa7948, '566cb8f4f08eb5ccbf7897bcac04ff1c679e4272ad35c39e38283efcb94fe851'),
+        (0x24ded0, 0x24df50, '34c8a93113854d8062d2592adfcca0e8e0525aa0919876d5236a34d5f536df3c'),
+        (0x17676c, 0x176794, 'a265527db10707a62de4e66c5b6d5c99995db12b71ce9bb766039f0671384774'),
+        (0x17691c, 0x176934, '8f29cfdd996c92c4411dcdec40580ea963bd33a55a0ccd024ae930cbe9e389c1'),
+        (0x1769f8, 0x176a44, 'c9523846cc9872a9e24358edbd931bf792a93ef7ca515eed70f5fdc8f9f94c92'),
+        (0x1745a8, 0x1746b8, 'e5c4480ec58fee07ba09fb5d3a4460f866902c634068ee2d33836c1bfd1d10c9'),
+        (0x35e8, 0x364c, 'fc184baf060ed9c596be28fbe41a1e64184a591df019aa0fdae9879095bb45e5'),
+        (0xe7170, 0xe7310, 'f33b2f4c3f78e433a2b6d92201a5a00bb47ec208efa118f148a15287592d9363'),
+        (0xe8a70, 0xe8c10, '860bfa4ba2b895c3bb5ef870ec15616c6307a6daaab066ae1a12cb7e2c020a56'),
+        # Both request sources, quantizer, shared packet publication and notification.
+        (0x1228a0, 0x1228f0, '478684a56b0fdccc9489d9d3f8d021705cc15ddc53b6f8db551a34e0d51d516d'),
+        (0x1256b4, 0x125768, 'c3eff418fad956383770bdca1fcaf8eadcdfeca345e97df090817a722f8f19d6'),
+        (0x142460, 0x14249c, '396f3d7ef15e20fe4b8c9bdafe7a95ba59c8cad60ff13c1983d24c49ad36d8a9'),
+        (0x142568, 0x1425fc, 'ad9c3711fc18d44526ebe3584c1b7ab70454bbddb5e474c0c57477435fc64665'),
+        (0x1426b0, 0x1426e0, 'd28099661142bbdeb79a814f3cbf240783ddc22915d08da5dcb65520c7614e9d'),
+        (0x129630, 0x129680, 'bb59142e13f910e3fa7adbb43c4ff22b54ba177b8f9bfbac00cc23eca8db6807'),
+        (0x128800, 0x128a20, '4a0661c9a17ea90faf3b2801694f615103b1722b6c705c818e1178dfda7557c4'),
+        (0x24df50, 0x24df98, 'a7d4ebc6a1d3e18b71995fad9936f60119322f84735481b9488725cc206007c5'),
         # TCPCI writable map, per-byte copy and event dispatch.
         (0x1592b0, 0x1592d0, 'cff0b840098b49bef2b84f8c0850c7d20964d2f9ba4581552db1c09f6ae39492'),
         (0x1728e4, 0x172944, '5bf61e2f9f7d751f169e4898d1878da324be24dea6fd859e73586e2d9405c80c'),

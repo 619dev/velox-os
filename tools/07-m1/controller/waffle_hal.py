@@ -2213,6 +2213,81 @@ class WaffleHal:
                     used_input_result=status >= 0,
                     fresh=False, independent_protection_verified=False, release_allowed=False)
 
+    @staticmethod
+    def replay_debug_read(status, stored):
+        """Model b17 +0x102c80. None means the helper left the output untouched."""
+        if (type(status) is not int or not 0 <= status <= 65535
+                or (stored is not None and (type(stored) is not int or not 0 <= stored <= 255))):
+            raise ValueError('invalid PMIC read trace')
+        return dict(returned=0 if stored is None else stored, helper_status=status,
+                    status_forwarded=False, hardware_trip_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_rx_override(events):
+        """Single IC function 106, one reader and serialized list mutations.
+
+        Model only a matching entry. A replace is a removal followed by a
+        separate publish attempt. No raw pointer is dereferenced here.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid override history')
+        current = reader = retiring = None
+        generation = 0
+        locked = stale = False
+        for event in events:
+            if event == 'publish' and retiring is None and current is None:
+                generation += 1
+                current = generation
+            elif event == 'lookup' and current is not None and reader is None:
+                reader, locked = current, True
+            elif event == 'unlock' and locked:
+                locked = False
+            elif event == 'remove' and current is not None:
+                retiring, current = current, None
+            elif event == 'grace_free' and retiring is not None and not locked:
+                retiring = None
+            elif event == 'consume' and reader is not None and not locked:
+                stale |= reader not in (current, retiring)
+                reader = None
+            elif event == 'validation_failed' and current is None and retiring is None:
+                # Validation does not restore the old entry.
+                continue
+            else:
+                raise ValueError('out-of-order override event')
+        return dict(active=current, pending_free=retiring, stale_reader=stale,
+                    hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_tcpci_wake(snapshot, before_clear=0):
+        """One worker iteration. Inject concurrent ORs after the wait snapshot."""
+        if (any(type(mask) is not int or not 0 <= mask <= 0xffffffff
+                for mask in (snapshot, before_clear)) or not snapshot & 0x7fff):
+            raise ValueError('invalid TCPCI wake')
+        bit = snapshot & -snapshot
+        return dict(selected=bit, pending=(snapshot | before_clear) & ~bit,
+                    dispatch={1: 'exit', 2: 'request'}.get(bit, 'other'),
+                    coalesced=bool(before_clear & bit), token_post_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_tcpci_writer(caller, value, *, target='stable', wait_status=0):
+        """Inject a stable, initially absent or hypothetically lost signal object."""
+        if (type(caller) is not int or caller not in (0x125760, 0x1426d8)
+                or type(value) is not int or not 0 <= value <= (65535 if caller == 0x125760 else 0xffffffff)
+                or target not in ('stable', 'absent', 'lost')
+                or type(wait_status) is not int or wait_status not in (0, 47)
+                or (target == 'absent' and wait_status)):
+            raise ValueError('invalid TCPCI writer trace')
+        signal_status = {'absent': None, 'lost': 521, 'stable': 0}[target]
+        request = value if caller == 0x125760 else (value & 1023) * 10
+        # b17 +0x12964c: unsigned multiply-high, then extract bits 4..10.
+        encoded = ((request * 1374389535) >> 36) & 127
+        return dict(request=request, wrapped=request >= 6400,
+                    packet=bytes((133, 1, encoded)) if signal_status is not None else None,
+                    wait_status=None if target == 'absent' else wait_status,
+                    signal_status=signal_status, writer_status=0, consumed_verified=False,
+                    hardware_trip_verified=False, release_allowed=False)
+
     @classmethod
     def replay_tcpci_133(cls, *, offset, payload, prior, model, handler_status):
         """Project a mode-1 packet onto byte 133 only, with its gate enabled.
@@ -2231,6 +2306,18 @@ class WaffleHal:
                     handler=result if covers else None, generation_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_pmic_bit_reader(model, *, status, byte):
+        """b17 +0xe3270 with an injected initialized record and no table replacement."""
+        bases = {32: 0x1500, 41: 0x1500, 46: 0x1500, 50: 0x2b00,
+                 71: 0x2b00, 76: 0x2b00, 89: 0x2b00}
+        if (type(model) is not int or model not in bases or type(status) is not int
+                or not 0 <= status <= 65535 or (status != 0 and byte is not None)
+                or (status == 0 and (type(byte) is not int or not 0 <= byte <= 255))):
+            raise ValueError('invalid PMIC bit reader')
+        return dict(address=bases[model] | 0x50, bit=None if status else byte & 1,
+                    hardware_trip_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_ocp_rmw(*, encoded, read_status, before, write_status):
         """One masked 0x2753 update. The only read here precedes the write."""
         def fits(x, limit):
@@ -2244,6 +2331,37 @@ class WaffleHal:
         return dict(attempted_byte=None if read_status else (before & 0x88) | (encoded & 0x77),
                     status=read_status or (512 if write_status & 255 else 0), post_write_verified=False,
                     hardware_trip_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_rx106(cls, *, online, virtual_override=None, chip_override=None, transfer=None):
+        """Two debug wrappers with a supported virtual function and bound child.
+
+        Overrides are signed item-zero values after validation. 'invalid'
+        denotes a failed data check and falls through to the selected method.
+        """
+        def valid(item):
+            return (item is None or (type(item) is str and item == 'invalid')
+                    or (type(item) is int and -(1 << 31) <= item < (1 << 31)))
+
+        if type(online) is not bool or not all(map(valid, (virtual_override, chip_override))):
+            raise ValueError('invalid RX override')
+        if type(virtual_override) is int:
+            source, status, output = 'virtual_override', 0, virtual_override
+        elif not online:
+            # Physical selector refuses function 106 before checking its override.
+            source, status, output = 'offline', -524, None
+        elif type(chip_override) is int:
+            source, status, output = 'chip_override', 0, chip_override
+        else:
+            if type(transfer) is not tuple or not 1 <= len(transfer) <= 3:
+                raise ValueError('missing P9415 transfer')
+            row = cls.replay_p9415_iout(*transfer)
+            return dict(row, source='i2c')
+        if transfer is not None:
+            raise ValueError('unreachable P9415 transfer')
+        return dict(source=source, status=status, raw=None,
+                    fallback=cls.replay_rx_update(status=status, written=output),
+                    runtime_binding_verified=False, release_allowed=False)
 
     @classmethod
     def replay_p9415_iout(cls, address_result, read_result=None, data=None):
@@ -2315,6 +2433,81 @@ class WaffleHal:
                     lock_offset=208 if wrapped else None, helper_status=0 if wrapped else None,
                     masked_error=lock_result == 47, acquired=lock_result == 0,
                     ownership_unconfirmed=lock_result != 0, teardown_excluded=False)
+
+    @staticmethod
+    def replay_dc_server(events):
+        """One QDI channel, with host tokens for 32-byte RX records.
+
+        Only completed operations are injected. Close moves the channel to
+        the closing list before the transport returns. A callback can run
+        while that call is outstanding. Client storage is tracked separately.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid GLINK server history')
+        posted, linked, seen = set(), {}, set()
+        # Only model posts on the +228 transport list. Record callbacks
+        # are independent observations, even during transport teardown.
+        envelopes = set()
+        drained = None
+        freed, returned = [], []
+        closing = released = waiting = False
+        close_result = None
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0):
+                raise ValueError('invalid GLINK server event')
+            action, token = event
+            if action == 'transport_drain' and token == 0 and closing and drained is None:
+                drained = tuple(sorted(envelopes))
+                envelopes.clear()
+            elif action == 'event_8' and token in posted:
+                posted.remove(token)
+                freed.append(token)
+            elif action == 'close_return' and waiting:
+                waiting, close_result = False, token
+            elif released:
+                raise ValueError('retired GLINK channel')
+            elif action in ('post', 'post_failed') and not closing and token not in seen:
+                seen.add(token)
+                if action == 'post':
+                    posted.add(token)
+                    envelopes.add(token)
+                else:
+                    freed.append(token)
+            elif action == 'receive' and token in posted and token in envelopes:
+                envelopes.remove(token)
+                posted.remove(token)
+                linked[token] = None  # insertion order follows the receive list
+            elif (action in ('done', 'reuse', 'delivery_failed') and token in linked
+                  and not (action == 'reuse' and drained is not None)):
+                del linked[token]
+                returned.append(token)
+                if action == 'reuse':
+                    posted.add(token)
+                    envelopes.add(token)
+                else:
+                    freed.append(token)
+            elif action in ('close', 'service_cleanup') and token == 0 and not closing:
+                closing = waiting = True
+                if action == 'service_cleanup':
+                    # Final object cleanup walks active channels. It calls
+                    # rx_done before freeing each linked record (+0x93d64).
+                    returned.extend(linked)
+                    freed.extend(linked)
+                    linked.clear()
+            elif action == 'state_1' and token == 0 and closing:
+                # +0x92c30 drains only the +136 list, then drops +100.
+                freed.extend(linked)
+                linked.clear()
+                released = True
+            else:
+                raise ValueError('out-of-order GLINK server event')
+        return dict(drained_envelopes=drained, pending_envelopes=tuple(sorted(envelopes)),
+                    posted_unaccounted=tuple(sorted(posted)), linked=tuple(linked),
+                    free_calls=tuple(freed), return_calls=tuple(returned),
+                    close_result=close_result, awaiting_close_return=waiting,
+                    closing_count=int(closing and not released), channel_released=released,
+                    client_buffers_verified=False, release_allowed=False)
 
     @staticmethod
     def replay_dc_worker(events):
