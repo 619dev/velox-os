@@ -492,6 +492,15 @@ def transport_trace(driver, code):
                    'CALL26 mutex_unlock', 'blr x8 ', 'CALL26 _raw_spin_lock_irqsave',
                    'CALL26 __list_del_entry_valid', 'ldp x9, x8, [x21]', 'str x8, [x9, #8]',
                    'str x9, [x8]', 'b b24 ')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
+                   'CALL26 _raw_spin_unlock_irqrestore', 'ldr x1, [x23, #280]',
+                   'add x2, x23, #0xb8 ', 'mov w0, #0x20 ', 'CALL26 queue_work_on',
+                   'mov w0, wzr ', 'b 1224 ')
+    check_sequence(function_body(transport, 'pmic_glink_remove'),
+                   'ldr x0, [x21, #280]', 'CALL26 __flush_workqueue',
+                   'ldr x0, [x21, #280]', 'CALL26 destroy_workqueue', 'CALL26 idr_destroy',
+                   'CALL26 of_platform_depopulate', 'CALL26 mutex_lock',
+                   'CALL26 __list_del_entry_valid')
     return dict(channel_property='qcom,pmic-glink-channel', client_owner=0x800a,
                 receive_path=['pmic_glink_rpmsg_callback', 'pmic_glink_rx_work', 'idr_find',
                               'battery_chg_callback'], remote_firmware_verified=False,
@@ -528,6 +537,37 @@ def check_rx106_binding(data, code):
                    'CALL26 destroy_workqueue', 'CALL26 devm_kfree')
     check_sequence(receiver, 'CALL26 disable_irq', 'CALL26 disable_irq',
                    'CALL26 devm_oplus_chg_ic_unregister')
+    check_sequence(wireless, 'CALL26 oplus_chg_unreg_mutual_notifier',
+                   *(['CALL26 oplus_mms_unsubscribe'] * 4), 'CALL26 misc_deregister')
+    check_sequence(function_body(code, 'oplus_chg_unreg_mutual_notifier'),
+                   'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid',
+                   'CALL26 mutex_unlock', 'CALL26 atomic_notifier_chain_unregister')
+    unsubscribe = function_body(code, 'oplus_mms_unsubscribe')
+    check_sequence(unsubscribe, 'CALL26 _raw_spin_lock', 'CALL26 __list_del_entry_valid',
+                   'CALL26 _raw_spin_unlock', 'CALL26 synchronize_rcu', 'CALL26 kfree')
+    check_sequence(function_body(code, 'p9415_driver_probe'),
+                   'CALL26 devm_oplus_chg_ic_register', 'str x0, [x19, #16]',
+                   'CALL26 devm_request_threaded_irq', 'CALL26 devm_request_threaded_irq',
+                   'ldp x0, x1, [x19, #8]', 'CALL26 devm_oplus_chg_ic_unregister',
+                   'b.lt 231c04 ')
+    check_sequence(receiver, 'ldp x0, x1, [x20, #8]', 'CALL26 devm_oplus_chg_ic_unregister',
+                   'str xzr, [x19, #184]')
+    check_sequence(function_body(code, 'devm_oplus_chg_ic_register'),
+                   'ADD_ABS_LO12_NC .text+0xe3250 ', 'CALL26 __devres_alloc_node',
+                   'mov x21, x0 ', 'bl e22cc ', 'str x0, [x21]', 'CALL26 devres_add')
+    check_sequence(function_body(code, 'devm_oplus_chg_ic_match'),
+                   'ldr x8, [x1]', 'ldr x9, [x2]', 'cmp x8, x9 ', 'cset w0, eq ')
+    unregister = function_body(code, 'devm_oplus_chg_ic_unregister')
+    check_sequence(unregister, 'ADD_ABS_LO12_NC .text+0xe3250 ',
+                   'ADD_ABS_LO12_NC .text+0xe3564 ', 'CALL26 devres_destroy',
+                   'cbz w0, e351c ', 'brk #0x800 ', 'e351c:', 'ret')
+    # The release callback is passed as a key. Do not infer that it runs.
+    release = function_body(code, 'devm_oplus_chg_ic_release')
+    check_sequence(release, 'CALL26 synchronize_rcu', 'CALL26 devm_kfree',
+                   'CALL26 device_remove_file', 'CALL26 device_destroy', 'CALL26 kfree')
+    for body in (unsubscribe, unregister, release):
+        require(not re.search(r'(?:CALL|JUMP)26 (?:cancel_|flush_)[a-z_]*work', body),
+                'review indirect wireless work cleanup')
     require('CALL26 cancel_delayed_work_sync' not in wireless + receiver,
             'review changed wireless removal synchronization')
     # Both charger frameworks define these names. Match only the IC implementation.

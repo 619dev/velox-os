@@ -25,6 +25,10 @@ EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
            'idr_alloc_cyclic': (0x15f9530, 0xf925c0),
            '__wake_up': (0x15f35fc, 0x11327c),
            'device_del': (0x160dcf0, 0x8a820c), 'sysfs_remove_groups': (0x161b9dc, 0x44f5f4),
+           'devres_destroy': (0x160eea8, 0x8b3d84),
+           'devres_remove': (0x160ef08, 0x8b3c10),
+           'destroy_workqueue': (0x160d6c0, 0xd0044),
+           'drain_workqueue': (0x160f70c, 0xceaf8),
            'queue_work_on': (0x15fe5d0, 0xcd870),
            '_raw_spin_unlock_irq': (0x15f3914, 0xfdcabc),
            'down_write': (0x15f5be8, 0xfd7334),
@@ -252,6 +256,18 @@ def stage_kernel(kernel, dest):
         (0x8a804c, 0x8a80f0, 'f1d44dc45d69c873adeb5973b1eb73615318f5465ecfc3e3c74f51018635dc84'),
         # Free and clear cooling statistics at +952.
         (0xadcfc0, 0xadcff0, '5281ab4f2db1fa56436ffcf67fa83be9c1920dca65acceb5497328f6e0b70188'),
+        # Unbind release walk, resource match, queue drain and chained work gate.
+        (0x8ae400, 0x8ae438, 'af13523db62313d0e2c7898e58c57bbc6973b6a642d54663330c025b4ecb61bb'),
+        (0x8b3c10, 0x8b3dc8, 'f79b1f6685cbbac64f2516e09662a73ba8af1c6ab7bd85b6fb095d1271cd3aec'),
+        (0x8b3e50, 0x8b3ed8, 'b978229eaa500cc4e9fe987a1918fbab7b27bb319fd8f668e2ff73d2a7659091'),
+        (0x8b4150, 0x8b4180, '7def78add24a5c200e04aeb6dc4a2ecdff6b67102d3bc527c1723e57d71ee1d9'),
+        (0xd0044, 0xd0078, 'c84ab30e435c7d0f3e457d5d1fad1cdcad722c94957b3d1e5c31824442f851a3'),
+        (0xceaf8, 0xceb48, '7b0e30a0ff610e1e8f51adeb8877777925e21afdfcd912d58b7a1cb5cf5185c8'),
+        (0xcec04, 0xcec20, '456f010ab390be76149b82d388dc62bbafb0148cbf6c860039c7b9ab95dc32cf'),
+        (0xd1b48, 0xd1bb0, 'd685fe3c35082e4dd5eb513dc30745dc3ede0db0e5accce782fc24411324dcdd'),
+        # Busy worker match by work, callback and queue, then list insertion.
+        (0xcd8f0, 0xcd930, '09196247b1c0d31fd4f9b5e43f043e3b323e94255ec312d0ecd6c843abeeb0fc'),
+        (0xcda64, 0xcdc50, 'e4decc43757e20f691390e1e1a0f34141301d5f5080d9c784c4486254c76d067'),
         # queue_work_on tests old pending bit 0 before calling the queue helper.
         (0xcd870, 0xcd8f0, '772a26464f7f22c75114cdac21d09df2c933d8db3fad10f770cc6ef5a2c9c23d'),
         # Normal enable checks bit 0 before consulting both selectors.

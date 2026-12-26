@@ -204,20 +204,32 @@ def check_usb_references(index, part):
 
 
 def check_remote_dispatch(segment):
-    """Bounded b17 checks for unextended single-word calls and USB table loads."""
+    """Bounded b17 checks for direct branches and USB table loads."""
     wrappers = (0xc85b0, 0xc8800, 0xc8a20, 0xc8c50, 0xc8e60, 0xc9070, 0xc92a0, 0xc94b0,
                 0xc96e0, 0xc98f0, 0xc9b00, 0xc9d10, 0xc9f20, 0xca160, 0xca390)
     targets = {addr: [] for addr in (*wrappers, 0x1ed730, 0x1ed6c0, 0x1ed650, 0xbdb20,
                                      0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0, 0x6a5f0, 0x6a750,
                                      0x172830, 0x173170, 0x187b18, 0x187d00, 0x129630)}
+    # Multiword packets with a leading direct call or tail jump. These
+    # encodings are candidates only. The reviewed packet ranges are pinned below.
+    waits = {addr: [] for addr in (0x8d98, 0x8df8, 0x17f654, 0x24f2c)}
     for index, (word,) in enumerate(struct.iter_unpack('<I', segment)):
-        if word & 0xfe00c001 != 0x5a00c000:
+        kind = word & 0xfe00c001
+        if kind not in (0x5a00c000, 0x5a004000, 0x58004000):
             continue
         # Signed 22-bit displacement in words, split around the packet bits.
         raw = ((word >> 16 & 511) << 13) | (word >> 1 & 8191)
         target = 4 * (index + (raw ^ 0x200000) - 0x200000)
-        if target in targets:
+        if kind != 0x5a00c000:
+            if target in waits:
+                waits[target].append((4 * index, kind == 0x58004000))
+        elif target in targets:
             targets[target].append(4 * index)
+    require(waits == {0x8d98: [(0x8e04, False)],
+                      0x8df8: [(0xede4, False), (0x24f2c, True),
+                               (0x17f660, False), (0x190c10, False)],
+                      0x17f654: [(0x17f544, False)], 0x24f2c: [(0x193390, False)]},
+            'thread wait calls and tail jump')
     require(targets[0x1ed730] == [0x1a1a04, 0x1a1f24, 0x1a33fc, 0x1a48b4, 0x1b1f64, 0x1b514c,
                                  0x1b552c, 0x1b8148, 0x1b9e6c, 0x1c3370, 0x1c5ce4, 0x1c889c]
             and targets[0x1ed6c0] == [0x1a48f8, 0x1b818c]
@@ -380,6 +392,9 @@ def remote_current(image):
              for base in (0x8718, 0x878c, 0x8800)] ==
             [(0x600fb130, 0), (0x600fbc20, 0x600fbd10), (0x600fbc20, 0x600fbd10)],
             'QBG compensation methods')
+    require(struct.unpack_from('<I', segment, 0x2bf244)[0] == 0x60003080
+            and struct.unpack_from('<III', segment, 0x2824ec) ==
+            (0x21520061, 4, 0x60427bc4), 'TCPCI fill slot and creation record descriptor')
     # Both transport tables have the state-4 callback at +24. Events 1, 3
     # and 8 select distinct client-side ownership transitions.
     require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
@@ -389,6 +404,22 @@ def remote_current(image):
              0x601878b0, 0x601878d0, 0x60187760, 0x601877cc), 'GLINK client events')
     # QDI service entry, receive list, close callback and final object cleanup.
     for start, end, expected in (
+            # Transport lock and existing channel search.
+            (0x8d634, 0x8d674, '9203081b38bc0227565f8959832a293ec410d5291cc0936a202e5624d5de0dbe'),
+            # Ring cursor publication, state mismatch, RX enqueue and event recycling.
+            (0x1b7e0, 0x1b800, '1b7077f2a2b0e89d365882f6ac96968af0dfe2d983206fcf08d1cd9ab5910df1'),
+            (0x8ff10, 0x8ff1c, '1611543d62751f25eb80c3a4a724859451ca3f1fe3ea17031aea0254da53164e'),
+            (0x92908, 0x92990, 'c61e9ebd9d21f308b4d1d356bbdcc16e57a64e0eef8bafcaf529fee8189cc5aa'),
+            (0x92a44, 0x92b6c, 'f4b8e309b0846b36df67732a8c6d330095899df519c4caff123c31dc11c677d9'),
+            (0x92dbc, 0x92e4c, '90c9b6e148ace7c9cdc8d7b9862e865bbe2faa7fa45763aa317ea4d7fdd56cd9'),
+            (0x93080, 0x930e4, 'adbb11016ba25b9052c457fd6b2f1e10f4aec346f9977bd525e72e86ccce7f62'),
+            # ID collision, wrap, channel transfer and QDI return.
+            (0x8d674, 0x8d744, '6bac49405535c5cf9618c196b3932e491468f08f7b705ad48ca01ce02cbd24da'),
+            (0x8d778, 0x8d81c, '394f3521976c7cd46f530e3e43492a1aaa055164452f0d9cf3341106ecae783f'),
+            (0x8d9f4, 0x8d9fc, '87686089fb55927f278fbbe33884b35fffe70afdd731dd6ee92099f18b160e3c'),
+            (0x8eaa0, 0x8ec34, '8f22e8a5aa37af801fd411ad1d5566a7aa8bf4e3663dd3e519d2624b9c65859d'),
+            (0x2ed10, 0x2ed50, '0b9cb5db8183a22cc4caf5a1b73dfd9728a01a640e39f0e9172a4fdded0fe915'),
+            (0x93b44, 0x93b4c, '2c2335449b21f77da83a7ad9ad64117b070097840c99d241a3e038d3b80285c1'),
             # Peer close ACK, RX return and thread service.
             (0x1b738, 0x1b79c, '4fb880de1276d4b125684b79bf7771ac0688e14d1d092bca724c03e4d23038ed'),
             (0x19c8, 0x19e0, 'a08d51491bf0c17812164b25ca8b58b47cdfc19c4b1ba84beb949f970d9fea95'),
@@ -1184,6 +1215,27 @@ def remote_current(image):
         # Submit the USB response through GLINK operation 260.
         (0xbdc00, 0xbdc1c, 'b51809a84934105c43140f1286865cf67aacd876984d028d3edf83f8636b8fd8'),
         (0x7e0c, 0x7e50, '622a932356c3d9949cfb1afd4eba8c13226718b76c9004994339252680ba97ae'),
+        # QBG teardown clears the method pointer and active byte, leaving +12.
+        (0xfc600, 0xfc714, 'dbbda1d8ad025cd81a4f95d90bcebacdac862b637b7c8608c0618d769bd04799'),
+        # Bounded fill helper for the TCPCI shadow bytes.
+        (0x19b080, 0x19b0b0, '5d669a275903370e1a94e2c63c7d2a4783f40abc7bc3da1cfed88840826234a9'),
+        # Creation output, conditional record packing and TCPCI request buffer.
+        (0xeed0, 0xef20, '6b32255c13d3f5364701e3bc7a58c26ac6af805c03ffac5ac371f6702a570e68'),
+        (0xf160, 0xf1c4, 'b2fddbc50e1cf37648dd6bf1ba69acbdfd7636a572e8f6e572938adbe838be96'),
+        (0x3310, 0x334c, 'de3031a1a14b4d6b0a076a8ff288e13a6cac7c34c240db41f25828818fca092f'),
+        (0x9368, 0x93ec, 'e4e1e6111279379ff4740ab2e06ed987bcb97b2dbfb6e44948fc9433cef0f754'),
+        (0x19608c, 0x196140, '39d81a19374ca562ad2ef19c9b7a974115d625e7ecf9b9ee7ebc19fd91feff07'),
+        (0x172910, 0x17293c, '61a542199ea13d434e3089d31f2a9e4e09da87193f9659682d4dc7b259494c35'),
+        (0xb89e0, 0xb8a08, '3518d1f9e70b5659dc500b0433c2fd92b9149e5e8e144f102eaa17fe49f81570'),
+        (0x18685c, 0x18687c, 'c072dfc7f4ca6fb10610045dfbddb22f20500469e5d144c0554b268e7419982a'),
+        # Wait callers including the tail wrapper, and the VBUS OCP write log.
+        (0x24f28, 0x24f34, '9afe66951581baf5e15e430af7659576701bef613208e1448f0580cf4ed8ee6e'),
+        (0x193364, 0x1933b0, '8e6873629d71e1e1b1f05faef68330ee485e6480c5c20d8029e5274525ca00a2'),
+        (0x190e7c, 0x190e88, 'ec3569db392c04caf58b14434cd4df47ef7a913b7b2490fd3e03c8f8ba88bd64'),
+        (0x190bfc, 0x190c24, 'f1b8fe200316a08dc50786136a0bc0deb89c5ba0803ed20d09f99fbf7515aaa9'),
+        (0x239de0, 0x239e00, 'f23cc55e8c0fe80f71c3d044fae68fccbfbbca07bff081528bc952f59f0f3bb4'),
+        (0x1b500, 0x1b52c, '012a58f46232e2e1fd90229c1a0fd461049130f8d381daf99157435670b53729'),
+        (0x2b1d98, 0x2b1dfa, '276b5f147264a0ef6b5736b557878100524a928bfe488d0d2295768b8ff2a22c'),
         # Thread handle, create and separate wait path.
         (0xf430, 0xf450, '38f59bf01787061a03746c538b0a036c82f23505669fb88530776f512c158156'),
         (0xf13c, 0xf16c, '27d417ba73e92c764d1639735d21fffcf11f8ffd617de4cf479b6c4e82ccd67c'),

@@ -1333,6 +1333,154 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(trace + (('reuse_ok', 2),))
 
+    def test_glink_shutdown_recycles_event_without_delivery(self):
+        replay = self.hal().replay_glink_redelivery
+        trace = (('receive', 1), ('stop', 0), ('notify', 1))
+        row = replay(trace)
+        self.assertEqual(row['phase'], 'suppressed')
+        self.assertEqual(row['recycled'], (1,))
+        self.assertEqual(row['queued'], ())
+        self.assertEqual(replay(trace + (('cleanup', 0),))['phase'], 'cleanup_return_attempted')
+        with self.assertRaises(ValueError):
+            replay(trace + (('reuse', 1),))
+
+    def test_glink_late_return_after_pointer_redelivery(self):
+        replay = self.hal().replay_glink_redelivery
+        trace = (('receive', 1), ('notify', 1), ('reuse', 1), ('receive', 2), ('notify', 2))
+        self.assertFalse(replay(trace + (('reuse', 2),))['displaced'])
+        row = replay(trace + (('reuse', 1),))
+        self.assertEqual(row['displaced'], ((1, 2),))
+        self.assertFalse(row['release_allowed'])
+
+    def test_p9415_explicit_destroy_excludes_record_from_release_walk(self):
+        replay = self.hal().replay_p9415_release
+        self.assertTrue(replay(('release_remaining',))['release_callback'])
+        for site in ('probe_error_match', 'remove_match'):
+            row = replay((site, 'release_remaining'))
+            self.assertFalse(row['registered'] or row['release_callback'] or row['work_drain_verified'])
+            with self.assertRaises(ValueError):
+                replay((site, 'release_remaining', site))
+
+    def test_tcpci_record_handle_is_not_a_join(self):
+        replay = self.hal().replay_tcpci_creation
+        row = replay(0, record_allocated=True)
+        self.assertEqual((row['status'], row['record_offset'], row['record_handle']), (0, 20, 0))
+        self.assertFalse(row['join_target_verified'])
+        self.assertIsNone(replay(41, record_allocated=False)['record_handle'])
+        failed = replay(-7, record_allocated=True)
+        self.assertEqual(failed['status'], -1)
+        self.assertIsNone(failed['record_handle'])
+
+    def test_usb_drain_gate_and_pending_shortcut(self):
+        replay = self.hal().replay_usb_rx_queue
+        trace = (('link', 1), ('drain_begin', 0))
+        self.assertEqual(replay(trace + (('kick', 1),))['drain_rejection'], 1)
+        trace += (('chained_kick', 1), ('enqueue', 2))
+        row = replay(trace)
+        self.assertEqual(row['coalesced'], 1)
+        self.assertIsNone(row['drain_rejection'])
+        with self.assertRaises(ValueError):
+            replay(trace + (('drain_end', 0),))
+
+    def test_usb_linked_frame_crosses_destroy(self):
+        replay = self.hal().replay_usb_rx_queue
+        trace = (('link', 7), ('drain_begin', 0), ('drain_end', 0))
+        for suffix in ((), (('destroy_return', 0),)):
+            row = replay(trace + suffix + (('kick', 7),))
+            self.assertEqual(row['late_submission'], 7)
+            self.assertEqual(row['linked'], (7,))
+            self.assertFalse(row['pending'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay((('enqueue', 1), ('dispatch', 1), ('drain_begin', 0), ('drain_end', 0)))
+
+    def test_glink_id_wrap_skips_live_and_can_alias_old_ack(self):
+        replay = self.hal().replay_glink_ids
+        prefix = (('open', 10), ('open', 20), ('close', 20), ('ack', 20), ('open', 30))
+        row = replay(3, prefix)
+        self.assertEqual(row['assignments'], ((10, 1), (20, 2), (30, 2)))
+        self.assertEqual(replay(3, prefix[:-1] + (('ack', 20),))['ignored'], (20,))
+        self.assertEqual(replay(3, prefix + (('ack', 20),))['state_errors'], ((20, 30),))
+        with self.assertRaises(ValueError):
+            replay(3, prefix + (('ack', 20), ('close', 30)))
+        row = replay(3, prefix + (('close', 30), ('ack', 20)))
+        self.assertEqual(row['aliases'], ((20, 30),))
+        self.assertEqual(row['live'], ((1, 10),))
+        self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(3, prefix + (('open', 40),))
+
+    def test_glink_same_pointer_retry_cannot_restore_missing_link(self):
+        replay = self.hal().replay_dc_server
+        trace = (('post', 1), ('receive', 1), ('reuse_lower_miss', 1), ('retry_return', 1))
+        for close in ('close', 'service_cleanup'):
+            row = replay(trace + ((close, 0), ('state_1', 0)))
+            self.assertEqual(row['retry_misses'], (1,))
+            self.assertEqual(row['return_calls'], (1,))
+            self.assertEqual(row['unresolved_returns'], (1,))
+            self.assertFalse(row['free_calls'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(trace[:2] + (('retry_return', 1),))
+
+    def test_wireless_remove_does_not_imply_system_work_drain(self):
+        replay = self.hal().replay_rx_work
+        trace = (('queue', 'event'), ('start', 'event'), ('queue', 'ldo'),
+                 ('disable_irqs', 'receiver'), ('devres_destroy_ok', 'receiver'),
+                 ('unsubscribe_rcu', 'wireless'), ('destroy_done', 'state'))
+        row = replay(trace)
+        self.assertTrue(row['devres_removed'] and row['subscriber_grace_period'])
+        self.assertEqual(row['running'], ('event',))
+        self.assertEqual(row['pending'], ('ldo',))
+        self.assertFalse(row['work_drain_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay((trace[4],))
+
+    def test_thread_wait_paths_do_not_confirm_tcpci_exit(self):
+        wait = self.hal().replay_thread_wait
+        self.assertFalse(wait('type4', -1, 0)['attempted'])
+        for path in ('type4', 'list_state2'):
+            row = wait(path, 9, 30)
+            self.assertTrue(row['attempted'] and row['cleanup_continues'])
+            self.assertFalse(row['output_stored'] or row['tcpci_join_verified'])
+        self.assertEqual(wait('wrapper', 9, 30)['wrapper_status'], 0)
+        self.assertFalse(wait('wrapper', 9, 30)['output_stored'])
+        self.assertTrue(wait('global', 9, 0)['output_stored'])
+        self.assertFalse(wait('global', 9, 0)['tcpci_join_verified'])
+
+    def test_usb_kick_after_tail_and_merged_notifications(self):
+        replay = self.hal().replay_usb_rx_queue
+        trace = (('enqueue', 1), ('dispatch', 1), ('link', 2), ('finish', 1))
+        self.assertEqual(replay(trace)['awaiting_kick'], (2,))
+        with self.assertRaises(ValueError):
+            replay(trace + (('dispatch', 2),))
+        trace += (('kick', 2), ('enqueue', 3), ('dispatch', 2), ('finish', 2),
+                  ('dispatch', 3), ('finish', 3))
+        row = replay(trace)
+        self.assertEqual(row['callbacks'], ((1, 1), (2, 2), (2, 3)))
+        self.assertEqual(row['coalesced'], 1)
+        self.assertFalse(row['pending'])
+
+    def test_usb_requeue_can_run_empty_after_same_pass_consumption(self):
+        replay = self.hal().replay_usb_rx_queue
+        trace = (('enqueue', 1), ('enqueue', 2), ('dispatch', 1), ('link', 3),
+                 ('finish', 1), ('dispatch', 2), ('finish', 2), ('dispatch', 3), ('finish', 3))
+        row = replay(trace + (('kick', 3), ('empty_pass', 0)))
+        self.assertEqual(row['callbacks'], ((1, 1), (1, 2), (1, 3)))
+        self.assertEqual(row['empty_passes'], 1)
+        self.assertFalse(row['pending'] or row['generation_verified'])
+        with self.assertRaises(ValueError):
+            replay(trace + (('empty_pass', 0),))
+
+    def test_qbg_partial_binding_keeps_prior_scale_untrusted(self):
+        replay = self.hal().replay_qbg_binding
+        for model in (76, 89):
+            self.assertIsNone(replay((model,))['scale_word'])
+            row = replay((50, None, model))
+            self.assertEqual((row['scale_word'], row['written_by']), (41522, 50))
+            self.assertFalse(row['scale_initialized'] or row['input_shunt_verified'])
+        self.assertEqual(replay((50, None, 71))['scale_word'], 34601)
+        with self.assertRaises(ValueError):
+            replay((True,))
+
     def test_glink_peer_command_requires_channel_and_current_state(self):
         ack = self.hal().replay_glink_ack
         word = (7 << 16) | 11
