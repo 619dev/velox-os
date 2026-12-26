@@ -663,6 +663,36 @@ def remote_current(image):
             (17, 0xa7a84, 0xa7a94, '0e4fadd98619f5e6411cf019bbf8f04f876fcc4a4c6b6deb67e68e4d2c311419'),
             (17, 0xa7bb8, 0xa7bc8, '9c35befb4bd9fe72392e0625caa26df895c287a51839aef15c657970e88c660e'),
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
+            (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
+            (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Separate reference drop from handle retirement and profile reuse.
+            (3, 0x2c54, 0x2c78, '0cfe0934361787785bb7bcf054ad1b5a22ca4e4f03731f440d6158c3b61a41a5'),
+            (3, 0x5b18, 0x5b74, '40da0fdb33d1325ac2dc5a68181e32824e7f50b663a7771bf42284a18dc0cc84'),
+            (3, 0x5f00, 0x5f34, 'e90c02be168ddaac91b1445b781b4dea273a7a787167e13fbb37f690e53344c6'),
+            (3, 0x5fd0, 0x6034, '2bda2c9dfc47f7b35b2ff7096a9fe1ece6c9dfe41114f662239f9cea31e91d86'),
+            (3, 0x62d0, 0x6468, '3ad0418a2a1a5c68f975472ea663abb34283921f29dded41390f58166defd320'),
+            (3, 0x6d68, 0x6dac, 'd56cb487dbc43488c8c39826979546decaa51b574e6da76e7a1486fded7e6fca'),
+            (3, 0x6f34, 0x7034, '010fad661a82a313f63fed6e8dab71356a3442f6d3575fe0f7d14d69fea07671'),
+            (3, 0x7218, 0x725c, 'b762fdf33f246828da7dee15ec17ed1267cc6577120fc5e4ba916dedf14c7181'),
+            (17, 0xc0540, 0xc055c, '7a1bcbb314836352ec2405e5cfe3e65b2cbadcf9aaeb45953c9bb0a76dc5310b'),
+            (17, 0xc1680, 0xc16ac, 'ccb2db62d0bd0aab2fdce6238e1393daa48b329fdbe70d7e515dd38cd1a72ccd'),
+            (17, 0xdc2e0, 0xdc304, '5603edc0f0bd65637364adf2261fc1ab3f7b7882fd3969bf188cf4839a2fe646'),
+            (17, 0xdc6dc, 0xdc6f0, '4130f37672010821bd148e448f5a81f66e50b864c56af8f9e2dcc7489710c2cb'),
+            (15, 0x5a24, 0x5a8c, 'b20d5713f44b47d4dcc73be801cbf564d7503fda1446746e216b70e41a03754a'),
+            (15, 0x5c08, 0x5c80, '1ede52a2002111aeb68c26f6a872a52411ece40c74d758a4daeccb080b9b7520'),
+            # Object attachment, selector records and candidate client 4 method registration.
+            (3, 0x1b58, 0x1b78, 'a66514282d63b6ea81bcd9138e1fc50ceff18d5338968cf255b190aa19805025'),
+            (3, 0x5ad0, 0x5b18, '9cef1eb1e709243b15db1f721d4db8e62e9843b15f2e0f2aa88242bc2f712c7e'),
+            (3, 0x5bb8, 0x5be0, 'a1ba84335836524d5c0ed36d86059e90a6887bc7cb08681088a6d75e96e7d56b'),
+            (3, 0x600c, 0x602c, '1f32f7022da13f2a72c668fa920e41e6d6254d87b88c346f76a0d865dfaae3e8'),
+            (9, 0x1374c, 0x13760, '388c4b88cb0cd7aa14deb13e718ad17a291e6b9c14235ee9532a4a8a54a7de46'),
+            (9, 0x1f4b0, 0x1f51c, 'fc18022457348429719dde2870f504a2160969a4b78981b67ef16745de61b49e'),
+            (9, 0x776c0, 0x776dc, 'a59dd3a5e9b98d91948fcfbc16ddade26bcf622477a16fbedf804eabd4f6fa61'),
+            (9, 0x78408, 0x78444, 'd57b4f7fabbd09a4e9f2fa2c8769354852735c401d354403665125988b027d11'),
+            (9, 0x7d618, 0x7d670, '9085fdeacaae4b45a01551c77740caa296da5455e42ef03d3e78e0729f86bde1'),
+            (17, 0xdc42c, 0xdc4d0, 'bc4e5ece95db60954f586a2a1809c83d162a56107d730dc5f412f6c6f980fb3b'),
+            (17, 0xdc978, 0xdca1c, '6d3f9c8db1e660549aae826b4a8d97b9c88a2efd550b4fc7663c10c98092b345'),
+            (17, 0xdca1c, 0xdcb10, 'ef86027bb23b8917ed81639a4581ba9ef72c4445661e4d1fb1b35af63dd34058'),
             # VOOC before configuration reset, parser guards and trap vector inheritance.
             (17, 0x2b0fc, 0x2b184, 'abd7e1671ad626a229fd1bb72d046b9e6f9fd033af94b3c9d7576d87741c9be9'),
             (17, 0x2b278, 0x2b2ac, '6cb6058c545338d3974491b98e745a0d33c440955224bcd92004acd9ee862a32'),
@@ -808,6 +838,12 @@ def remote_current(image):
     require(segment.startswith(b'PmSchgChgr_SetDigIterm\0', 0x28a5d9) and
             segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
             'charge termination and USB input limit labels')
+    # Profile pointers can change independently of a thread's copied selector.
+    require([(retained[5][p+60], retained[5][p+61]) for p in range(0x9f18, 0xa0d8, 64)]
+            == list(enumerate((0, 0, 2, 2, 0, 1, 2))), 'QDI selector defaults')
+    methods = list(struct.iter_unpack('<II', retained[9][0x22b4b0:0x22b4f8]))
+    require([(i, fn) for i, (method, fn) in enumerate(methods) if method == 61] == [(4, 0xf017c408)],
+            'client 4 method 61 registration')
     require(struct.unpack_from('<I', tables, 0x7194)[0] == 0x6025653b and
             segment.startswith(b'DALDEVICEID_SPMI_DEVICE\0', 0x25653b), 'pre-scan DAL device')
     # Literal pointers only. Calculated addresses and runtime writes remain possible.

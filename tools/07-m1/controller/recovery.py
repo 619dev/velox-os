@@ -186,6 +186,9 @@ def stage_kernel(kernel, dest):
     event_exports = {'of_platform_device_create': (0x15fced8, 0xbf38dc),
                      'device_add_groups': (0x160dc78, 0x8a6ecc),
                      'device_remove_groups': (0x160def4, 0x8a6eec),
+                     'netlink_broadcast': (0x15fc6e0, 0xd9ee1c),
+                     'skb_queue_tail': (0x16001b4, 0xcef820),
+                     'skb_recv_datagram': (0x16001cc, 0xcf6394),
                      'device_add': (0x160dc6c, 0x8a7418),
                      'device_bind_driver': (0x160dc9c, 0x8ad84c),
                      'kobject_uevent': (0x1613894, 0xf96670)}
@@ -209,6 +212,15 @@ def stage_kernel(kernel, dest):
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Netlink enqueue and notification, separate from receive.
+        (0xd9f1d0, 0xd9f240, 'a512c238978705b64d977237d3c3ca8c2f63f650aa454f943c1a8659f7eafc70'),
+        (0xda32ac, 0xda3334, 'dbdb27e9640a27059e47b1eef2ca7bf2e22d726e368813437e7e7b90b2e23f13'),
+        # Failed group cleanup and netlink broadcast result normalization.
+        (0x8af16c, 0x8af214, '6d197bc4d75ee36f0949e0e977b93f9c86caff06b822787cf893f1185d7268a3'),
+        (0x8af0c4, 0x8af110, 'e7e47ed6c69830ab65331d0007bf4daf2160923eb3187f8387d48b3346182023'),
+        (0xf961a8, 0xf961d8, '438acf8ae10cecc54de28c03e1a5ea76719a887141df54b08e5d2fd91a2f4533'),
+        (0xf96460, 0xf96654, '796fe2b60eb897a1b1bec58f8f1ef1fa48450ebb06a1cd4bddc09775fe4837b9'),
+        (0xf96670, 0xf96688, '5c78de9f1d7f486784bce6cc94dd8fe36a54931a04a77cfb344ddd9aeeb58e3a'),
         # Successful probe, driver +112 groups, rollback and binding.
         (0x8aef50, 0x8af030, '1f079a2a589ee4042140a4cd1359432eae9ee70dbc3f758d5fc6ac7221816fe7'),
         (0x8af078, 0x8af090, '7677b8052a8ab1bd2f2e01b61323901cf6a9b2109abcb2433f0a5eecb8f8d11e'),

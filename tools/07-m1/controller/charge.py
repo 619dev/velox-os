@@ -428,7 +428,56 @@ def aicl_trace(driver, code):
                 vote_relative_offset=1824, prerequisite_relative_offset=1840, conditional_value=500, hardware_readback=False, effective_limit_verified=False)
 
 
+def check_gauge_dispatch(driver, code):
+    """Static candidate routes only. The debug resolver may supply a different target."""
+    constants = rodata(driver)
+    require(constants.startswith(b'oplus,chg_wls\0', 0x5ac8) and not any(constants[0x5b50:0x5c18]),
+            'wireless match list')
+    table = constants[0xef82:0xef82+500]
+    check_sequence(function_body(code, 'oplus_chg_vg_init'),
+                   'CALL26 of_property_read_variable_u32_array', '116d60:', 'tbnz w0, #31, 116fc4 ',
+                   'ldr x0, [x8, #16]', 'ldr w1, [x8, #24]', 'CALL26 oplus_chg_ic_func_table_sort',
+                   'add x28, x28, #0x38 ')
+    check_sequence(function_body(code, 'oplus_chg_ic_func_table_sort'), 'bl e059c <quicksort>')
+    check_sequence(function_body(code, 'oplus_chg_ic_func_check_support_by_table'),
+                   'ldr w11, [x0, w10, sxtw #2]', 'cmp w11, w2 ', 'b.eq e07bc ')
+    check_sequence(function_body(code, 'oplus_sm8350_get_reg_info'),
+                   'mov w23, w2 ', 'ldr w20, [x8, #528]', 'cmp w20, w23 ', 'b.ge 1c6230 ',
+                   'sxtw x2, w20 ', 'CALL26 memcpy')
+    require(len(table) == 500, 'gauge dispatch table')
+    check_sequence(function_body(code, 'oplus_gauge_register_work'),
+                   'add x1, sp, #0x18 ', 'ADD_ABS_LO12_NC .text+0x1c3504 ',
+                   'str x8, [sp, #232]', 'CALL26 devm_oplus_chg_ic_register')
+    check_sequence(function_body(code, 'oplus_sm8350_ic_register'),
+                   '1c1094:', 'add x1, sp, #0x38 ', 'str x9, [sp, #264]',
+                   'CALL26 devm_oplus_chg_ic_register', 'ADD_ABS_LO12_NC .text+0x1c3504 ', 'b 1c1094 ')
+    check_sequence(function_body(code, 'oplus_chg_8350_gauge_get_func'),
+                   'ldrb w8, [x0, #224]', 'tbnz w8, #0, 1c3544 ', 'cmp w3, #0x1f3 ',
+                   'ADD_ABS_LO12_NC .rodata+0xef82 ', 'adr x10, 1c3538 ', 'ldrb w11, [x9, x8]',
+                   'add x10, x10, x11, lsl #2', 'br x10')
+    for number, branch, caller, reg in (
+            (439, 0x1c3850, 'bcc_prams', 21), (458, 0x1c3748, 'reg_info', 27),
+            (460, 0x1c37b4, 'battinfo_sn', 22), (465, 0x1c3760, 'sili_simulate_term_volt', 21),
+            (472, 0x1c38c8, 'sili_lifetime_info', 28), (499, 0x1c38f8, 'gauge_r_info', 27)):
+        require(0x1c3538 + 4 * table[number] == branch, 'gauge branch ' + caller)
+        body = function_body(code, 'oplus_chg_vg_get_' + caller)
+        check_sequence(body, f'mov w2, #{number:#x} ', 'CALL26 oplus_chg_ic_func_check_support_by_table',
+                       f'mov w1, #{number:#x} ')
+        if number in (458, 472, 499):
+            left = 27 if number == 472 else 26
+            check_sequence(body, 'add w20, w0, w20 ', 'CALL26 oplus_chg_ic_func_check_support_by_table',
+                           f'subs w{left}, w19, w20 ', 'b.le ', 'CALL26 oplus_chg_ic_debug_get_func',
+                           f'mov w2, w{left} ', 'blr x8', 'cmn w0, #0x20c ', 'b.eq ',
+                           f'sxtw x1, w{left} ', 'CALL26 snprintf', 'mov w20, w19 ')
+        setup = (f'add x{reg}, x21, w20, sxtw',) if number in (458, 472, 499) else ()
+        check_sequence(body, f'mov w1, #{number:#x} ', 'CALL26 oplus_chg_ic_debug_get_func',
+                       *setup, f'mov x1, x{reg} ', 'blr x8')
+    check_sequence(function_body(code, 'oplus_mms_gauge_sili_term_volt_effect_check_work'),
+                   'mov w1, #0x1d1 ', 'CALL26 oplus_chg_ic_debug_get_func', 'add x1, sp, #0x4 ', 'blr x8')
+
+
 def alternate_trace(driver, code):
+    check_gauge_dispatch(driver, code)
     data = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
                      command('readelf', '-WS', str(driver)))
     require(data and int(data[2], 16) >= 0x4904 and
@@ -1080,6 +1129,11 @@ def check_soccp_and_ic_lifetime(code):
     require(bulk.count('memcpy') == 19 and bulk.count('memset') == 17 and len(bulk) == 36,
             'charger bulk operation sites')
     check_bulk_targets(region)
+    retry = function_body(code, 'oplus_chg_wls_mms_init_work')
+    require(code.count('.data+0x4900\n') == 14 and retry.count('.data+0x4900 ') == 14,
+            'wireless shared retry references')
+    check_sequence(retry, '86c84:', 'ldr w8, [x20]', 'subs w8, w8, #0x1 ', 'b.lt 86d24 ',
+                   '86c94:', 'str w8, [x20]')
     gauge = function_body(code, 'oplus_chg_8350_gauge_get_func')
     for offset in (0x1c61d4, 0x1c9010, 0x1c65b4, 0x1c526c, 0x1c87bc, 0x1c8934):
         check_sequence(gauge, f'ADD_ABS_LO12_NC .text+{offset:#x} ', 'b 1c3538 ')

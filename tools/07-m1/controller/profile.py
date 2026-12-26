@@ -3,6 +3,7 @@ import json
 import re
 from pathlib import Path
 from tree import Tree
+from gauge_profile import REVIEWED, gauge_functions
 from upstream import collect
 from usb2 import UCSI, capped, enabled
 
@@ -37,6 +38,8 @@ LOCAL_ADC = '/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000'
 def check_wireless_rx(t):
     """Check the merged overlay without inferring probe or runtime selection."""
     wls = '/soc/oplus,chg_wls'
+    require([t.path(node) for node in t.nodes() if 'oplus,chg_wls' in t.strings(node, 'compatible')]
+            == [wls], 'wireless platform instance count')
     virtual, = t.resolve(wls, 'oplus,rx_ic', 1)
     rx, = t.resolve(virtual, 'oplus,rx_ic', 1)
     group, = t.resolve(virtual, 'oplus,rx_ic_func_group', 1)
@@ -135,6 +138,16 @@ INPUT_MEASUREMENT = re.compile(
 SENSE_KEY = re.compile(r'shunt|sense[-_,]?res|(?:^|[-_,])r[-_]?sense|current[-_]ratio|'
                        r'iin[-_]fb|ibus|input[-_]curr|icl[-_]?max|current[-_]sens|iinlim|r[-_]?sns|'
                        r'sink-pdos|source-pdos|op-sink|current-limit|(?:usb|vbus).*(?:ovp|ocp|curr|icl)', re.I)
+
+
+def check_gauge_group(t, overlay):
+    virtual = '/soc/oplus,mms_gauge/oplus,virtual_gauge'
+    group, = t.resolve(virtual, 'oplus,gauge_ic_func_group', 1)
+    functions = t.cells(t.node(group), 'functions')
+    expected = gauge_functions(overlay)
+    require(group == '/soc/oplus_chg_core/oplus-gauge/oplus,gauge_groups'
+            and all(functions.count(n) == int(n in expected) for n in REVIEWED),
+            'virtual gauge child function group ' + overlay)
 
 
 def pump_paths(t):
@@ -510,6 +523,7 @@ def candidates(folder, spec):
         variants[f.name] = overlay.cells(0, 'oplus,project-id')
         t = Tree(bases[0])
         t.apply(overlay)
+        check_gauge_group(t, f.name)
         observed = collect(t, topology(t, spec))
         require(binding is None or binding == observed, 'USB resource mismatch between candidates')
         binding = observed

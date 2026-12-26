@@ -6,10 +6,12 @@ from pathlib import Path
 import sys
 
 if __package__:
+    from .gauge_profile import gauge_functions
     from .registration import replay_event31
     from .link import Link, Reply
     from .usb_service import UsbEvidence, UsbService
 else:
+    from gauge_profile import gauge_functions
     from registration import replay_event31
     from link import Link, Reply
     from usb_service import UsbEvidence, UsbService
@@ -2701,6 +2703,219 @@ class WaffleHal:
                     vooc_binding_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_gauge_output(overlay, function, capacity, *, length=None, formatted=None):
+        """One enabled child. Bound the host view even when snprintf reports a larger length."""
+        if (type(function) is not int or function not in (458, 472, 499)
+                or type(capacity) is not int or not 0 <= capacity < 2**31
+                or (length is not None and (type(length) is not int or not -(2**31) <= length < 2**31))
+                or (formatted is not None and (type(formatted) is not int or not 0 <= formatted < 2**31))):
+            raise ValueError('invalid virtual gauge output')
+        supported = function in gauge_functions(overlay)
+        called = supported and capacity > 0
+        if called != (length is not None):
+            raise ValueError('unexpected child response')
+        fallback = called and length < 0 and length != -524
+        if fallback != (formatted is not None):
+            raise ValueError('unexpected diagnostic length')
+        reported = formatted if fallback else (length if called and length >= 0 else 0)
+        # A diagnostic may be truncated and never represents a measurement.
+        # 0x1c62a4 rejects equality on the ADSP register-info path.
+        fits = reported < capacity if function == 458 else reported <= capacity
+        usable = called and not fallback and 0 < reported and fits
+        return dict(supported=supported, called=called, reported=reported, diagnostic=fallback,
+                    exceeds_capacity=reported > capacity, truncated=fallback and reported >= capacity,
+                    candidate_bytes=reported if usable else 0, binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_scan_reuse(cls, records, reads, *, initialized):
+        """Model the unreset count and skipped rows. The host tracks which base SIDs were rewritten."""
+        if (type(records) is not bytes or len(records) != 113 or type(reads) is not tuple
+                or type(initialized) is not bool or (initialized and reads)):
+            raise ValueError('invalid PMIC scan history')
+        image = bytearray(records)
+        sid = 0
+        rewritten = []
+        bounded = True
+        for read in reads:
+            if sid >= 14 or not bounded or type(read) is not tuple or len(read) != 3:
+                raise ValueError('invalid scan continuation')
+            pos = 1 + 8 * sid
+            row = cls.replay_spmi_identification(sid, bytes(image[pos:pos+8]), *read)
+            image[pos:pos+8] = row['record']
+            if row['counted']:
+                rewritten.append(sid)
+                image[0] = (image[0] + 1) & 255
+                bounded = row['bounded']
+            sid = row['next_sid']
+        if not initialized and bounded and sid < 14:
+            raise ValueError('incomplete scan')
+        # The later match loop visits physical rows, even when a multi-SID record skipped one.
+        matches = ()
+        if not initialized and bounded:
+            models = (71, 32, 41, 46, 50, 60, 68, 76, 89, 90, 91)
+            matches = tuple(i for i in range(14) if image[1 + 8*i] in models)[:2]
+        return dict(records=bytes(image), rewritten=tuple(rewritten), matches=matches,
+                    residual_matches=tuple(i for i in matches if i not in rewritten),
+                    count_matches=len(rewritten) == image[0] if not initialized else None,
+                    bounded=bounded, fresh_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_object_drop(refs, secondary, *, secondary_flag, retire, owner_flags, active, handle):
+        """Reference decrement and a separate candidate retirement request under the object lock."""
+        if (any(type(x) is not int or not 0 <= x <= 0xffffffff
+                for x in (refs, secondary, owner_flags, active, handle))
+                or any(type(x) is not bool for x in (secondary_flag, retire))
+                or refs == 0 or (secondary_flag and secondary == 0)):
+            raise ValueError('invalid object drop')
+        refs -= 1
+        secondary -= int(secondary_flag)
+        recycled = retire and bool(owner_flags & 4) and active == 1
+        return dict(refs=refs, secondary=secondary, equal=refs == secondary, zero=refs == 0,
+                    recycled=recycled, next_handle=(handle + 128) & 0x7fffffff if recycled else handle,
+                    callback_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_method61_routes(cls, handle, limits):
+        """b9 forwards its incoming r0 in r1 twice. Limits are independent b15 snapshots."""
+        if (type(handle) is not int or not 0 <= handle < 2**31 or type(limits) is not tuple
+                or len(limits) != 2):
+            raise ValueError('invalid method 61 snapshots')
+        return tuple((method, cls._qdi_route(handle, limit)) for method, limit in zip((44, 83), limits))
+
+    @staticmethod
+    def replay_usb_receive(events, *, packet_size, capacity):
+        """Single queued bind notification, with a host guard for teardown or path reuse."""
+        if (type(events) is not tuple or any(type(x) is not int or not 0 < x < 2**31
+                                             for x in (packet_size, capacity))):
+            raise ValueError('invalid USB receive trace')
+        stage = 0
+        generation = 1
+        present = True
+        candidate = False
+        order = ('queue', 'notify', 'receive', 'access', 'apply')
+        for event in events:
+            if event == 'remove' and present:
+                present = False
+            elif event == 'rebind' and not present:
+                present = True
+                generation += 1
+            elif stage < len(order) and event == order[stage]:
+                if event == 'queue' and (not present or generation != 1):
+                    raise ValueError('missing original device')
+                if event == 'access':
+                    candidate = present and generation == 1 and capacity >= packet_size
+                if event == 'apply':
+                    candidate &= present and generation == 1
+                stage += 1
+            else:
+                raise ValueError('invalid USB notification order')
+        return dict(received=stage >= 3, truncated=stage >= 3 and packet_size > capacity,
+                    host_candidate=stage == 5 and candidate, delivery_verified=False,
+                    access_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_spmi_identification(cls, sid, previous, before, samples, payload, *, fallback_bit=None):
+        """One local seven-byte read. Preserve untouched fields, including stale bytes."""
+        if (type(sid) is not int or not 0 <= sid < 14 or type(previous) is not bytes
+                or len(previous) != 8 or type(payload) is not bytes):
+            raise ValueError('invalid PMIC identification')
+        poll = cls.replay_adsp_spmi_chunk(before, samples, fallback_bit=fallback_bit)
+        parts = (4, 3) if poll['data_copy_path'] else ()
+        if len(payload) != sum(parts):
+            raise ValueError('inconsistent SPMI copy length')
+        model = payload[5] if parts else None
+        accepted = model in (30, 31, 32, 38, 39, 41, 46, 47, 48, 49, 50, 71, 74, 76, 89, 90, 91)
+        record = bytearray(previous)
+        record[0] = 92
+        step = 1
+        if accepted:
+            record[0] = min(model, 89)
+            record[1:5] = payload[:4]
+            step = record[5] = payload[6] or 2
+            for i in range(min(step, 2)):
+                record[6+i] = sid + i
+        return dict(record=bytes(record), copies=parts, next_sid=(sid + step) & 0xff, counted=accepted,
+                    bounded=accepted and step <= 2 and sid + step <= 14, poll=poll,
+                    fresh_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wls_interleaving(events, *, remaining):
+        """Two synthetic workers share .data+0x4900. Assume enqueue succeeds on each retry."""
+        if type(events) is not tuple or type(remaining) is not int or not 0 <= remaining <= 3000:
+            raise ValueError('invalid retry snapshot')
+        loaded = {}
+        finished = set()
+        queued = []
+        stale = False
+        for item in events:
+            if type(item) is not tuple or len(item) != 2:
+                raise ValueError('invalid worker event')
+            worker, action = item
+            if worker not in ('a', 'b') or worker in finished:
+                raise ValueError('invalid worker')
+            if action == 'read' and worker not in loaded:
+                loaded[worker] = remaining
+                continue
+            if action == 'success' and worker not in loaded:
+                remaining = 0
+            elif action == 'commit' and worker in loaded:
+                old = loaded.pop(worker)
+                stale |= old != remaining
+                remaining = max(0, old - 1)
+                if old:
+                    queued.append(worker)
+            else:
+                raise ValueError('invalid retry order')
+            finished.add(worker)
+        return dict(remaining=remaining, queued=tuple(queued), stale_store=stale,
+                    in_flight=tuple(loaded), serialized_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_profile_request(cls, previous, flags, **attachment):
+        """b3+6d68 request only. Assume a matching record and an unmodified profile table."""
+        if type(flags) is not int or not 0 <= flags <= 0xffffffff or 'source_override' in attachment:
+            raise ValueError('invalid profile request')
+        profile = 6 if flags & 128 else 5
+        state = cls.replay_profile_replace(previous, profile, **attachment)
+        return dict(state, requested_profile=profile, replacement_verified=False)
+
+    @classmethod
+    def replay_profile_replace(cls, previous, profile, *, source_override=None, **attachment):
+        """Follow the b3+3f60 path with a stable source through the copy at b3+5d54."""
+        defaults = (0, 0, 2, 2, 0, 1, 2)
+        if type(profile) is not int or not 0 <= profile < len(defaults):
+            raise ValueError('invalid QDI profile')
+        source = defaults[profile] if source_override is None else source_override
+        state = cls.replay_thread_attach(previous_byte=previous, source_byte=source, **attachment)
+        return dict(state, profile_address=0xfe010f18 + 64*profile,
+                    reference_order=('drop_old', 'publish', 'copy_selector', 'retain_new')
+                    if state['attached'] else (), old_reclaimed_verified=False)
+
+    @staticmethod
+    def replay_method61(*, method44_word, method83_status):
+        """Candidate b9 service only. None means method 44 left the sentinel untouched."""
+        if ((method44_word is not None and (type(method44_word) is not int or not 0 <= method44_word < 2**32))
+                or type(method83_status) is not int or not -(2**31) <= method83_status < 2**31):
+            raise ValueError('invalid QDI result')
+        status = -1 if method83_status < 0 else 0
+        return dict(copy_source=0xffffffff if method44_word is None else method44_word,
+                    copy_size=4, status=status, retry=status < 0,
+                    delivery_verified=False, dispatch_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_broadcast(cls, attribute, *, devpath, outcome, broadcast, delayed_add=False):
+        """One broadcast per event. A zero result cannot establish ueventd receipt."""
+        attempts = cls.replay_usb_probe(attribute, devpath=devpath, outcome=outcome, delayed_add=delayed_add)
+        if (type(broadcast) is not tuple or len(broadcast) != len(attempts)
+                or any(type(x) is not int or not -4095 <= x <= 0 for x in broadcast)):
+            raise ValueError('invalid USB broadcast results')
+        return dict(returned=tuple(0 if x in (-3, -105) else x for x in broadcast),
+                    suppressed=tuple(x in (-3, -105) for x in broadcast),
+                    cleanup_requested=outcome in ('group_error', 'removed'),
+                    modes_if_received=tuple(row['mode'] for row in attempts),
+                    delivery_verified=False, access_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_spmi_start(*, attach_ok, open_ok, initialized, sample=None):
         """One candidate PMIC row. Assume earlier gates pass and the read reports full data."""
         if (any(type(v) is not bool for v in (attach_ok, initialized))
@@ -3042,12 +3257,16 @@ class WaffleHal:
                     release_allowed=False)
 
     @staticmethod
-    def replay_qdi_open(client, dispatch_limit):
-        """Method 80 is in r2. The signed dispatch comparison uses r1."""
+    def _qdi_route(client, dispatch_limit):
+        """The signed dispatch comparison uses r1 independently of the method in r2."""
         if (type(client) is not int or not 0 <= client < 1 << 31 or type(dispatch_limit) is not int
                 or not -(1 << 31) <= dispatch_limit < 1 << 31):
             raise ValueError('invalid QDI open')
-        return dict(method=80, route='trap2' if client > dispatch_limit else 'table_lookup',
+        return 'trap2' if client > dispatch_limit else 'table_lookup'
+
+    @classmethod
+    def replay_qdi_open(cls, client, dispatch_limit):
+        return dict(method=80, route=cls._qdi_route(client, dispatch_limit),
                     thread_verified=False, serialized_verified=False, release_allowed=False)
 
     @staticmethod

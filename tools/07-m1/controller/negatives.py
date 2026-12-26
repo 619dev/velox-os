@@ -6,7 +6,7 @@ import unittest
 import struct
 from tree import Tree, checked, lib
 from usb2 import board, capped, UCSI, SWITCH
-from profile import check_wireless_rx, duplicate_monitors, olc_defaults, switch_bus
+from profile import check_gauge_group, check_wireless_rx, duplicate_monitors, olc_defaults, switch_bus
 from profile import LOCAL_ADC, auxiliary_feedback, named_feedback, protection_paths, aicl_policy, wired_paths, simulate, topology, current_channels
 
 
@@ -20,6 +20,16 @@ class Profiles(unittest.TestCase):
 
     def setUp(self):
         self.tree.buf.raw = self.buf
+
+    def test_wrong_gauge_function_variant(self):
+        check_gauge_group(self.tree, 'board3.dtbo')
+        self.assertRaisesRegex(ValueError, 'child function group', check_gauge_group, self.tree, 'board7.dtbo')
+
+    def test_extra_wireless_match(self):
+        node = self.tree.node('/soc/oplus,mms_gauge')
+        name = b'oplus,chg_wls\0'
+        checked(lib.fdt_setprop(self.tree.buf, node, b'compatible', name, len(name)))
+        self.assertRaisesRegex(ValueError, 'instance count', check_wireless_rx, self.tree)
 
     def test_debug_pmic_sid_conflict(self):
         node = self.tree.node('/soc/qcom,spmi-debug@10b14000/qcom,pm8550b-debug@7')

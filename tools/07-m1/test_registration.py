@@ -1391,6 +1391,168 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_gauge_child_capabilities_and_lengths(self):
+        replay = self.hal().replay_gauge_output
+        for i in (3, 7, 11, 15, 19, 23):
+            board = f'board{i}.dtbo'
+            self.assertFalse(replay(board, 472, 16)['supported'])
+            enabled = i not in (3, 15)
+            row = replay(board, 499, 16, length=5 if enabled else None)
+            self.assertEqual((row['called'], row['candidate_bytes']), (enabled, 5 if enabled else 0))
+            self.assertFalse(replay(board, 458, 0)['called'])
+            self.assertTrue(replay(board, 458, 16, length=17)['exceeds_capacity'])
+            self.assertEqual(replay(board, 458, 16, length=16)['candidate_bytes'], 0)
+            self.assertEqual(replay(board, 458, 16, length=15)['candidate_bytes'], 15)
+            self.assertEqual(replay(board, 458, 16, length=-524)['reported'], 0)
+            row = replay(board, 458, 16, length=-22, formatted=16)
+            self.assertTrue(row['diagnostic'] and row['truncated'])
+            self.assertFalse(row['candidate_bytes'] or row['binding_verified'] or row['release_allowed'])
+        for board in (None, 'board0.dtbo', 'board3.dtbo'):
+            with self.assertRaises(ValueError):
+                replay(board, 499, 1, length=1)
+
+    def test_scan_reuse_skips_residual_row_but_match_sees_it(self):
+        replay = self.hal().replay_scan_reuse
+        old = bytearray(113)
+        old[0] = 1
+        old[9:17] = bytes((89, 1, 2, 3, 4, 1, 1, 0))
+        old = bytes(old)
+        self.assertEqual(replay(old, (), initialized=True)['records'], old)
+        start = (1, (1,), bytes((1, 2, 3, 4, 5, 32, 2)))
+        fail = (1, (8,), b'')
+        row = replay(old, (start,) + (fail,) * 12, initialized=False)
+        self.assertEqual(row['records'][9:17], old[9:17])
+        self.assertEqual((row['rewritten'], row['matches'], row['residual_matches']), ((0,), (0, 1), (1,)))
+        self.assertEqual(row['records'][0], 2)
+        self.assertFalse(row['count_matches'] or row['fresh_verified'] or row['release_allowed'])
+        empty = replay(bytes(113), (fail,) * 14, initialized=False)
+        self.assertEqual(empty['matches'], ())
+        for reads, initialized in (((start,), False), ((fail,), True), ((fail,) * 15, False)):
+            with self.assertRaises(ValueError):
+                replay(old, reads, initialized=initialized)
+
+    def test_reference_drop_and_separate_retirement(self):
+        replay = self.hal().replay_object_drop
+        args = dict(owner_flags=4, active=1, handle=0x7fffffff, secondary_flag=False, retire=False)
+        row = replay(2, 1, **args)
+        self.assertTrue(row['equal'])
+        self.assertFalse(row['zero'] or row['recycled'])
+        self.assertFalse(replay(1, 0, **args)['recycled'])
+        for flags, active in ((0, 1), (4, 0), (4, 2), (4, 1)):
+            row = replay(1, 1, **dict(args, secondary_flag=True, retire=True, owner_flags=flags, active=active))
+            self.assertEqual(row['next_handle'], 127 if flags == 4 and active == 1 else args['handle'])
+            self.assertFalse(row['callback_drain_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(1, 0, **dict(args, secondary_flag=True))
+
+    def test_profile_request_requires_reattachment(self):
+        replay = self.hal().replay_profile_request
+        args = dict(handle=9, stored=9, last_index=8, active=True, owner=7, old_parent=7, new_parent=7)
+        for flags, expected in ((0, (5, 1)), (128, (6, 2))):
+            row = replay(0, flags, **args)
+            self.assertEqual((row['requested_profile'], row['inherited']), expected)
+            self.assertFalse(row['replacement_verified'] or row['release_allowed'])
+            self.assertEqual(replay(0, flags, **dict(args, active=False))['inherited'], 0)
+
+    def test_nested_method_dispatch_snapshots(self):
+        replay = self.hal().replay_method61_routes
+        self.assertEqual(replay(3, (-1, 3)), ((44, 'trap2'), (83, 'table_lookup')))
+        self.assertEqual(replay(9, (9, 8)), ((44, 'table_lookup'), (83, 'trap2')))
+        with self.assertRaises(ValueError):
+            replay(3, (3, True))
+
+    def test_usb_notification_outlives_group(self):
+        replay = self.hal().replay_usb_receive
+        stages = ('queue', 'notify', 'receive', 'access', 'apply')
+        args = dict(packet_size=256, capacity=256)
+        self.assertTrue(replay(stages, **args)['host_candidate'])
+        truncated = replay(stages, packet_size=257, capacity=256)
+        self.assertTrue(truncated['truncated'])
+        self.assertFalse(truncated['host_candidate'])
+        for pos in range(1, len(stages)):
+            for gap in (('remove',), ('remove', 'rebind')):
+                row = replay(stages[:pos] + gap + stages[pos:], **args)
+                self.assertTrue(row['received'])
+                self.assertFalse(row['host_candidate'] or row['delivery_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('queue', 'access'), **args)
+
+    def test_spmi_record_validity_and_residue(self):
+        replay = self.hal().replay_spmi_identification
+        prior = bytes(range(10, 18))
+        for before, polls in ((0, ()), (1, (8,))):
+            row = replay(7, prior, before, polls, b'')
+            self.assertEqual((row['record'], row['copies']), (bytes([92]) + prior[1:], ()))
+            self.assertFalse(row['counted'])
+        for raw, stored in ((32, 32), (89, 89), (90, 89), (91, 89), (0, 92), (40, 92)):
+            row = replay(7, prior, 1, (1,), bytes((1, 2, 3, 4, 5, raw, 1)))
+            self.assertEqual(row['copies'], (4, 3))
+            expected = bytes((stored, 1, 2, 3, 4, 1, 7, 17)) if stored != 92 else bytes([92]) + prior[1:]
+            self.assertEqual(row['record'], expected)
+            self.assertEqual(row['counted'], stored != 92)
+            self.assertTrue(row['poll']['unchanged_done'])
+            self.assertFalse(row['fresh_verified'] or row['release_allowed'])
+        for count, step, bounded in ((0, 2, True), (2, 2, True), (3, 3, False), (255, 255, False)):
+            row = replay(7, prior, 1, (0, 1), bytes((0, 0, 0, 0, 0, 32, count)))
+            self.assertEqual((row['record'][5:], row['next_sid'], row['bounded']),
+                             (bytes((step, 7, 8)), (7 + step) & 255, bounded))
+        with self.assertRaises(ValueError):
+            replay(7, prior, 1, (1,), bytes(6))
+
+    def test_wireless_lost_decrement_and_late_store(self):
+        replay = self.hal().replay_wls_interleaving
+        for first, second in (('a', 'b'), ('b', 'a')):
+            both = ((first, 'read'), (second, 'read'), (first, 'commit'), (second, 'commit'))
+            row = replay(both, remaining=1)
+            self.assertEqual((row['remaining'], row['queued'], row['stale_store']), (0, (first, second), True))
+            serial = replay((both[0], both[2], both[1], both[3]), remaining=1)
+            self.assertEqual(serial['queued'], (first,))
+            late = replay((both[0], (second, 'success'), both[2]), remaining=3)
+            self.assertEqual((late['remaining'], late['stale_store']), (2, True))
+            self.assertFalse(late['serialized_verified'] or late['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay((('a', 'commit'),), remaining=1)
+
+    def test_profile_replacement_recopies_vector(self):
+        replay = self.hal().replay_profile_replace
+        args = dict(handle=4, stored=4, last_index=3, active=True, owner=9, old_parent=9, new_parent=9)
+        for profile, selector in enumerate((0, 0, 2, 2, 0, 1, 2)):
+            row = replay(1, profile, **args)
+            self.assertEqual(row['inherited'], selector)
+            self.assertEqual(row['reference_order'], ('drop_old', 'publish', 'copy_selector', 'retain_new'))
+            self.assertFalse(row['old_reclaimed_verified'] or row['release_allowed'])
+        old = replay(2, 4, **args)
+        changed = replay(old['inherited'], 4, source_override=1, **dict(args, stored=132))
+        self.assertEqual((changed['reference_order'], changed['inherited']), ((), 0))
+        self.assertEqual(replay(0, 4, source_override=1, **args)['inherited'], 1)
+        with self.assertRaises(ValueError):
+            replay(0, 7, **args)
+
+    def test_method61_copy_result_does_not_validate_source(self):
+        replay = self.hal().replay_method61
+        for word in (None, 0, 0x12345678):
+            for status in (-1, 0, 1):
+                row = replay(method44_word=word, method83_status=status)
+                self.assertEqual(row['copy_source'], 0xffffffff if word is None else word)
+                self.assertEqual((row['copy_size'], row['status'], row['retry']), (4, status >> 31, status < 0))
+                self.assertFalse(row['delivery_verified'] or row['dispatch_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(method44_word=1, method83_status=True)
+
+    def test_usb_broadcast_suppression_and_group_rollback(self):
+        replay = self.hal().replay_usb_broadcast
+        path = '/devices/platform/soc/a600000.ssusb'
+        for error in (-3, -105, -12, 0):
+            row = replay('mode', devpath=path, outcome='group_error', broadcast=(error,))
+            self.assertEqual(row['returned'], (-12,) if error == -12 else (0,))
+            self.assertTrue(row['cleanup_requested'])
+            self.assertEqual(row['modes_if_received'], (None,))
+        row = replay('mode', devpath=path, outcome='bound', broadcast=(-3, -105))
+        self.assertEqual((row['returned'], row['suppressed']), ((0, 0), (True, True)))
+        self.assertFalse(row['delivery_verified'] or row['access_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay('mode', devpath=path, outcome='group_error', broadcast=(0, 0))
+
     def test_dal_open_precedes_scan(self):
         replay = self.hal().replay_spmi_start
         for attach, opened in ((False, None), (True, False)):
@@ -1723,6 +1885,8 @@ class RegistrationTests(unittest.TestCase):
         for marker in (b'usbin_overcurrent_latched', b'vbus_efuse_readback', b'usb_in_trip_status',
                        b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
                        b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
+                       b'ibus_gain_calibration_ppm', b'usbin_shunt_resistor_uohm', b'vbus_trip_readback',
+                       b'usb_in_ocp_readback', b'vbus_efuse_fault_status', b'ibus_rsense_microohms',
                        b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm'):
             with self.assertRaises(ValueError):
                 check_input_markers(marker, 'synthetic', monitor_block=True)
