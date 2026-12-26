@@ -35,7 +35,9 @@ MARKERS = (b'pps_rmos_mohm', b'usbin_current_fault', b'usb_input_ocp', b'vbus_ef
            b'usb_shunt_gain_ppm', b'vbus_shunt_microohms', b'usbin_ocp_trip_status',
            b'ibus_efuse_feedback', b'usb_in_current_sense_uohm',
            b'usbin_shunt_uohms', b'vbus_rsense_microohms', b'usb_in_efuse_trip',
-           b'ibus_ocp_readback', b'usb_input_trip_latch', b'vbus_shunt_gain_ppm')
+           b'ibus_ocp_readback', b'usb_input_trip_latch', b'vbus_shunt_gain_ppm',
+           b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
+           b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm')
 
 
 def check_input_markers(lower, source, *, monitor_block=False):

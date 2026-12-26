@@ -2671,6 +2671,88 @@ class WaffleHal:
         return dict(row, model=record['model'], binding_verified=False)
 
     @staticmethod
+    def replay_pmic_ordinal(records, ordinal, *, configured, copy_ok):
+        """b17+0x159e50, physical slot order. Only the host checks base SID provenance."""
+        if (type(records) is not bytes or len(records) != 113 or type(copy_ok) is not bool
+                or any(type(v) is not int or not 0 <= v <= 255 for v in (ordinal, configured))):
+            raise ValueError('invalid PMIC ordinal')
+        status = 512 if copy_ok else 515
+        selected = None
+        base = False
+        if copy_ok:
+            next_base = 0
+            for index in range(11):
+                start = 1 + index * 8
+                model, *rest = records[start:start+8]
+                count, sid = rest[4:6]
+                candidate = index >= next_base
+                if candidate and model not in (0, 92):
+                    next_base = index + max(1, count)
+                if model not in (32, 41, 50, 76, 89, 71):
+                    continue
+                if ordinal:
+                    ordinal -= 1
+                    continue
+                selected = (index, model, *rest[:4])
+                base = candidate and count > 0 and sid == index
+                status = 0
+                break
+        return dict(configured=configured, selected=selected, plausible_base=base, status=status,
+                    vooc_binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_lpm_scan(cls, records, *, port, configured, worker_ordinal=None, copy_ok=True):
+        """Pinned LPM configuration, assuming a successful parse and thread creation for port 0."""
+        if (type(port) is not int or not 0 <= port < 4 or type(copy_ok) is not bool
+                or type(configured) is not int or not 0 <= configured <= 255
+                or (worker_ordinal is not None and (port != 0 or type(worker_ordinal) is not int
+                                                   or not 0 <= worker_ordinal <= 255))):
+            raise ValueError('invalid LPM port or worker ordinal')
+        # en-pan is not a creation guard. The launch gate checks port-idx itself.
+        ordinal = port if worker_ordinal is None else worker_ordinal
+        scan = cls.replay_pmic_ordinal(records, ordinal, configured=configured, copy_ok=copy_ok) if port == 0 else None
+        return dict(port_idx=port, launch_status=0 if port == 0 else 515,
+                    argument_changed=ordinal != port, scan=scan, binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_registration(entries):
+        """Host monitor for overlapping scan attempts, without assuming a firmware mutex."""
+        if type(entries) is not tuple:
+            raise ValueError('invalid scan history')
+        running = set()
+        ready = overlap = False
+        skipped = 0
+        for step in entries:
+            if type(step) is not tuple or len(step) != 2 or type(step[1]) is not int or step[1] < 0:
+                raise ValueError('invalid scan step')
+            event, token = step
+            if event == 'begin' and token not in running:
+                if ready:
+                    skipped += 1
+                else:
+                    overlap |= bool(running)
+                    running.add(token)
+            elif event in ('publish', 'fail') and token in running:
+                running.remove(token)
+                ready |= event == 'publish'
+            else:
+                raise ValueError('invalid scan order')
+        return dict(ready=ready, overlap=overlap, skipped=skipped, pending=len(running),
+                    mutex_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_publication(prior_sid, new_sid, *, phase):
+        """Simulate a registered +28 model being detached and registered again."""
+        if (any(type(v) is not int or not 0 <= v <= 255 for v in (prior_sid, new_sid))
+                or phase not in ('detached', 'table', 'selector', 'active')):
+            raise ValueError('invalid VOOC publication')
+        visible = phase != 'detached'
+        sid = prior_sid if phase in ('detached', 'table') else new_sid
+        # The dispatcher reads +4 without testing +0. An incomplete entry stays blocked here.
+        return dict(table_visible=visible, selector=sid, active=phase == 'active',
+                    partial=visible and phase != 'active', synchronized=False, release_allowed=False)
+
+    @staticmethod
     def replay_vooc_observation(expected, reads, *, sources):
         """Two writes and 13 reads, each tagged by the host with (SID, lifetime, request)."""
         if (type(sources) is not tuple or len(sources) != 15 or
@@ -2767,6 +2849,28 @@ class WaffleHal:
         return dict(flag_set=True, queued=queued, attempted=min(6, queued + 1),
                     complete=queued == 6, delivery_verified=False, release_allowed=False)
 
+    @classmethod
+    def replay_glink_partial_close(cls, results, delivered, *, submission_failed=False):
+        """Post a prefix without concurrent RX, then deliver a subset before state 1."""
+        count = cls.replay_glink_provision(results)['queued']
+        if (type(submission_failed) is not bool or (submission_failed and count == 6)
+                or type(delivered) is not tuple or any(type(i) is not int or not 0 <= i < count for i in delivered)
+                or len(set(delivered)) != len(delivered)):
+            raise ValueError('invalid GLINK delivery subset')
+        trace = tuple(('post', i) for i in range(count)) + tuple(('event_1', i) for i in delivered)
+        row = cls.replay_glink_client(trace + (('disconnect', 0),))
+        return dict(row, failed_post_free=count if submission_failed else None,
+                    error_trap=39 if row['error_path'] else None, drain_verified=False)
+
+    @classmethod
+    def replay_glink_trap39(cls, results, delivered, *, flag, target, context, index):
+        """Assume b4 vector +0x1408. Never treat an ELR change as a completed close."""
+        close = cls.replay_glink_partial_close(results, delivered)
+        if close['error_trap'] != 39:
+            raise ValueError('no outstanding GLINK delivery')
+        trap = cls.replay_qrd_trap39(flag=flag, target=target, context=context, index=index)
+        return dict(close, trap=trap, vector_verified=False)
+
     @staticmethod
     def replay_glink_reuse(events):
         """Single synthetic address. Generation tags belong only to the host monitor."""
@@ -2821,7 +2925,34 @@ class WaffleHal:
         row = WaffleHal.replay_qdi_open(3, 0x7fffffff if published else -1)
         stage = ('trap2' if not published else 'out_of_range' if limit < 3 else
                  'empty' if not populated else 'b15_5d0c' if replaced else 'initial_method')
-        return dict(row, stage=stage, trap_provider_verified=False)
+        method = 'b15_5d0c' if replaced else 'b9_df5c'
+        return dict(row, stage=stage, method_entry=method if populated else None,
+                    trap_provider_verified=False)
+
+    @staticmethod
+    def replay_qdi_trap2(handle, *, enabled, registered, caller_group, group_limit, slot_limit, occupied):
+        """Conditional b4+0x1640 path through b15+0x5ca4 and the slot-2 entry."""
+        if (any(type(x) is not bool for x in (enabled, registered, occupied)) or
+                any(type(x) is not int or not 0 <= x <= hi for x, hi in
+                    ((handle, 0xffffffff), (caller_group, 255), (group_limit, 255), (slot_limit, 65535)))):
+            raise ValueError('invalid trap 2 context')
+        group, slot = (handle >> 16) & 255, handle & 65535
+        if not enabled:
+            stage = 'disabled'
+        elif not registered:
+            stage = 'unknown_target'
+        elif group > group_limit:
+            stage = 'group_limit'
+        elif handle > 4 and group != caller_group:
+            stage = 'caller_group'
+        elif slot > slot_limit:
+            stage = 'slot_limit'
+        elif not occupied:
+            stage = 'empty'
+        else:
+            stage = 'indirect_call'
+        return dict(group=group, slot=slot, stage=stage, trap_provider_verified=False,
+                    thread_verified=False, release_allowed=False)
 
     @staticmethod
     def replay_qdi_handle(local, *, namespace, enabled):
@@ -2912,6 +3043,37 @@ class WaffleHal:
         return dict(WaffleHal.replay_usb_producer(trace), unbind_invoked=invoked,
                     access_verified=False)
 
+    @classmethod
+    def replay_usb_uevent(cls, attribute, *, action, subsystem, devpath, exists, chown_ok, chmod_ok):
+        """Exact a600000.ssusb vendor rules. Match an alias but operate on the event path."""
+        rule = cls.replay_usb_rule(attribute, uid_name='root', usb_group=False, applied=False)
+        if (attribute == 'unbind' or any(type(x) is not bool for x in (exists, chown_ok, chmod_ok))
+                or type(action) is not str or type(subsystem) is not str or type(devpath) is not str
+                or not devpath.startswith('/devices/') or any(x in ('', '.', '..') for x in devpath.split('/')[1:])):
+            raise ValueError('invalid USB uevent')
+        alias = '/sys/bus/' + subsystem + '/devices/' + devpath.rsplit('/', 1)[1]
+        match = action in ('add', 'bind', 'change', 'online') and alias == '/sys/bus/platform/devices/a600000.ssusb'
+        attempt = match and exists
+        # Init still reaches chmod after a failed chown on the reviewed path.
+        return dict(matched=match, path='/sys' + devpath + '/' + attribute if match else None,
+                    ownership_changed=attempt and chown_ok, mode=rule['mode'] if attempt and chmod_ok else None,
+                    access_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_rule(attribute, *, uid_name, usb_group, applied):
+        """Literal vendor DAC classes only. Do not infer a live match or a policy grant."""
+        if (type(attribute) is not str or attribute not in ('mode', 'dynamic_disable', 'unbind')
+                or type(uid_name) is not str or not uid_name or type(usb_group) is not bool
+                or type(applied) is not bool):
+            raise ValueError('invalid USB rule replay')
+        owner, mode = {'mode': ('system', 0o660), 'dynamic_disable': ('root', 0o220),
+                       'unbind': (None, None)}[attribute]
+        permitted = None
+        if applied and mode is not None:
+            bit = 0o200 if uid_name == owner else 0o020 if usb_group else 0o002
+            permitted = bool(mode & bit)
+        return dict(owner=owner, mode=mode, dac_write=permitted, access_verified=False, release_allowed=False)
+
     @staticmethod
     def replay_unbind_path(events, *, fsuid, parent_search, file_allow, dac_override=False,
                            owner=0, mode=0o200, in_group=False):
@@ -2927,6 +3089,48 @@ class WaffleHal:
                                                owner_match=bool(mode & write_bit),
                                                dac_override=dac_override,
                                                policy_allows=file_allow and all(parent_search))
+
+    @staticmethod
+    def replay_wls_cache(events):
+        """RX holder at +0x1908, with a pointer cached by a worker before teardown."""
+        if type(events) is not tuple:
+            raise ValueError('invalid wireless cache trace')
+        phase = 0
+        cached = blocked = invoked = False
+        for action in events:
+            if phase < 3 and action == ('free_holder', 'clear_pointer', 'destroy_queue')[phase]:
+                phase += 1
+            elif action == 'load' and not (cached or blocked or invoked):
+                cached = phase < 2
+                blocked = phase != 0
+            elif action == 'invoke' and cached and not (blocked or invoked):
+                blocked = phase != 0
+                invoked = not blocked
+            else:
+                raise ValueError('invalid wireless cache order')
+        return dict(stale_field=phase == 1, cached=cached, blocked=blocked, invoked=invoked,
+                    drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_ic_registry(events):
+        """One successful list removal. Cached pointers carry no assumed reference."""
+        if type(events) is not tuple:
+            raise ValueError('invalid IC registry trace')
+        phase = 0
+        cached = blocked = invoked = False
+        for action in events:
+            if phase < 3 and action == ('release_children', 'unlink', 'free')[phase]:
+                phase += 1
+            elif action == 'find' and not (cached or blocked or invoked):
+                cached = phase < 2
+                blocked = not cached
+            elif action == 'invoke' and cached and not (blocked or invoked):
+                blocked = phase != 0
+                invoked = not blocked
+            else:
+                raise ValueError('invalid IC registry order')
+        return dict(cached=cached, blocked=blocked, invoked=invoked, listed=phase < 2,
+                    lifetime_verified=False, release_allowed=False)
 
     @staticmethod
     def replay_p9415_lookup(events, *, selector):
@@ -3645,7 +3849,7 @@ class WaffleHal:
             elif action == 'disconnect' and token == 0 and returning is None:
                 # Event 3, state 1 checks +92 before draining +80.
                 if delivered:
-                    blocked = True  # stop at the unresolved error handler
+                    blocked = True  # trap0(39), no assumed return or drain
                 else:
                     freed.extend(posted)
                     posted.clear()

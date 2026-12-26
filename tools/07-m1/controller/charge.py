@@ -1026,7 +1026,64 @@ def supply_trace(driver, disassembly, table, symbol):
                 runtime_provider_verified=False, independent_switch_verified=False, load_permitted=False)
 
 
+def check_soccp_and_ic_lifetime(code):
+    """Bounded first textual use, without inferring register liveness across branches."""
+    region = code[code.index('00000000001b59ac <'):code.index('00000000001d7130 <')]
+    instructions = re.findall(r'^\s*[0-9a-f]+:\s+[0-9a-f]{8}\s+([^\n]+)', region, re.M)
+    reads = 0
+    for i, insn in enumerate(instructions):
+        mov = re.match(r'mov\s+w(\d+), #0x16b7\b', insn)
+        if not mov:
+            continue
+        reg = mov[1]
+        use = next((line for line in instructions[i+1:i+51]
+                    if re.search(r'\b[wx]' + reg + r'\b', line)), '')
+        require(re.match(r'ldrb\s+w\d+, \[x\d+, x' + reg + r'\]', use), 'SOCCP immediate use')
+        reads += 1
+    require(reads == 89, 'SOCCP read sites')
+    bulk = re.findall(r'R_AARCH64_CALL26\s+(memcpy|memset|memmove)\b', region)
+    require(bulk.count('memcpy') == 19 and bulk.count('memset') == 17 and len(bulk) == 36,
+            'charger bulk operation sites')
+    check_sequence(function_body(code, 'battery_chg_probe'),
+                   'mov w1, #0x2b98 ', 'CALL26 devm_kmalloc', 'mov x19, x0 ',
+                   'mov w1, #0x214 ', 'CALL26 devm_kmalloc', 'str x0, [x19, #8800]',
+                   'mov x0, x19 ', 'bl 1bf2cc <oplus_chg_parse_custom_dt>')
+    check_sequence(function_body(code, 'battery_chg_callback'),
+                   '1bdbd0:', 'ldr x0, [x0, #8800]', 'mov w1, wzr ', 'mov w2, #0x214 ', 'CALL26 memset')
+    check_sequence(function_body(code, 'oplus_chg_parse_custom_dt'),
+                   'mov w24, #0x16b5 ', 'add x23, x20, x24 ', 'strb w8, [x23]',
+                   'strb w8, [x23, #1]', 'CALL26 of_find_property', 'strb w8, [x23, #2]')
+    # Work at +0x2968 minus 0x708 reaches the pointer slot at +0x2260.
+    check_sequence(body_at(code, 0x1c16a8, 'oplus_get_manu_battinfo_work'),
+                   'adds x21, x0, x8 ', 'sub x22, x0, #0x708 ', 'ldr x8, [x22]',
+                   'ldr x0, [x22]', 'mov w2, #0x214 ', 'CALL26 memset')
+    check_sequence(function_body(code, 'oplus_sm8350_get_lpd_info'),
+                   'ldr x21, [x20, #8800]', 'add x1, x21, #0x10 ', 'CALL26 memcpy',
+                   'mov x0, x21 ', 'mov w2, #0x214 ', 'CALL26 memset')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '79d44:', 'mov w1, #0xd0 ', 'CALL26 devm_kmalloc', 'str x0, [x19, #6408]',
+                   '7a6e8:', 'ldr x1, [x19, #6408]', 'CALL26 devm_kfree', 'str xzr, [x19, #6408]',
+                   'CALL26 destroy_workqueue')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_remove'),
+                   'ldr x1, [x20, #6408]', 'CALL26 devm_kfree', 'str xzr, [x20, #6408]',
+                   'CALL26 destroy_workqueue', 'mov x1, x20 ', 'CALL26 devm_kfree')
+    check_sequence(function_body(code, 'oplus_chg_ic_find_by_name'),
+                   'ADD_ABS_LO12_NC .data+0x7058 ', 'CALL26 mutex_lock',
+                   'ADD_ABS_LO12_NC .data+0x7088 ', 'CALL26 strcmp',
+                   'sub x19, x20, #0x28 ', 'CALL26 mutex_unlock', 'mov x0, x19 ')
+    check_sequence(function_body(code, 'of_get_oplus_chg_ic'),
+                   'CALL26 __of_parse_phandle_with_args', 'CALL26 oplus_chg_ic_find_by_name')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   'sub x20, x0, #0xed0 ', 'mov x19, x0 ', '86940:', 'CALL26 of_get_oplus_chg_ic', 'ldr x8, [x19, #2616]',
+                   'str x0, [x8, #16]', '86b54:', 'CALL26 oplus_chg_ic_debug_get_func')
+    check_sequence(function_body(code, 'oplus_chg_ic_unregister'),
+                   'ldr x1, [x19, #248]', 'CALL26 devm_kfree', 'ldr x1, [x19, #264]',
+                   'CALL26 devm_kfree', 'ADD_ABS_LO12_NC .data+0x7058 ', 'CALL26 mutex_lock',
+                   'CALL26 __list_del_entry_valid', 'CALL26 mutex_unlock', 'mov x0, x19 ', 'CALL26 kfree')
+
+
 def check_sender_and_ic_callers(code):
+    check_soccp_and_ic_lifetime(code)
     check_sequence(function_body(code, 'oplus_chg_set_curr_level_to_voocphy'),
                    'mov w8, #0x16b7 ', 'ldrb w8, [x19, x8]', 'cmp w8, #0x1 ', 'b.ne 1b5a34 ',
                    'ldr w10, [x19, #272]', 'mov x8, #0x4a00000000 ', 'ldr w10, [x19, #624]',

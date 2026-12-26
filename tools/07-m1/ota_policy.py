@@ -98,6 +98,14 @@ def adsp_platform(container):
                 'ADSP DT property ' + key.decode())
         return tree[offset:offset+size]
 
+    require(field(0x651c, b'port-idx', 4) == bytes(range(4)) and
+            all(field(offset, name, 4) == bytes((1, 0, 0, 0)) for offset, name in (
+                (0x652c, b'en-pd'), (0x653c, b'en-pan'), (0x654c, b'en-dp'))), 'LPM port selection')
+    # These are AICL, timing and voltage settings. None provides a shunt calibration.
+    require(field(0x5bd8, b'dam-aicl-cfg', 1) == b'\x01' and
+            field(0x691c, b'vbus-rampdown-wait-ms', 16) == struct.pack('>4I', 20, 0, 0, 0) and
+            field(0x6938, b'vbus-default-mv', 16) == struct.pack('>4I', 5100, 0, 0, 0),
+            'USB PD input configuration')
     return dict(model=field(0x4c, b'model', 15).rstrip(b'\0').decode(),
                 platform_id=field(0x5fe8, b'plat-id', 1)[0],
                 ovp_fet_cfg=field(0x6128, b'ovp-fet-cfg', 1)[0],
@@ -209,7 +217,8 @@ def check_remote_dispatch(segment):
                 0xc96e0, 0xc98f0, 0xc9b00, 0xc9d10, 0xc9f20, 0xca160, 0xca390)
     targets = {addr: [] for addr in (*wrappers, 0x1ed730, 0x1ed6c0, 0x1ed650, 0xbdb20,
                                      0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0, 0x6a5f0, 0x6a750,
-                                     0x172830, 0x173170, 0x187b18, 0x187d00, 0x129630)}
+                                     0x172830, 0x173170, 0x187b18, 0x187d00, 0x129630, 0xc0460, 0x159e50, 0xc0fa0, 0xdbcb0, 0xb67c0, 0x113df0,
+                                     0x122200, 0x122260, 0x122580)}
     # Multiword packets with a leading direct call or tail jump. These
     # encodings are candidates only. The reviewed packet ranges are pinned below.
     waits = {addr: [] for addr in (0x8d98, 0x8df8, 0x17f654, 0x24f2c)}
@@ -225,6 +234,11 @@ def check_remote_dispatch(segment):
                 waits[target].append((4 * index, kind == 0x58004000))
         elif target in targets:
             targets[target].append(4 * index)
+    require(targets[0xc0460] == [0x4a6fc, 0x159e84] and targets[0x159e50] == [0x1599e8],
+            'PMIC scan copy consumers')
+    require([targets[x] for x in (0xc0fa0, 0xdbcb0, 0xb67c0, 0x113df0, 0x122200, 0x122260, 0x122580)]
+            == [[0x2b0fc], [0xc1550], [0xb27bc], [0x113330], [0x1133a0], [0x12222c], [0x122450]],
+            'PMIC registration or LPM thread calls')
     require(waits == {0x8d98: [(0x8e04, False)],
                       0x8df8: [(0xede4, False), (0x24f2c, True),
                                (0x17f660, False), (0x190c10, False)],
@@ -462,6 +476,8 @@ def remote_current(image):
             (0x1120, 0x1160, '08be9b4f43ec36571e723aa289ea295ac78be4f11a202b5f0d9732f86f195dda'),
             (0x1180, 0x1208, '177b50be8194d4d3cb908fe868a9b42f8acdb150e89eaa1b67082280c804b1d9'),
             (0x93ef0, 0x93f10, '86822bde9b179ec99a1047e625d106c1a14929acafe81e52dbbd059f6bcc44d9'),
+            # Slot 3 initially points to the object initialized with b9+0xdf5c.
+            (0x7c758, 0x7c790, '32feed336255a2d5afd025f17948c4ee429352858a23d50852e4442addfcd6d5'),
             # Channel allocation and method table publication before slot initialization.
             (0xfaac, 0xfafc, '63e8c1d49550cf14f75fbb63d30067d10154125b60eb05c58f5ff01d481d8ef1'),
             (0xf394, 0xf3dc, '1a8274e502846a4adce9f66271a1f2abfff0d0de1a82ec4b50e72e15b4987501'),
@@ -614,8 +630,33 @@ def remote_current(image):
             (0x18730, 0x189c4, '7bea14f14a47f82b6028772fea546e25c09afff27bed01ac1cf9cf598865c1c1'),
     ):
         require(hashlib.sha256(retained[15][start:end]).hexdigest() == expected, 'QDI close and last ref')
+    require(struct.unpack_from('<I', tables, 0x7328+3*4)[0] == 0x602840b3 and
+            segment.startswith(b'/sw/core/pmic/battman/usbpd_cfg\0', 0x2840b3) and
+            segment.startswith(b'%s/lpm_cfg\0port-idx\0en-pd\0en-pan\0en-dp\0', 0x284b35),
+            'LPM configuration path')
+    require(struct.unpack_from('<I', retained[15], 0x14504+2*4)[0] == 0xf0042490,
+            'trap 2 candidate dispatcher')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
+            (3, 0x14a34, 0x14ab8, '34485a15b1fc750bce7d49133ce65a09002dc34c3c97c5c48b6d6c1f7027ef61'),
+            (9, 0x7c2b4, 0x7c2dc, '823624ee120d19819bdb5cacf5641b6762f56aa941d28673635d6278fb7fc261'),
+            (9, 0x74270, 0x742d4, '3f2036a3cd36eea82b842f05641204d52877c8a0acbca44bffb00eb708a0a5ad'),
+            (9, 0x862c4, 0x862dc, 'f571a88e97652ce962ad3acbe16b45e4b74ecdb283c81911ec5f23451de0d831'),
+            (15, 0x5c08, 0x5d0c, '8f6739a6378c0bd4011cea920317982551542ce7a17aa4133432c8d1edb3cbad'),
+            (15, 0x13ed8, 0x13efc, '7e62e800d98a0a317add69d5dc6b10b6bf0b9673a0912b68dd3e86a078ee8363'),
+            (17, 0x116d0, 0x116f4, '7e62e800d98a0a317add69d5dc6b10b6bf0b9673a0912b68dd3e86a078ee8363'),
+            (17, 0x2b0e0, 0x2b120, '16624de044b4cb10af74fbb7b8d7c7353ce01d7312b4368dbeeb7d5ad000792d'),
+            (17, 0xc178c, 0xc17a8, 'c8cf9059791c05e2d06ecb0901a5e646371ec01106e0a89cfdea04473725b0f2'),
+            (17, 0xb2518, 0xb25e8, '3cf3fe0d032cb5e1372ae1b55cb55199f4288a710894fb5505ea00ebd06cce85'),
+            (17, 0xb27a4, 0xb27cc, '5e59fd9e87a0c040151c17673122b23b3fac663a020632db88bde2ce21909c83'),
+            (17, 0xb67c0, 0xb6838, '222062d2bc7fe9909a40a84ceef3802017812cf81c75616b89833c403bbcb9dd'),
+            (17, 0xb692c, 0xb6950, '43f7c92a206e185628196582383f4a61fcbccc1c8ee437c7233b3781c0074c34'),
+            (17, 0xb7058, 0xb71c0, 'e41ff46e05222b9b42e3bf2f1bd798cd0eccb1cc6fb96c85174c68ee3db88c71'),
+            (17, 0x1132f0, 0x1133c8, '66574ae716772d7df6d74cb4ad812753ca230ddaa4005ef80c9138952b7283d6'),
+            (17, 0x113df0, 0x113ea8, '5b64db977579a01c99b63e6808efe00687d0ec7612824b8d422cb22da0a589c6'),
+            (17, 0x122200, 0x122368, 'deb47abf1055a91a25ae9198a15704ef640b5c579816730706575fb50f1a7d3e'),
+            (17, 0x122410, 0x12245c, '715bff1c0ac1ac03af5a04708e8943e89b6262a5dcc689597327fa64e4405147'),
+            (17, 0x122580, 0x122590, 'ad21616c135271515965aad145595062f3a60e376d8f416ecb85524ae26f1292'),
             (1, 0x77c, 0x790, '53942633e05c6056f7a90c2b058007caedb37c024c79bfc60fbec4bae182e66d'),
             (4, 0x20, 0x40, '1eb2b1744027a1e731d293d68d316d79ff072dd154d2e6480ce6c887242dc553'),
             (3, 0x3fdc, 0x4284, 'bd247b1bea951961afcde11854a7d23a6cd4ef04935534f47e0ee3ea542a2f14'),
@@ -733,6 +774,8 @@ def remote_current(image):
     require(segment.startswith(b'PmSchgChgr_SetDigIterm\0', 0x28a5d9) and
             segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
             'charge termination and USB input limit labels')
+    require(struct.unpack_from('<5i', tables, 0x2460) == (0, -1, 0, -1, -1),
+            'second b17 trap table defaults')
     require(struct.unpack_from('<5I', tables, 0x1760) == (0, 0xffffffff, 0, 0xffffffff, 0xffffffff),
             'IRQ wrapper dispatch defaults')
     _, _, base, _, filesz, memsz = struct.unpack_from('<6I', header, 52+18*32)
@@ -767,6 +810,8 @@ def remote_current(image):
         base = vector - 0xfe106000
         require(struct.unpack_from('<I', retained[2], base+103*4)[0] == 0xfe527221 and
                 struct.unpack_from('<I', retained[2], base+46*4)[0] == irq, 'join and IRQ handlers')
+    require([struct.unpack_from('<I', retained[2], v-0xfe106000+106*4)[0] for v in vectors]
+            == [0xfe537a35, 0xfe0013bc, 0xfe0013bc], 'trap 106 registration paths')
     require(struct.unpack_from('<4I', retained[2], 0x200c8) ==
             (0xfe537b58, 0xfe537c30, 0xfe537d4c, 0xfe537da4), 'IRQ operations')
     require(segment.startswith(b'ufcs_qup_unregister_isr\0', 0x2e7a50), 'UFCS ISR removal')
@@ -1688,6 +1733,18 @@ def remote_current(image):
         (0x18685c, 0x18687c, 'c072dfc7f4ca6fb10610045dfbddb22f20500469e5d144c0554b268e7419982a'),
         (0x19b080, 0x19b0c8, 'e853446b56a7eacec2c15bfe9dac49996571c1c63640a85d7386c705e130acc9'),
         (0xb04c8, 0xb04e4, '3233cc83baaf67922aa0374214a92cbb1eb79cae3bee9b9ec7ed077f1f09dd65'),
+        # PMIC ordinal selection, GLINK outstanding delivery error and second QDI gate.
+        (0x1228a0, 0x1228dc, 'a914b99e657e7f9d7561b732eb07404bd01ff71c5a347d4146ff0358f6d0f2cb'),
+        (0x1591dc, 0x1591f0, 'c86d577f3bf4681ffb831466d8b2c3a885fb9c168590d3235eb419120cd0a43b'),
+        (0x159384, 0x159398, '4a2d1ad3b937e13134fa1e465d87eaf3530c933ffd257b4cb0be078f06d1a43a'),
+        (0x159690, 0x1596f4, '6c151202b5c64769f685c69fac902c28d54edc221c2bd63f495f85acf8221967'),
+        (0x159884, 0x1598a4, '96c04dba90d22a25e33e891065dca3284827a881f017e3a16298e7492af3e3c8'),
+        (0x1599e4, 0x159a00, 'd0b67836bda0ed2e417058a0d786c81932cfdf4b791d0551c774644c17ea32f2'),
+        (0x159e50, 0x15a1b0, 'ae00ab49078e8d5bd1d19836f328977b160c2ba9f513dcd3919c7a8436387e60'),
+        (0xcdf8, 0xce04, '42aaa85e9a5328b66731beeca04040d2048549ae8bfbf01e640a9273c38897cb'),
+        (0x16f0, 0x1738, '93ac9554503da30387ca24743fc8b79202c19664f81c9920c0ec105d34fe5dfc'),
+        (0x121ac, 0x12214, '70256e66568260dfd7636f35f896173b6e6b1ae6e0b31c6e99115c9b8d564f03'),
+        (0xd6bd0, 0xd6c08, '6c23d246bd1ead26901daa11a52e9f4584dc757c18c2696dbc3c5229c8410bdd'),
         # Base bus selector construction and repeated dispatch table reads.
         (0xdca90, 0xdcb24, 'd8eee68f2daffcb81dea7250be79f352302e20f28504168b5a0bbc7933c05fa2'),
         (0xd6cac, 0xd6d00, '0557087699bddc185ac2ad8a597b6d3d82d69965e49842a07a0d06d2b127d891'),
@@ -2326,6 +2383,51 @@ def read_chunks(stream, manifest, base, partition, wanted):
     return chunks
 
 
+def check_uevent_fragment(block):
+    """Pinned system fragment only. Imports and runtime effects remain unresolved."""
+    body, sep, _ = block.partition(b'\0')
+    require(len(block) == 4096 and sep and
+            hashlib.sha256(body).hexdigest() == 'ded1baf9ccb9b4e4dbf41f0ec86237edce4a8a67fae49c2917c32243d06c46ca',
+            'system uevent rule fragment')
+    lines = [line.split() for line in body.splitlines() if line.strip()]
+    require([line[1:] for line in lines if line[0] == b'import'] ==
+            [[b'/vendor/etc/ueventd.rc'], [b'/odm/etc/ueventd.rc']], 'uevent imports')
+    rules = [line for line in lines if line[0].startswith(b'/sys/')]
+    require(len(rules) == 8 and all(len(line) == 5 and line[0].startswith(b'/sys/devices/')
+                                    for line in rules) and
+            [b'/sys/devices/virtual/usb_composite/*', b'enable', b'0664', b'root', b'system'] in rules,
+            'system sysfs rules changed')
+
+
+def check_uevent_imports(vendor, odm):
+    """Resolve both imported paths using the compact EROFS layout in this OTA."""
+    for chunks, expected in ((vendor, 0x115f9a0), (odm, 0x341000)):
+        root, = struct.unpack_from('<H', chunks[0], 1038)
+        nid = child(chunks[0], child(chunks[0], root, 'etc'), 'ueventd.rc')
+        require(nid*32 == expected, 'ueventd inode')
+    inode = vendor[0x1000000][0x15f9a0:0x15fa00]
+    require(struct.unpack_from('<HHHHI', inode) == (6, 2, 0o100644, 1, 34112)
+            and inode[48:] == bytes.fromhex('0000000001000000001002204b110000022001164c110000'
+                                             '012003204d110000032001204d110000400500004d110000'),
+            'vendor ueventd mapping')
+    parts = [inflate(vendor[0x1000000][i*4096:(i+1)*4096]) for i in (0x14c, 0x14d)]
+    require(list(map(len, parts)) == [13825, 20287], 'vendor ueventd fragments')
+    inline = odm[0x200000][0x141000:0x141000+48+969]
+    require(struct.unpack_from('<HHHHI', inline) == (4, 2, 0o100644, 1, 969), 'ODM ueventd mapping')
+    for body, digest, count in (
+            (b''.join(parts), '9e8a17a6aae3cf05406f6e863f84cd4ebbe70cd93af099a30dbf85db228563bc', 170),
+            (inline[48:], '407343c2d2c9f54f6cd8a95ab1b1973e75f6d5b627936cb68886e84f4b6b3338', 1)):
+        require(hashlib.sha256(body).hexdigest() == digest, 'ueventd contents')
+        lines = [line.split() for line in body.splitlines() if line.strip()]
+        rules = [line for line in lines if line[0].startswith(b'/sys/')]
+        require(len(rules) == count and not any(line[0] == b'import' for line in lines)
+                and all(b'unbind' not in row and row[1] != b'*' for row in rules), 'review sysfs targets')
+        if count == 170:
+            require([row[1:] for row in rules if row[0] == b'/sys/bus/platform/devices/a600000.ssusb']
+                    == [[b'dynamic_disable', b'0220', b'root', b'usb'], [b'mode', b'0660', b'system', b'usb']],
+                    'USB controller permissions')
+
+
 def read_odm(stream, staged):
     magic, version, size, signatures = struct.unpack('>4sQQI', stream.read(24))
     require(magic == b'CrAU' and version == 2 and 0 < size <= 64 << 20, 'payload header')
@@ -2337,6 +2439,7 @@ def read_odm(stream, staged):
     del modem
     chunks = read_chunks(stream, manifest, base, b'odm', {0, 0x200000, 0x16600000, 0x16800000, 0x5a600000, 0x5a800000})
     vendor = read_chunks(stream, manifest, base, b'vendor', {0, 0x1000000, 0x8800000})
+    check_uevent_imports(vendor, chunks)
     metadata = chunks[0] + chunks[0x200000]
     require(metadata[1024:1028] == bytes.fromhex('e2e1f5e0') and metadata[1036] == 12 and
             struct.unpack_from('<I', metadata, 1064)[0] == 0, 'ODM superblock')
@@ -2360,6 +2463,8 @@ def read_odm(stream, staged):
     service['merged_policy'] = review(chunks, child, inflate, service['selinux']['genfs_prefixes'])
     service['merged_policy']['matching_digest_files'] = mapping_digests(
         chunks, child, lambda name, wanted: read_chunks(stream, manifest, base, name, wanted))
+    system_rules = read_chunks(stream, manifest, base, b'system', {0x18a00000})
+    check_uevent_fragment(system_rules[0x18a00000][0x1a3000:0x1a4000])
     service['merged_policy']['selection'] = init_selection(read_chunks(
         stream, manifest, base, b'system', {0, 0x13e00000, 0x15c00000, 0x15200000, 0x15400000}))
     service['merged_policy']['selection']['loader']['fatal'] = fatal_dispatch(read_chunks(

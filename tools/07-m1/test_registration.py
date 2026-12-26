@@ -1391,6 +1391,157 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_lpm_port_index_and_worker_reread(self):
+        records = bytearray(113)
+        records[0] = 2
+        records[1:9] = bytes((32, 0, 0, 0, 1, 1, 0, 0))
+        records[57:65] = bytes((89, 0, 0, 0, 2, 1, 7, 0))
+        replay = self.hal().replay_lpm_scan
+        self.assertEqual(replay(bytes(records), port=0, configured=7)['scan']['selected'][:2], (0, 32))
+        for port in (1, 2, 3):
+            row = replay(bytes(records), port=port, configured=7)
+            self.assertEqual((row['launch_status'], row['scan']), (515, None))
+        row = replay(bytes(records), port=0, configured=7, worker_ordinal=1)
+        self.assertEqual(row['scan']['selected'][:2], (7, 89))
+        self.assertTrue(row['argument_changed'])
+        self.assertFalse(row['binding_verified'] or row['release_allowed'])
+
+    def test_vooc_ready_flag_is_not_a_lock(self):
+        replay = self.hal().replay_vooc_registration
+        row = replay((('begin', 1), ('begin', 2), ('publish', 2), ('begin', 3)))
+        self.assertEqual((row['overlap'], row['pending'], row['skipped']), (True, 1, 1))
+        self.assertFalse(row['mutex_verified'] or row['release_allowed'])
+        row = replay((('begin', 1), ('fail', 1), ('begin', 2), ('publish', 2)))
+        self.assertTrue(row['ready'])
+        self.assertFalse(row['overlap'])
+        with self.assertRaises(ValueError):
+            replay((('publish', 1),))
+
+    def test_glink_trap39_does_not_confirm_cleanup(self):
+        replay = self.hal().replay_glink_trap39
+        results = (0, 0, 253, 0, 0, 0)
+        for flag, target, context, index, reason in (
+                (False, True, True, 0, 2), (True, False, True, 0, 3), (True, True, False, 0, 1),
+                (True, True, True, 9, 4), (True, True, True, 8, None)):
+            row = replay(results, (0,), flag=flag, target=target, context=context, index=index)
+            self.assertEqual(row['trap']['fallback_reason'], reason)
+            self.assertEqual((row['posted'], row['delivered']), ((1,), (0,)))
+            self.assertFalse(row['channel_free_called'] or row['trap']['cleanup_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(results, (), flag=True, target=True, context=True, index=1)
+
+    def test_trap2_group_and_slot_checks(self):
+        replay = self.hal().replay_qdi_trap2
+        for handle, expected in ((3, 'indirect_call'), (4, 'indirect_call'), (5, 'caller_group'),
+                                 (0x10005, 'indirect_call'), (0x10006, 'slot_limit'),
+                                 (0x20001, 'group_limit'), (0x1000003, 'caller_group')):
+            row = replay(handle, enabled=True, registered=True, caller_group=1, group_limit=1,
+                         slot_limit=5, occupied=True)
+            self.assertEqual(row['stage'], expected)
+            self.assertFalse(row['trap_provider_verified'] or row['release_allowed'])
+        for enable, registered, stage in ((False, True, 'disabled'), (True, False, 'unknown_target'),
+                                           (True, True, 'empty')):
+            self.assertEqual(replay(3, enabled=enable, registered=registered, caller_group=0,
+                                    group_limit=0, slot_limit=4, occupied=False)['stage'], stage)
+
+    def test_usb_alias_and_partial_permission_changes(self):
+        replay = self.hal().replay_usb_uevent
+        path = '/devices/platform/soc/a600000.ssusb'
+        args = dict(action='add', subsystem='platform', devpath=path, exists=True, chown_ok=True, chmod_ok=True)
+        for action in ('add', 'bind', 'change', 'online'):
+            row = replay('mode', **dict(args, action=action))
+            self.assertEqual((row['path'], row['mode']), ('/sys' + path + '/mode', 0o660))
+            self.assertFalse(row['access_verified'] or row['release_allowed'])
+        for changes in (dict(action='remove'), dict(action='unbind'), dict(subsystem='usb'),
+                        dict(devpath=path + '/dwc3')):
+            self.assertFalse(replay('mode', **dict(args, **changes))['matched'])
+        for exists, owner, mode in ((False, True, True), (True, False, True), (True, True, False)):
+            row = replay('dynamic_disable', **dict(args, exists=exists, chown_ok=owner, chmod_ok=mode))
+            self.assertEqual(row['ownership_changed'], exists and owner)
+            self.assertEqual(row['mode'], 0o220 if exists and mode else None)
+        with self.assertRaises(ValueError):
+            replay('unbind', **args)
+
+    def test_wireless_holder_freed_before_queue_destroy(self):
+        replay = self.hal().replay_wls_cache
+        steps = ('free_holder', 'clear_pointer', 'destroy_queue')
+        self.assertTrue(replay(('load', 'invoke') + steps)['invoked'])
+        for i in range(1, 4):
+            row = replay(('load',) + steps[:i] + ('invoke',))
+            self.assertTrue(row['blocked'])
+            self.assertEqual(row['stale_field'], i == 1)
+            self.assertFalse(row['invoked'] or row['drain_verified'] or row['release_allowed'])
+        self.assertTrue(replay(('free_holder', 'load'))['blocked'])
+        with self.assertRaises(ValueError):
+            replay(('destroy_queue',))
+
+    def test_pmic_ordinal_and_secondary_record(self):
+        hal = self.hal()
+        records = bytearray(113)
+        records[0] = 2
+        records[49:57] = bytes((50, 1, 2, 3, 4, 2, 6, 7))
+        records[57:65] = bytes((89, 5, 6, 7, 8, 1, 7, 0))
+        records[89:97] = bytes((71, 0, 0, 0, 0, 1, 11, 0))
+        def replay(index, ok=True):
+            return hal.replay_pmic_ordinal(bytes(records), index, configured=3, copy_ok=ok)
+        self.assertEqual(replay(0)['selected'], (6, 50, 1, 2, 3, 4))
+        self.assertTrue(replay(0)['plausible_base'])
+        self.assertEqual(replay(1)['selected'], (7, 89, 5, 6, 7, 8))
+        self.assertFalse(replay(1)['plausible_base'] or replay(1)['vooc_binding_verified'])
+        self.assertIsNone(hal.replay_device7_record(bytes(records))['model'])
+        self.assertEqual((replay(2)['status'], replay(0, False)['status']), (512, 515))
+        for model in (32, 41, 50, 71, 76, 89):
+            records[49] = model
+            self.assertEqual(replay(0)['selected'][1], model)
+
+    def test_vooc_republication_window(self):
+        replay = self.hal().replay_vooc_publication
+        for phase, visible, sid, partial in (('detached', False, 6, False), ('table', True, 6, True),
+                                             ('selector', True, 7, True), ('active', True, 7, False)):
+            row = replay(6, 7, phase=phase)
+            self.assertEqual((row['table_visible'], row['selector'], row['partial']), (visible, sid, partial))
+            self.assertFalse(row['synchronized'] or row['release_allowed'])
+        self.assertTrue(replay(7, 7, phase='table')['partial'])
+
+    def test_glink_partial_close_all_delivery_subsets(self):
+        replay = self.hal().replay_glink_partial_close
+        for count in range(7):
+            results = tuple(253 if i == count else 0 for i in range(6))
+            for mask in range(1 << count):
+                delivered = tuple(i for i in range(count) if mask & (1 << i))
+                row = replay(results, delivered)
+                self.assertIsNone(row['failed_post_free'])
+                self.assertEqual(row['delivered'], delivered)
+                self.assertEqual(row['error_trap'], 39 if mask else None)
+                self.assertEqual(row['free_calls'], () if mask else tuple(range(count)))
+                self.assertEqual(row['channel_free_called'], not mask)
+                self.assertFalse(row['drain_verified'] or row['release_allowed'])
+            if count < 6:
+                self.assertEqual(replay(results, (), submission_failed=True)['failed_post_free'], count)
+        with self.assertRaises(ValueError):
+            replay((0, 253, 0, 0, 0, 0), (1,))
+
+    def test_ic_registry_release_windows(self):
+        replay = self.hal().replay_ic_registry
+        release = ('release_children', 'unlink', 'free')
+        self.assertTrue(replay(('find', 'invoke') + release)['invoked'])
+        for i in range(4):
+            row = replay(release[:i] + ('find',) + release[i:] + (('invoke',) if i < 2 else ()))
+            self.assertEqual(row['cached'], i < 2)
+            self.assertTrue(row['blocked'])
+            self.assertFalse(row['invoked'] or row['lifetime_verified'] or row['release_allowed'])
+        self.assertTrue(replay(('release_children', 'find', 'invoke'))['blocked'])
+        with self.assertRaises(ValueError):
+            replay(('free',))
+
+    def test_qdi_slot3_initial_method(self):
+        replay = self.hal().replay_qdi_client3
+        for populated, replaced, method in ((False, False, None), (True, False, 'b9_df5c'),
+                                             (True, True, 'b15_5d0c')):
+            row = replay(published=True, limit=4, populated=populated, replaced=replaced)
+            self.assertEqual(row['method_entry'], method)
+            self.assertFalse(row['trap_provider_verified'] or row['release_allowed'])
+
     def test_vooc_scan_rejects_secondary_sid(self):
         replay = self.hal().replay_vooc_scan7
         records = bytearray(113)
@@ -1436,6 +1587,24 @@ class RegistrationTests(unittest.TestCase):
         for actions in ((), ('notify',)):
             row = hal.replay_glink_reuse(('allocate', 'capture') + actions + ('cleanup_return', 'free'))
             self.assertEqual(row['retired_pending'], not actions)
+
+    def test_usb_controller_rules_do_not_grant_unbind(self):
+        replay = self.hal().replay_usb_rule
+        for attr, owner, mode in (('mode', 'system', 0o660), ('dynamic_disable', 'root', 0o220)):
+            row = replay(attr, uid_name=owner, usb_group=False, applied=True)
+            self.assertEqual((row['owner'], row['mode'], row['dac_write']), (owner, mode, True))
+            self.assertFalse(row['access_verified'] or row['release_allowed'])
+            self.assertTrue(replay(attr, uid_name='shell', usb_group=True, applied=True)['dac_write'])
+            self.assertFalse(replay(attr, uid_name='shell', usb_group=False, applied=True)['dac_write'])
+            self.assertIsNone(replay(attr, uid_name=owner, usb_group=True, applied=False)['dac_write'])
+        self.assertIsNone(replay('unbind', uid_name='root', usb_group=True, applied=True)['dac_write'])
+
+    def test_input_feedback_markers_force_review(self):
+        from input_markers import check_input_markers
+        for marker in (b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
+                       b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm'):
+            with self.assertRaises(ValueError):
+                check_input_markers(marker, 'synthetic', monitor_block=True)
 
     def test_unbind_runtime_dac_classes(self):
         replay = self.hal().replay_unbind_path

@@ -328,6 +328,17 @@ def init_selection(chunks):
     def word(pc):
         return struct.unpack_from('<I', data, pc)[0]
 
+    # Action filtering, alias construction, match and independent ownership/mode calls.
+    require(data.startswith(b'/sys/bus/\0', 0x1a3d2) and data.startswith(b'/devices/\0', 0x18a63)
+            and data.startswith(b'/sys/class/\0', 0x19669), 'uevent path fragments')
+    for start, stop, expected in (
+            (0xdb20c, 0xdb310, '68a3d98792dbe1771c140c65eb6cc6b08c03dcb9a0257007123e3c96ad0b49cb'),
+            (0xdeb40, 0xdeca0, '863762fc84bee5612b65617d85ed233a7d4623735c10e1cbfbfb058cbfb80ca7'),
+            (0xdedf4, 0xdf1cc, '209a62addd60637db8142274680fb838cc26c8282a0b9aec52c55fca5edffe54'),
+            (0xdf250, 0xdf340, '77a1c5b929862d8b4a1fd560db420acc96ccab66c6ced2cc1333a3fec3cec00d'),
+            (0xdf500, 0xdf510, '58667e8bd6c82231610b85db57ffb399b0cd95037c783e1567a910e964d85658')):
+        require(hashlib.sha256(data[start:stop]).hexdigest() == expected, 'uevent rule dispatch')
+
     # The presence of an unlocked device alone does not select a debug policy.
     require(data.startswith(b'INIT_FORCE_DEBUGGABLE\0', 0x27339) and
             data.startswith(b'/debug_ramdisk/userdebug_plat_sepolicy.cil\0', 0x2efa3), 'debug policy names')

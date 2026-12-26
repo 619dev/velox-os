@@ -98,7 +98,17 @@ def retry_after_timeout(handshake, old_signal, *, new_irq=False, polled_done=Fal
     return events + ['read_result']
 
 
+def check_usb_attributes(controller):
+    check_sequence(function_body(controller, 'mode_store'),
+                   'CALL26 sysfs_streq', 'CALL26 sysfs_streq', 'bl 8a9c <dwc3_msm_set_role>')
+    check_sequence(function_body(controller, 'dynamic_disable_store'),
+                   'CALL26 kstrtobool', 'bl 3a08 <readl>', 'cmp w0, #0xf ',
+                   'bl 3ce0 <dwc3_ext_event_notify>', 'CALL26 flush_work',
+                   'CALL26 flush_work', 'CALL26 queue_work_on', 'strb w8, [x20, #2642]')
+
+
 def data_path(controller, switch):
+    check_usb_attributes(controller)
     probe = function_body(controller, 'dwc3_msm_probe')
     check_sequence(probe, 'ADD_ABS_LO12_NC .text+0x65b8 ', 'str x8, [x19, #696]',
                    'ADD_ABS_LO12_NC .rodata.str1.1+0x25d9 ', 'CALL26 __of_parse_phandle_with_args',
