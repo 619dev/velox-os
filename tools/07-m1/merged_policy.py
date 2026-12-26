@@ -812,6 +812,20 @@ def inline_tables(data):
         (0xda490, 0xda4cc, 'd6b824fe2b8bdf682ade5f5a772584feae96c9f908136832417a3db2e19788a9'),
         (0x13396c, 0x133990, '97613db5204abd0d86d9ff07ae60580e21eb4ac0842d82d4cdd69823f62755e8'),
         (0x133a68, 0x133a80, '034999c480cecae6a898a86d13e66b4bd90b68021466619150db14ca64775640'),
+        # Cold walk vs bounded follow-up listener and post-listen tests.
+            (0xd97c4, 0xd9840, 'f199099d0280c66ba2fc52a5c5afe67bafec1089d0db867d50dd0921b7d001c7'),
+            (0xd98c4, 0xd98e8, '9a2877f4e2c7c4c886edaca044c4d5d6e578d7d8a5d420bbe7052eb34408184e'),
+            (0xda204, 0xda298, '23a41445eb467685c97c8fdea4684fd75739f9fb89ebedb02ae69bcc2b2a3ea5'),
+            (0xda3a4, 0xda3b0, '9113f782870571605f2997a9787a8e6c91e8cd4d19e3579af13c3eb5893e8efd'),
+            (0x134a9c, 0x134aa8, 'e9207cda26fe5aafeea1a6ac8c3fc800de2ce6888d993e84554c2f32878fb72a'),
+        # Root walk callers, worker creation, moved-from storage and final destruction.
+            (0x133b28, 0x133bec, 'e29de3edc8e072d72e0573d7dc3876525db6215d00cd3c5f0b002a22f5dd4516'),
+            (0x134a44, 0x134a78, '0f2cf9f211d90e5e111306b0bc08c7371ce8983d81313363fe1acd72d92e5896'),
+            (0xd9780, 0xd979c, '9896f01f7b7d442a0a70d1a52c6edd2855fc9c3f93e03f0074dfff22dfb51d3d'),
+            (0xda1bc, 0xda1dc, '3d92027c6fc01a0cf38d31f6705f944c79b122ee67ae417dd1ac761d83ff9aaf'),
+            (0x1352a0, 0x1352cc, 'd2a1b238bce0184f4c4fc7d0ac1baaf483421691393f67aa91bc11c4742cdd71'),
+            (0x135350, 0x135450, '04b6c7c7696f4f019209f1af5e4a6c2f0e89df296cba28291fa1a43f74b45f5b'),
+            (0x1355a8, 0x1355d4, '57c93d71e56dff0c2140a01b75eda85128fdde0eecd7f3a87a968a3c36afc177'),
         # Recursive coldboot walk, synthetic add, callback inputs and stop branch.
         (0x133930, 0x13396c, '0310c63e5d07dcca20a56a147dcb8d3b7843b075940089c5f644c022cd859204'),
         (0x1339c8, 0x1339e8, '376db560f82a7551686bfc7c5bbc5caea97ef4811772bca3e7b589d4684698e7'),

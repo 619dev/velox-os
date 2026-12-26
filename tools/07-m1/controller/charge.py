@@ -598,6 +598,47 @@ def check_gauge_dispatch(driver, code):
                    '148cf4:', 'add x22, x26, #0x10 ', 'CALL26 __list_add_valid',
                    'CALL26 __rcu_read_unlock', '148f24:', 'blr x8', 'CALL26 __list_del_entry_valid',
                    '148fc4:', 'blr x8', 'CALL26 __list_del_entry_valid')
+    # Probe and remove refer to the same platform device and private allocation.
+    check_sequence(function_body(code, 'oplus_dual_chan_probe'),
+                   '4bcbc:', 'add x20, x0, #0x10 ', 'mov x21, x0', 'mov w1, #0x440 ',
+                   'mov x0, x20', 'CALL26 devm_kmalloc', 'mov x19, x0', 'str x20, [x0]',
+                   'str x19, [x21, #168]', '4c28c:', 'mov x2, x19', 'CALL26 oplus_mms_wait_topic',
+                   '4c2a4:', 'mov x2, x19', 'CALL26 oplus_mms_wait_topic')
+    check_sequence(function_body(code, 'oplus_mms_wait_topic'),
+                   '147834:', 'mov x20, x2', 'mov x21, x1', '147874:', 'mov x1, x20', 'blr x21',
+                   '1478d8:', 'stp x21, x20, [x0, #24]', 'CALL26 __list_add_valid')
+    check_sequence(function_body(code, 'oplus_dual_chan_remove'),
+                   '4c4fc:', 'ldr x1, [x0, #168]', 'add x0, x0, #0x10 ', 'CALL26 devm_kfree')
+    # All three waits share +0x14308. Raw clears a different, overlapping byte range.
+    for suffix, base, reg, wait, clear in (
+            ('msg', '724dc', 'x23', '7267c', 'str xzr, [x21]'),
+            ('raw_data', '77164', 'x24', '7727c', 'strb wzr, [x24, #769]'),
+            ('data', '78c1c', 'x24', '78e0c', 'str xzr, [x22]')):
+        check_sequence(function_body(code, 'oplus_chg_wls_send_' + suffix),
+                       base + ':', f'add {reg}, x0, #0x14, lsl #12',
+                       f'str wzr, [{reg}, #776]', f'add x0, {reg}, #0x308 ',
+                       wait + ':', 'CALL26 wait_for_completion_timeout', clear)
+    check_sequence(function_body(code, 'oplus_chg_wls_send_raw_data'),
+                   '7730c:', 'str xzr, [x24, #760]')
+    notify = function_body(code, 'oplus_mms_notify_caller')
+    check_sequence(notify, '148ec0:', 'CALL26 _raw_write_unlock',
+                   '148ef0:', 'ldr x8, [x20, #16]', 'sub x0, x20, #0xb0 ', 'blr x8',
+                   '148f90:', 'ldr x8, [x20, #32]', 'sub x0, x20, #0xa0 ', 'blr x8')
+    for name in ('oplus_mms_notify_caller', 'oplus_dual_chan_common_subs_callback',
+                 'oplus_dual_chan_vooc_subs_callback'):
+        body = function_body(code, name)
+        require(all('CALL26 ' + symbol not in body
+                    for symbol in ('get_device', 'put_device', 'kref_get', 'kref_put')),
+                'review external MMS callback references')
+    # The message mutex covers field publication, not the whole queue/wait interval.
+    check_sequence(function_body(code, 'oplus_chg_wls_send_msg'),
+                   '72620:', 'CALL26 mutex_lock', '72634:', 'CALL26 mutex_unlock',
+                   '72664:', 'CALL26 queue_delayed_work_on', '7267c:', 'CALL26 wait_for_completion_timeout',
+                   '72688:', 'cbnz x8, 726a8 ', '726a0:', 'CALL26 cancel_delayed_work_sync',
+                   '726a8:', 'str xzr, [x21]')
+    for suffix, pc in (('raw_data', '77300'), ('data', '78e2c')):
+        check_sequence(function_body(code, 'oplus_chg_wls_send_' + suffix),
+                       'CALL26 queue_delayed_work_on', pc + ':', 'CALL26 cancel_delayed_work_sync')
     # Both error logs rejoin the initial topic reads, even on failed subscribe.
     for topic, read, branch in (('common', '4d62c', '4d694'), ('vooc', '4d700', '4d7d8')):
         subscriber = function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic')

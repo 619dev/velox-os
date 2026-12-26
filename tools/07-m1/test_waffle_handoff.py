@@ -380,3 +380,215 @@ class HandoffTests(unittest.TestCase):
                      b'usbin-shunt-nohm', b'ibus_rsns_cal_ppm', b'usb-in-current-sense-ratio'):
             with self.assertRaises(ValueError):
                 check_input_markers(name, 'test')
+
+    def test_external_holder_outlives_unlink(self):
+        for kind in ('sync', 'async'):
+            trace = ((kind, 1), ('hold', 1), ('unlock', 1), 'detach', 'grace',
+                     ('call', 1), ('return', 1), ('unlink', 1))
+            row = Hal.replay_mms_retire(trace)
+            self.assertEqual((row['nodes_drained'], row['holders'], row['retirement_ready']),
+                             (True, (1,), False))
+            row = Hal.replay_mms_retire(trace + (('put', 1),))
+            self.assertTrue(row['retirement_ready'])
+            self.assertFalse(row['external_refs_verified'] or row['release_allowed'])
+
+    def test_mms_late_get_and_early_put(self):
+        for trace in ((('unlock', 2), ('hold', 2)), ('detach', ('hold', 2)),
+                      (('hold', 2), ('put', 2)), (('hold', 2), ('hold', 2))):
+            with self.assertRaises(ValueError):
+                Hal.replay_mms_retire((('sync', 2),) + trace)
+
+    def test_trap103_return_does_not_confirm_completion(self):
+        self.assertFalse(self.launch()['execution_verified'])
+        for status in (None, 0, 12):
+            row = self.launch(start_status=12, cleanup_status=status)
+            self.assertEqual(row['cleanup_status'], status)
+            self.assertTrue(row['cleanup_requested'])
+            self.assertFalse(row['cleanup_verified'])
+            self.assertIsNone(row['entry_candidate'])
+        with self.assertRaises(ValueError):
+            self.launch(cleanup_status=0)
+
+    def test_relocation_partial_overlap_and_neighbour(self):
+        for start, size in ((0xf03d61c7, 2), (0xf0103603, 1), (0xf03d8f68, 1),
+                            (0xf03d8f7d, 1), (0xf03d99c0, 1), (0xf03d9b3b, 1)):
+            row = self.launch(writes=((start, size),))
+            self.assertTrue(row['directory_touched'])
+            self.assertIsNone(row['entry_candidate'])
+        row = self.launch(writes=((0xf03d61c0, 8), (0xf03d9b3c, 4)))
+        self.assertEqual(row['entry_candidate'], 0x60000000)
+        for span in ((0xffffffff, 2), (1, 0), (True, 1)):
+            with self.assertRaises(ValueError):
+                self.launch(writes=(span,))
+
+    def test_glink_context_dispatch_after_observer(self):
+        for flags, level, selected, linked in ((0, 1, 5, True), (0, 2, 3, True),
+                                               (2, 1, 3, False), (0, 255, 3, False)):
+            row = Hal.replay_paired_schedule((('fault', 8), ('register', 3)), {}, priority=2,
+                                             outgoing=1, context=(5, flags, level, 0xfe0029fc))
+            self.assertEqual((row['selected'], row['context_linked']), (selected, linked))
+            self.assertFalse(row['receiver_resumed_verified'] or row['release_allowed'])
+
+    def test_glink_context_rejects_ambiguous_identity(self):
+        for tid in (3, 8, 0):
+            with self.assertRaises(ValueError):
+                Hal.replay_paired_schedule((('fault', 8), ('register', 3)), {}, priority=2,
+                                           outgoing=1, context=(tid, 0, 1, 12))
+
+    def test_cep_post_clear_waiters_need_final_drain(self):
+        for source in ('msg', 'raw_data', 'data'):
+            trace = (('enter', source), ('queue_wait', source), 'stop', 'cancel', 'return')
+            row = Hal.replay_cep_shutdown(trace)
+            self.assertEqual((row['pending'], row['waiting'], row['drained']), (False, 1, False))
+            trace += (('finish', source),)
+            self.assertFalse(Hal.replay_cep_shutdown(trace)['drained'])
+            self.assertTrue(Hal.replay_cep_shutdown(trace + ('cancel', 'return'))['drained'])
+
+    def test_cep_cannot_retire_a_different_sender(self):
+        with self.assertRaises(ValueError):
+            Hal.replay_cep_shutdown((('enter', 'msg'), ('queue_wait', 'msg'), ('finish', 'data')))
+
+    def restart(self, lifecycle, loss=False):
+        return Hal.replay_usb_restart((), lifecycle=lifecycle, workers=(1,), previous_floor=8,
+                                      missing_through=10, epoch=2, loss=loss,
+                                      scan=((3, 'join'), (3, ('snapshot', 10)), (3, ('live', 11, b'new'))))
+
+    def test_usb_move_is_not_exit_and_join_is_not_rescan(self):
+        trace = (('move', 1),)
+        self.assertEqual(self.restart(trace)['waiting'], (1,))
+        trace += (('exit', 1), ('join', 1), ('destroy', 1))
+        self.assertEqual(self.restart(trace)['replay'], ())
+        self.assertEqual(self.restart(trace + ('rescan',))['replay'], ((11, b'new'),))
+        self.assertFalse(self.restart(trace + ('rescan',), True)['accept_events'])
+
+    def test_listener_premature_destruction(self):
+        for trace in ((('move', 1), ('destroy', 1)), (('exit', 1), 'rescan'), (('join', 1),)):
+            with self.assertRaises(ValueError):
+                self.restart(trace)
+
+    def test_latch_and_scale_marker_variants(self):
+        for marker in (b'usbin-ocp-latch-sts', b'vbus-efuse-trip-irq', b'usb-in-fault-readback',
+                       b'ibus-shunt-resistance-uohm', b'usbin-rsns-scale', b'vbus-isense-gain-ppm'):
+            with self.assertRaises(ValueError):
+                check_input_markers(marker, 'test')
+
+    def test_rejected_queue_can_still_leave_sender_waiting(self):
+        trace = (('enter', 'msg'), ('queue', 'msg'), ('enter', 'msg'), ('reject_wait', 'msg'),
+                 'stop', 'cancel', 'return')
+        row = Hal.replay_cep_shutdown(trace)
+        self.assertEqual((row['pending'], row['waiting'], row['drained']), (False, 1, False))
+        self.assertTrue(Hal.replay_cep_shutdown(trace + (('finish', 'msg'), 'cancel', 'return'))['drained'])
+
+    def test_private_allocation_needs_both_subscriptions_and_no_waiters(self):
+        done = ('detach', 'grace')
+        args = dict(allocation=(1234, 7), registered=(1234, 7), pending_topics=())
+        self.assertTrue(Hal.replay_dual_device(done, done, **args)['owner_quiescent'])
+        self.assertFalse(Hal.replay_dual_device(done, (), **args)['owner_quiescent'])
+        for changes in (dict(registered=(1234, 6)), dict(pending_topics=('common',))):
+            row = Hal.replay_dual_device(done, done, **dict(args, **changes))
+            self.assertFalse(row['owner_quiescent'] or row['device_release_verified'])
+
+    def test_first_trace_is_not_entry_confirmation(self):
+        for priority, expected in ((1, 10), (2, 20), (255, 20)):
+            row = Hal.replay_first_dispatch(new=(10, priority, 11, 12), current=(20, 2, 21, 22))
+            self.assertEqual((row['selected'], row['trace_word'], row['continuation']),
+                             (expected, expected+1, expected+2))
+            self.assertFalse(row['execution_verified'])
+            if priority == 255:
+                self.assertIsNone(row['queued'])
+
+    def test_deferred_notice_identity_and_priority(self):
+        args = dict(handle=5, total=1, alternate_count=0, stored_handle=5, linked=True, permitted=True,
+                    state=1, primary=False, counts=(2, 1), auxiliary=False, priority_pending=False,
+                    waiter=True, marked=False, backlog=())
+        for change, remaining, delivered in (({}, (), True), (dict(backlog=(7,)), (7,), False),
+                                             (dict(waiter=False), (7,), False),
+                                             (dict(priority_pending=True), (7,), False),
+                                             (dict(marked=True), (), False), (dict(state=4), (), False),
+                                             (dict(marked=True, backlog=(8,)), (8,), False)):
+            row = Hal.replay_deferred_cleanup(7, **dict(args, **change))
+            self.assertEqual((row['remaining'], row['current_delivered']), (remaining, delivered))
+            self.assertFalse(row['cleanup_verified'])
+
+    def test_successor_context_selected_once(self):
+        args = dict(events=(('fault', 8), ('register', 3)), queues={}, priority=2, outgoing=1,
+                    primary=(100, 1, 8, 1, 12), successor=(101, 1, 5, 1, 13), back_link=101)
+        row = Hal.replay_context_chain(**args)
+        self.assertEqual((row['fallback'], row['selected']), (True, 5))
+        for change in (dict(successor=(100, 1, 5, 1, 13)), dict(successor=(101, 0, 5, 1, 13)),
+                       dict(back_link=100)):
+            with self.assertRaises(ValueError):
+                Hal.replay_context_chain(**dict(args, **change))
+        row = Hal.replay_context_chain(**dict(args, primary=(100, 3, 6, 1, 14), back_link=100))
+        self.assertFalse(row['fallback'] or row['context_linked'])
+
+    def test_cep_overlapping_clears_protect_new_owner(self):
+        for old, new, overlap in (('msg', 'data', 8), ('raw_data', 'msg', 7), ('data', 'raw_data', 7)):
+            trace = ((old, 1), ('timeout', 1), (new, 2), ('clear', 1), ('reply', 1))
+            row = Hal.replay_cep_generations(trace)
+            self.assertEqual((row['waiting'], row['protected'], row['stale']), ((2,), overlap, 1))
+            self.assertEqual(set(row['owners'].values()), {2})
+            self.assertFalse(Hal.replay_cep_generations(trace + (('reply', 2), ('clear', 2)))['owners'])
+
+    def test_cep_rejects_early_clear_and_token_reuse(self):
+        for action in ('clear', 'msg', 'data'):
+            with self.assertRaises(ValueError):
+                Hal.replay_cep_generations((('msg', 1), (action, 1)))
+
+    def test_diagnostic_directory_and_wrap(self):
+        from ota_policy import diagnostic_rings
+        import struct
+        directory = self.process_tables()[0]
+        struct.pack_into('<I', directory, 0x25f8, 0xf0101000)
+        struct.pack_into('<5I', directory, 36, 0xf04b1b70, 3, 0xf04b1c00, 8, 0xf04b1dc0)
+        struct.pack_into('<HH', directory, 232, 0x705, 3)
+        struct.pack_into('<3I', directory, 0x1c14, 1024, 1024, 8192)
+        rings = diagnostic_rings(directory)
+        self.assertEqual(rings, ((0xf04b1dc0, 1024), (0xf04b21c0, 1024), (0xf04b25c0, 8192)))
+        for base, size in rings:
+            spans = Hal.ring_copy_spans(base, size, size-4, 8)
+            self.assertEqual(spans, ((base+size-4, 4), (base, 4)))
+            self.assertFalse(self.launch(writes=spans)['directory_touched'])
+        directory[0x1c14] ^= 1
+        with self.assertRaises(ValueError):
+            diagnostic_rings(directory)
+
+    def test_relocated_ring_second_copy_hits_root(self):
+        spans = Hal.ring_copy_spans(0xf03d61c8, 1024, 1020, 8)
+        self.assertFalse(self.launch(writes=spans[:1])['directory_touched'])
+        self.assertIsNone(self.launch(writes=spans)['entry_candidate'])
+        with self.assertRaises(ValueError):
+            Hal.ring_copy_spans(0xfffffff0, 1024, 1020, 8)
+
+    def test_scan_followup_conditions(self):
+        for site, found, missing in ((0xd9798, 1, 0), (0xda1d8, 0, 2)):
+            self.assertFalse(Hal.replay_usb_scan_caller(site, before=found)['listen'])
+            for after in (None, missing, found):
+                row = Hal.replay_usb_scan_caller(site, before=missing, after=after)
+                self.assertEqual((row['timeout_argument'], row['satisfied']), (10000, after == found))
+                self.assertFalse(row['rescan_verified'])
+            with self.assertRaises(ValueError):
+                Hal.replay_usb_scan_caller(site, before=found, after=found)
+
+    def test_independent_trip_and_shunt_variants(self):
+        for name in (b'usbin-ocp-irq-latched', b'vbus-trip-status-raw', b'usb-in-efuse-status',
+                     b'ibus-shunt-ratio-ppm', b'usbin-rsense-scale', b'usb-in-shunt-uohm'):
+            with self.assertRaises(ValueError):
+                check_input_markers(name, 'test')
+
+    def test_listener_retries_reuse_the_deadline(self):
+        events = ((100, 'error'), (600, 'ready'), 'discard', 'continue', 'empty', (10000, 'timeout'))
+        row = Hal.replay_usb_scan_wait(0xd9798, 0, events)
+        self.assertEqual((row['state'], row['budgets']), ('done', (9900, 9400, 0)))
+        self.assertFalse(row['completion_verified'] or row['rescan_verified'])
+        self.assertEqual(Hal.replay_usb_scan_wait(0xda1d8, 2, ((10001, 'expired'),))['budgets'], ())
+
+    def test_invalid_listener_retry(self):
+        for events in (((0, 'ready'), 'stop', 'continue'), ((30, 'error'), (20, 'ready')),
+                       ((10001, 'ready'),), ('discard',)):
+            with self.assertRaises(ValueError):
+                Hal.replay_usb_scan_wait(0xd9798, 0, events)
+
+    def test_late_reply_after_last_sender_cleared(self):
+        row = Hal.replay_cep_generations((('msg', 8), ('timeout', 8), ('clear', 8), ('reply', 8)))
+        self.assertEqual((row['stale'], row['waiting'], row['owners']), (1, (), {}))

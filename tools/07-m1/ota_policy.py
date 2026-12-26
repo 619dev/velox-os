@@ -383,6 +383,20 @@ def check_remote_dispatch(segment):
                 'USB method and indirect call')
 
 
+def diagnostic_rings(directory):
+    """Follow group zero selectors used by b9+81f40 before any runtime changes."""
+    require(len(directory) >= 0x2604 and struct.unpack_from('<I', directory, 0x25f8)[0] == 0xf0101000,
+            'ring selector group')
+    descriptors, count, channels, active, base = struct.unpack_from('<5I', directory, 9*4)
+    require((descriptors, count, channels, active, base) ==
+            (0xf04b1b70, 3, 0xf04b1c00, 8, 0xf04b1dc0), 'diagnostic table bases')
+    offset, entries = struct.unpack_from('<HH', directory, 58*4)
+    require(entries == count and offset == 0x705, 'ring size selector')
+    sizes = struct.unpack_from('<3I', directory, offset*4)
+    require(sizes == (1024, 1024, 8192), 'diagnostic ring sizes')
+    return tuple((base + sum(sizes[:i]), size) for i, size in enumerate(sizes))
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -439,6 +453,15 @@ def remote_current(image):
             struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
             'ADSP writable load segment')
     check_startup_ranges(retained[10])
+    # Count little-endian literals in the retained segments only. Computed
+    # destinations and relocation offsets are outside this inventory.
+    for address, expected in ((0xf03d61c8, {}), (0xf01035f8, {10: 1}), (0xf03d8f60, {8: 1})):
+        needle = struct.pack('<I', address)
+        require({i: part.count(needle) for i, part in retained.items() if needle in part} == expected,
+                'review process directory aliases')
+    rings = diagnostic_rings(retained[8])
+    require(all(start >= 0xf03b3000 + len(retained[10]) and start + size <= 0xf04b45c0
+                for start, size in rings), 'review ring placement relative to process directory')
     process = charger_process(retained[8], retained[10])
     require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
             'charger entry does not match b17')
@@ -741,6 +764,27 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            # Dispatch trace operands, chained context, notification handoff and ring copies.
+            (4, 0x2bec, 0x2c18, '5f6db7d35d2e98264b89c9dfc2e35b36d040cbf588c0c3d1b863131b9ba705a0'),
+            (4, 0x2cb4, 0x2ce8, '010b245bd4e00d0439f66a1e27032f9e6e8536c48b8cca3c497484ad0ea220f6'),
+            (3, 0xfe8, 0x105c, 'c9cd7508b1cb523385cc69fe3a16d381fb533014ea9887176646088108bc7599'),
+            (3, 0x5a7c, 0x5a90, '4da7d9b14bff91144a90c771fe5fe3d18c7cd009a96bfcdec29a3eb9a9838cd0'),
+            (3, 0x2fe4, 0x3070, '77d74a5426835b8e21526d1983fa6d79ca58cb701ce430602ec88918c108b8d0'),
+            (9, 0x81f40, 0x82104, '4b12d07739a53afc5a29bddf4ed8d55f85374ce16e3df1f3d580b563b097a13a'),
+            (9, 0x7e4c0, 0x7e538, '402b5efc3199187fb70cfd921346a5704c2b0fb5ef02db928396fda234b78ccf'),
+            (9, 0x7e594, 0x7e674, '9648c48a1b164c96d4265bff798a49e2f93f441c7bdec659c775bbc6c2a7a3cd'),
+            (15, 0x23a78, 0x23ad0, 'c98e5265ed881e2b68d496648c6ca94bde7971d32ec0f04aaf7835a99db7f7bc'),
+            (15, 0x23d10, 0x23d50, '01fa24fead38640b55e0413caa3339f414acf28e97092a03df57a149f9aa4097'),
+            # Launch record, priority comparison, context copy and deferred cleanup.
+            (9, 0xf018, 0xf078, 'e1f8fe8db9294f49fa3d79f2b35ec99ccee3f7ab51d1c948c2529a79bc4fd91d'),
+            (9, 0x78260, 0x782ac, '7f289db96a5f964862d531171e30a1de18ec4358b6b497eb33ac5fff59f6b1f5'),
+            (3, 0x2e64, 0x2f24, '745f762b734461fdebfdd0607755d76f0fb3cad1703c162d0392dab4befa9af0'),
+            (3, 0x95a8, 0x95d0, '5e2b14f6b05dcfbd508e6de50b4c82438ed4b75be8e0800d9be304dfedd1d6fe'),
+            (3, 0x1514, 0x1520, '21de7b48a66d28d094528261cece49ed4521377992c926c2a8777f729b488cca'),
+            (3, 0x58e0, 0x5a7c, 'd470b9521e51768c1ff49a20ee119b73e3f83684aaa5b7ea1b434de7ff86f02f'),
+            (3, 0xe4c, 0xebc, '9347a1562b07650ee520ff56f1716d33811b7946ab149dd2feb599fa10bf87c0'),
+            (3, 0x5b84, 0x5b8c, 'd801263786545eaf65bdc0cdfec9f8664634977e70e311dc56e04da8f3b36d65'),
+            (4, 0x24b0, 0x2540, '2f8904f0af39a69699eb6e5a12eadb291af47b95120ff5c68d05af42e46ea90a'),
             # Boot handoff, event list removal and method 13 descriptor providers.
             (1, 0x120, 0x19c, '1cd3943afe8c53e0a120c15acd4ac61ffef7d031daf2fe5e886333da620bdac5'),
             (1, 0x750, 0x7d0, 'b4533bf1d3f3cfc0af047b962651e1eb3744537085a5819dd040b33eb92f0369'),
