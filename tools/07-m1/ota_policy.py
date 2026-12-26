@@ -665,6 +665,42 @@ def remote_current(image):
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
             (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
             (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Context initialization and trap 103 record publication.
+            (3, 0x2d80, 0x2dd0, 'a86844e2594cc31a88865727c2d61f0dd4f74a5ef7aa55d62650d554bc14afd2'),
+            (3, 0x2aac, 0x2b3c, 'b9c5ee88aa7e83022bcf78296557941ba9aaf909318f188b1bc6af5eddcc5414'),
+            (9, 0x753ac, 0x75494, '3953ca930fff2386f5647a8ff59ba1951be83c34abae10d4e209b561d3615b62'),
+            (9, 0x756bc, 0x75b58, 'b2b5a263bc508cc64c09d0b82844c6088c821062a829cf36e6b357b0c6d64d8e'),
+            (9, 0x7c4d0, 0x7c57c, '80c74b72638b184d78cc0d51740f0e1e7c172c9a671970c65c66e8bdac4e3b0b'),
+            (14, 0x7550, 0x7580, '17b0761f87b081d5cf10757ccc89f12be355c70e2e29df288b65b30710dcbcd1'),
+            # Startup callers, context dispatch and reference transitions.
+            (3, 0x5918, 0x59a4, 'b6c810fc014fa1c3d6c0ce5dbb2e00db1a7014458ff73d1f6d5e9c41ee3f4d82'),
+            (3, 0x4220, 0x4284, '1ab27d76f90d4818647fb0521b7e70bb5c89bf6dc0d09d3db930dbe99ff7d327'),
+            (17, 0xf4a0, 0xf53c, '3cb54ad97ee298c7de22103fa9d5011a41b372c2e339ba8b1a620072a9fc809e'),
+            (17, 0x186134, 0x18616c, '3d101ea61bff08e4e5ff0fd79235326e5161ada4d45700bb729f26cbda7d6b55'),
+            (17, 0x24e9b4, 0x24e9ec, '7a9c95ea8b62cc7e807650c83078460ac1f2b9ce9345b4f5011cba6aa76814d6'),
+            (1, 0x4d54, 0x4dd4, '18905cdbcffd2172bbadd2de68c65a16890580c6e28874e11f257e93cf6cbf97'),
+            (3, 0x43fc, 0x448c, '8f6c7a6b427c992fb92fb4575ab520fc08c99aadfa8c65f5ba74d6991703632d'),
+            (3, 0x2cdc, 0x2d80, '249b1b4e6c8473ae4247d66300b46589d0de39706dbd847f4ae9b516a9e65712'),
+            (3, 0x3394, 0x33a8, '777d043edfcd2bee2f0c980cbd5e6f7d20742ef6bdfd94deb91c2a42c3484c9d'),
+            (3, 0x5860, 0x58e0, 'a51bcf3064c83a390b4961142ddae4155bb91deabad3601464942990d7289cbe'),
+            (3, 0x58e0, 0x5918, '65c68f09d14e10cfbe05103f470746b22cabca4bb233b8fdf34c9117358ba1e9'),
+            (3, 0x59a4, 0x5a64, 'e8de4a5b2ec1c9c6175b70be1b1f9abad20b800aedf371714a42c85c586ac3e9'),
+            (3, 0x5d70, 0x5d8c, '36f1903da11c181a06bd31b09c7097847e74ea294562fc527505247834573099'),
+            (3, 0x93e4, 0x9404, '7116ee55b7342ba669b03f79b0a65e670fd071c44e7fece36c644362e0771549'),
+            (3, 0x9508, 0x9524, '2e85af8ac24bd6fd9825c67f31e1004507bffc78e5ee92bc77b5d14841faabfb'),
+            # Scan error return, bitmap release and candidate saved context.
+            (17, 0xc1108, 0xc1130, '399809c8c50a66afa483adee15ab3737caefa047549651d55cd67a02f8339ec1'),
+            (17, 0x25fec, 0x26004, 'ed4781128f5606789f10ab30320b260bc0cb5b5253f17c8fb0731b3e3ae04d8a'),
+            (17, 0x24e9ec, 0x24ea20, 'c047705468d4a75d5015ebbc97189b30f510f9e76731a2311c20c91b1e462324'),
+            (17, 0x26004, 0x26030, 'a926019d199cfecf17c1b27c5e1f5c1b83d4e4a84fa316cc3d7fab05f5d9603f'),
+            (17, 0x2b0fc, 0x2b11c, '80c870e6022657599c3645dd9bd0286231ff0e9e24404879029d48df42100b5b'),
+            (3, 0x63d8, 0x6424, '2eb2e068dc005c2c9e63a6aecbb3a7aa6b0ff190628217df6cb4a9ea944d950d'),
+            (3, 0xff68, 0xff84, 'baa2b34fdf9b0a04772091c96e57ce526cea3076ec420ee5460f15f607c27368'),
+            (3, 0x5bac, 0x5be4, '5fd60db6e3a8185b323a1e5d1300b8918580bb7f7d9ba102d07ecb0cbccd0900'),
+            (3, 0x2ba4, 0x2bd8, '600edf2532506f050b3c60469e693a1d49061524928972cbf7e29fe0d965119c'),
+            (3, 0x92f0, 0x9308, '8dfcb81be5a2c0b5ad7b56759851f44f6e09d90751813a23043b6264bd0a28f7'),
+            (15, 0x5c38, 0x5ca4, 'fcfa94347750b8ec8504c3c077f017a534558a7999fb4b1009338fd6e91ccf7a'),
+            (15, 0x5ca4, 0x5d0c, 'de69c08d45fd3f606d4af22362ea70ed78b0877ad58091bbb03eb281849d2d71'),
             # Separate reference drop from handle retirement and profile reuse.
             (3, 0x2c54, 0x2c78, '0cfe0934361787785bb7bcf054ad1b5a22ca4e4f03731f440d6158c3b61a41a5'),
             (3, 0x5b18, 0x5b74, '40da0fdb33d1325ac2dc5a68181e32824e7f50b663a7771bf42284a18dc0cc84'),
@@ -839,6 +875,10 @@ def remote_current(image):
             segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
             'charge termination and USB input limit labels')
     # Profile pointers can change independently of a thread's copied selector.
+    require([struct.unpack_from('<I', retained[5], p + 28)[0] for p in range(0x9f18, 0xa0d8, 64)]
+            == [0x7f, 0x7e, 0, 0, 0x60, 0, 0], 'thread profile masks')
+    require(struct.unpack_from('<I', retained[1], 0x4d54 + 4)[0] == 0xfe523000 + 0x447c,
+            'thread context operation 2')
     require([(retained[5][p+60], retained[5][p+61]) for p in range(0x9f18, 0xa0d8, 64)]
             == list(enumerate((0, 0, 2, 2, 0, 1, 2))), 'QDI selector defaults')
     methods = list(struct.iter_unpack('<II', retained[9][0x22b4b0:0x22b4f8]))

@@ -433,6 +433,65 @@ def check_gauge_dispatch(driver, code):
     constants = rodata(driver)
     require(constants.startswith(b'oplus,chg_wls\0', 0x5ac8) and not any(constants[0x5b50:0x5c18]),
             'wireless match list')
+    # The selector is read separately for removal and publication. There is
+    # no implication that the RCU read section covers the later payload copy.
+    check_sequence(function_body(code, 'func_id_store'), 'CALL26 kstrtoint',
+                   'cbz w0, e386c ', 'ldr w8, [sp, #4]', 'str w8, [x20, #568]')
+    check_sequence(function_body(code, 'oplus_chg_ic_overwrite_support'), 'mov w0, #0x1 ', 'ret')
+    check_sequence(body_at(code, 0xe391c, 'overwrite_store'),
+                   'e3978:', 'ldr w9, [x26, #568]', 'CALL26 mutex_unlock',
+                   'CALL26 devm_kmalloc', 'ldr w8, [x26, #568]', 'str w8, [x0], #28',
+                   'CALL26 memcpy', 'CALL26 mutex_lock', 'stlr x23, [x20]')
+    check_sequence(function_body(code, 'oplus_chg_ic_get_overwrite_data'),
+                   'CALL26 __rcu_read_lock', 'sub x19, x9, #0x8 ', 'CALL26 __rcu_read_unlock',
+                   'mov x0, x19')
+    check_sequence(function_body(code, 'oplus_mms_gauge_probe'),
+                   'str x21, [x19, #200]!', 'ADD_ABS_LO12_NC .text+0x153620 ', 'str x8, [x19, #24]')
+    check_sequence(function_body(code, 'oplus_mms_gauge_init_work'), 'mov x20, x0 ',
+                   'CALL26 devm_oplus_mms_register', '1542c4:', 'ldur x0, [x20, #-200]',
+                   'mov w1, #0x200 ', 'CALL26 devm_kmalloc', 'str x0, [x20, #5968]')
+    check_sequence(function_body(code, 'oplus_mms_gauge_remove'),
+                   'CALL26 oplus_mms_unsubscribe', '1533ec:', 'CALL26 devm_kfree')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x875e8 ', 'str x9, [x19, #5312]',
+                   '7b3fc:', 'ldr x0, [x19, #6384]', 'CALL26 vote', '7b43c:', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_boot_quiet_clear_work'),
+                   'ldr x0, [x0, #1096]', 'mov w2, wzr', 'CALL26 vote')
+    remove = function_body(code, 'oplus_chg_wls_driver_remove')
+    check_sequence(remove, 'ldr x0, [x20, #6384]', 'CALL26 destroy_votable',
+                   'CALL26 destroy_workqueue', '7b6cc:', 'CALL26 devm_kfree')
+    for path in (remove, function_body(code, 'oplus_chg_wls_driver_shutdown')):
+        require(not re.search(r'(?:CALL|JUMP)26 (?:cancel_|flush_|drain_)[a-z_]*work', path),
+                'review system queue teardown')
+    check_sequence(function_body(code, 'oplus_chg_ic_debug_get_func'),
+                   'cmp w1, #0x1ca ', 'b.eq e4270 ', 'ADD_ABS_LO12_NC .text+0xe5b8c ')
+    check_sequence(function_body(code, 'ic_debug_gauge_get_reg_info'),
+                   'blr x8', 'cbz x0, e5c28 ', 'CALL26 oplus_chg_ic_get_overwrite_data',
+                   'cbnz x0, e5c48 ', 'blr x22', 'CALL26 oplus_chg_ic_debug_data_check',
+                   'CALL26 oplus_chg_ic_get_item_data_size', 'csel w20, w0, w20, lt',
+                   'sxtw x21, w20', 'CALL26 oplus_chg_ic_get_item_data_addr', 'CALL26 memcpy',
+                   'b.lt e5bf8 ')
+    check_sequence(function_body(code, 'oplus_mms_gauge_get_reg_info'),
+                   'mov w1, #0x1ca ', 'CALL26 oplus_chg_ic_debug_get_func',
+                   'ldr x1, [x19, #6168]', 'mov w2, #0x200 ', 'blr x8', 'cmn w0, #0x20c ',
+                   'b.ne 15a008 ', 'mov w0, wzr', 'cmp w0, #0x200 ', 'strb wzr, [x8, #511]',
+                   'cmp w0, #0x1 ', 'b.lt 15a02c ', 'strb wzr, [x8, w0, uxtw]',
+                   'ldr x8, [x19, #6168]', 'str x8, [x20]')
+    check_sequence(function_body(code, 'oplus_mms_item_update'),
+                   'str xzr, [sp]', 'lsl x9, x9, #7', 'CALL26 mutex_lock', 'ldr x8, [x20, #24]',
+                   'mov x1, sp', 'blr x8', '146cf8:', 'add x0, x20, #0x30 ', 'CALL26 mutex_unlock',
+                   'CALL26 _raw_write_lock', 'ldr x8, [sp]', 'str x8, [x20, #96]')
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   'CALL26 oplus_mms_item_update', 'CALL26 _raw_read_lock', 'ldr x8, [x19, #96]',
+                   'str x8, [x21]', 'CALL26 _raw_read_unlock', 'mov w0, wzr')
+    for name, site in (('oplus_gauge_deep_track_work', '176098:'),
+                       ('oplus_gauge_sub_deep_track_work', '1765ec:'),
+                       ('oplus_chg_track_get_gauge_status', '19d398:')):
+        check_sequence(function_body(code, name), 'mov w1, #0x14 ', 'mov w3, #0x1 ', site,
+                       'CALL26 oplus_mms_get_item_data', 'cbnz w0,', 'cbz x', 'ldrb w',
+                       'cbz w', 'CALL26 scnprintf')
+    check_sequence(function_body(code, 'oplus_chg_track_get_gauge_status'),
+                   '19d3d4:', 'CALL26 scnprintf', 'mov w2, #0x200 ', 'CALL26 __kfifo_in')
     table = constants[0xef82:0xef82+500]
     check_sequence(function_body(code, 'oplus_chg_vg_init'),
                    'CALL26 of_property_read_variable_u32_array', '116d60:', 'tbnz w0, #31, 116fc4 ',
@@ -1142,7 +1201,9 @@ def check_soccp_and_ic_lifetime(code):
                    'bl 1c8a84 <oplus_get_three_level_term_volt>', 'cbnz w0, 1c9068 ',
                    'ldrh w8, [sp]', 'str w8, [x19]')
     check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
-                   '7b3dc:', 'system_wq', 'add x2, x19, #0xed0 ', 'mov x3, xzr ', 'CALL26 queue_delayed_work_on')
+                   '7b3dc:', 'system_wq', 'add x2, x19, #0xed0 ', 'mov x3, xzr ', 'CALL26 queue_delayed_work_on',
+                   'cbz w8, 7b440 ', 'mov w21, #0x14a8 ', 'CALL26 __msecs_to_jiffies',
+                   'add x2, x19, x21', '7b43c:', 'CALL26 queue_delayed_work_on')
     check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
                    '86c84:', 'LDST32_ABS_LO12_NC .data+0x4900 ', 'subs w8, w8, #0x1 ',
                    'b.lt 86d24 ', 'str w8, [x20]', 'LDST32_ABS_LO12_NC .data+0x4900 ',
@@ -1249,6 +1310,10 @@ def trace(driver):
                    'b 2244a0 ', '224490:', 'mov w0, #0xff ')
     direct, address, indirect = extract_edges(disassembly)
     table = pointer_table(command('readelf', '-Wr', str(driver)))
+    item = 0x95f8 + 19*128
+    require(struct.unpack_from('<IB', driver.read_bytes(), int(data_section[1], 16) + item) == (20, 1)
+            and table.get(('.data', item + 24)) == ('.text', 0x159f24),
+            'gauge register info item callback')
     sections = {int(i): s for i, s in re.findall(r'\[\s*(\d+)\]\s+(\S+)', command('readelf', '-WS', str(driver)))}
     strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
     require(re.search(r'\[\s*27c10\]\s+oplus,use_vooc_phy\s*$', strings, re.M),

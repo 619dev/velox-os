@@ -18,6 +18,8 @@ else:
 
 
 class WaffleHal:
+    PROFILE_SELECTORS = (0, 0, 2, 2, 0, 1, 2)
+
     def __init__(self, product, trees, observe):
         expected = dict(device='waffle', model='PJD110', product='OP5929L1',
                         vendor_device='OP595DL1', soc='SM8650', abi='arm64-v8a')
@@ -2702,6 +2704,222 @@ class WaffleHal:
         return dict(configured=configured, selected=selected, plausible_base=base, status=status,
                     vooc_binding_verified=False, release_allowed=False)
 
+    @classmethod
+    def replay_register_lease(cls, previous, *, removed_id, published_id, payload, events):
+        """One override lookup, an optional invalidation and a later MMS consumer."""
+        if (any(type(n) is not int or not 0 <= n < 2**31 for n in (removed_id, published_id))
+                or type(events) is not tuple or type(previous) is not bytes or len(previous) != 512
+                or type(payload) is not bytes):
+            raise ValueError('invalid gauge publication')
+        changed = removed_id != published_id
+        live = attached = True
+        copied = replaced = consumed = False
+        snapshot = None
+        for event in events:
+            if consumed:
+                raise ValueError('completed gauge lease')
+            if event == 'unlink' and live:
+                live = False
+            elif event == 'detach' and attached:
+                attached = False
+            elif event == 'copy' and not copied:
+                copied = True
+                if attached and live and not changed and published_id == 458:
+                    snapshot = cls.replay_register_item(previous, override=payload)
+            elif event == 'reuse' and copied and attached:
+                replaced = True
+            elif event == 'consume' and copied:
+                consumed = True
+            else:
+                raise ValueError('invalid gauge lease event')
+        return dict(selector_changed=changed, copied=snapshot is not None,
+                    host_diagnostic=consumed and attached and not replaced and snapshot is not None
+                    and snapshot['tracking_nonempty'], candidate_bytes=0, release_allowed=False)
+
+    @staticmethod
+    def replay_context_slot(source, target, *, same_object, record, copy_ok, flags=4):
+        """Candidate trap 103 operation 2 after successful thread lookup.
+
+        The input record supplies P itself. Never dereference a firmware address.
+        """
+        masks = (0x7f, 0x7e, 0, 0, 0x60, 0, 0)
+        if (any(type(n) is not int or not 0 <= n < len(masks) for n in (source, target))
+                or type(same_object) is not bool or type(copy_ok) is not bool
+                or (same_object and source != target) or type(record) is not bytes or len(record) != 64
+                or type(flags) is not int or not -(2**31) <= flags < 2**31):
+            raise ValueError('invalid context record')
+        permitted = source in (0, 1, 4) and (same_object or bool(masks[source] & (1 << target)))
+        publish = permitted and copy_ok and bool(flags & 4)
+        pointer = int.from_bytes(record[44:48], 'little') if publish else None
+        return dict(profile_gate=permitted, pointer=pointer, shared_profile=source == target,
+                    saved_word_offset=44, saved_word_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_initial_context(cls, *, init_status, copy_ok, limits):
+        """b9+7c4f4 with a stable profile-0 caller and successful lookup.
+
+        Failure skips the store to P+44, yet publication is attempted. Never
+        substitute the initial image word or a prior handle for that missing store.
+        """
+        if type(init_status) is not int or not -(2**31) <= init_status < 2**31:
+            raise ValueError('invalid context init status')
+        record = bytes(44) + (0xf0009550).to_bytes(4, 'little') + bytes(16)
+        slot = cls.replay_context_slot(0, 0, same_object=True, record=record, copy_ok=copy_ok)
+        routes = cls.replay_method61_routes(3, limits)
+        handle = 3 if init_status >= 0 and slot['pointer'] is not None else None
+        return dict(slot, candidate_handle=handle, candidate_routes=routes if handle is not None else (),
+                    dispatch_verified=False)
+
+    @staticmethod
+    def replay_startup_scans(entries):
+        """A second startup may observe ready or reuse partial storage. No assumed retry loop."""
+        if type(entries) is not tuple:
+            raise ValueError('invalid startup trace')
+        ready = busy = stale = False
+        scans = blocked = 0
+        for event in entries:
+            if event == 'enter':
+                if busy or ready:
+                    blocked += 1
+                else:
+                    busy = True
+                    scans += 1
+                    stale |= scans > 1
+            elif event in ('fail', 'ready') and busy:
+                ready = event == 'ready'
+                busy = False
+            else:
+                raise ValueError('invalid startup order')
+        return dict(scans=scans, host_blocked=blocked, residual_possible=stale,
+                    ready=ready, retry_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_register_item(previous, *, result=None, override=None, diagnostic=False):
+        """MMS string item 20 with an allocated buffer and a resolved callback.
+
+        Model validated debug items or the normal callback (status, bytes written).
+        Include untouched bytes to distinguish a returned pointer from a fresh result.
+        """
+        if (type(previous) is not bytes or len(previous) != 512 or type(diagnostic) is not bool
+                or (override is None) == (result is None)):
+            raise ValueError('invalid register item')
+        if override is not None:
+            if type(override) is not bytes or diagnostic:
+                raise ValueError('invalid override')
+            payload = override[:512]
+            status = len(payload)
+        else:
+            if (type(result) is not tuple or len(result) != 2 or type(result[0]) is not int
+                    or not -(2**31) <= result[0] < 2**31 or type(result[1]) is not bytes
+                    or len(result[1]) > 512):
+                raise ValueError('invalid register reply')
+            status, payload = result
+        buf = bytearray(previous)
+        buf[:len(payload)] = payload
+        if status > 0:
+            buf[min(status, 511)] = 0
+        end = buf.find(0)
+        stale = end < 0 or end > len(payload) or (end == len(payload) and status != end)
+        candidate = (not diagnostic and override is None and not stale
+                     and 0 < status == len(payload) == end < 512)
+        return dict(callback_result=0 if status == -524 else status, override=override is not None,
+                    tracking_nonempty=bool(buf[0]), stale_possible=stale, terminated=end >= 0,
+                    candidate_bytes=end if candidate else 0, release_allowed=False)
+
+    @classmethod
+    def replay_scan_retry(cls, first, second, *, reset):
+        """Hypothetical second entry with ready still clear after the first scan."""
+        if reset not in ('none', 'count', 'cold'):
+            raise ValueError('invalid scan reset')
+        before = cls.replay_scan_reuse(bytes(113), first, initialized=False)
+        if not before['bounded']:
+            raise ValueError('unbounded first scan')
+        records = before['records']
+        if reset == 'count':
+            records = bytes(1) + records[1:]
+        elif reset == 'cold':
+            records = bytes(113)
+        after = cls.replay_scan_reuse(records, second, initialized=False)
+        return dict(after, starting_count=records[0], retry_verified=False)
+
+    @staticmethod
+    def replay_callback_retirement(events):
+        """Host lifetime fence for one old object. A bitmap change cannot drain a callback."""
+        if type(events) is not tuple:
+            raise ValueError('invalid retirement history')
+        producers = pending = running = rejected = 0
+        closed = bitmap = retired = False
+        for event in events:
+            if event == 'retain' and not closed:
+                producers += 1
+            elif event == 'drop' and producers:
+                producers -= 1
+            elif event == 'post':
+                if closed:
+                    rejected += 1
+                else:
+                    pending += 1
+            elif event == 'start' and pending:
+                pending -= 1
+                running += 1
+            elif event == 'finish' and running:
+                running -= 1
+            elif event == 'stop' and not closed:
+                closed = True
+            elif event == 'bitmap' and not bitmap:
+                bitmap = True
+            elif event == 'retire' and not retired:
+                if closed and not (producers or pending or running):
+                    retired = True
+                else:
+                    rejected += 1
+            else:
+                raise ValueError('invalid callback order')
+        return dict(host_retired=retired, producers=producers, rejected=rejected, pending=pending, running=running,
+                    bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wls_teardown(events):
+        """Both probe timers use system_wq. Model the nonzero quiet interval path."""
+        if type(events) is not tuple:
+            raise ValueError('invalid wireless history')
+        pending = {'init', 'quiet'}
+        stopped = destroyed = False
+        for event in events:
+            if event == 'stop' and not stopped:
+                stopped = True
+            elif event == 'destroy_private' and not destroyed:
+                destroyed = True
+            elif event in ('drain_init', 'drain_quiet') and stopped and event[6:] in pending:
+                pending.remove(event[6:])
+            else:
+                raise ValueError('invalid wireless shutdown order')
+        return dict(vote_exposed='quiet' in pending, host_quiescent=stopped and not pending,
+                    private_destroyed=destroyed, cancellation_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_wls_reprobe(cls, remaining, *, drained):
+        """Old worker snapshots the budget, new probe succeeds, old commit may follow."""
+        if type(drained) is not bool:
+            raise ValueError('invalid drain state')
+        events = (('a', 'read'), ('a', 'commit'), ('b', 'success'))
+        if not drained:
+            events = (events[0], events[2], events[1])
+        state = cls.replay_wls_interleaving(events, remaining=remaining)
+        return dict(state, old_pending=bool(state['queued']) and not drained,
+                    host_accept_old=False, overlap_verified=False)
+
+    @classmethod
+    def replay_saved_dispatch(cls, saved, limits, *, selected, updated, selector):
+        """Assume the b15 saved word reaches method 61 and a shared record is edited after attach."""
+        if (any(type(i) is not int or not 0 <= i <= 6 for i in (selected, updated))
+                or type(selector) is not int or not 0 <= selector <= 255):
+            raise ValueError('invalid selector update')
+        copied = cls.PROFILE_SELECTORS[selected]
+        return dict(routes=cls.replay_method61_routes(saved, limits), copied=copied,
+                    next_copy=selector if updated == selected else copied,
+                    handle_origin_verified=False, release_allowed=False)
+
     @staticmethod
     def replay_gauge_output(overlay, function, capacity, *, length=None, formatted=None):
         """One enabled child. Bound the host view even when snprintf reports a larger length."""
@@ -2791,7 +3009,7 @@ class WaffleHal:
         stage = 0
         generation = 1
         present = True
-        candidate = False
+        closed = purged = candidate = deferred = False
         order = ('queue', 'notify', 'receive', 'access', 'apply')
         for event in events:
             if event == 'remove' and present:
@@ -2799,7 +3017,22 @@ class WaffleHal:
             elif event == 'rebind' and not present:
                 present = True
                 generation += 1
+            elif event == 'rollback' and not present:
+                generation += 1
+            elif event == 'close' and not closed:
+                closed = True
+            elif event == 'defer_rcu' and closed and not (purged or deferred):
+                deferred = True
+            elif event == 'rcu_callback' and deferred:
+                deferred = False
+                purged = True
+            elif event == 'purge_rx' and closed and not (purged or deferred):
+                purged = True
+            elif event == 'purge_other' and closed:
+                continue
             elif stage < len(order) and event == order[stage]:
+                if closed and stage < 3:
+                    raise ValueError('closed receive socket')
                 if event == 'queue' and (not present or generation != 1):
                     raise ValueError('missing original device')
                 if event == 'access':
@@ -2810,7 +3043,8 @@ class WaffleHal:
             else:
                 raise ValueError('invalid USB notification order')
         return dict(received=stage >= 3, truncated=stage >= 3 and packet_size > capacity,
-                    host_candidate=stage == 5 and candidate, delivery_verified=False,
+                    queued=0 < stage < 3 and not purged, deferred=deferred,
+                    host_candidate=stage == 5 and candidate and not closed, delivery_verified=False,
                     access_verified=False, release_allowed=False)
 
     @classmethod
@@ -2882,7 +3116,7 @@ class WaffleHal:
     @classmethod
     def replay_profile_replace(cls, previous, profile, *, source_override=None, **attachment):
         """Follow the b3+3f60 path with a stable source through the copy at b3+5d54."""
-        defaults = (0, 0, 2, 2, 0, 1, 2)
+        defaults = cls.PROFILE_SELECTORS
         if type(profile) is not int or not 0 <= profile < len(defaults):
             raise ValueError('invalid QDI profile')
         source = defaults[profile] if source_override is None else source_override

@@ -1391,6 +1391,166 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_register_lease_checks_both_lifetimes(self):
+        def read(*events, selected=458):
+            return self.hal().replay_register_lease(bytes(512), removed_id=458, published_id=selected,
+                                                   payload=b'debug', events=events)
+        self.assertTrue(read('copy', 'unlink', 'consume')['host_diagnostic'])
+        self.assertFalse(read('unlink', 'copy', 'consume')['copied'])
+        self.assertFalse(read('copy', 'consume', selected=460)['copied'])
+        for event in ('detach', 'reuse'):
+            row = read('copy', event, 'consume')
+            self.assertTrue(row['copied'])
+            self.assertFalse(row['host_diagnostic'] or row['candidate_bytes'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            read('consume')
+
+    def test_context_slot_is_a_pointer_not_the_saved_word(self):
+        record = bytearray(64)
+        record[44:48] = (0x12340000).to_bytes(4, 'little')
+        def replay(src, dst, same=False, ok=True):
+            return self.hal().replay_context_slot(src, dst, same_object=same,
+                                                  record=bytes(record), copy_ok=ok)
+        for src, allowed in enumerate((range(7), range(1, 7), (), (), (5, 6), (), ())):
+            for dst in range(7):
+                row = replay(src, dst)
+                self.assertEqual(row['profile_gate'], dst in allowed)
+                self.assertEqual(row['pointer'], 0x12340000 if dst in allowed else None)
+                self.assertFalse(row['saved_word_verified'] or row['release_allowed'])
+        self.assertTrue(replay(4, 4, same=True)['profile_gate'])
+        self.assertFalse(replay(4, 4)['profile_gate'])
+        self.assertIsNone(replay(4, 6, ok=False)['pointer'])
+        with self.assertRaises(ValueError):
+            replay(0, 1, same=True)
+
+    def test_initial_context_requires_both_store_and_publication(self):
+        hal = self.hal()
+        for status, copied in ((-1, True), (0, False), (0, True)):
+            row = hal.replay_initial_context(init_status=status, copy_ok=copied, limits=(2, 3))
+            self.assertEqual(row['pointer'], 0xf0009550 if copied else None)
+            self.assertFalse(row['saved_word_verified'] or row['dispatch_verified'] or row['release_allowed'])
+            if status == 0 and copied:
+                self.assertEqual(row['candidate_handle'], 3)
+                self.assertEqual(row['candidate_routes'], ((44, 'trap2'), (83, 'table_lookup')))
+            else:
+                self.assertIsNone(row['candidate_handle'])
+                self.assertFalse(row['candidate_routes'])
+        for flags in (-1, 0, 4, 8):
+            slot = hal.replay_context_slot(1, 5, same_object=False, record=bytes(44) + bytes([1]) + bytes(19),
+                                           copy_ok=True, flags=flags)
+            self.assertEqual(slot['pointer'], 1 if flags & 4 else None)
+
+    def test_startup_host_reentry_and_partial_scan(self):
+        replay = self.hal().replay_startup_scans
+        row = replay(('enter', 'enter', 'fail', 'enter', 'ready', 'enter'))
+        self.assertEqual((row['scans'], row['host_blocked']), (2, 2))
+        self.assertTrue(row['residual_possible'])
+        self.assertFalse(row['retry_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('enter', 'ready', 'fail'))
+
+    def test_producer_may_hold_old_object_after_stop(self):
+        replay = self.hal().replay_callback_retirement
+        steps = ('retain', 'stop', 'bitmap', 'retire', 'post')
+        row = replay(steps)
+        self.assertEqual((row['producers'], row['rejected']), (1, 2))
+        self.assertFalse(row['host_retired'])
+        self.assertTrue(replay(steps + ('drop', 'retire'))['host_retired'])
+        with self.assertRaises(ValueError):
+            replay(('drop',))
+
+    def test_private_queue_does_not_drain_quiet_vote(self):
+        replay = self.hal().replay_wls_teardown
+        steps = ('stop', 'destroy_private', 'drain_init')
+        self.assertTrue(replay(steps)['vote_exposed'])
+        row = replay(steps + ('drain_quiet',))
+        self.assertTrue(row['host_quiescent'])
+        self.assertFalse(row['release_allowed'] or row['cancellation_verified'])
+        with self.assertRaises(ValueError):
+            replay(('drain_quiet',))
+
+    def test_rcu_delays_purge_across_rebind(self):
+        replay = self.hal().replay_usb_receive
+        args = dict(packet_size=32, capacity=32)
+        steps = ('queue', 'notify', 'close', 'defer_rcu', 'remove', 'rebind')
+        self.assertTrue(replay(steps, **args)['queued'])
+        row = replay(steps + ('rcu_callback',), **args)
+        self.assertFalse(row['queued'] or row['deferred'] or row['host_candidate'])
+        with self.assertRaises(ValueError):
+            replay(steps + ('purge_rx',), **args)
+
+    def test_register_tracking_separates_nonempty_and_fresh(self):
+        replay = self.hal().replay_register_item
+        old = b'old' + bytes(509)
+        for status in (-524, -22, 0):
+            row = replay(old, result=(status, b''))
+            self.assertTrue(row['tracking_nonempty'] and row['stale_possible'])
+            self.assertEqual(row['callback_result'], 0 if status == -524 else status)
+            self.assertFalse(row['candidate_bytes'] or row['release_allowed'])
+        self.assertEqual(replay(old, result=(3, b'new'))['candidate_bytes'], 3)
+        self.assertFalse(replay(old, result=(3, b'err'), diagnostic=True)['candidate_bytes'])
+        row = replay(old, override=b'x'*600)
+        self.assertTrue(row['terminated'] and row['override'])
+        self.assertEqual((row['callback_result'], row['candidate_bytes']), (512, 0))
+        self.assertFalse(replay(old, result=(4, b'x'))['candidate_bytes'])
+        with self.assertRaises(ValueError):
+            replay(old, override=b'x', result=(1, b'x'))
+
+    def test_retry_count_clear_does_not_scrub_rows(self):
+        replay = self.hal().replay_scan_retry
+        fail = (1, (8,), b'')
+        def read(step):
+            return (1, (1,), bytes((1, 2, 3, 4, 5, 32, step)))
+        first = (fail, read(1)) + (fail,) * 12
+        second = (read(2),) + (fail,) * 12
+        self.assertFalse(replay(first, second, reset='none')['count_matches'])
+        count = replay(first, second, reset='count')
+        self.assertTrue(count['count_matches'])
+        self.assertEqual(count['residual_matches'], (1,))
+        cold = replay(first, second, reset='cold')
+        self.assertFalse(cold['residual_matches'] or cold['retry_verified'] or cold['release_allowed'])
+
+    def test_callback_retirement_requires_stop_and_drain(self):
+        replay = self.hal().replay_callback_retirement
+        events = ('post', 'post', 'start', 'bitmap', 'retire', 'stop', 'finish', 'retire')
+        self.assertFalse(replay(events)['host_retired'])
+        row = replay(events + ('start', 'retire', 'finish', 'retire', 'post'))
+        self.assertTrue(row['host_retired'])
+        self.assertEqual(row['rejected'], 4)
+        self.assertFalse(row['callback_drain_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('finish',))
+
+    def test_reprobe_success_can_be_overwritten_by_old_retry(self):
+        replay = self.hal().replay_wls_reprobe
+        row = replay(3, drained=False)
+        self.assertTrue(row['stale_store'] and row['old_pending'])
+        self.assertEqual(row['remaining'], 2)
+        self.assertFalse(row['host_accept_old'] or row['overlap_verified'] or row['release_allowed'])
+        self.assertEqual(replay(3, drained=True)['remaining'], 0)
+
+    def test_saved_word_and_shared_profile_are_distinct(self):
+        replay = self.hal().replay_saved_dispatch
+        row = replay(8, (7, 8), selected=5, updated=5, selector=2)
+        self.assertEqual(row['routes'], ((44, 'trap2'), (83, 'table_lookup')))
+        self.assertEqual((row['copied'], row['next_copy']), (1, 2))
+        self.assertEqual(replay(8, (7, 8), selected=5, updated=6, selector=2)['next_copy'], 1)
+        self.assertFalse(row['release_allowed'] or row['handle_origin_verified'])
+        with self.assertRaises(ValueError):
+            replay(8, (7, 8), selected=7, updated=6, selector=2)
+
+    def test_rx_purge_is_distinct_from_recreation_and_consumption(self):
+        def replay(*events):
+            return self.hal().replay_usb_receive(('queue', 'notify') + events, packet_size=64, capacity=64)
+        self.assertTrue(replay('remove', 'rollback', 'rebind')['queued'])
+        self.assertTrue(replay('close', 'purge_other')['queued'])
+        self.assertFalse(replay('close', 'purge_rx')['queued'])
+        row = replay('receive', 'access', 'remove', 'rollback', 'rebind', 'close', 'purge_rx', 'apply')
+        self.assertTrue(row['received'])
+        self.assertFalse(row['queued'] or row['host_candidate'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay('close', 'purge_rx', 'receive')
+
     def test_gauge_child_capabilities_and_lengths(self):
         replay = self.hal().replay_gauge_output
         for i in (3, 7, 11, 15, 19, 23):
@@ -1885,6 +2045,8 @@ class RegistrationTests(unittest.TestCase):
         for marker in (b'usbin_overcurrent_latched', b'vbus_efuse_readback', b'usb_in_trip_status',
                        b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
                        b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
+                       b'usb_in_ocp_latched', b'usbin_rsense_microohms', b'vbus_trip_gpio_status',
+                       b'usbin_ocp_readback', b'ibus_sense_resistor_uohm', b'vbus_ocp_asserted',
                        b'ibus_gain_calibration_ppm', b'usbin_shunt_resistor_uohm', b'vbus_trip_readback',
                        b'usb_in_ocp_readback', b'vbus_efuse_fault_status', b'ibus_rsense_microohms',
                        b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm'):

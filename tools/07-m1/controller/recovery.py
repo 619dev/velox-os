@@ -187,6 +187,10 @@ def stage_kernel(kernel, dest):
                      'device_add_groups': (0x160dc78, 0x8a6ecc),
                      'device_remove_groups': (0x160def4, 0x8a6eec),
                      'netlink_broadcast': (0x15fc6e0, 0xd9ee1c),
+                     'skb_queue_purge': (0x16001a8, 0xcef6a8),
+                     'skb_free_datagram': (0x160010c, 0xcf6468),
+                     'sysfs_create_groups': (0x161b910, 0x44f3c0),
+                     'sk_free': (0x15ffe9c, 0xce49c0),
                      'skb_queue_tail': (0x16001b4, 0xcef820),
                      'skb_recv_datagram': (0x16001cc, 0xcf6394),
                      'device_add': (0x160dc6c, 0x8a7418),
@@ -212,6 +216,21 @@ def stage_kernel(kernel, dest):
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Netlink destructor installation, final reference and deferred dispatch.
+        (0xd9f8bc, 0xd9f8cc, 'b0d24bc16df1cb3704afab092eb1a0adf0b7f39b1856f9ef9b823e44302d3d04'),
+        (0xda4518, 0xda4528, '22c6375a541fad7490c0dff3f9420f1ba65c2d6ed918780c418d4d63243b976d'),
+        (0xd9fe98, 0xd9feb4, '71024223703125ff87a300a4d780926fc83fe31f28639b3ba544febfe2105767'),
+        (0xda0538, 0xda0554, '057c902718c01333a57d4d5e3f16ea2dcadcee85b969872f8498a7782ba877f0'),
+        (0xda3610, 0xda3680, 'cad2eae2ee2c08b2aa68f9220e5ee525c5ee19aa0ea3f7cdab392aeb419e4008'),
+        (0xce49c0, 0xce4a38, '6adb6b5fe148903a8c436892e8817cabd494858b5725f6b20952d2ca60ae564e'),
+        (0xce4a38, 0xce4b78, '2fa2c529907d133fc9951ce854b900a2fc71ea6aecd26a43629a204d57fb4df6'),
+        (0xce4768, 0xce47b0, '2e26062b6382bcdf48cad03ebd07a05e7637f54286158ea6a8d61dd4dc05f251'),
+        # Receive queue purge, separate queue and attribute recreation rollback.
+        (0xda1500, 0xda1524, 'b68c9f0b4828baa7ec58c5dfb37f4e7e64508512637cbe0f81d99948dd068ef0'),
+        (0xda19e8, 0xda19fc, 'aea4129422f20b3306b47cc4b7f37c50341f127f5b6d3282ea2b17d83d5971df'),
+        (0xda33ec, 0xda3410, 'e4c96cb3754cb1f3b2f04283c4444f11fa03a6f9812567b89d9434aaaab8a852'),
+        (0x44f3c0, 0x44f458, '4e16f896b9bfcad726efb86cc5200dc2e473017b4dcef2fc731c5c07b02ecb9b'),
+        (0x44f5f4, 0x44f640, 'e53aea816d3e306b6ac022f84cb2b1e8da960d78c52610501686a2f203390f57'),
         # Netlink enqueue and notification, separate from receive.
         (0xd9f1d0, 0xd9f240, 'a512c238978705b64d977237d3c3ca8c2f63f650aa454f943c1a8659f7eafc70'),
         (0xda32ac, 0xda3334, 'dbdb27e9640a27059e47b1eef2ca7bf2e22d726e368813437e7e7b90b2e23f13'),
