@@ -472,6 +472,54 @@ def check_gauge_dispatch(driver, code):
                    '4b7a4:', 'LDST64_ABS_LO12_NC .bss+0x3a30 ')
     check_sequence(function_body(code, 'oplus_chg_dual_chan_track_work'),
                    'sub x24, x19, #0x318 ', '4d4ac:', 'mov x0, x24', 'bl 4ba08 ')
+    callbacks = pointer_table(command('readelf', '-Wr', str(driver)))
+    require([callbacks.get(('.data', off)) for off in (0x37a0, 0x37a8)] ==
+            [('.text', 0x4bca0), ('.text', 0x4c4ec)], 'dual channel driver slots')
+    check_sequence(function_body(code, 'oplus_dual_chan_init'),
+                   'ADD_ABS_LO12_NC .data+0x37a0 ', 'CALL26 __platform_driver_register')
+    exit_body = function_body(code, 'oplus_dual_chan_exit')
+    check_sequence(exit_body, 'ADD_ABS_LO12_NC .data+0x37a0 ',
+                   'CALL26 platform_driver_unregister', 'ret')
+    require(exit_body.count('CALL26') == 1 and 'blr ' not in exit_body, 'dual channel exit calls')
+    # Only the directly relocated accesses are covered. Computed aliases remain open.
+    stores = re.findall(r'^\s*([0-9a-f]+):[^\n]*\bstr\s+[^\n]+\n[^\n]*'
+                        r'LDST64_ABS_LO12_NC\s+\.bss\+0x3a30$', code, re.M)
+    require(stores == ['4c2e8'], 'dual channel global stores')
+    # The topic is registered asynchronously. Its managed release is separate
+    # from the two subscriptions and from users of the global owner.
+    check_sequence(function_body(code, 'oplus_dual_chan_probe'),
+                   'CALL26 devm_kmalloc', '4c180:', 'str x22, [x20, #248]!',
+                   'ADD_ABS_LO12_NC .text+0x4c528 ', 'ADD_ABS_LO12_NC .text+0x4d5cc ',
+                   'CALL26 oplus_mms_wait_topic', 'ADD_ABS_LO12_NC .text+0x4d6a0 ',
+                   'CALL26 oplus_mms_wait_topic', 'mov x2, x20', 'system_wq',
+                   '4c2ec:', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_dual_chan_init_work'),
+                   'ldr x0, [x21, #-248]!', 'stp xzr, x21, [sp, #8]',
+                   'CALL26 devm_oplus_mms_register', 'str x0, [x21, #48]')
+    for topic, target, offset in (('common', '4e480', 56), ('vooc', '4e50c', 64)):
+        check_sequence(function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic'),
+                       f'ADD_ABS_LO12_NC .text+0x{target} ', 'CALL26 oplus_mms_subscribe',
+                       f'str x0, [x19, #{offset}]')
+    require([callbacks.get(('.data', 0x46e0 + 7*24 + off)) for off in (0, 8, 16)] ==
+            [('.text', pc) for pc in (0x71064, 0x71384, 0x715bc)], 'quiet state callbacks')
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_sm'),
+                   'ldr w8, [x19, #6208]', 'ldr w9, [x19, #6216]', 'cmp w8, #0xb ',
+                   'ADD_ABS_LO12_NC oplus_chg_wls_rx_state_handler ', 'ldr x8, [x8, #8]',
+                   'ldr w9, [x19, #6212]', 'ldr x8, [x8, #16]', 'blr x8',
+                   'ldr x8, [x9, x8]', 'CALL26 __msecs_to_jiffies', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_handle_state_quiet'),
+                   'mov w9, #0x1920 ', 'ldrb w1, [x20, #291]', 'ldrb w8, [x20, #290]',
+                   'ldrb w8, [x20, #292]', 'bl 776d4 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_standard_msg_handler'),
+                   'mov w10, #0x1920 ', 'cmp w8, #0xf5 ', 'cmp w8, #0xa5 ',
+                   'strb wzr, [x23, #290]', 'strb w8, [x23, #292]',
+                   'cmp w8, #0xfe ', 'cmp w8, #0xae ', 'cmp w8, #0x3d ',
+                   'strb w9, [x23, #292]', 'cset w8, ', 'strb w8, [x23, #290]',
+                   'cmp w8, #0xf6 ', '74790 ', 'cmp w8, #0xa6 ',
+                   'strb w8, [x23, #290]', 'strb w8, [x23, #292]')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_update_quiet_mode'),
+                   'CALL26 oplus_mms_get_drvdata', 'ldr w8, [x8, #6464]', 'cmp w8, #0x7 ',
+                   'cset w8, eq', 'str w8, [x19]')
     # Check the local remove body only. Device-managed actions may run later.
     remove = function_body(code, 'oplus_dual_chan_remove')
     check_sequence(remove, 'ldr x1, [x0, #168]', 'CALL26 devm_kfree',
@@ -501,6 +549,17 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_chg_wls_boot_quiet_clear_work'),
                    'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, wzr', 'CALL26 vote',
                    '87610:', 'ldp x29, x30', '87614:', 'autiasp', '87618:', 'ret')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x814f8 ', 'CALL26 create_votable',
+                   'str x0, [x19, #6384]', 'ADD_ABS_LO12_NC .text+0x81ba4 ',
+                   'str x8, [x19, #280]')
+    check_sequence(function_body(code, 'oplus_chg_wls_quiet_mode_vote_callback'),
+                   '81520:', 'strb w9, [x8, #2627]', '81540:', 'mov w11, #0x19 ',
+                   '81548:', '81570 ', '81558:', 'mov w0, wzr', '81570:',
+                   'ldrb w10, [x8, #2626]', 'ldrb w8, [x8, #2628]',
+                   'add x0, x1, #0x100 ', 'CALL26 cancel_delayed_work',
+                   'add x2, x22, #0x100 ', 'CALL26 queue_delayed_work_on',
+                   '81638:', 'b 81558 ')
     check_sequence(function_body(code, 'oplus_chg_wls_reset_variables'),
                    '8cea8:', 'ldr x0, [x19, #6384]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x2a564 ',
                    'mov w2, wzr', 'CALL26 vote')

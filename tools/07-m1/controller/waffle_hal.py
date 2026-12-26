@@ -2790,6 +2790,189 @@ class WaffleHal:
                     release_allowed=False)
 
     @staticmethod
+    def replay_slot_callback(index, replacement, *, length=64, allocation=True):
+        """Inject a setter during one destructor. Model only ordinary indices."""
+        if (any(type(i) is not int or not 0 <= i < 64 for i in (index, replacement))
+                or type(length) is not int or not index < length <= 64 or type(allocation) is not bool):
+            raise ValueError('invalid slot context')
+        grow = replacement >= length
+        failed = grow and not allocation
+        # The caller reloads the current table before clearing the original slot.
+        return dict(status=2 if failed else 0, replaced_table=grow and not failed,
+                    cleared=index, retained=None if failed or index == replacement else replacement,
+                    startup_write_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_receiver_restart(cls, copies, *, registered_again=False):
+        """Two independent receive attempts. Startup publication alone cannot retry a copy."""
+        if (type(copies) is not tuple or len(copies) != 2 or type(registered_again) is not bool
+                or any(type(rc) is not int or not -(2**31) <= rc < 2**31 for rc in copies)):
+            raise ValueError('invalid receive attempts')
+        first = cls.replay_glink_receiver(copy_status=copies[0], context_present=True, callback_present=True)
+        blocked = first['error_path'] and not registered_again
+        delivered = False
+        if not blocked:
+            second = cls.replay_glink_receiver(copy_status=copies[1], context_present=True, callback_present=True)
+            delivered = second['callback']
+        return dict(start_flag=1, first_callback=first['callback'], second_attempt=not blocked,
+                    second_callback=delivered, trap_return_verified=False,
+                    redelivery_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_rx_feedback(current, transition, target, *, cached, valid, command, response, payload):
+        """One RX dispatch comparison and an independent standard reply observation."""
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (current, transition, target))
+                or any(type(v) is not int or not 0 <= v <= 255 for v in (command, response, payload))
+                or type(cached) is not bool or type(valid) is not bool):
+            raise ValueError('invalid RX observation')
+        action = 'handle' if current == target else 'exit' if current == transition else 'enter'
+        index = transition if action == 'enter' else current
+        if index > 11:
+            action = 'invalid'
+        updated = (command, response) in ((0xa5, 0xf5), (0xa6, 0xf6), (0xae, 0xfe))
+        if updated:
+            cached = response == 0xf6 or (response == 0xfe and payload < 61)
+        return dict(action=action, mms_quiet=current == 7, cached=cached, updated=updated,
+                    valid=valid or updated, hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_group_retirement(word):
+        """Trace the object callback and subsequent stores on the observed retirement branch."""
+        if type(word) is not int or not 0 <= word < 2**32:
+            raise ValueError('invalid group word')
+        group = word & 127
+        steps = ('table_callback', 'clear_table', 'clear_secondary')
+        if group:
+            steps += ('clear_group_low', 'clear_group_high')
+        return dict(group=group, steps=steps, reader_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_equal_cleanup(cls, handle, *, marked, pid, mapped, **lookup):
+        """Assume an available reaper and no priority record. Inject PID/handle resolution."""
+        if (type(marked) is not bool or type(pid) is not int or not 0 <= pid < 2**31
+                or mapped is not None and (type(mapped) is not int or not -1 <= mapped < 2**31)):
+            raise ValueError('invalid cleanup route')
+        row = cls.replay_cleanup_target(handle, **lookup)
+        enqueue = row['equality_hook'] and not marked
+        record = cls.replay_retirement_notice((pid,) if enqueue else (), priority_pending=False, waiter=True)
+        route = None
+        if enqueue:
+            route = {None: 'lookup_error', -1: 'abort', 3: 'special'}.get(mapped, 'dispatch')
+        return dict(row, notice=record['notice'], route=route, endpoint_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_batch(cold, live, *, workers, exits, snapshot):
+        """One generation of path-matched records after successful synthetic adds.
+
+        Reassemble by source index, not child completion order. Require an independent
+        snapshot covering cold events before accepting any newer live events.
+        """
+        if (any(type(t) is not tuple for t in (cold, live, exits))
+                or type(workers) is not int or not 0 <= workers < 2**32
+                or type(snapshot) is not int or not 0 <= snapshot < 2**63):
+            raise ValueError('invalid coldboot batch')
+        count = workers or 4
+        finished = set()
+        order = []
+        failed = False
+        for item in exits:
+            if (type(item) is not tuple or len(item) != 2 or any(type(x) is not int for x in item)
+                    or not 0 <= item[0] < count or item[0] in finished):
+                raise ValueError('unknown or duplicate child')
+            worker, status = item
+            finished.add(worker)
+            failed |= status != 0
+            order.extend(range(worker, len(cold), count))
+        failed |= len(finished) != count
+        records = {}
+        duplicates = 0
+        for i, item in enumerate(cold + live):
+            if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not int
+                    or not 0 < item[0] < 2**63 or type(item[1]) is not bytes):
+                raise ValueError('invalid event')
+            seq, payload = item
+            failed |= i < len(cold) and seq > snapshot
+            if seq in records:
+                duplicates += 1
+                failed |= records[seq] != payload
+            records[seq] = payload
+        accepted = () if failed else tuple(k for k in sorted(records) if k > snapshot)
+        return dict(worker_indices=tuple(order), duplicates=duplicates, accepted=accepted,
+                    resync=failed, device_dedup_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wait_buckets(events):
+        """Trap 32/17 lookup after the caller's owner check, with no task priorities.
+
+        Only the selected bucket is shared. A wake requires an exact lock address.
+        Record a single waiter per key to avoid assuming an ordering policy.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid wait trace')
+        buckets = {}
+        wakes = []
+        for event in events:
+            if type(event) is not tuple or len(event) != 3:
+                raise ValueError('invalid wait event')
+            kind, address, context = event
+            if (any(type(n) is not int or not 0 <= n < 2**32 for n in (address, context))
+                    or not address or address & 7):
+                raise ValueError('invalid wait key')
+            index = ((address >> 3) & 255) ^ ((context >> 8) & 127)
+            chain = buckets.setdefault(index, set())
+            if kind == 'wait' and address not in chain:
+                chain.add(address)
+            elif kind == 'wake':
+                wakes.append(address in chain)
+                chain.discard(address)
+            else:
+                raise ValueError('invalid wait operation')
+        return dict(wakes=tuple(wakes), pending=sum(map(len, buckets.values())),
+                    startup_write_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_quiet_update(*, result, active, mode, current, flags):
+        """Injected quiet election callback, independent of the boot voter's return."""
+        if (type(result) is not int or not -(2**31) <= result < 2**31
+                or any(type(x) is not int or not 0 <= x <= 255 for x in (active, mode, current, flags))):
+            raise ValueError('invalid quiet state')
+        requested = int(result != 0)
+        schedule = (active == 1 and mode not in (0, 3, 4)
+                    and (requested != current or not flags & 1))
+        return dict(requested=requested, cancel_rx=schedule, queue_rx=schedule, boot_retry=False,
+                    queue_success_verified=False, hardware_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_glink_receiver(cls, *, copy_status, context_present, callback_present):
+        """One b17 receive attempt. A new invocation after failure is not implicit."""
+        if type(context_present) is not bool or type(callback_present) is not bool:
+            raise ValueError('invalid receiver context')
+        record = cls.replay_state1_delivery(owner=True, closing=False, copies=(copy_status,))
+        error = not record['copied'] or not context_present
+        return dict(record, error_path=error, callback=not error and callback_present,
+                    teardown_entered=not error, retry_verified=False)
+
+    @classmethod
+    def replay_cleanup_target(cls, handle, *, total, alternate_count, stored_handle,
+                              linked, permitted, state, primary, counts, auxiliary):
+        """One matched operation 4. Inject the +56 link and caller permission checks."""
+        lookup = cls.replay_cleanup4(handle, total=total, alternate_count=alternate_count,
+                                     stored_handle=stored_handle)
+        if (any(type(b) is not bool for b in (linked, permitted, primary, auxiliary))
+                or type(state) is not int or not 0 <= state < 2**32
+                or type(counts) is not tuple or len(counts) != 2
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in counts)):
+            raise ValueError('invalid cleanup state')
+        entered = lookup['record_offset'] is not None and linked and permitted
+        special = state in (4, 5)
+        if entered and not special:
+            # The two atomic decrements are separate. This is a stable snapshot.
+            counts = ((counts[0] - 1) & 0xffffffff, (counts[1] - int(auxiliary)) & 0xffffffff)
+        return dict(lookup, status=0 if entered else 12, counts=counts,
+                    clear_primary=entered and primary, special=entered and special,
+                    equality_hook=entered and not special and counts[0] == counts[1])
+
+    @staticmethod
     def replay_spmi_contention(*, flag, waiters, attempts):
         """One contending thread, after incrementing the high word at lock +4.
 
@@ -2831,7 +3014,11 @@ class WaffleHal:
 
     @staticmethod
     def replay_state1_delivery(*, owner, closing, copies):
-        """One type 3 record. Model service method 262 with a non-null destination."""
+        """One type 3 record, with externally supplied method 262 invocations.
+
+        Another service call is possible in the model. The observed b17
+        receiver itself takes the error path on its first failed copy.
+        """
         if (type(owner) is not bool or type(closing) is not bool or type(copies) is not tuple
                 or any(type(rc) is not int or not -(2**31) <= rc < 2**31 for rc in copies)):
             raise ValueError('invalid endpoint delivery')
@@ -2845,6 +3032,25 @@ class WaffleHal:
                 copied = True
         return dict(queued=queued, copied=copied, recycled=not queued, endpoint_pointer=None,
                     consumer_ack_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_proxy_table(cls, handle, *, published, retired, slots):
+        """Host guard around the 1024-byte table published at object +160.
+
+        The d570 path narrows a nonnegative handle. Bounds and retirement are
+        checked independently by the host before using a synthetic snapshot.
+        """
+        if (type(handle) is not int or not 0 <= handle < 2**31
+                or type(published) is not bool or type(retired) is not bool
+                or type(slots) is not tuple or (retired and not published)):
+            raise ValueError('invalid proxy table')
+        index = handle & 0xffff
+        available = published and not retired and index < 256
+        if not available and slots:
+            raise ValueError('unavailable proxy slot')
+        result = cls.replay_object_close81(handle, slots=slots) if available else None
+        return dict(index=index, close=result, available=available, publication_verified=False,
+                    release_allowed=False)
 
     @classmethod
     def replay_object_close81(cls, handle, *, slots):
@@ -2889,9 +3095,41 @@ class WaffleHal:
         cached = None
         removed = False
         stranded = None
+        exit_started = resources_released = global_cleared = False
+        subscribers = set()
+        readers = readers_at_remove = 0
+        topic = False
         for event in events:
+            if event == 'register_topic' and not topic and not removed:
+                topic = True
+                continue
+            if event in ('subscribe_common', 'subscribe_vooc') and not removed:
+                name = event[10:]
+                if name in subscribers:
+                    raise ValueError('duplicate subscriber')
+                subscribers.add(name)
+                continue
+            if event in ('drain_common', 'drain_vooc') and event[6:] in subscribers:
+                subscribers.remove(event[6:])
+                continue
+            if event == 'reader_enter' and not removed and not global_cleared:
+                readers += 1
+                continue
+            if event == 'reader_leave' and readers:
+                readers -= 1
+                continue
+            if event == 'unregister' and not exit_started and not removed:
+                exit_started = True
+                continue
+            if event == 'devres' and removed and not resources_released:
+                resources_released = True
+                continue
+            if event == 'external_clear' and not global_cleared:
+                global_cleared = True
+                continue
             if event == 'remove' and not removed:
                 removed = True
+                readers_at_remove = readers
                 stranded, cached = cached, None
                 continue
             if type(event) is not tuple or len(event) != 2 or type(event[1]) is not int:
@@ -2899,7 +3137,7 @@ class WaffleHal:
             op, token = event
             if removed and op != 'put':
                 raise ValueError('owner retired')
-            if op == 'miss_get' and cached is None and token not in seen:
+            if op == 'miss_get' and not global_cleared and cached is None and token not in seen:
                 seen.add(token)
                 live.add(token)
                 unpublished.add(token)
@@ -2915,6 +3153,10 @@ class WaffleHal:
                 raise ValueError('invalid gauge ownership')
         return dict(cached=cached, outstanding=tuple(sorted(live)), removed=removed,
                     stranded=stranded if stranded in live else None, pending=tuple(sorted(unpublished)),
+                    topic_registered=topic and not resources_released, subscribers=tuple(sorted(subscribers)),
+                    readers=readers, readers_at_remove=readers_at_remove,
+                    exit_started=exit_started, resources_released=resources_released,
+                    global_exposed=removed and not global_cleared, global_clear_verified=False,
                     indirect_put_verified=False, release_allowed=False)
 
     @staticmethod
@@ -3302,6 +3544,55 @@ class WaffleHal:
                 or len(limits) != 2):
             raise ValueError('invalid method 61 snapshots')
         return tuple((method, cls._qdi_route(handle, limit)) for method, limit in zip((44, 83), limits))
+
+    @staticmethod
+    def replay_usb_scan(site, target, events):
+        """Replay exact DEVPATH or DEVNAME matching on previously authenticated events.
+
+        A poll may supply the first match, but a match does not repair a short
+        write. Host generations remain independent of the callback's match bit.
+        """
+        sites = {0xd9b24: (0xda9e0, b'DEVPATH=', 0xd9bb0),
+                 0xda634: (0xdaf88, b'DEVNAME=', 0xda6a8)}
+        if (type(site) is not int or site not in sites or type(events) is not tuple
+                or type(target) is not bytes or not target or b'\0' in target):
+            raise ValueError('invalid scan')
+        callback, prefix, poll_site = sites[site]
+        epoch = stale = 0
+        matched = polling = failed = retry_required = False
+        for event in events:
+            if event == 'rescan':
+                epoch += 1
+                matched = polling = failed = False
+                continue
+            if type(event) is not tuple or len(event) != 3 or type(event[1]) is not int:
+                raise ValueError('invalid scan event')
+            kind, generation, value = event
+            if generation != epoch:
+                stale += 1
+                continue
+            if matched:
+                raise ValueError('callback stopped')
+            if kind == 'poll' and not polling and value is None:
+                polling = True
+            elif kind == 'write' and not polling and type(value) is int and -4095 <= value <= 4:
+                if value != 4:
+                    failed = retry_required = True
+                elif not failed:
+                    retry_required = False
+            elif kind == 'packet' and type(value) is bytes:
+                if len(value) >= 8192 or not value.endswith(b'\0'):
+                    failed = True
+                    continue
+                fields = [f[len(prefix):] for f in value.split(b'\0') if f.startswith(prefix)]
+                if len(fields) > 1:
+                    failed = True
+                matched = fields == [target]
+            else:
+                raise ValueError('invalid scan order')
+        return dict(callback=callback, poll_site=poll_site if polling else None, epoch=epoch,
+                    matched=matched, stale=stale, needs_rescan=failed or retry_required or not matched,
+                    sequence_verified=False, release_allowed=False)
 
     @staticmethod
     def replay_usb_stream(events):

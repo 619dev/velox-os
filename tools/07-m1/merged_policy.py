@@ -698,9 +698,67 @@ def inline_tables(data):
             'uevent sequence and overflow strings')
     require(data.startswith(b'uevent\0', 0x25a79) and data.startswith(b'add\n\0', 0x227c3),
             'coldboot synthetic add')
+    require(data.startswith(b'/sys/devices\0', 0x23313) and data.startswith(b'DEVNAME=\0', 0x276ae),
+            'coldboot root and device name')
+    for table, target in ((0x2b0db0, 0xda938), (0x2b0e40, 0xdab04), (0x2b0e88, 0xdaf88),
+                          (0x2b17a8, 0x136060), (0x2b18b8, 0x136178), (0x2b1970, 0x136c5c)):
+        require(table + 48 in slots and struct.unpack_from('<Q', data, table + 48)[0] == target,
+                'init scan callback')
+    require({0x2b19c8, 0x2b19d0} <= slots and
+            struct.unpack_from('<QQ', data, 0x2b19c8) == (0x13712c, 0x137304),
+            'coldboot start and join callbacks')
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Coldboot vector, worker stride, child dispatch and parent status checks.
+        (0x1369fc, 0x136a6c, '7ba3d24ad4de6d455c2a90ea458a43b062a0860702a953f43dcf7f6ae649590e'),
+        (0x136e84, 0x136f94, '71b2b271c67d5c587d9dbb4c2f71e9d8f38ac0ab54b6863378a42ba62c6538d0'),
+        (0x13712c, 0x1371c0, 'ea7e829271a180b5da8bb70984acd41245b13c482096b9dfcf4fd3a2ed517eef'),
+        (0x1372cc, 0x137304, '443c9635bb803ae023ccc54b9ee6cffcaf01252005727c0c1ec42e36ed208d23'),
+        (0x137364, 0x1373b0, '18b045a2f39be30dc68ce118e6b60d529109b192108fc449830c7041ab1c8b7c'),
+        (0x13740c, 0x137478, '4c2553440645d84dea4c465e3a6e63ddeba5ef1cb62ab430e553a7cbb54eeda6'),
+        (0x1374c4, 0x137510, '42356c0ee1fae281e24acec5d8e8be310175a947a6246ed73d964d887ada7055'),
+        (0x137b60, 0x137b90, '611e87adf68248efb6d7a1e7b8a805d590fb31c6e9121ca5e8b13eae3ec37e12'),
+        (0x137c00, 0x137c48, '538426a924b7edcfb89475382cded15a8529f3573c12c0cffb14cfadf0f659bf'),
+        # An unmatched scan can fall through to a poll using the same callback.
+        (0xd97c4, 0xd97fc, '323d92e7a4908dce76ea24a39e0ceb072fb99ad09451f3946ff9ac21452017a6'),
+        (0xd9af8, 0xd9b28, '97aee96446dfe46c62dab334a5265bff9af6a76e2dd45c8088433e31ebeed3cc'),
+        (0xd9b68, 0xd9bb4, 'a25e711dc9ce62beb25399b040976a52f6b1d9d4a7f5500edb5ca8f5e70170e1'),
+        (0xda204, 0xda244, '06bd6b2b7b9375062b85e06d3501fce6cac4ed73e57f1322ce10e8d30c29ca9c'),
+        (0xda660, 0xda6ac, 'f9284e311bd0728cfd4179afef7719944e86bbf09f5ddd3ab2e7e52026897346'),
+        (0xda6e4, 0xda6f0, '282ae8bcc6bfc4773a039f77a90c8475e839a050f67ae252bc8b895418e68dc8'),
+        (0x133c80, 0x133cc0, '783aec73d8e360b901905e94f291bb1d4b22840eb507b28cae573de87c62979c'),
+        # Live listener, path prefix candidates and sequence-keyed insertion.
+        (0x135480, 0x1354a8, 'cef7b4307081338b73ee34a9fd008b4dbcee32d05503f886ba606bdfe4611f79'),
+        (0x136060, 0x1360b4, '907e19fc8e6732f9c64ea46d0de8c7129350c4a2aac820904d6f45939f5cfa75'),
+        (0x137630, 0x137658, 'f6659da23c2bc55b5fe70cd0d62f2d6b0a5afedac5615f5b10204ada49e54549'),
+        (0x137750, 0x137828, 'e40405bead4e9113c0ecc5c122a63bcc57be9afe2d8e01a34a9205a74e1aeed6'),
+        (0x137ab4, 0x137ac0, '28d3341b627392d660b274e529626eb6f48b44fa72c99b045860a56b6d19405e'),
+        (0x137b7c, 0x137b90, 'e18ae2abb1317c97da76006ff4c19d08d97c54d814a22f078142e4d8fa794a8a'),
+        (0x137c1c, 0x137c48, '309a1d161e7bed2e09f5942087340f98125acb8ce5385f0127c8017fba50392d'),
+        (0x138a0c, 0x138a48, '0a9c46d9b510deea25b31b32c9b5852dc532b2e8f6fbb5c4ae29276fd50357ff'),
+        (0x138b70, 0x138b84, '623b77c8a25491fec4347108de77cc74f6c0e654bb96d6f1122939a9a1e0eb87'),
+        # Full walks and targeted callbacks, including sequence copies on vector growth.
+        (0xd9764, 0xd979c, 'c4d6dd7608cdea4dd2f3e4492db6f2ee85b4031edf47d78deeef1027233dee5f'),
+        (0xda1a8, 0xda1dc, 'e2195bf851957546af50b2a3ec673c37ee94b5bd2311f16ae07ef518bba1f0f8'),
+        (0x134a50, 0x134a74, 'a575baef62976bd0ca3f40c5b1c3bf961f1c5fc57470149240e3f58d4e4f5552'),
+        (0x136414, 0x136430, 'ceab32d865b7e0376d8d9f08311690d5d6f2a2e1bbf0f692a9e1d975dd211400'),
+        (0x133b28, 0x133bc4, 'b17d83048fbbcdfb2cf2a844528f9de1b3c565ccc97d6359f3370ae49914fb17'),
+        (0xda938, 0xda978, 'cedbb84f3c5588b8677b9da0a297ec13e0977c6ae58bf1feb7b7f501f6a15edf'),
+        (0xdab04, 0xdab80, '40feea5df7e80836262be74e168882374b8d65b93f027587a377bcd4c0b79f1d'),
+        (0x136178, 0x13619c, '8f624372a010491eb53297f0d97d49661eb45081291ab4838debf44110082e8d'),
+        (0x136c5c, 0x136c90, 'a426ea43b86745b6a9fbfa78ce06137a1276609122e344f51e8eb63ddfb534a5'),
+        (0x136cfc, 0x136d1c, 'bf49b1225b439ab827b1e904e0505b8eccaa604e371e99e0823a2f2223f99a2d'),
+        (0x136e04, 0x136e28, '373fa0280843760c6b1ec2f97e7c0c5c391a65e9d547b0b08796dcfd1da7c226'),
+        (0x136e60, 0x136e78, '85e2b55b57f1ee9f15542c48c731595b8a6d43cdadaf06ca4fabacce783a4f54'),
+        (0xddc04, 0xddc34, 'c28315278fa4e1b859546a78eb83eb8895d2387201f416e2df4271f7c5fffd04'),
+        (0xddde0, 0xdddf0, 'b2974788b0d83b04e7d07454e54fa8282e0049d0ff391bf4325f15b259cf33f6'),
+        (0xda604, 0xda638, '07e83935ba9493dc6c4e2728fa2e7ad7f687010af35e8cb25826d295b7d8be73'),
+        (0xdaf88, 0xdb080, '497cd25f582783305a1cbd6a769739a385316590a00892055cca062cf6fa5fec'),
+        (0x1335c0, 0x13361c, 'b13c781521ac4fd2416973d11637cc59c2893720f5f82c698dfa60bd551fcd9a'),
+        (0x133710, 0x133728, '779a4f6e75e4c25eb148b8d7450895d85a6c264d56b92351de4d641f5e766e00'),
+        (0x133780, 0x133788, 'ba646f42617b02a2a685de37aa9f1a8ae4608f63a102faa3349763719463e82f'),
+        (0x133800, 0x13380c, 'e6cf3e4221364eed8faa3f384d43ce78d3a5a26f012fe0aff11477bdccc85e72'),
         # Path match, nested dispatch, stop propagation and post-write receive loop.
         (0xdaa10, 0xdaab4, '41a3e8522023478df848a5207cf62cc7596466d3b331ed878610a9e356aef0ce'),
         (0x132304, 0x13233c, '090e5f52efaf4087a474c08927e3d60367b77eedcdfed5627e36d94adddffaa6'),

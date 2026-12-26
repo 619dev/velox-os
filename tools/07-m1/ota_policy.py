@@ -665,6 +665,46 @@ def remote_current(image):
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
             (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
             (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Per-thread slots, trap 39 routing, group retirement and PID lookup.
+            (17, 0xe9a0, 0xea60, '3b4eb7643ced8a6549e286ad0c93a1a60eb53ff27fd498917ef5b8cb13121a04'),
+            (17, 0xef64, 0xefec, '6fc28d24fb9f4e17ed8d11170fae96cb84cbeab5a6acb18327a86d3ca00c901a'),
+            (17, 0xf068, 0xf0a0, 'e5a94986c23f162e8a446a5188412f0d8496eb5aab8549da621d46a8ff82d979'),
+            (17, 0x25e78, 0x25ec0, '73ce841b046b871546fd9d5d7a653fc861ecd05db107aa364194b9e9b1905b73'),
+            (17, 0x18753c, 0x187578, 'c44650d53e1bbf7d6848591169ce5a6ad662390f9ff9c5d8f72a026c002f13c2'),
+            (17, 0x8c80, 0x8ce0, '61130ecb10b881c7009b9f3f65215b62292a74e7029e76096c3e884ae522a430'),
+            (4, 0x45ec, 0x4688, 'c9ad7bbba3d904bcead61cb6ec81002e68d1b21cc04db79534f55a26684cd378'),
+            (4, 0x5a30, 0x5b28, 'd7884045bb62ee8ce5b83a4e52a85ee9320f5685c057d3af27b63a2f5d1b0515'),
+            (9, 0x30ee0, 0x30f24, '6f9a9189d094848db7ccf8e56c4be3da3f3913829ae3362ada36f581156d5b72'),
+            (9, 0x31004, 0x310c0, '67dbcd039c498bb4a48f0c75a18b9811461620db901913e79b8d6bf3941cff1a'),
+            (9, 0x28330, 0x283b4, '17f83b96e87ef90029e07aff5acc492701f4b19ef9e64b4aefe32d1c4a3c0f3d'),
+            (9, 0x28444, 0x28528, 'e7651bee3943ba4860ac8eb3e18fcfb9c1912046b2b4deaae10a6ed6d3541bca'),
+            (3, 0x105c, 0x113c, '8039b9d2e33c566794ed9233d50b9e5caba5acb6b33d6f82649088ceb31d1624'),
+            (3, 0x113c, 0x1204, '68fca0222aecd0e966a125ceafb13ebe82c1e28bc0a09248eb99f54bf060b390'),
+            (3, 0x1204, 0x127c, '9d2d70ee48fe954363282b07a299fc9ffc331b5289957007d67ef5e97dc1ead1'),
+            (3, 0x2f60, 0x2fe4, '9250e48b6794f0b1cb299b4f2e06c5ce80db0e3d5b0c3c90ec87daf811b8a0e9'),
+            (3, 0x4728, 0x4730, 'c11db0b158d5c6582304d6a89e8545c8e93127c65db17d7e657a1640adc265b4'),
+            (3, 0x47f0, 0x4810, '84b70774bba932aebb517be60e40130c401de671654f30b502a664a6170e24ff'),
+            # Wait buckets, callback slots, GLINK receiver, proxy publication and cleanup.
+            (17, 0x6970, 0x6a04, '1aeaaf06b10b7d52e31bb5ff9c6413dcb971ad3a7083d2db810ac8195c4252e6'),
+            (17, 0x8cac, 0x8cc0, 'ca437ccad2dbc9e3c066ba1bc5869d88a54b5f868568cccf5f14e63ecdbd4dd7'),
+            (17, 0x187438, 0x187484, '7b79be80c73cbc49cec2ccbff2d01343e333f52232aff8de17ff93c51de85f71'),
+            (17, 0x187504, 0x187548, '61ca47a3ba45fbaafc56e8e178cbc82719a49e7ed1afb62292ac223e4a5d2f0c'),
+            (17, 0x187580, 0x187614, '9bc745e84ba6fbe8a2e4daf4ae9ad215fcd275303ce9449a01440b5064ff1afc'),
+            (17, 0x187614, 0x187688, 'd66d98680b9503a076c8c8c67bc8a6f9497f9b09a90f37372d2367934890f465'),
+            (17, 0x1877e4, 0x187820, 'b7a6aa4f5d1af4c82fdd922f17bcce59c89012265e0d59cc0ad9385c0d67736b'),
+            (17, 0x18783c, 0x187890, '07fee1ab6f5cea4f0da266192ff350e84543976000b9ec9e5ef29df2af5c18e4'),
+            (17, 0x187964, 0x187978, '9853499279c4fa4256ca9f88c1c4e6afcb224e0e184523d3615d56b4860617e1'),
+            (4, 0x3120, 0x3164, '2055ccdc6c9068693718f043981a7a6a9f3249fbfdd08224bd4760dac9d00077'),
+            (4, 0x332c, 0x33a4, '9c37c11e95e3ac873f80f2903ac3df1d3378dcb01cfa5f15a4767dd1ab239acd'),
+            (4, 0x33b0, 0x3460, 'f5218b31eb55ccb2ebbc95c76cd21e9660210c35442e11b36fbcad6e46af452a'),
+            (9, 0x7da54, 0x7da70, '1d7aade9705dc01670b7e9d04bcdc43e7afcd31429f2b8742671af3618d4b15c'),
+            (9, 0x7dad8, 0x7db04, '12d1abf0b282d0a15a075e3f74f36002d3afb843c7e404fb1b99c0a759fa8242'),
+            (9, 0x7db04, 0x7db6c, 'b1b4266609057621069e738886d4ca035f5e231fd477e2993e57384ad6ad1d9b'),
+            (9, 0x936f4, 0x93700, 'c86897d99efb2cee0fbfa2307926a9b504f712296acf980742d941fe5f42296f'),
+            (3, 0x58e0, 0x595c, 'f9c68f0ba7b48ba9e4842beb4482ac359d28a127d6179e298657f08d33d96a24'),
+            (3, 0x595c, 0x59a4, 'bfad930680b88a636cdab1517226a117c3b60f21bcac57006f48ae8201a5bcc3'),
+            (3, 0x59a4, 0x5a0c, 'df4e36ed9d2850c12530bbcb212ceb84672f0e66cf5c69ada38ceee5ddae8868'),
+            (3, 0x5a0c, 0x5a7c, '8cf15d2a77d1a593591f1ca9a1147e36096300c037205dfb63970d9cfd93e7b8'),
             # Contended lock, endpoint event 3, method 81 and operation 4 lookup.
             (17, 0x6ab4, 0x6b00, 'cc162a7ac411920727ffc980c762e01ca0a20623803d77e7c33d7cb5d0044057'),
             (17, 0x6b74, 0x6b90, '9e76cccd4c9496f67506db812bbf54d0f27ea5a3c5cd0ce775b9af6a816b2d16'),
@@ -950,6 +990,10 @@ def remote_current(image):
     # Profile pointers can change independently of a thread's copied selector.
     require([struct.unpack_from('<I', retained[5], p + 28)[0] for p in range(0x9f18, 0xa0d8, 64)]
             == [0x7f, 0x7e, 0, 0, 0x60, 0, 0], 'thread profile masks')
+    require(segment.startswith(b'/dev/glink\0', 0x2b8135) and
+            segment.startswith(b'GLINK_QDI_GET_CB_INFO failed: %d\0', 0x2b828c) and
+            struct.unpack_from('<I', segment, 0x2b80fc + 2*4)[0] == 0x601877e4,
+            'GLINK receiver and state notification')
     require(struct.unpack_from('<I', retained[9], 0x2328c0 + 6*4)[0] == 0xf0104000 + 0x9365c,
             'endpoint event read dispatch 262')
     require(struct.unpack_from('<I', retained[9], 0x22c3c0 + (81-3)*4)[0] == 0xf0104000 + 0xd570,
@@ -1010,6 +1054,8 @@ def remote_current(image):
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+39*4)[0] == 0xfe004679,
+                'trap 39 tagged entry')
         require(struct.unpack_from('<I', retained[2], base+32*4)[0] == 0xfe002f91 and
                 struct.unpack_from('<I', retained[2], base+17*4)[0] == 0xfe0030bd,
                 'contended lock wait and wake')
