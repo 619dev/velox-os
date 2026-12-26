@@ -579,6 +579,33 @@ def check_gauge_dispatch(driver, code):
                    '4d3d4:', 'LDST32_ABS_LO12_NC .bss+0x3a3c ', '4d408:', 'cmp w8, #0x9 ',
                    'b.gt 4d368 ', 'add w8, w8, #0x1 ', '4d418:', '4d424:',
                    'LDST32_ABS_LO12_NC .bss+0x3a40 ', '4d43c:', '4d510:')
+    # Both error logs rejoin the initial topic reads, even on failed subscribe.
+    for topic, read, branch in (('common', '4d62c', '4d694'), ('vooc', '4d700', '4d7d8')):
+        subscriber = function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic')
+        check_sequence(subscriber, 'CALL26 oplus_mms_subscribe', 'b.ne ' + read + ' ',
+                       read + ':', 'CALL26 oplus_mms_get_item_data', 'CALL26 _printk',
+                       branch + ':', 'b ' + read + ' ')
+        require('CALL26 oplus_mms_unsubscribe' not in subscriber, 'review local rollback')
+    check_sequence(function_body(code, 'oplus_dual_chan_subscribe_vooc_topic'),
+                   '4d740:', 'cmp w9, #0x1 ', 'and w8, w8, #0xf ', 'cmp w8, #0x3 ',
+                   'add x2, x19, #0x180 ', '4d790:', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'ic_auto_debug_oplus_ic_func_rx_get_cep_val'),
+                   'mov w1, #0x6e ', 'ebd18:', 'blr x8', 'mov w1, #0x6e ',
+                   'CALL26 oplus_chg_ic_get_overwrite_data', 'ebd54:', 'blr x21',
+                   'ebd7c:', 'ldr w1, [x0, #24]', 'CALL26 oplus_chg_ic_debug_data_check',
+                   'tbz w0, #0, ebdb0 ', 'CALL26 oplus_chg_ic_get_item_data',
+                   'mov w0, wzr', 'str w8, [x19]', 'ebdd8:', 'b ebd34 ')
+    # These external send paths can arm the same work independently of a
+    # worker self-retry. The fourth queue argument is in ticks.
+    for suffix, sites in (('msg', ('72648', '726f8')), ('raw_data', ('7723c', '772d4')),
+                          ('data', ('78ddc',))):
+        sender = function_body(code, 'oplus_chg_wls_send_' + suffix)
+        for site in sites:
+            check_sequence(sender, site + ':', 'add x2, x19, #0x298 ', 'mov w3, #0xfa ',
+                           'CALL26 queue_delayed_work_on')
+    for pc in ('4da3c', '4daa0'):
+        check_sequence(function_body(code, 'oplus_dual_chan_set_buck_status'),
+                       'CALL26 oplus_chg_ic_debug_get_func', 'ldr x0, [x19, #72]', pc + ':', 'blr x8')
     worker = function_body(code, 'oplus_chg_wls_send_msg_work')
     check_sequence(worker, '8352c:', 'tbz w9, #0, 8358c ', 'CALL26 oplus_chg_wls_get_cep',
                    'tbnz w0, #31, 835b8 ', '8357c:', 'cmp w8, #0x3 ', 'b.le 835e0 ',

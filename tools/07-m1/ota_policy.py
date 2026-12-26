@@ -696,6 +696,17 @@ def remote_current(image):
             'trap 2 candidate dispatcher')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
+            # Observer publication, competing consumption and method 13 service records.
+            (3, 0x10624, 0x10750, 'd7aed3b14e3e2181bce0dcca9c6a56f71395d48df2ca29fb7bb8361931ab2336'),
+            (4, 0x5968, 0x59e4, '72ebc45c51489c1bb6cbcf475112dfd0c9f7b39127a92ba98c3198c66cb39c09'),
+            (9, 0x786b0, 0x7876c, 'adb3b2892738432b614f63cb08297973e6bdff39ccc9d4844a52b56715ed3310'),
+            (9, 0x78a40, 0x78be4, '47bd5372e390044d795cc11a17afa79d4b5156b047f890402b4e3696c0ba2e6a'),
+            (9, 0x78dd8, 0x78e50, '8deffc73693d0b8e0bf9438a6b30d5b2d9baa803a154da771539fc9f1f2605a2'),
+            (17, 0x260d0, 0x26110, '5f6c345c0373be75e16be4ea8a1434566fd25ff916d3e99a035b90824676aef1'),
+            # Query output initialization and the fault scheduler tails.
+            (9, 0x776e0, 0x77784, '8e64766dfd0f0f7d7df9c48e21db33e39496765fdb454467836695e2a610ea84'),
+            (3, 0x125c, 0x1288, 'd1a3ebc6f3461333e9adfb676f2675260005c585b78d74d4dff53bfa983a2a58'),
+            (4, 0x2b7c, 0x2be4, '16f205232a9fef5e3db124e3d95e8556068220241effc0edfc3806d15594543b'),
             # Startup zero ranges and separate pointer publication.
             (17, 0x0, 0x110, 'a8f85753f5d602cabf0eba47e432bdf59f3e92301b6d23cb7270d599ef3f124f'),
             (17, 0xf7d4, 0xf7e8, '29ae95f09212eee7f838af04b1682a94d37bf3d8a7ee670170bc36c9d05886f3'),

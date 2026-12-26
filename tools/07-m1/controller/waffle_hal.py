@@ -2802,6 +2802,186 @@ class WaffleHal:
                     sampled_seconds=seconds, elapsed=delta)
 
     @staticmethod
+    def replay_mms_snapshot(events):
+        """Local RCU section in notify_caller, then indirect calls via +160/+176."""
+        if type(events) is not tuple:
+            raise ValueError('invalid MMS notification')
+        detached = grace = False
+        reading = selected = running = 0
+        for step in events:
+            if step == 'select' and not detached:
+                reading += 1
+            elif step == 'unlock' and reading:
+                reading -= 1
+                selected += 1
+            elif step == 'call' and selected:
+                selected -= 1
+                running += 1
+            elif step == 'return' and running:
+                running -= 1
+            elif step == 'detach' and not detached:
+                detached = True
+            elif step == 'grace' and detached and not reading and not grace:
+                grace = True
+            else:
+                raise ValueError('invalid MMS reader transition')
+        return dict(grace=grace, selected=selected, running=running,
+                    callbacks_drained=grace and not (selected or running), release_allowed=False)
+
+    @classmethod
+    def replay_dual_rollback(cls, handles, *, online, mode, readers):
+        """One failed subscribe in a pair. RCU exit does not stop queued work."""
+        if (type(handles) is not tuple or len(handles) != 2 or type(online) is not bool
+                or type(mode) is not int or not 0 <= mode < 2**32 or type(readers) is not tuple):
+            raise ValueError('invalid dual rollback')
+        topics = ('common', 'vooc')
+        valid = [cls.replay_dual_subscription(t, h, ())['valid'] for t, h in zip(topics, handles)]
+        if sum(valid) != 1:
+            raise ValueError('expected a partial subscription')
+        idx = valid.index(True)
+        owner = cls.replay_dual_return(handles, topic=topics[idx], forwarded=handles[idx], events=())
+        snapshot = cls.replay_mms_snapshot(readers)
+        return dict(failed=topics[1-idx], rollback_slot=owner['handle_slot'],
+                    reader_drained=snapshot['callbacks_drained'], grace=snapshot['grace'],
+                    check_requested=online and (mode & 15) == 3,
+                    work_drained_verified=False, device_rollback_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_spmi_entry(cls, previous, *, cleared_until, lock_init):
+        """b17+f474 calls e920. The 16-byte lock ends before the startup flag."""
+        row = cls.replay_spmi_clear(previous, cleared_until=cleared_until)
+        if type(lock_init) is not bool or lock_init and cleared_until is not None and not row['complete']:
+            raise ValueError('incomplete startup clear')
+        lock, flag, gate, key = row['words']
+        return dict(row, words=(254 if lock_init else lock, flag, gate, key),
+                    flag_writer_verified=False, registration_verified=False)
+
+    @staticmethod
+    def replay_fault_observer(events):
+        """One global slot at fe0122c8. Model only the unpaired registration path."""
+        if type(events) is not tuple:
+            raise ValueError('invalid observer trace')
+        slot = None
+        busy, deliveries = [], []
+        for item in events:
+            if (type(item) is not tuple or len(item) != 2 or type(item[1]) is not int
+                    or not 0 < item[1] < 2**32):
+                raise ValueError('invalid observer event')
+            action, thread = item
+            if action == 'register':
+                if slot is None:
+                    slot = thread
+                else:
+                    busy.append(thread)
+            elif action in ('fault', 'notice'):
+                if slot is not None:
+                    if action == 'fault' and thread == slot:
+                        raise ValueError('parked observer cannot fault concurrently')
+                    deliveries.append((action, thread, slot))
+                    slot = None
+            else:
+                raise ValueError('unknown observer event')
+        return dict(slot=slot, busy=tuple(busy), deliveries=tuple(deliveries),
+                    continuation=0xfe0018c4 if slot is not None else None,
+                    receiver_resumed_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_method13(cls, handle, *, record, descriptor_words=(), flags=None, alternate_enabled=False):
+        """Model the candidate 786b0 handler after open. Inputs are aligned u32 fields."""
+        if (type(record) is not tuple or len(record) != 2 or type(descriptor_words) is not tuple
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in record + descriptor_words)
+                or flags is not None and (type(flags) is not int or not 0 <= flags < 2**32
+                                          or descriptor_words)):
+            raise ValueError('invalid method 13 registration')
+        # +78b04 reads byte 1 of each nonempty descriptor word. The other
+        # constructor copies its caller's +76 directly into the parent +44.
+        flags_from_list = flags is None
+        if flags_from_list:
+            flags = int(any(word & 0x100 for word in descriptor_words))
+        row = cls.replay_service_query(handle, 0, flag_write=flags, alternate_enabled=alternate_enabled)
+        return dict(row, outputs=(record[0], (record[1] << 2) & 0xffffffff, flags),
+                    registration_site=0x78b2c if flags_from_list else 0x78e08)
+
+    @classmethod
+    def replay_dual_return(cls, handles, *, topic, forwarded, events):
+        """A forwarded pointer must identify one live slot before simulating detach."""
+        if (type(handles) is not tuple or len(handles) != 2 or type(forwarded) is not int
+                or topic not in ('common', 'vooc') or type(events) is not tuple):
+            raise ValueError('invalid handle handoff')
+        slots = {name: cls.replay_dual_subscription(name, value, ())
+                 for name, value in zip(('common', 'vooc'), handles)}
+        slot = slots[topic]
+        matched = (slot['valid'] and handles.count(forwarded) == 1
+                   and handles[0 if topic == 'common' else 1] == forwarded)
+        if matched:
+            slot = cls.replay_dual_subscription(topic, forwarded, events)
+        return dict(slot, matched=matched)
+
+    @staticmethod
+    def replay_spmi_clear(previous, *, cleared_until):
+        """Exclusive byte cursor in the aligned b17+0xc0 loop, or no entry."""
+        addresses = (0x60324688, 0x60324698, 0x6032b2f4, 0x6032b2f8)
+        if (type(previous) is not tuple or len(previous) != len(addresses)
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in previous)
+                or cleared_until is not None and (type(cleared_until) is not int
+                    or cleared_until % 8 or not 0x602f9000 <= cleared_until <= 0x603fd940)):
+            raise ValueError('invalid startup cursor')
+        words = tuple(0 if cleared_until is not None and addr < cleared_until else old
+                      for addr, old in zip(addresses, previous))
+        return dict(words=words, complete=cleared_until == 0x603fd940,
+                    warm_entry_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_cep_shutdown(events):
+        """Host stop protocol. A sender admitted before stop can outlive a cancel."""
+        if type(events) is not tuple:
+            raise ValueError('invalid CEP shutdown')
+        senders = dict.fromkeys(('msg', 'raw_data', 'data'), 0)
+        stopped = pending = running = cancelling = drained = False
+        for event in events:
+            if type(event) is tuple and len(event) == 2:
+                action, source = event
+                if type(source) is not str or source not in senders:
+                    raise ValueError('unknown CEP producer')
+                if action == 'enter' and not stopped:
+                    senders[source] += 1
+                elif action in ('queue', 'reject') and senders[source]:
+                    senders[source] -= 1
+                    if action == 'queue':
+                        if pending:
+                            raise ValueError('duplicate successful queue')
+                        pending = True
+                else:
+                    raise ValueError('invalid producer transition')
+            elif event == 'stop' and not stopped:
+                stopped = True
+            elif event == 'start' and pending and not running and not cancelling:
+                pending, running = False, True
+            elif event in ('exit', 'retry') and running:
+                if event == 'retry':
+                    if pending:
+                        raise ValueError('duplicate successful retry')
+                    pending = True
+                running = False
+            elif event == 'cancel' and not cancelling:
+                cancelling, pending, drained = True, False, False
+            elif event == 'return' and cancelling and not running:
+                cancelling = False
+                drained = stopped and not any(senders.values()) and not pending
+            else:
+                raise ValueError('invalid CEP work transition')
+        return dict(drained=drained, pending=pending, running=running, producers=sum(senders.values()),
+                    producer_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_service_query(cls, handle, status, *, flag_write=None, alternate_enabled=False):
+        """Positive handle branch only. +68 starts at zero even if method 13 omits it."""
+        row = cls.replay_allocator_query(handle, status, 0 if flag_write is None else flag_write,
+                                         alternate_enabled=alternate_enabled)
+        return dict(row, method=13, flag_consumed=status >= 0,
+                    output_observed=flag_write is not None, provider_verified=False)
+
+    @staticmethod
     def replay_dual_subscription(topic, handle, events):
         """One subscription. Detach and the grace period are explicit host observations."""
         if (topic not in ('common', 'vooc') or type(handle) is not int
@@ -2844,10 +3024,13 @@ class WaffleHal:
             raise ValueError('invalid trap objects')
         if parked or observer is None:
             row = cls.replay_ready_queue(queues, outgoing=outgoing)
-            return dict(row, linked=False, receiver_selected=row['selected'] == faulting,
-                        candidate_is_receiver=observer == faulting)
-        return cls.replay_requeue(queues, candidate=observer, receiver=faulting, priority=priority,
-                                  continuation=continuation, outgoing=outgoing)
+            row = dict(row, linked=False, receiver_selected=row['selected'] == faulting,
+                       candidate_is_receiver=observer == faulting)
+        else:
+            row = cls.replay_requeue(queues, candidate=observer, receiver=faulting, priority=priority,
+                                     continuation=continuation, outgoing=outgoing)
+        return dict(row, context_candidate=row['receiver_selected'] and row['saved_return'],
+                    saved_pc_owner=row['selected'], restore_verified=False)
 
     @classmethod
     def replay_cep(cls, sample, *, online, checked, send_ok, timeout=False):
@@ -2869,6 +3052,26 @@ class WaffleHal:
         events = ('start', 'timeout', outcome, 'cancel_return') if timeout else ('start', outcome)
         return dict(cls.replay_send_wait(events), cep=cep, outcome=outcome,
                     queue_result_verified=False, producer_drain_verified=False)
+
+    @classmethod
+    def replay_cep_override(cls, sample, *, item, valid, send_ok, queued, already_pending=False):
+        """Inject a debug item and an independent queue result on the online checked path."""
+        if (any(type(v) is not bool for v in (valid, already_pending))
+                or item is not None and (type(item) is not int or not 0 <= item < 2**32)
+                or valid and item is None or queued is not None and type(queued) is not bool):
+            raise ValueError('invalid debug observation')
+        row = cls.replay_cep(sample, online=True, checked=True, send_ok=send_ok)
+        if valid:
+            cep = item if item < 2**31 else item - 2**32
+            # cneg w8 wraps INT_MIN. Preserve the observed signed comparison.
+            defer = cep != -(2**31) and abs(cep) > 3
+            outcome = 'defer' if defer else 'sent' if send_ok else 'send_error'
+            row = dict(row, **cls.replay_send_wait(('start', outcome)), cep=cep, outcome=outcome)
+        requested = row['retry_ms'] is not None
+        if requested != (queued is not None) or queued and already_pending:
+            raise ValueError('inconsistent requeue result')
+        return dict(row, override_used=valid, queue_return=queued, pending=already_pending or queued is True,
+                    independent_feedback_verified=False)
 
     @classmethod
     def replay_waiter_drop(cls, outstanding, *, waiter, priority, continuation, queues):
@@ -2927,7 +3130,48 @@ class WaffleHal:
                 candidates.append(key)
         parent = max(candidates, default=None)
         unsafe = any(key >= 2**31 for key in candidates)
-        return dict(parent=None if unsafe else parent, resync=unsafe, release_allowed=False)
+        # init uses a signed word for the dependency and a full-width node key.
+        low = None if parent is None else parent & 0xffffffff
+        narrowed = None if low in (None, 0xffffffff) else low
+        if narrowed is not None and narrowed >= 2**31:
+            narrowed -= 2**32
+        return dict(parent=None if unsafe else parent, resync=unsafe, narrowed=narrowed,
+                    sentinel=low == 0xffffffff, alias=narrowed in seen and narrowed != parent,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_usb_resync(cls, events, *, epoch, snapshot_epoch, stopped, scan):
+        """Reopen an empty host index only after a stable scan in the next epoch."""
+        if (type(stopped) is not bool
+                or any(type(v) is not int or v < 0 for v in (epoch, snapshot_epoch))):
+            raise ValueError('invalid rescan')
+        row = cls.replay_usb_index(events, drain=stopped)
+        snapshot = cls.replay_usb_handoff(scan)
+        rebuilt = (row['drained'] and snapshot_epoch == epoch + 1 and not snapshot['resync']
+                   and not snapshot['pending'] and not snapshot['started'])
+        return dict(row, epoch=snapshot_epoch if rebuilt else epoch, resync=not rebuilt,
+                    accept_events=rebuilt)
+
+    @classmethod
+    def replay_usb_buffered_scan(cls, events, *, epoch, snapshot_epoch, stopped, scan):
+        """Quarantine a finite live batch until the previous listener has drained.
+
+        The scan must include a join and snapshot. Replay only unambiguous
+        post-snapshot events in arrival order, before any new callback starts.
+        """
+        if type(scan) is not tuple or 'pop' in scan:
+            raise ValueError('dispatch during USB scan')
+        # Check the complete batch for duplicate conflicts, including records
+        # already covered by the snapshot. Only the cold subset may reopen.
+        batch = cls.replay_usb_handoff(scan)
+        boundary = tuple(e for e in scan if e == 'join' or e[0] != 'live')
+        row = cls.replay_usb_resync(events, epoch=epoch, snapshot_epoch=snapshot_epoch,
+                                    stopped=stopped, scan=boundary)
+        valid = row['accept_events'] and not batch['resync']
+        pending = batch['pending'] if valid else ()
+        records = {entry[1]: entry[2] for entry in scan if entry[0] == 'live'}
+        return dict(row, accept_events=valid, resync=not valid, epoch=snapshot_epoch if valid else epoch,
+                    replay=tuple((seq, records[seq]) for seq in pending), duplicates=batch['duplicates'])
 
     @classmethod
     def replay_key_initialization(cls, bitmap, *, gate, old_key, values, allocation=True, setter=0):
@@ -3036,6 +3280,7 @@ class WaffleHal:
         queue = deque()
         active = set()
         wakes = []
+        erased = []
         failed = False
         for event in events:
             if type(event) is not tuple or len(event) not in (2, 3):
@@ -3067,6 +3312,7 @@ class WaffleHal:
             elif kind == 'finish' and len(event) == 2 and key in active:
                 active.remove(key)
                 dependents = blocked.pop(key, ())
+                erased.extend((key, child) for child in dependents)
                 queue.extend(dependents)
                 del nodes[key]
                 if dependents:
@@ -3082,7 +3328,8 @@ class WaffleHal:
             blocked.clear()
             nodes = {k: nodes[k] for k in active}
             failed = True
-        return dict(discarded=discarded, drained=drain and not active, indexed=tuple(sorted(nodes.items())), ready=tuple(queue), wakes=tuple(wakes),
+        return dict(erased=tuple(erased), discarded=discarded, drained=drain and not active,
+                    indexed=tuple(sorted(nodes.items())), ready=tuple(queue), wakes=tuple(wakes),
                     active=tuple(sorted(active)), resync=failed, device_generation_verified=False,
                     release_allowed=False)
 
