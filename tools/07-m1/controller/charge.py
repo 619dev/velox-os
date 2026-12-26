@@ -450,13 +450,57 @@ def check_gauge_dispatch(driver, code):
             and not re.search(r'R_AARCH64_(?:CALL|JUMP)26\s+oplus_mms_put$', code, re.M),
             'review MMS lookup and put callers')
     strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    require(re.search(r'\[\s*38565\]\s+gauge\s*$', strings, re.M), 'dual channel topic')
+    check_sequence(function_body(code, 'oplus_dual_chan_get_vbat_status'),
+                   'ldr x0, [x0, #16]', 'cbnz x0, 4ba54 ',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x38565 ', 'CALL26 oplus_mms_get_by_name',
+                   'str x0, [x19, #16]')
+    # work at +0x180, function at +0x198. Subtracting 0x170 addresses gauge +16.
+    check_sequence(function_body(code, 'oplus_dual_chan_probe'),
+                   '4c1b0:', 'str x22, [x19, #384]', 'ADD_ABS_LO12_NC .text+0x4c64c ',
+                   'str x8, [x19, #408]')
+    check_sequence(function_body(code, 'oplus_chg_dual_chan_check_work'),
+                   'sub x21, x0, #0x170 ', 'ldr x8, [x21]', 'cbnz x8, 4c6a8 ',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x38565 ', 'CALL26 oplus_mms_get_by_name',
+                   'str x0, [x21]', '4c760:', 'sub x21, x19, #0x180 ')
+    check_sequence(function_body(code, 'oplus_dual_chan_probe'),
+                   '4c24c:', 'str x22, [x19, #792]', 'ADD_ABS_LO12_NC .text+0x4d298 ',
+                   '4c2e8:', 'str x19, [x9]', 'LDST64_ABS_LO12_NC .bss+0x3a30 ')
+    check_sequence(function_body(code, 'dual_chan_info_show'), 'CALL26 oplus_get_dual_chan_info')
+    check_sequence(function_body(code, 'oplus_get_dual_chan_info'),
+                   '4b788:', 'LDST64_ABS_LO12_NC .bss+0x3a30 ', 'bl 4ba08 ',
+                   '4b7a4:', 'LDST64_ABS_LO12_NC .bss+0x3a30 ')
+    check_sequence(function_body(code, 'oplus_chg_dual_chan_track_work'),
+                   'sub x24, x19, #0x318 ', '4d4ac:', 'mov x0, x24', 'bl 4ba08 ')
+    # Check the local remove body only. Device-managed actions may run later.
+    remove = function_body(code, 'oplus_dual_chan_remove')
+    check_sequence(remove, 'ldr x1, [x0, #168]', 'CALL26 devm_kfree',
+                   'str xzr, [x19, #168]', '4c520:', 'ret')
+    require(remove.count('CALL26') == 1 and 'JUMP26' not in remove and 'blr ' not in remove,
+            'review dual channel teardown calls')
+    for name, start, end in (('oplus_dual_chan_get_vbat_status', '4ba38:', '4ba50:'),
+                             ('oplus_chg_dual_chan_check_work', '4c688:', '4c6a4:')):
+        body = function_body(code, name)
+        window = body[body.index(start):body.index(end)]
+        require(window.count('CALL26') == 1 and not re.search(
+            r'\b(?:cas\w*|swp\w*|ldar|ldaxr|ldxr|stxr|stlr|stlxr|dmb|blr) ', window),
+            'review gauge cache publication')
+    check_sequence(function_body(code, 'vote'), '5dec:', 'blr x8', 'tbz w0, #31, 5da8 ',
+                   'mov w20, w0', '5e0c:', 'CALL26 mutex_unlock', 'b 5cec ')
     for offset, voter in (('41a53', 'BOOT_QUIET'), ('2a564', 'QUIET_MODE'), ('ddd17', 'AUDIO_MODE')):
         require(re.search(r'\[\s*' + offset + r'\]\s+WLS_' + voter + r'_VOTER\s*$', strings, re.M),
                 'review wireless voter ' + voter)
     check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
-                   '7b3fc:', 'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, #0x1 ', 'CALL26 vote')
+                   '7b054:', 'str x21, [x19, #5288]', 'ADD_ABS_LO12_NC .text+0x875e8 ',
+                   'str x9, [x19, #5312]', '7b3fc:', 'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ',
+                   'mov w2, #0x1 ', 'mov w21, #0x14a8 ', 'CALL26 vote', '7b41c:',
+                   'mul w0, w8, w9', 'CALL26 __msecs_to_jiffies', 'add x2, x19, x21',
+                   'CALL26 queue_delayed_work_on', '7b440:', 'adrp x8')
+    require(function_body(code, 'oplus_chg_wls_boot_quiet_clear_work').count('CALL26') == 1,
+            'review quiet withdrawal retry')
     check_sequence(function_body(code, 'oplus_chg_wls_boot_quiet_clear_work'),
-                   'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, wzr', 'CALL26 vote')
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, wzr', 'CALL26 vote',
+                   '87610:', 'ldp x29, x30', '87614:', 'autiasp', '87618:', 'ret')
     check_sequence(function_body(code, 'oplus_chg_wls_reset_variables'),
                    '8cea8:', 'ldr x0, [x19, #6384]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x2a564 ',
                    'mov w2, wzr', 'CALL26 vote')

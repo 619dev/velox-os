@@ -1391,6 +1391,153 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_remove_blocks_late_publication_without_balancing_gets(self):
+        replay = self.hal().replay_gauge_cache
+        events = (('miss_get', 1), ('miss_get', 2), ('publish', 1), 'remove')
+        row = replay(events)
+        self.assertEqual((row['stranded'], row['pending'], row['outstanding']), (1, (2,), (1, 2)))
+        with self.assertRaises(ValueError):
+            replay(events + (('publish', 2),))
+        row = replay(events + (('put', 2), ('put', 1)))
+        self.assertEqual(row['outstanding'], ())
+        self.assertFalse(row['indirect_put_verified'] or row['release_allowed'])
+
+    def test_contended_lock_unwinds_one_waiter_without_resetting_flag(self):
+        replay = self.hal().replay_spmi_contention
+        for status in (0, 47):
+            row = replay(flag=9, waiters=2, attempts=((0, 10, False), (status, 254, False),
+                                                      (None, 254, True)))
+            self.assertEqual((row['calls'], row['flag'], row['waiters']), (2, 9, 1))
+            self.assertEqual(row['acquired'], status == 0)
+            self.assertFalse(row['flag_writer_verified'])
+        with self.assertRaises(ValueError):
+            replay(flag=0, waiters=1, attempts=((0, 254, False), (0, 254, True)))
+
+    def test_state1_copy_failure_retains_event_during_normal_delivery(self):
+        replay = self.hal().replay_state1_delivery
+        self.assertTrue(replay(owner=True, closing=False, copies=(-1,))['queued'])
+        row = replay(owner=True, closing=False, copies=(-1, 0))
+        self.assertTrue(row['copied'] and row['recycled'])
+        self.assertIsNone(row['endpoint_pointer'])
+        for owner, closing in ((False, False), (True, True)):
+            row = replay(owner=owner, closing=closing, copies=())
+            self.assertTrue(row['recycled'])
+            self.assertFalse(row['copied'] or row['consumer_ack_verified'])
+            with self.assertRaises(ValueError):
+                replay(owner=owner, closing=closing, copies=(0,))
+
+    def test_boot_quiet_no_local_retry_on_rejection_or_error(self):
+        replay = self.hal().replay_wls_teardown
+        row = replay(('stop', 'drain_init'), queued=False)
+        self.assertFalse(row['local_retry'] or row['withdrawal_attempted'] or row['host_quiescent'])
+        row = replay(('quiet_callback',), withdrawal=-5)
+        self.assertTrue(row['withdrawal_attempted'])
+        self.assertFalse(row['local_retry'])
+        with self.assertRaises(ValueError):
+            replay(('quiet_callback', 'quiet_callback'), withdrawal=-5)
+
+    def test_method81_reloads_replaced_object_before_put(self):
+        replay = self.hal().replay_object_close81
+        first = (17, 0x510000)
+        second = (19, 0x510001)
+        row = replay(0x10009, slots=(first, second, (19, 0x510000)))
+        self.assertEqual((row['slot'], row['removed'], row['put']['release_slot']), (9, 19, 8))
+        self.assertTrue(row['identity_changed'])
+        self.assertFalse(row['remote_release_verified'])
+        self.assertEqual(replay(9, slots=(first, None))['status'], -1)
+        self.assertIsNone(replay(9, slots=(first, second))['removed'])
+        with self.assertRaises(ValueError):
+            replay(9, slots=(first, first, second))
+
+    def test_cleanup4_requires_full_handle_and_selected_bank(self):
+        replay = self.hal().replay_cleanup4
+        for handle, stored in ((4, 4), (6, 1030), (7, 7), (0x8000005, 0x8000005),
+                               (0x10000006, 0x10000006)):
+            row = replay(handle, total=3, alternate_count=1, stored_handle=stored)
+            self.assertEqual(row['status'], 12)
+        for handle, offset in ((6, 384), (0x10000005, 0)):
+            row = replay(handle, total=3, alternate_count=1, stored_handle=handle)
+            self.assertEqual(row['record_offset'], offset)
+            self.assertIsNone(row['status'])
+            self.assertFalse(row['cleanup_verified'])
+
+    def test_short_coldboot_write_invalidates_whole_walk(self):
+        replay = self.hal().replay_usb_stream
+        for rc in (-4, 0, 1, 2, 3):
+            failed = ('coldboot', ('packet', 1, b'SEQNUM=10\0'), ('add_write', 1, rc),
+                      ('packet', 1, b'SEQNUM=99\0'))
+            row = replay(failed)
+            self.assertEqual((row['failed_writes'], row['provisional']), (1, None))
+            with self.assertRaises(ValueError):
+                replay(failed + (('snapshot', 2, 11),))
+            with self.assertRaises(ValueError):
+                replay(failed + ('coldboot', ('packet', 3, b'SEQNUM=20\0'), ('snapshot', 3, 21)))
+            row = replay(failed + ('coldboot', ('add_write', 3, 4), ('packet', 3, b'SEQNUM=20\0'),
+                                   ('snapshot', 3, 21), ('packet', 3, b'SEQNUM=22\0')))
+            self.assertEqual(row['accepted'], ((3, 22),))
+
+    def test_gauge_cache_replacement_does_not_put_displaced_reference(self):
+        replay = self.hal().replay_gauge_cache
+        race = (('miss_get', 1), ('miss_get', 2), ('publish', 1), ('publish', 2))
+        with self.assertRaises(ValueError):
+            replay(race + (('put', 2),))
+        retired = race + (('unlink', 2), ('put', 2))
+        self.assertEqual(replay(retired)['outstanding'], (1,))
+        self.assertFalse(replay(retired + (('put', 1),))['indirect_put_verified'])
+        with self.assertRaises(ValueError):
+            replay(retired + (('put', 2),))
+
+    def test_revision_provider_leaves_startup_alias_intact(self):
+        row = self.hal().replay_startup_revision(bytes([1]) * 28, revision=0x12345678, cold=False)
+        self.assertEqual(row['image'][16:], bytes([1]) * 4 + bytes.fromhex('0400000078563412'))
+        self.assertFalse(row['scan_cleared'] or row['flag_writer_verified'])
+
+    def test_associated_wakes_do_not_complete_endpoint_close(self):
+        replay = self.hal().replay_channel_completion
+        trace = (('close', 0), 'reuse', ('close', 1), ('wake24', 1), ('wake104', 1), ('state1', 0))
+        row = replay(trace)
+        self.assertEqual((row['wakes'], row['ignored'], row['state_reported']), (1, 2, False))
+        row = replay(trace + (('state1', 1),))
+        self.assertTrue(row['state_reported'])
+        self.assertFalse(row['dedicated_signal_verified'] or row['release_allowed'])
+
+    def test_boot_vote_callback_ignores_negative_return(self):
+        replay = self.hal().replay_wls_teardown
+        for result in (None, -12, -5):
+            row = replay(('quiet_callback', 'stop', 'drain_init'), withdrawal=result)
+            self.assertIsNone(row['boot_vote'])
+            self.assertTrue(row['host_quiescent'])
+            self.assertFalse(row['withdrawal_checked'] or row['hardware_verified'])
+        with self.assertRaises(ValueError):
+            replay(('stop', 'drain_quiet'), withdrawal=0)
+
+    def test_context_cleanup_result_and_second_route_are_independent(self):
+        replay = self.hal().replay_context_close
+        for site in (0x78678, 0x75b38):
+            for rc in (0, 12, None):
+                row = replay(7, limit=7, site=site, operation2=1, operation4=rc, default_limit=-1)
+                self.assertEqual((row['close_route'], row['default_route']), ('table_lookup', 'trap2'))
+                self.assertEqual(row['cleanup_result'], rc)
+                self.assertFalse(row['cleanup_checked'] or row['remote_release_verified'])
+        with self.assertRaises(ValueError):
+            replay(7, limit=7, site=0x78678, operation2=0, operation4=12)
+
+    def test_coldboot_events_need_snapshot_and_live_callback(self):
+        replay = self.hal().replay_usb_stream
+        packet = ('packet', 1, b'ACTION=add\0SEQNUM=51\0')
+        trace = ('coldboot', packet, packet, ('callback_stop', 0, None))
+        self.assertEqual(replay(trace)['provisional'], 51)
+        with self.assertRaises(ValueError):
+            replay(trace + (('snapshot', 1, 50),))
+        row = replay(trace + (('snapshot', 1, 51), packet, ('packet', 1, b'SEQNUM=52\0')))
+        self.assertEqual(row['accepted'], ((1, 52),))
+        for stop in (('callback_stop', 1, None), ('packet', 1, bytes(8192)),
+                     ('packet', 1, b'ACTION=add\0'), 'rebuild'):
+            row = replay(trace + (stop, packet))
+            self.assertTrue(row['needs_snapshot'])
+            self.assertIsNone(row['provisional'])
+            self.assertFalse(row['accepted'] or row['release_allowed'])
+
     def test_mms_final_put_is_separate_from_borrowed_reader(self):
         replay = self.hal().replay_mms_unregister
         steps = ('get_by_name', 'get_by_name', 'item', 'unsubscribe', 'unregister', 'drain')
@@ -1433,7 +1580,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertTrue(replay(other)['boot_vote'])
         drained = replay(other + ('stop', 'drain_init', 'drain_quiet'))
         self.assertTrue(drained['boot_vote'] and drained['host_quiescent'])
-        self.assertFalse(replay(other + ('quiet_callback',))['boot_vote'])
+        self.assertIs(replay(other + ('quiet_callback',), withdrawal=0)['boot_vote'], False)
 
     def test_close_route_does_not_acknowledge_operation_two(self):
         replay = self.hal().replay_context_close
@@ -2187,6 +2334,8 @@ class RegistrationTests(unittest.TestCase):
                        b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
                        b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
                        b'usb_in_ocp_latched', b'usbin_rsense_microohms', b'vbus_trip_gpio_status',
+                       b'usbin_ocp_latch_status', b'ibus_fault_counter', b'usb_in_rsense_uohm',
+                       b'ibus_trip_counter', b'vbus_ocp_event_count', b'usbin_shunt_calibration_ppm',
                        b'usbin_ocp_readback', b'ibus_sense_resistor_uohm', b'vbus_ocp_asserted',
                        b'ibus_gain_calibration_ppm', b'usbin_shunt_resistor_uohm', b'vbus_trip_readback',
                        b'usb_in_ocp_readback', b'vbus_efuse_fault_status', b'ibus_rsense_microohms',

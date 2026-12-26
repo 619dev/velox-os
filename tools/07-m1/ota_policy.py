@@ -665,6 +665,45 @@ def remote_current(image):
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
             (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
             (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Contended lock, endpoint event 3, method 81 and operation 4 lookup.
+            (17, 0x6ab4, 0x6b00, 'cc162a7ac411920727ffc980c762e01ca0a20623803d77e7c33d7cb5d0044057'),
+            (17, 0x6b74, 0x6b90, '9e76cccd4c9496f67506db812bbf54d0f27ea5a3c5cd0ce775b9af6a816b2d16'),
+            (17, 0xe934, 0xe9a0, '9e0f4457dfec4e83f5bdece8208ad65cc9810f457dd3c75c25c68e5f731bc472'),
+            (4, 0x2f90, 0x304c, '65c5a597b3c6571d4df2b79c1841d11d025b77f09672bfebbfcb6cc19ec229d2'),
+            (4, 0x30bc, 0x3120, '65433882e7dea18b843aaf389bae08a4fdf3fa89ad68f3c8f044e3b1d83e951d'),
+            (4, 0x32e0, 0x332c, 'eec5c52cc5fbdd62fd13d8ded7362cabd99ad7c241e06fb97610eef88985a99a'),
+            (9, 0x93228, 0x93238, '3fbb0be35acc0b2e629ac70ab3b503f3601998b329b447f4c2bb3af7cc6cc51f'),
+            (9, 0x93374, 0x9338c, 'ad760a29447d0bd821aab9425d823f03e0f064df3a31ec91adb3b0cc01e507f0'),
+            (9, 0x8f2d4, 0x8f2dc, '69296b01ce4750be1787f4b965f1b6927eadbd38d8f80f55ee316bb5eed076d8'),
+            (9, 0x8fe60, 0x8fe70, '28560cdf94a40c63b6ed290830b1bbf7023d9786fe010af56594eced3ef1f06e'),
+            (9, 0x8fef8, 0x8ff10, 'd2556a14d6cecbf66315058cdeab00d6940616e1b3c043d4c61bae1187a545bc'),
+            (9, 0x92990, 0x92a18, '9c16ecc30829328e440c7a0103cec3c2d23027ee0f4a1fa94b620c47a9f10b57'),
+            (9, 0x92a44, 0x92ae0, '0fb8cab5479cf60bd7c7334a1db70d8f0f84331074a9a40eaf5cfad4112cca94'),
+            (9, 0x92bfc, 0x92c30, 'c9e3062375e3d97b4ed00fe6b103d6a7f861e6432108fd08576505f2c5e1fd51'),
+            (9, 0x9365c, 0x936cc, '38ac57054bc4d33cdec0723f58cbf5670c501e47a03493721cfa266a5991caec'),
+            (9, 0x7a67c, 0x7a6b0, '3f67996ba3dd900143395b9dde0906d95399387afeacaf9e3b13c383ba2fae34'),
+            (9, 0xd2f0, 0xd350, '7085c106d17409ffc1498108dbf49eb7ce12beb434257a6d0de937e897375c8e'),
+            (9, 0xd570, 0xd5a4, '14cee7ad1545036dfa20224e701d2511698c68b7d78257f03acc952af14f6652'),
+            (9, 0x31068, 0x310a8, '4022bacb13c036ee7fc43098ba7f9b87a0d98c2290bf8d458351e0843d1715d8'),
+            (15, 0x82b8, 0x82f4, '6906d52b7887d0e43ae72d3a8d5a56eb9724394b5805f4d1799dbefe606f08f7'),
+            (15, 0x5800, 0x5858, 'd089142f319f4c53f7aaa1648be513877bb4b56591488f15377976137dbc61cc'),
+            (15, 0x589c, 0x58b0, '1e213a369adc43b4cd3026cd8c3b73bd9f6bb3d41adc8295a4fb08a3564b9f51'),
+            (15, 0x5930, 0x59bc, '74875ff1b8d89fc2180f66c61fc4dba0c2fe93edde60735922dca69b7f8e0d41'),
+            # Trap 26 selectors, operation 4, QDI missing slot and channel-local wakes.
+            (3, 0x148cc, 0x148f4, 'ec4b9cf6368b81e5c09b0782ec7a21dc83215cde0294bce139f4f1b0202d4552'),
+            (3, 0x3300, 0x33d0, '4bcf2cc206588006fcb46cf981ca1906e0e4258625b8dc695a4aa980e180f37e'),
+            (3, 0x4448, 0x4464, 'da864831430186188d74d40cf41404e6d59b21e84a71ac635a2fa4d6c3308dee'),
+            (3, 0x4490, 0x44b4, 'c6685feb8483fb08197988e1e9be0cbde9b3b4c808cc4fd955463399e541dc5b'),
+            (3, 0x47dc, 0x47ec, '9b2c642d6a0e0e84c5542a561b5e59a48b3be36bf000b0b9efb6dc585d60ba4c'),
+            (17, 0xf4b4, 0xf53c, '4a67d7d82cbb92d67b2d76b4cb814ce09fe1d28221aed887c4550a79a756009a'),
+            (9, 0x1284, 0x1290, '78580d6f0bc37fa4f748e5e8c87511500eb86d254b91e68c72208e734c9007c7'),
+            (9, 0x90378, 0x90400, '8cae0e19301c03fc9f69db1871a70673d7ef298cfd1bb957bf9815abf6961475'),
+            (9, 0x90474, 0x90504, '6643fe0d344a8161cafc3f8412a2610ebf8a4773d0a49e0a7ef165b6a720a00d'),
+            (9, 0x78654, 0x786ac, '550fbc1606439f253bd82b5014bb1c84c8b2bbc07eccaf7b8b5ab8c9bbcd7302'),
+            (9, 0x75b38, 0x75b60, '305cc37b3398dea3ca1722ab1da21a76e001c8096e24718fa818a8898e121056'),
+            (17, 0x6a38, 0x6ab4, 'e2053b6edc866c175c61849bc8d818914739914598d024f464673e754af01ec4'),
+            (17, 0x6b40, 0x6b78, '1438291f5ad15c345bf40c733f542873226c878bd0bd1f41b26a06505be9a0d3'),
+            (17, 0xe934, 0xe994, 'ab07bd32195477814ea66fb3b8e21392d837feec754d6fc5736a6e4869c003d7'),
             # Startup flag neighbours, reaper delivery and checked versus unchecked dispatch.
             (17, 0xe920, 0xe92c, 'a01f6924b5db47ab5ae915814851ec1bcef5135a3b56538dc8816c3f7892faaf'),
             (17, 0xfa48, 0xfa80, '37e410ef0a4f2bdc695439dfc7e8e852a025395a7e41eeee5680dd64956b4242'),
@@ -911,6 +950,15 @@ def remote_current(image):
     # Profile pointers can change independently of a thread's copied selector.
     require([struct.unpack_from('<I', retained[5], p + 28)[0] for p in range(0x9f18, 0xa0d8, 64)]
             == [0x7f, 0x7e, 0, 0, 0x60, 0, 0], 'thread profile masks')
+    require(struct.unpack_from('<I', retained[9], 0x2328c0 + 6*4)[0] == 0xf0104000 + 0x9365c,
+            'endpoint event read dispatch 262')
+    require(struct.unpack_from('<I', retained[9], 0x22c3c0 + (81-3)*4)[0] == 0xf0104000 + 0xd570,
+            'method 81 object close')
+    require(struct.unpack_from('<I', retained[1], 0x4d54 + 3*4)[0] == 0xfe527490,
+            'operation 4 cleanup target')
+    selectors = struct.unpack_from('<16I', retained[1], 0x51d4)
+    require((selectors[0], selectors[3]) == (0xfe53791c, 0xfe5378ec),
+            'trap 26 constant and revision providers')
     require(struct.unpack_from('<I', retained[1], 0x4d54 + 4*4)[0] == 0xfe523000 + 0x44b4
             and struct.unpack_from('<I', retained[1], 0x4d54 + 10*4)[0] == 0xfe523000 + 0x44d8
             and retained[9].startswith(b'Reaper got exit on PID 0x%x\n\0', 0x22d3bb),
@@ -962,6 +1010,11 @@ def remote_current(image):
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+32*4)[0] == 0xfe002f91 and
+                struct.unpack_from('<I', retained[2], base+17*4)[0] == 0xfe0030bd,
+                'contended lock wait and wake')
+        require(struct.unpack_from('<I', retained[2], base+26*4)[0] == 0xfe5378cc,
+                'trap 26 dispatch')
         require(struct.unpack_from('<I', retained[2], base+103*4)[0] == 0xfe527221 and
                 struct.unpack_from('<I', retained[2], base+46*4)[0] == irq, 'join and IRQ handlers')
     require([struct.unpack_from('<I', retained[2], v-0xfe106000+106*4)[0] for v in vectors]

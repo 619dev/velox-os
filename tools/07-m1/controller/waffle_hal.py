@@ -2789,8 +2789,171 @@ class WaffleHal:
                     candidate_routes=routes if accepted else (), replacement_verified=False,
                     release_allowed=False)
 
+    @staticmethod
+    def replay_spmi_contention(*, flag, waiters, attempts):
+        """One contending thread, after incrementing the high word at lock +4.
+
+        Each observation describes trap status, owner word and atomic commit.
+        A status 47 unwinds this waiter even if the owner has become available.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (flag, waiters))
+                or not waiters or type(attempts) is not tuple):
+            raise ValueError('invalid lock state')
+        result = retry_status = None
+        calls = 0
+        for attempt in attempts:
+            if (result is not None or type(attempt) is not tuple or len(attempt) != 3
+                    or type(attempt[2]) is not bool):
+                raise ValueError('invalid wait sequence')
+            status, owner, committed = attempt
+            if type(owner) is not int or not 0 <= owner < 2**32:
+                raise ValueError('invalid owner')
+            if retry_status is None:
+                if type(status) is not int or not 0 <= status < 2**32:
+                    raise ValueError('missing trap result')
+                calls += 1
+            elif status is not None:
+                raise ValueError('atomic retry does not repeat the trap')
+            else:
+                status = retry_status
+            retry_status = None
+            if status != 47 and owner != 254:
+                if committed:
+                    raise ValueError('busy lock')
+                continue
+            if not committed:
+                retry_status = status
+                continue
+            waiters -= 1
+            result = 47 if status == 47 else 0
+        return dict(result=result, acquired=result == 0, waiters=waiters, calls=calls,
+                    flag=flag, flag_writer_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_state1_delivery(*, owner, closing, copies):
+        """One type 3 record. Model service method 262 with a non-null destination."""
+        if (type(owner) is not bool or type(closing) is not bool or type(copies) is not tuple
+                or any(type(rc) is not int or not -(2**31) <= rc < 2**31 for rc in copies)):
+            raise ValueError('invalid endpoint delivery')
+        queued = owner and not closing
+        copied = False
+        for rc in copies:
+            if not queued:
+                raise ValueError('no state record to copy')
+            if rc == 0:
+                queued = False
+                copied = True
+        return dict(queued=queued, copied=copied, recycled=not queued, endpoint_pointer=None,
+                    consumer_ack_verified=False, release_allowed=False)
+
     @classmethod
-    def replay_context_close(cls, handle, *, limit, site, operation2):
+    def replay_object_close81(cls, handle, *, slots):
+        """b9 d570 path only. Samples are (object identity, tag) or an empty slot.
+
+        Each failed identity comparison causes a reload. A tag change on the
+        same object affects the put but does not change the compared pointer.
+        """
+        if (type(handle) is not int or not 0 <= handle < 2**31
+                or type(slots) is not tuple or not slots):
+            raise ValueError('invalid object close')
+        prior = None
+        for i, sample in enumerate(slots):
+            if sample is None:
+                if i + 1 != len(slots):
+                    raise ValueError('empty slot ends lookup')
+                break
+            if (type(sample) is not tuple or len(sample) != 2 or type(sample[0]) is not int
+                    or not 0 < sample[0] < 2**32 or type(sample[1]) is not int
+                    or not 0x510000 <= sample[1] <= 0x51ffff):
+                raise ValueError('invalid slot sample')
+            if prior == sample[0]:
+                if i + 1 != len(slots):
+                    raise ValueError('slot already cleared')
+                put = cls.replay_dal_put(sample[1])
+                return dict(slot=handle & 65535, removed=prior, put=put, status=min(0, put['result']),
+                            identity_changed=i > 1, remote_release_verified=False, release_allowed=False)
+            prior = sample[0]
+        return dict(slot=handle & 65535, removed=None, put=None, status=-1 if sample is None else None,
+                    identity_changed=len(slots) > 1, remote_release_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_gauge_cache(events):
+        """Two readers may both miss the gauge cache before either publishes.
+
+        Track acquisitions by host token, even across replacement. A simulated
+        indirect put requires a matching acquisition and an unlinked slot.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid gauge trace')
+        seen, live, unpublished = set(), set(), set()
+        cached = None
+        removed = False
+        stranded = None
+        for event in events:
+            if event == 'remove' and not removed:
+                removed = True
+                stranded, cached = cached, None
+                continue
+            if type(event) is not tuple or len(event) != 2 or type(event[1]) is not int:
+                raise ValueError('invalid gauge event')
+            op, token = event
+            if removed and op != 'put':
+                raise ValueError('owner retired')
+            if op == 'miss_get' and cached is None and token not in seen:
+                seen.add(token)
+                live.add(token)
+                unpublished.add(token)
+            elif op == 'publish' and token in unpublished:
+                unpublished.remove(token)
+                cached = token
+            elif op == 'unlink' and token == cached:
+                cached = None
+            elif op == 'put' and token in live and token != cached:
+                unpublished.discard(token)
+                live.remove(token)
+            else:
+                raise ValueError('invalid gauge ownership')
+        return dict(cached=cached, outstanding=tuple(sorted(live)), removed=removed,
+                    stranded=stranded if stranded in live else None, pending=tuple(sorted(unpublished)),
+                    indirect_put_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_channel_completion(events):
+        """Keep associated +24 wakes separate from service +104 and endpoint acknowledgements."""
+        if type(events) is not tuple:
+            raise ValueError('invalid completion trace')
+        epoch = 0
+        closing = ack = False
+        wakes = ignored = 0
+        for event in events:
+            if event == 'reuse':
+                epoch += 1
+                closing = ack = False
+                continue
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[0] not in ('close', 'wake24', 'wake104', 'state1')):
+                raise ValueError('invalid channel event')
+            kind, generation = event
+            if generation != epoch or kind == 'wake104':
+                ignored += 1
+            elif kind == 'close' and not closing:
+                closing = True
+            elif kind == 'wake24':
+                wakes += 1
+            elif kind == 'state1' and closing and not ack:
+                ack = True
+            else:
+                raise ValueError('invalid close order')
+        return dict(epoch=epoch, wakes=wakes, ignored=ignored, state_reported=ack,
+                    dedicated_signal_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_startup_revision(cls, previous, *, revision, cold):
+        """Static trap 26 table. Selector 1 preserves the dispatcher's r0 = 4."""
+        return cls.replay_startup_words(previous, mode4=revision, mode1=4, cold=cold)
+
+    @classmethod
+    def replay_context_close(cls, handle, *, limit, site, operation2, operation4=None, default_limit=None):
         """Model one create/replace path and a later close request, independently.
 
         At 7c518 and 800a0 the caller does not test the operation 2 result.
@@ -2800,8 +2963,15 @@ class WaffleHal:
                 or type(operation2) is not int or not -(2**31) <= operation2 < 2**31):
             raise ValueError('invalid context call')
         checked = site in (0x75b38, 0x78678)
+        cleanup = checked and operation2 != 0
+        if operation4 is not None and (not cleanup or type(operation4) is not int
+                                       or not -(2**31) <= operation4 < 2**31):
+            raise ValueError('invalid cleanup result')
+        # Method 81 re-reads the limit. Never infer its route from the first dispatch.
+        route = None if default_limit is None else cls._qdi_route(handle, default_limit)
         return dict(close_route=cls._qdi_route(handle, limit), close_method=3, default_method=81,
-                    checked=checked, cleanup4=checked and operation2 != 0,
+                    default_route=route, checked=checked, cleanup4=cleanup,
+                    cleanup_result=operation4, cleanup_checked=False,
                     publication_candidate=checked and operation2 == 0,
                     remote_release_verified=False, release_allowed=False)
 
@@ -2992,19 +3162,24 @@ class WaffleHal:
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
     @staticmethod
-    def replay_wls_teardown(events):
+    def replay_wls_teardown(events, *, withdrawal=None, queued=True):
         """Both probe timers use system_wq. Model the nonzero quiet interval path."""
         if type(events) is not tuple:
             raise ValueError('invalid wireless history')
+        if type(queued) is not bool:
+            raise ValueError('invalid queue result')
+        # A false return cannot exclude an already pending instance.
         pending = {'init', 'quiet'}
         stopped = destroyed = False
+        callback = False
         boot_vote = True
         for event in events:
             if event == 'stop' and not stopped:
                 stopped = True
             elif event == 'quiet_callback' and 'quiet' in pending:
                 pending.remove('quiet')
-                boot_vote = False  # assume the vote call succeeds
+                callback = True
+                boot_vote = False if withdrawal == 0 else None
             elif event in ('reset_quiet_mode', 'clear_audio_mode'):
                 continue  # same votable, distinct clients
             elif event == 'shutdown_trx':
@@ -3016,7 +3191,12 @@ class WaffleHal:
                 pending.remove(event[6:])
             else:
                 raise ValueError('invalid wireless shutdown order')
+        if withdrawal is not None and (not callback or type(withdrawal) is not int
+                                       or not -(2**31) <= withdrawal < 2**31):
+            raise ValueError('invalid withdrawal result')
         return dict(vote_exposed='quiet' in pending, boot_vote=boot_vote,
+                    withdrawal_checked=False, hardware_verified=False, local_retry=False,
+                    withdrawal_attempted=callback, queue_accepted=queued,
                     host_quiescent=stopped and not pending,
                     private_destroyed=destroyed, cancellation_verified=False, release_allowed=False)
 
@@ -3135,45 +3315,94 @@ class WaffleHal:
             raise ValueError('invalid listener trace')
         epoch = 0
         floor = None
+        short_writes = 0
+        retry_walk = write_confirmed = False
+        # A cold walk produces synthetic adds. Keep them provisional until
+        # an independent snapshot covers the highest observed sequence.
+        walking = False
+        provisional = None
         accepted = []
         discarded = 0
         for event in events:
-            if event in ('rebuild', 'overflow'):
+            if event in ('rebuild', 'overflow', 'coldboot'):
+                walking = event == 'coldboot'
+                write_confirmed = False
+                provisional = None
                 epoch += 1
                 floor = None
                 continue
             if type(event) is not tuple or len(event) != 3 or type(event[1]) is not int:
                 raise ValueError('invalid listener event')
             kind, generation, data = event
+            if kind == 'add_write':
+                if type(data) is not int or not -4095 <= data <= 4:
+                    raise ValueError('invalid synthetic add result')
+                if generation != epoch:
+                    discarded += 1
+                elif not walking:
+                    raise ValueError('no cold walk')
+                elif data == 4:
+                    write_confirmed = True
+                else:
+                    # Fail the entire walk. Never splice a delayed old add into a retry.
+                    short_writes += 1
+                    retry_walk = True
+                    epoch += 1
+                    walking = False
+                    provisional = floor = None
+                continue
+            if kind == 'callback_stop':
+                if data is not None:
+                    raise ValueError('invalid callback stop')
+                if generation == epoch:
+                    epoch += 1
+                    walking = False
+                    provisional = floor = None
+                else:
+                    discarded += 1
+                continue
             if kind == 'snapshot':
                 if (generation != epoch or floor is not None or type(data) is not int
-                        or not 0 <= data < 2**63):
+                        or not 0 <= data < 2**63
+                        or (walking and (provisional is None or data < provisional))):
                     raise ValueError('invalid listener snapshot')
+                if retry_walk and not (walking and write_confirmed):
+                    raise ValueError('incomplete coldboot retry')
+                walking = retry_walk = False
+                provisional = None
                 floor = data
                 continue
             if kind != 'packet' or type(data) is not bytes:
                 raise ValueError('invalid listener packet')
-            if generation != epoch or floor is None:
+            if generation != epoch or (floor is None and not walking):
                 discarded += 1
                 continue
-            if len(data) >= 8192:
-                epoch += 1
-                floor = None
-                discarded += 1
-                continue
-            fields = [f[7:] for f in data.split(b"\0") if f.startswith(b'SEQNUM=')]
+            overflow = len(data) >= 8192
+            fields = [] if overflow else [f[7:] for f in data.split(b"\0") if f.startswith(b'SEQNUM=')]
             if (not data.endswith(b"\0") or len(fields) != 1 or len(fields[0]) > 19
                     or not fields[0].isdigit() or int(fields[0]) >= 2**63):
+                # An unnumbered coldboot event leaves no reliable upper bound.
+                if overflow or walking:
+                    epoch += 1
+                    walking = False
+                    provisional = floor = None
                 discarded += 1
                 continue
             seq = int(fields[0])
+            if walking:
+                if provisional is None or seq > provisional:
+                    provisional = seq
+                else:
+                    discarded += 1
+                continue
             if seq <= floor:
                 discarded += 1
                 continue
             floor = seq
             accepted.append((epoch, seq))
         return dict(accepted=tuple(accepted), discarded=discarded, epoch=epoch,
-                    needs_snapshot=floor is None, generation_verified=False, release_allowed=False)
+                    provisional=provisional, needs_snapshot=floor is None, failed_writes=short_writes,
+                    generation_verified=False, release_allowed=False)
 
     @classmethod
     def replay_usb_rebuild(cls, events, *, bind_seq, message_seq, packet_size, capacity):
@@ -5406,6 +5635,24 @@ class WaffleHal:
         return dict(clear_request=(clear_word & ~255) | bits, polls=len(polls), waiting=True,
                     callbacks=[], completion_clear_verified=False, release_allowed=False)
 
+    @staticmethod
+    def _thread_record(handle, total, alternate_count, stored_handle):
+        index = (handle & 1023) - 5
+        bank = 'alternate' if handle & (1 << 28) else 'main'
+        count = alternate_count if bank == 'alternate' else total - alternate_count
+        valid = (0 <= index < count and not handle & (1 << 27) and stored_handle == handle)
+        return bank, index, valid
+
+    @classmethod
+    def replay_cleanup4(cls, handle, *, total, alternate_count, stored_handle):
+        """Operation 4 after caller permission checks. A match only reaches 0x3300."""
+        if (any(type(x) is not int or not 0 <= x < 2**32
+                for x in (handle, total, alternate_count, stored_handle)) or alternate_count > total):
+            raise ValueError('invalid cleanup lookup')
+        bank, index, valid = cls._thread_record(handle, total, alternate_count, stored_handle)
+        return dict(bank=bank, record_offset=index * 384 if valid else None,
+                    status=None if valid else 12, cleanup_verified=False, release_allowed=False)
+
     @classmethod
     def replay_qrd_registration(cls, *, handle, total, alternate_count, stored_handle, record_object,
                                 occupied, flags, ssr, primary, alternate, tag, target, cleared=None):
@@ -5419,10 +5666,7 @@ class WaffleHal:
                 or type(record_object) is not int or not 0 < record_object <= 0xffffffff
                 or alternate_count > total or type(occupied) is not bool):
             raise ValueError('invalid QRD registration')
-        index = (handle & 1023) - 5
-        bank = 'alternate' if handle & (1 << 28) else 'main'
-        count = alternate_count if bank == 'alternate' else total - alternate_count
-        valid = (0 <= index < count and not handle & (1 << 27) and stored_handle == handle)
+        bank, index, valid = cls._thread_record(handle, total, alternate_count, stored_handle)
         status = 4 if not valid else 51 if occupied else 0
         # Registration claims word 0 before publishing +8 and type 1. Model
         # completed records only, with the optional dispatch bitmap check passed.

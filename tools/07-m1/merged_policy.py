@@ -696,9 +696,23 @@ def inline_tables(data):
     require(data.startswith(b'SEQNUM=\0', 0x1c36a) and
             data.startswith(b'Uevent overflowed buffer, discarding\0', 0x16cbc),
             'uevent sequence and overflow strings')
+    require(data.startswith(b'uevent\0', 0x25a79) and data.startswith(b'add\n\0', 0x227c3),
+            'coldboot synthetic add')
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Path match, nested dispatch, stop propagation and post-write receive loop.
+        (0xdaa10, 0xdaab4, '41a3e8522023478df848a5207cf62cc7596466d3b331ed878610a9e356aef0ce'),
+        (0x132304, 0x13233c, '090e5f52efaf4087a474c08927e3d60367b77eedcdfed5627e36d94adddffaa6'),
+        (0xda490, 0xda4cc, 'd6b824fe2b8bdf682ade5f5a772584feae96c9f908136832417a3db2e19788a9'),
+        (0x13396c, 0x133990, '97613db5204abd0d86d9ff07ae60580e21eb4ac0842d82d4cdd69823f62755e8'),
+        (0x133a68, 0x133a80, '034999c480cecae6a898a86d13e66b4bd90b68021466619150db14ca64775640'),
+        # Recursive coldboot walk, synthetic add, callback inputs and stop branch.
+        (0x133930, 0x13396c, '0310c63e5d07dcca20a56a147dcb8d3b7843b075940089c5f644c022cd859204'),
+        (0x1339c8, 0x1339e8, '376db560f82a7551686bfc7c5bbc5caea97ef4811772bca3e7b589d4684698e7'),
+        (0x133a0c, 0x133a78, 'c630a2b360a7ccdedccb84297dc1a2951c9b52af034265ea0f136e1c69305ef7'),
+        (0x13219c, 0x1321f0, '4b3c19f8d90920bb8b6c64d76573d6dde4a5a725fcd6223e7897bb5b15355529'),
+        (0xda9e0, 0xdaa10, '945d7f1eca092ec676f7fe19c7deb322bc66f1e87754e837f3974a5b52b50478'),
         # Sequence sentinel, signed conversion, discard and retry at two receiver sites.
         (0x13340c, 0x1334a0, '0772de528d026259650179d6e7401760835b6552fa31d5c0fe5b7841c64077f7'),
         (0x1336c8, 0x1336e0, '5515b01eb30d1e993a2a78a7b186842250870a6e1c1a0ef7961130d9a1b48c0f'),
