@@ -193,6 +193,10 @@ def drivers(src, dest, headers):
             raw = data[pos:end].lower()
             require(b'nvmem_add_cell_lookups' not in raw and b'nvmem_del_cell_lookups' not in raw, 'review dynamic cell registration')
             check_input_markers(raw, driver)
+            # Name references only. A callback received by pointer can lack a symbol.
+            for symbol in (b'oplus_mms_unsubscribe', b'oplus_dual_chan_err_report'):
+                require((symbol in raw) == (driver == 'oplus_chg_v2'),
+                        f'review {symbol.decode()} reference in {driver}')
             require(b'rwmmio' not in raw, 'review MMIO subscriber ' + driver)
             for key, matches in adc_names.items():
                 if has_adc_name(raw, key):

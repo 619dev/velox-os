@@ -1391,6 +1391,223 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_sched_clock_truncation_wrap_and_quota(self):
+        replay = self.hal().replay_track_clock
+        seq = (('report', 1), 'start_track')
+        for ns, skipped in ((86400999999999, 1), (86401000000000, 0)):
+            self.assertEqual(replay(seq, count=10, last_s=0, clock_ns=ns)['skipped'], skipped)
+        row = replay(seq, count=10, last_s=0xffffffff, clock_ns=(2**32+1)*10**9)
+        self.assertEqual((row['sampled_seconds'], row['elapsed'], row['skipped']), (1, 2, 1))
+        self.assertEqual(replay(seq, count=10, last_s=7, clock_ns=0)['elapsed'], -7)
+
+    def test_dual_handle_rejects_error_pointers_and_waits_for_callback(self):
+        replay = self.hal().replay_dual_subscription
+        for err in (0, -12, 2**64-22, 2**64-4095):
+            self.assertFalse(replay('common', err, ())['valid'])
+            with self.assertRaises(ValueError):
+                replay('vooc', err, ('enter',))
+        for topic, offset in (('common', 56), ('vooc', 64)):
+            seq = ('enter', 'detach')
+            with self.assertRaises(ValueError):
+                replay(topic, 16, seq + ('grace',))
+            row = replay(topic, 16, seq + ('return', 'grace'))
+            self.assertEqual((row['handle_slot'], row['owner_offset'], row['drained']), (offset, 136, True))
+            self.assertFalse(row['device_unsubscribe_verified'] or row['release_allowed'])
+
+    def test_startup_copy_ranges_stop_before_key_and_flag(self):
+        import struct
+        from ota_policy import check_startup_ranges
+        part = bytearray(0x26b3c)
+        for i, pair in enumerate(((0x602ee000, 12), (0x602ee00c, 12), (0x602ee020, 0x190),
+                                  (0x602ef000, 0x9908), (0x603fe000, 0x110))):
+            struct.pack_into('<II', part, 0x26af0 + i*16, *pair)
+        check_startup_ranges(part)
+        struct.pack_into('<I', part, 0x26b24, 0x40000)
+        with self.assertRaises(ValueError):
+            check_startup_ranges(part)
+
+    def test_tls_error_consumers_distinguish_wait_null_and_stale(self):
+        replay = self.hal().replay_key_caller
+        for caller in (0x8618, 0x8c60, 0x1872c0):
+            args = dict(caller=caller, old_key=0, values=(5,), allocation=False)
+            self.assertTrue(replay(1, gate=0, **args)['null_store_risk'])
+            self.assertFalse(replay(1, gate=1, **args)['null_store_risk'])
+            row = replay(1, gate=2, **args)
+            self.assertTrue(row['unknown_owner'])
+            self.assertFalse(row['null_store_risk'] or row['store_allowed'])
+
+    def test_trap_observer_is_not_the_faulting_receiver(self):
+        replay = self.hal().replay_fault_handoff
+        args = dict(faulting=17, priority=4, continuation=0xfe002a70, outgoing=2)
+        row = replay({}, observer=19, **args)
+        self.assertEqual((row['selected'], row['saved_return'], row['receiver_selected']), (19, True, False))
+        self.assertFalse(replay({}, observer=None, **args)['linked'])
+        self.assertFalse(replay({}, observer=19, parked=True, **args)['linked'])
+
+    def test_cep_retry_signed_byte_and_cancel_race(self):
+        replay = self.hal().replay_cep
+        args = dict(online=True, checked=True, send_ok=True)
+        for sample, signed, retry in ((3, 3, 1000), (253, -3, 1000), (4, 4, 3000),
+                                      (252, -4, 3000), (128, -128, 3000)):
+            row = replay(sample, **args)
+            self.assertEqual((row['cep'], row['retry_ms']), (signed, retry))
+            self.assertTrue(row['pending'])
+        row = replay(4, timeout=True, **args)
+        self.assertEqual((row['status'], row['pending'], row['producer_drain_verified']), (-110, False, False))
+        self.assertEqual(replay(None, timeout=True, **args)['credits'], 1)
+        self.assertEqual(replay(None, online=True, checked=False, send_ok=True)['outcome'], 'sent')
+
+    def test_waiter_cleared_even_if_priority_skips_enqueue(self):
+        replay = self.hal().replay_waiter_drop
+        args = dict(waiter=7, continuation=0xfe0018c4, queues={})
+        self.assertEqual(replay(2, priority=3, **args)['waiter_slot'], 7)
+        row = replay(1, priority=255, **args)
+        self.assertEqual((row['attempted'], row['linked'], row['waiter_slot']), (True, False, None))
+        self.assertEqual(replay(1, priority=3, **args)['ready'], {3: ((7, 0xfe0018c4),)})
+        self.assertEqual(args['queues'], {})
+        with self.assertRaises(ValueError):
+            replay(0, priority=3, **args)
+
+    def test_named_open_compares_registered_length_in_order(self):
+        replay = self.hal().replay_named_open
+        entries = ((b'/service', 9, 5), (b'/service', 8, 6))
+        self.assertEqual(replay(b'/service', entries)['callback'], 5)
+        row = replay(b'/service/sub', entries)
+        self.assertEqual(row['callback'], 6)
+        self.assertFalse(row['flags_verified'])
+        self.assertTrue(replay(b'/other', entries)['fallback'])
+
+    def test_usb_dependency_prefix_ancestors_and_narrowing(self):
+        replay = self.hal().replay_path_dependency
+        parent = b'/devices/soc'
+        item = parent + b'/usb'
+        self.assertEqual(replay(item, 8, ((parent, 3), (item+b'2', 7)))['parent'], 7)
+        self.assertEqual(replay(item, 8, ((parent, 3), (b'/devices/so', 7)))['parent'], 3)
+        for key in (2**31, 2**32-1, 2**32+3):
+            row = replay(item, key+1, ((parent, key),))
+            self.assertTrue(row['resync'])
+            self.assertIsNone(row['parent'])
+        with self.assertRaises(ValueError):
+            replay(item, 7, ((parent, 7),))
+
+    def test_usb_drain_keeps_active_owner_and_drops_blocked_children(self):
+        replay = self.hal().replay_usb_index
+        events = (('add', 2), ('pop', 2), ('add', 3, 2), ('add', 4))
+        row = replay(events, drain=True)
+        self.assertEqual((row['discarded'], row['indexed'], row['drained']), (2, ((2, 1),), False))
+        row = replay(events + (('finish', 2),), drain=True)
+        self.assertEqual((row['discarded'], row['ready'], row['drained']), (2, (), True))
+        self.assertTrue(row['resync'])
+        self.assertFalse(row['release_allowed'])
+
+    def test_track_guard_and_payload_can_observe_different_errors(self):
+        replay = self.hal().replay_track_report
+        seq = (('report', 1), 'start_track', ('report', 2))
+        self.assertEqual(replay(seq + ('published',))['published'], (1,))
+        row = replay(seq + ('reread', 'published', 'start_track'))
+        self.assertEqual((row['published'], row['skipped']), ((2,), 1))
+
+    def test_track_quota_survives_error_overwrite_until_strict_expiry(self):
+        replay = self.hal().replay_track_report
+        seq = (('report', 1), ('report', 2), 'start_track')
+        row = replay(seq, count=10, elapsed=86400)
+        self.assertEqual((row['skipped'], row['error'], row['count']), (1, 2, 10))
+        row = replay(seq + ('published',), count=10, elapsed=86401)
+        self.assertEqual((row['published'], row['count']), ((2,), 1))
+        row = replay(seq + ('alloc_failed', ('report', 3), 'start_track'), count=9)
+        self.assertEqual((row['error'], row['skipped']), (3, 1))
+
+    def test_key_gate_failure_is_not_a_follower_retry(self):
+        replay = self.hal().replay_key_initialization
+        args = dict(old_key=1, values=(0, 8))
+        self.assertTrue(replay(0, gate=1, **args)['waiting'])
+        row = replay(2**64 - 1, gate=0, **args)
+        self.assertEqual((row['registration_status'], row['reused']), (23, True))
+        row = replay(0, gate=2, **args)
+        self.assertEqual((row['registration_status'], row['existing']), (None, 8))
+        row = replay(0, gate=0, setter=12, **args)
+        self.assertTrue(row['released_on_failure'] and row['null_result'])
+        self.assertTrue(replay(0, gate=2, old_key=0, values=(), allocation=False)['null_result'])
+
+    def test_spmi_storage_must_be_outside_file_backing(self):
+        from ota_policy import check_startup_segment
+        import struct
+        data = bytearray(52 + 19*32)
+        pos = 52 + 18*32 + 8
+        struct.pack_into('<4I', data, pos, 0x602ee000, 0, 0xa908, 0x110000)
+        check_startup_segment(data)
+        struct.pack_into('<I', data, pos+8, 0x100000)
+        for bad in (data, data[:52]):
+            with self.assertRaises(ValueError):
+                check_startup_segment(bad)
+
+    def test_requeue_priority_and_continuation_do_not_identify_receiver(self):
+        replay = self.hal().replay_requeue
+        args = dict(candidate=7, receiver=8, continuation=0xfe0029fc, outgoing=1)
+        row = replay({}, priority=255, **args)
+        self.assertFalse(row['linked'] or row['receiver_selected'])
+        row = replay({3: ((8, 0xfe002a70),)}, priority=3, **args)
+        self.assertTrue(row['receiver_selected'] and row['saved_return'])
+        self.assertFalse(row['candidate_is_receiver'] or row['receiver_resumed_verified'])
+        self.assertEqual(row['remaining'], {3: ((7, 0xfe0029fc),)})
+        row = replay({}, priority=0, **args)
+        self.assertTrue(row['saved_return'])
+        self.assertFalse(row['receiver_selected'])
+
+    def test_send_error_can_complete_without_hardware_feedback(self):
+        replay = self.hal().replay_send_wait
+        for event in ('offline', 'cep_error', 'send_error'):
+            row = replay(('start', event, 'consume'))
+            self.assertEqual(row['status'], 0)
+            self.assertFalse(row['hardware_verified'])
+        for event, ms in (('sent', 1000), ('defer', 3000)):
+            row = replay(('start', event))
+            self.assertEqual((row['retry_ms'], row['pending'], row['credits']), (ms, True, 0))
+        late = ('start', 'timeout', 'send_error', 'cancel_return')
+        self.assertEqual(replay(late)['status'], -110)
+        self.assertEqual(replay(late)['credits'], 1)
+        self.assertEqual(replay(late + ('reinit',))['credits'], 0)
+        with self.assertRaises(ValueError):
+            replay(('start', 'timeout', 'cancel_return'))
+
+    def test_trap28_short_route_restart_and_park_are_distinct(self):
+        replay = self.hal().replay_trap28
+        for method, state in ((4, 1), (5, 4)):
+            self.assertEqual(replay(method, selector=1, state=state)['status'], 12)
+            row = replay(method, selector=0, state=state, restart=True)
+            self.assertEqual((row['pc_delta'], row['status'], row['state']), (-4, None, method))
+        row = replay(5, selector=0, state=4, outstanding=2, drained=True)
+        self.assertTrue(row['parked'] and row['requeue_attempt'])
+        self.assertIsNone(row['status'])
+        self.assertFalse(row['final_free_verified'])
+        self.assertEqual(replay(5, selector=0, state=4)['status'], 0)
+
+    def test_allocator_query_failure_does_not_select_from_stale_flags(self):
+        replay = self.hal().replay_allocator_query
+        row = replay(7, -1, 1, alternate_enabled=True)
+        self.assertEqual((row['close_attempt'], row['table']), (7, None))
+        self.assertEqual(replay(7, 0, 1, alternate_enabled=True)['table'], 0x22c0b0)
+        self.assertEqual(replay(7, 1, 2, alternate_enabled=False)['table'], 0x22c0a8)
+
+    def test_usb_dependencies_share_wake_after_parent_cleanup(self):
+        replay = self.hal().replay_usb_index
+        seq = (('add', 4), ('pop', 4), ('add', 6, 4), ('add', 9, 4))
+        self.assertEqual(replay(seq)['ready'], ())
+        row = replay(seq + (('finish', 4),))
+        self.assertEqual((row['wakes'], row['ready']), ((4, 4), ((6, 1), (9, 1))))
+        self.assertFalse(row['resync'])
+        with self.assertRaises(ValueError):
+            replay(seq + (('pop', 6),))
+
+    def test_usb_stale_fifo_cannot_consume_rebuilt_index(self):
+        replay = self.hal().replay_usb_index
+        seq = (('add', 4), ('pop', 4), ('add', 4), ('finish', 4), ('add', 4))
+        self.assertEqual(replay(seq)['ready'], ((4, 1), (4, 2)))
+        row = replay(seq + (('pop', 4),))
+        self.assertEqual((row['active'], row['indexed']), ((), ((4, 2),)))
+        self.assertTrue(row['resync'])
+        self.assertFalse(row['release_allowed'] or row['device_generation_verified'])
+
     def test_track_sync_cancel_does_not_prevent_report_or_late_clear(self):
         replay = self.hal().replay_track_report
         check = ('start_check', ('check', 1), 'cancel_check_sync')
@@ -2688,6 +2905,8 @@ class RegistrationTests(unittest.TestCase):
                        b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
                        b'usb_in_ocp_latched', b'usbin_rsense_microohms', b'vbus_trip_gpio_status',
                        b'usbin_ocp_irq_status', b'ibus_ocp_latch_count', b'vbus_shunt_resistance_uohm',
+                       b'usb_in_ocp_irq_status', b'usbin_efuse_trip', b'vbus_sense_resistor_microohms',
+                       b'usbin_efuse_irq', b'vbus_ocp_latch_count', b'usb_in_shunt_cal_uohm',
                        b'usbin_ocp_trip_count', b'usb_in_efuse_status', b'ibus_shunt_calibration_uohm',
                        b'vbus_ocp_irq_status', b'usb_in_ocp_count', b'usbin_shunt_resistance_uohm',
                        b'usb_input_ocp_irq', b'vbus_fault_latched', b'ibus_shunt_gain_ppm',

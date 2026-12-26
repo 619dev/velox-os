@@ -711,6 +711,23 @@ def inline_tables(data):
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Path prefix, ancestor scan, signed dependency and queued key.
+        (0x137654, 0x1376bc, '8895a45a73f9d019d679084c9ebb29775abb67a61a254ba76d5f04c8d45bd107'),
+        (0x1376bc, 0x137734, '5da38be3d177cab2667470245be3304cfd8eefef95d23b7b28fc81472efc6cd9'),
+        (0x137734, 0x137750, '004c4db1600074cf0c0141e4c545dc1e7a039f2092605520688bb6d1dd94381c'),
+        (0x137828, 0x1378fc, '6c736c4b45bc69a7e18c0caaa8745e4958dfb7a73961a07de00d387c1d6d12b2'),
+        (0x1378fc, 0x1379c0, '411a61bf552abd6bb67457e6e2d81dae267e67bedbec23506257e3815df06093'),
+        (0x1379c0, 0x137a74, 'b0164a70c61815ff92128b190a74d514a5614ac5b9aceee953b00f0ef5b9d188'),
+        (0x137a74, 0x137ab4, '13d6ecf07a52fd57c5ffe3cc8efee8ae3658b2ccb7fec1073fec3bdcf30bd40c'),
+        (0x137ac0, 0x137b60, '8fd50f97f9e29a3eea0bef35ec6995dbfbce3c2f3b554d4d92c67e52354824cc'),
+        (0x137b90, 0x137bc8, 'aed97350b25c78f5bde2b8fd0faca9715500ec29355a5a01fba6b4c293d5ba1a'),
+        # Dependent range, FIFO appends, notification predicate and same-key rebuild.
+        (0x137f40, 0x137f98, 'baf002084f0e5ba013cf2cc4de213437f18a4180dbb4b64321acb9dd8b14f3c2'),
+        (0x137fe4, 0x1380b8, '8eddd6fcd169aac50c418f9163004948f8bdc3467ddbd6a43fbe542728b9c033'),
+        (0x138150, 0x138178, '4ca5350f6113f394fe826e5889ba08560bf1641ff42f81e638870f3340eeab02'),
+        (0x138210, 0x138280, '07198ec6febe2e1407ce92cdfab1bec7b3db8077ed6fdf7ac6803f3076de57bd'),
+        (0x1389ec, 0x138a70, 'dbec6191771e69867a028a14e8f41ff776c3a3a756c666873e4b0d63cd18ef69'),
+        (0x138b50, 0x138b84, 'd699b7884e70e8ad9ff862d64d4fc8f77670e555ca7d2cc30d3c945ded96c20a'),
         # Listener dispatch and post-handler tree deletion.
         (0x133cf4, 0x133d2c, '09a9a20ee678bd0236ee6f997c2c2daaacdfa4168c5a2b47a2be76ec5ef610bf'),
         (0x135fc0, 0x136014, '9bc4147ba130abce3ac06c6318b02f7f7e2928fe044a1db6ddfa556e2009e72c'),

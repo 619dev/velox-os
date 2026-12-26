@@ -574,6 +574,44 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 cancel_delayed_work_sync', 'add x0, x8, #0x308 ', 'CALL26 complete')
     check_sequence(function_body(code, 'oplus_chg_wls_send_msg_work'),
                    '83500:', 'mov x19, x0', '83670:', 'add x0, x8, #0x70 ', 'CALL26 complete')
+    # The quota is consumed before allocation. A rejected report leaves the error word intact.
+    check_sequence(track, '4d3c0:', 'sub w8, w0, w8', 'cmp w8, w9', 'b.le 4d3f8 ',
+                   '4d3d4:', 'LDST32_ABS_LO12_NC .bss+0x3a3c ', '4d408:', 'cmp w8, #0x9 ',
+                   'b.gt 4d368 ', 'add w8, w8, #0x1 ', '4d418:', '4d424:',
+                   'LDST32_ABS_LO12_NC .bss+0x3a40 ', '4d43c:', '4d510:')
+    worker = function_body(code, 'oplus_chg_wls_send_msg_work')
+    check_sequence(worker, '8352c:', 'tbz w9, #0, 8358c ', 'CALL26 oplus_chg_wls_get_cep',
+                   'tbnz w0, #31, 835b8 ', '8357c:', 'cmp w8, #0x3 ', 'b.le 835e0 ',
+                   'mov w0, #0xbb8 ', 'b 83624 ', '83598:', 'b.lt 8366c ',
+                   '83614:', 'bl 773b0 ', 'tbnz w0, #31, 8365c ', 'mov w0, #0x3e8 ',
+                   'CALL26 __msecs_to_jiffies', 'CALL26 queue_delayed_work_on', 'b 83678 ',
+                   '83650:', 'bl 7433c ', 'tbz w0, #31, 83620 ', '83674:', 'CALL26 complete',
+                   '83710:', 'b 8366c ')
+    # The module has multiple local helpers with this name. Both calls here
+    # relocate to offset zero of the cold text section.
+    check_sequence(track, '4d3ac:', 'CALL26 .text.unlikely. ', '4d41c:', 'CALL26 .text.unlikely. ')
+    cold = code.split('Disassembly of section .text.unlikely.:', 1)[1].split('\n\n', 2)
+    clock = ' '.join(cold[1].split())
+    check_sequence(clock, '0000000000000000 <track_get_local_time_s>:', 'CALL26 sched_clock',
+                   'mov x9, #0x5a53 ', 'lsr x8, x0, #9', 'movk x9, #0xa09b, lsl #16',
+                   'movk x9, #0xb82f, lsl #32', 'movk x9, #0x44, lsl #48', 'umulh x8, x8, x9', 'lsr x19, x8, #11', 'mov w0, w19')
+    check_sequence(function_body(code, 'oplus_mms_subscribe'),
+                   '147c38:', 'mov x19, x0', 'mov x23, x2', 'mov x22, x1', '147d48:', 'mov x0, x20',
+                   '147da8:', 'str x23, [x20, #192]', '147db0:', 'stp x19, x22, [x20, #128]')
+    for name, slot in (('common', 8), ('vooc', 40)):
+        check_sequence(function_body(code, f'oplus_dual_chan_{name}_subs_callback'),
+                       'ldr x19, [x0, #136]', f'ldr x0, [x19, #{slot}]', 'CALL26 oplus_mms_get_item_data')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '7a9dc:', 'str x21, [x19, #664]', 'ADD_ABS_LO12_NC .text+0x834e0 ',
+                   '7aa04:', 'str x8, [x19, #688]')
+    check_sequence(function_body(code, 'oplus_chg_wls_get_cep'),
+                   '1338cc:', 'mov w1, #0x6e ', 'CALL26 oplus_chg_ic_debug_get_func', '133900:', 'blr x8')
+    check_sequence(function_body(code, 'p9415_get_cep_val'),
+                   '2338c8:', 'mov w1, #0x33 ', 'mov w3, #0x1 ', 'bl 235dbc ',
+                   'tbnz w0, #31, 233900 ', 'ldrsb w8, [sp, #4]', 'str w8, [x19]')
+    for name, offset in (('rx_msg_callback', '738e8'), ('send_raw_data', '772fc'), ('send_data', '78e28')):
+        check_sequence(function_body(code, 'oplus_chg_wls_' + name), offset + ':',
+                       '#0x298 ', 'CALL26 cancel_delayed_work_sync')
     # Check the local remove body only. Device-managed actions may run later.
     remove = function_body(code, 'oplus_dual_chan_remove')
     check_sequence(remove, 'ldr x1, [x0, #168]', 'CALL26 devm_kfree',

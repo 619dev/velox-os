@@ -124,6 +124,24 @@ def check_gauge_literals(part):
         require(struct.pack('<I', address) not in part, 'Gauge callback literal references')
 
 
+def check_startup_segment(header):
+    require(len(header) >= 52 + 19*32, 'short ADSP program headers')
+    base, _, filesz, memsz = struct.unpack_from('<4I', header, 52 + 18*32 + 8)
+    require((base, filesz, memsz) == (0x602ee000, 0xa908, 0x110000)
+            and all(base + filesz <= addr <= base + memsz - 4
+                    for addr in (0x60324688, 0x60324698, 0x6032b2f4, 0x6032b2f8)),
+            'ADSP startup storage')
+
+
+def check_startup_ranges(part):
+    """Bound the observed descriptors only. Loader zeroing is not inferred."""
+    require(len(part) >= 0x26b3c, 'short startup descriptors')
+    ranges = tuple(struct.unpack_from('<II', part, offset)
+                   for offset in range(0x26af0, 0x26b31, 16))
+    require(ranges == ((0x602ee000, 12), (0x602ee00c, 12), (0x602ee020, 0x190),
+                       (0x602ef000, 0x9908), (0x603fe000, 0x110)), 'startup descriptors')
+
+
 def check_startup_extenders(index, part):
     # Known aligned high bits for 0x60324680. Include packet parse-bit variants.
     expected = {0x6984: '08308028', 0x69dc: '00410078', 0xe920: '00410078',
@@ -390,6 +408,17 @@ def remote_current(image):
     require(entry == 0x1e560 and digest.hexdigest() ==
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
+    # Neither the TLS key nor the startup flag has a file-backed initial value.
+    check_startup_segment(header)
+    require(struct.unpack_from('<I', header, 52+18*32)[0] == 1 and
+            struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
+            'ADSP writable load segment')
+    check_startup_ranges(retained[10])
+    require(struct.unpack_from('<II', retained[9], 0x22c330) == (2, 0xf0181270)
+            and struct.unpack_from('<II', retained[9], 0x22b4b0) == (46, 0xf017b6e0),
+            'QDI named open and allocator request registrations')
+    require(struct.unpack_from('<II', retained[1], 0x4e0c + 3*4) ==
+            (0xfe523000 + 0x69ac, 0xfe523000 + 0x69e0), 'trap 28 operation 4/5 handlers')
     # Only full little-endian literals. Extender pairs and runtime aliases are separate.
     for address in (0x60324688, 0x60324698):
         require(all(struct.pack('<I', address) not in part for part in retained.values()),
@@ -693,6 +722,58 @@ def remote_current(image):
             (17, 0x260d0, 0x260f8, '2a8d724fe2c5ad3e079721537c463d483bb018f4ac6d83ac937ffeab76284658'),
             (9, 0x76ec4, 0x76ef4, '31f5264a43ab2eb71891348a6982d081248e7f7a914175dfe29e8ed35f8df398'),
             (9, 0x2c4a0, 0x2c53c, '92213d2e693cd3c9005f597bb261421c3dcc8e1c7888ffd62fd7f3b1d0c8e79d'),
+            # Handle close wrapper and two-word trap return.
+            (3, 0x68c8, 0x68e0, 'acf0e77b091d58ca42b10a08d6366e09425963d881f263b2204dd202204f9e98'),
+            # Registration reset and bounded service comparison.
+            (9, 0x18180, 0x181b4, '6bc5c1465ec399bed56a76382f9c9f121aec24c0b067e2bb59facfe4b404529c'),
+            (9, 0x7d618, 0x7d620, '26f45147148a2dc9c1d60c1c596f894e99345de7d1a4a788fa819c62f33d1bff'),
+            # TLS error consumers, context handoff, waiter decrement and named open.
+            (17, 0x85f0, 0x8620, '57025ffdb8f83934da2725a6613fd937f430da69e993b71702af782bb0ccc986'),
+            (17, 0x8c30, 0x8c68, 'e57dacd5b73a7b2a90567151316ed277cb3fbdc0c7f5670576039dad3f70dc9a'),
+            (17, 0x28b98, 0x28ba0, '279f1386917a9d1d28e41e0990f570c1cae21f9740ba7697120167e72a96da64'),
+            (17, 0x28ecc, 0x28ed4, '0301377db24c058e953614b6dc88324a2f5b8152c5dae26bbff592ac5fd4b183'),
+            (17, 0x187294, 0x1872cc, '586766cbe3e28b1786c4a738ff5168f99a6d03eedb553a5b4d45ba5f4514724a'),
+            (3, 0xe4c, 0xeb8, 'ea0d3e89332a71c8c005aedcc9687fce42c7dd5ceb94e4adf68627e18ff7ba35'),
+            (3, 0x113c, 0x115c, '51bd58717401ddb9e3da94340c972fde39d331eb935490ec6ab29516287ceafd'),
+            (3, 0x1218, 0x1284, '97c46d8ee06c4927239d8f1305ea7ecfb16887b5f9737bc8b9b530a707beef8a'),
+            (3, 0x33d0, 0x3430, 'c9cf27b825e8d6453bf7996c225a51058b56be04529935d22f9814d5c1630c9a'),
+            (3, 0x5a94, 0x5ad0, 'a7bf9e87d8d1cc3795de24917fc9656bedc8fe456df466acbe35fe3cafc2455b'),
+            (3, 0x5e8c, 0x5e94, '0fffd9599c49f899a711bfe0c157fb20761df5a940b3e7c3252f6380c9a35924'),
+            (4, 0x5a04, 0x5a2c, '640d8096e0b0132e5c7030206ba302d2779e057271f7cafc42e74479ea3e12bd'),
+            (4, 0x5af4, 0x5b68, 'e459764bb7f565ac3594937fa00287873785d98cf17957a9f0c4be8e18c18365'),
+            (4, 0x2ab0, 0x2acc, 'f13c74dde2bf3375d39a2f18c5613094071b0875e5ced543605a4eec2a60c114'),
+            (9, 0x7d620, 0x7d674, '7fa5d86245a8701de64d7b1dd4c6d794cbc30e24135fe48469e1c629c0889247'),
+            (9, 0x7d270, 0x7d2a0, 'c3d0db17033c6312fcd15a875f1c54ba4274a0d45bae16b26f2322d552d6eab2'),
+            (9, 0x7d3cc, 0x7d3fc, 'a286361fa617258cb3d0bfb4454fff2d9f4e3bbe8786ab24174c254fcc4dc8da'),
+            (9, 0x7ce80, 0x7cf24, 'cebb2fea91e96657754aa7842859f86635cf4cc9bd0cefc7c011aa8fde6c5065'),
+            (9, 0x7cf24, 0x7cf98, '895da2ebe30db9105e7a19afbf2111dc15f31a3ae7430bad40868cf7d1da30a1'),
+            (9, 0x7cf98, 0x7d030, '376669d613ce66d06ebcf34987e36ee677231f6137e8e6466eb775c23a528f31'),
+            (9, 0x77784, 0x777e0, '410585ba8e2faf4fd4f506657a6b95507df292c88c718738a71079225334ed27'),
+            (10, 0x26aec, 0x26b3c, '78a05653a1fab3df384345482ea8dcdeeb2ee5132d57c7d68f44e305f46578c7'),
+            # Key failure returns, requeue, trap 28 restart and allocator query.
+            (17, 0x26164, 0x26174, '0c181541649f25cf6c9e00a71f6f81c4a20c6c195e0092b53492dd236db599ee'),
+            (17, 0x8610, 0x8620, 'bdc7a21286b808bf15c46b87dbe50fb75ffcccc0a4a5e908b527d4b82c354d76'),
+            (17, 0x8c60, 0x8c6c, '2d319c8e907a96de5351b87902f9415c133e76d82c9d903dc12b7a6033acd8d4'),
+            (17, 0x1872c0, 0x1872cc, '4172cc0cb7f6d2fabd91ed9408267be0bba0796efc182d59daca75d879f4565a'),
+            (4, 0x26f8, 0x27c8, '128c31a31076ee22559fe47529c3accb4a9fb66c489e12cb2d9e470841904938'),
+            (4, 0x1874, 0x18a8, 'c92f3a0c2b8320a42da27eb7ea4105bf8fe0e0241e20a16322f59eee177137a8'),
+            (4, 0x29fc, 0x2a70, 'a842e24ac3bac7cd24ef67b263572a7f3d5518cac4f714f1da0e60cc05b6a0c6'),
+            (4, 0x2a70, 0x2acc, '01bc15487595e06482dc5a53f5f4b38a7f193c98a16b1395465670bb2829e70c'),
+            (4, 0x3c14, 0x3c2c, '2bf38871587885eb39abdb89fb8e5c501a2477a0fab02353c5d4bbea86cfa636'),
+            (4, 0x3f08, 0x3f30, '390baff709cde9f2041b7683afc759dfbe55c28bc0bf9bcf35d17f92ab9fe7a6'),
+            (4, 0x4520, 0x4544, 'd9ed10cf7b6d7823c5aaee547a7e7321c22fcbfa3c970b8c560cd4588534af87'),
+            (4, 0x4598, 0x45c4, '477713b29cf61b2976e580b9ba3387e41b0b2ca5d48436cdc080b7de4d07ea26'),
+            (3, 0xfe8, 0x105c, 'c9cd7508b1cb523385cc69fe3a16d381fb533014ea9887176646088108bc7599'),
+            (3, 0x6470, 0x6540, 'c65e1b60d0546e1c0de69275ee9b3849d3dd1b239f2012c606a1aeb9f82cca15'),
+            (3, 0x6540, 0x6660, 'b6db9d2d236ea8f678d0f92c33103de0bcff8243041bcd05b866e38070a6d48f'),
+            (3, 0x6660, 0x67c4, 'ba8d5afdfa7fdee9e86e2d0029e073f0f7362c70f40095fffaeb0cf6a9fbd990'),
+            (3, 0x69ac, 0x6a14, '6dd66c0f2e6c2f2d45e8309554cd9b639a8f49d5916ec5d34b74cd9203f3ff81'),
+            (3, 0x6c68, 0x6c78, 'b6ca934157c91ae33760bab38d1e27d9a496627690ac20692e26fe8120789f56'),
+            (3, 0x59e0, 0x5ac8, '3e23cbe37e27b6be08f9d99e9cd04106f4e688e6d7096aab383e3542db362132'),
+            (9, 0x1f3dc, 0x1f3e4, '1481aef217fc2085dec8f3932bceea3e36a59594b8a0de14051bd6c8a2fccefc'),
+            (9, 0x77784, 0x777cc, '949eb128f1230bbd1d810760a8a22cde60bebef0051f236ff08dfa65bd5957d6'),
+            (9, 0x77870, 0x778e4, '4c46c7ba8eb53d76aeb4c8e907c2768603159c83cb95af1fdf1fa1e5db3d192b'),
+            (15, 0x5a24, 0x5a90, '6be75527b403cc3676cd5b13d75c0d34bc3e65d8ecc0abc041fde883f9c489fe'),
             # Slot lookup, ready queues, saved continuation and cleanup consumer.
             (17, 0x4528, 0x454c, '20544a51faca45c5a74cedf060969b1536f94cfcc478784c602ad32af169a2b9'),
             (17, 0x26110, 0x26164, '16b3d99e904607e97f1220b4d236e0aa20172031a6570c3ce489aeee065dd5d9'),
@@ -1122,6 +1203,8 @@ def remote_current(image):
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+28*4)[0] == 0xfe004521,
+                'trap 28 tagged entry')
         require(struct.unpack_from('<I', retained[2], base+39*4)[0] == 0xfe004679,
                 'trap 39 tagged entry')
         require(struct.unpack_from('<I', retained[2], base+32*4)[0] == 0xfe002f91 and

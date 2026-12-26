@@ -41,6 +41,8 @@ MARKERS = (b'pps_rmos_mohm', b'usbin_current_fault', b'usb_input_ocp', b'vbus_ef
            b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
            b'usb_in_ocp_latched', b'usbin_rsense_microohms', b'vbus_trip_gpio_status',
            b'usbin_ocp_irq_status', b'ibus_ocp_latch_count', b'vbus_shunt_resistance_uohm',
+           b'usb_in_ocp_irq_status', b'usbin_efuse_trip', b'vbus_sense_resistor_microohms',
+           b'usbin_efuse_irq', b'vbus_ocp_latch_count', b'usb_in_shunt_cal_uohm',
            b'usbin_ocp_trip_count', b'usb_in_efuse_status', b'ibus_shunt_calibration_uohm',
            b'vbus_ocp_irq_status', b'usb_in_ocp_count', b'usbin_shunt_resistance_uohm',
            b'usb_input_ocp_irq', b'vbus_fault_latched', b'ibus_shunt_gain_ppm',
