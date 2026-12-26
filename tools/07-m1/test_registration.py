@@ -1275,6 +1275,140 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_tcpci_writable_window_projects_byte_133(self):
+        replay = self.hal().replay_tcpci_133
+        for offset in range(256):
+            for size in (0, 1, 2, 31, 32):
+                data = bytes(range(size))
+                row = replay(offset=offset, payload=data, prior=255, model=71, handler_status=0)
+                valid = 0 < size < 32 and offset + size <= 256
+                hit = valid and offset <= 133 < offset + size
+                self.assertEqual(row['bounds_error'], 0 if valid else 515)
+                self.assertEqual(row['sets_bit_11'], hit)
+                self.assertEqual(row['cached'], 133-offset if hit else 255)
+                if hit:
+                    self.assertEqual(row['handler']['request'], (133-offset)*50)
+                else:
+                    self.assertIsNone(row['handler'])
+                self.assertFalse(row['generation_verified'] or row['release_allowed'])
+
+    def test_ocp_read_precedes_masked_write_without_feedback(self):
+        replay = self.hal().replay_ocp_rmw
+        fail = replay(encoded=255, read_status=512, before=None, write_status=None)
+        self.assertIsNone(fail['attempted_byte'])
+        self.assertEqual(fail['status'], 512)
+        for rc, status in ((0, 0), (0x100, 0), (1, 512), (0xffffffff, 512)):
+            for old, encoded, merged in ((255, 0, 0x88), (0, 255, 0x77), (0x80, 0x43, 0xc3)):
+                row = replay(encoded=encoded, read_status=0, before=old, write_status=rc)
+                self.assertEqual((row['attempted_byte'], row['status']), (merged, status))
+                self.assertFalse(row['post_write_verified'] or row['hardware_trip_verified']
+                                 or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(encoded=0, read_status=512, before=None, write_status=0)
+
+    def test_rx_106_requires_both_i2c_transfers(self):
+        replay = self.hal().replay_p9415_iout
+        for result in (-110, -1, 0, 1):
+            for row in (replay(result), replay(2, result)):
+                self.assertEqual(row['status'], result if result < 0 else -5)
+                self.assertIsNone(row['raw'])
+                self.assertTrue(row['fallback']['initialized_only'])
+                self.assertFalse(row['fallback']['read_ok'] or row['release_allowed'])
+        for raw in (0, 0x1234, 65535):
+            row = replay(2, 2, raw.to_bytes(2, 'little'))
+            self.assertEqual(row['fallback']['value'], raw)
+            self.assertTrue(row['fallback']['read_ok'])
+            self.assertFalse(row['runtime_binding_verified'] or row['fallback']['fresh'])
+        for args in ((True,), (1, 2), (2, 2, b'a'), (2, 1, b'ab')):
+            with self.assertRaises(ValueError):
+                replay(*args)
+
+    def test_failed_glink_open_does_not_start_or_drain_a_worker(self):
+        replay = self.hal().replay_dc_worker
+        events = (('start', 1), ('enqueue', 10), ('enqueue', 11), ('take', 1), ('open_failed', 2))
+        row = replay(events)
+        self.assertEqual(row['reset_without_free'], (11,))
+        self.assertEqual(row['processing'], {1: 10})
+        self.assertEqual(row['listener_removal_attempts'], (2,))
+        self.assertFalse(row['producer_drain_verified'] or row['host_joined'] or row['release_allowed'])
+        for action in ('start', 'take', 'exit', 'join'):
+            with self.assertRaises(ValueError):
+                replay(events + (('enqueue', 12), (action, 2)))
+        done = replay(events + (('finish', 1), ('exit', 1), ('join', 1)))
+        self.assertTrue(done['host_joined'])
+        self.assertEqual(done['free_calls'], (10,))
+        self.assertFalse(done['queue_reclamation_verified'])
+
+    def test_vbus_ocp_cached_request_is_not_a_trip_readback(self):
+        replay = self.hal().replay_vbus_ocp
+        for model in (32, 41, 46, 50):
+            row = replay(model=model, copied=None, handler_status=0)
+            self.assertEqual(row['request'], 0)
+            self.assertIsNone(row['write_candidate'])
+            self.assertTrue(row['pending_clear_candidate'])
+            self.assertFalse(row['copy_observed'] or row['hardware_trip_verified'])
+        for model, method in ((71, 0xe1250), (76, 0xe1ae0), (89, 0xe1c60)):
+            for byte, request in ((None, 0), (0, 0), (0x9e, 1500), (255, 6350)):
+                row = replay(model=model, copied=byte, handler_status=513)
+                self.assertEqual((row['request'], row['method']), (request, method))
+                self.assertEqual(row['copy_observed'], byte is not None)
+                self.assertEqual(row['write_candidate'], (0x2753, 0x77))
+                self.assertFalse(row['pending_clear_candidate'] or row['hardware_trip_verified']
+                                 or row['independent_protection_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(model=76, copied=256, handler_status=0)
+
+    def test_usb_cleanup_gate_does_not_imply_lock_ownership(self):
+        replay = self.hal().replay_usb_cleanup
+        for status in (0, 514):
+            row = replay(sid=13, bound=True, status=status)
+            self.assertEqual(row['write_candidate'], (13, 0x2516, 255, 4))
+            self.assertEqual(row['gate_passed'], status == 0)
+            self.assertFalse(row['lock_reset_verified'] or row['teardown_excluded']
+                             or row['hardware_write_verified'] or row['release_allowed'])
+        for sid, bound in ((14, True), (0, False)):
+            self.assertIsNone(replay(sid=sid, bound=bound, status=514)['write_candidate'])
+        with self.assertRaises(ValueError):
+            replay(sid=True, bound=True, status=0)
+
+    def test_dal_borrow_can_outlive_slot_removal(self):
+        replay = self.hal().replay_dal_borrows
+        close = ('close', 0)
+        borrows = (('get', 1), ('get', 2))
+        pending = replay(borrows + (close,))
+        self.assertEqual((pending['word'], pending['active']), (0x510001, (1, 2)))
+        self.assertIsNone(pending['released_by'])
+        for tail in ((close, ('put', 2), ('put', 1)), (('put', 1), ('put', 2), close)):
+            row = replay(borrows + tail)
+            self.assertEqual((row['word'], row['released_by']), (0, tail[-1]))
+            self.assertFalse(row['attached'] or row['callbacks_drained'] or row['release_allowed'])
+        for tail in ((close, close), (close, ('get', 3)), (('put', 1), ('put', 1)), (('get', 1),)):
+            with self.assertRaises(ValueError):
+                replay(borrows + tail)
+
+    def test_rx_iout_failure_can_replace_fallback_with_zero(self):
+        hal = self.hal()
+        for status, written in ((-5, None), (-5, 800), (0, 0), (0, 800)):
+            update = hal.replay_rx_update(status=status, written=written)
+            self.assertEqual(update['field'], 6508)
+            self.assertEqual(update['initialized_only'], written is None)
+            self.assertEqual(update['read_ok'], status == 0)
+            row = hal.replay_wireless_input('quiet', status=-110, output=99, fallback=update['value'])
+            self.assertEqual(row['value'], written or 0)
+            self.assertFalse(row['used_input_result'] or row['fresh'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            hal.replay_rx_update(status=0, written=True)
+
+    def test_dc_restart_distinguishes_full_queue_and_unfreed_copies(self):
+        events = (('start', 1),) + tuple(('enqueue', i) for i in range(33))
+        events += (('take', 1), ('finish', 1), ('stop_branch', 1), ('exit_request', 1),
+                   ('exit', 1), ('join', 1), ('start', 2))
+        row = self.hal().replay_dc_worker(events)
+        self.assertEqual(row['full_before_alloc'], (32,))
+        self.assertEqual(row['free_calls'], (0,))
+        self.assertEqual(row['reset_without_free'], tuple(range(1, 32)))
+        self.assertFalse(row['queued'] or row['queue_reclamation_verified'] or row['release_allowed'])
+
     def test_qdi81_slot_removal_precedes_last_reference(self):
         replay = self.hal().replay_dal_close81
         args = dict(group_limit=2, slot_limit=7)

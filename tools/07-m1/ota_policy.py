@@ -208,7 +208,8 @@ def check_remote_dispatch(segment):
     wrappers = (0xc85b0, 0xc8800, 0xc8a20, 0xc8c50, 0xc8e60, 0xc9070, 0xc92a0, 0xc94b0,
                 0xc96e0, 0xc98f0, 0xc9b00, 0xc9d10, 0xc9f20, 0xca160, 0xca390)
     targets = {addr: [] for addr in (*wrappers, 0x1ed730, 0x1ed6c0, 0x1ed650, 0xbdb20,
-                                     0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0)}
+                                     0xbaf10, 0xbf410, 0xbd8e0, 0xbda80, 0x1ef2c0, 0x6a5f0, 0x6a750,
+                                     0x172830, 0x173170, 0x187b18, 0x187d00)}
     for index, (word,) in enumerate(struct.iter_unpack('<I', segment)):
         if word & 0xfe00c001 != 0x5a00c000:
             continue
@@ -230,6 +231,18 @@ def check_remote_dispatch(segment):
             and targets[0xbd8e0] == [0xbd828] and targets[0xbda80] == [0xbd9c0],
             'GLINK queue and worker entry points')
     require(targets[0x1ef2c0] == [0x3623c, 0x5580c], 'AICL object cleanup')
+    require(targets[0x6a5f0] == [0x554a4] and targets[0x6a750] == [0x6a5fc],
+            'shared lock teardown callers')
+    require(targets[0x172830] == [0x1592bc] and targets[0x173170] == [0x176a3c]
+            and struct.unpack_from('<I', segment, 0x2b1610+4*(133-25))[0] == 0x601740f8,
+            'TCPCI byte 133 dispatch')
+    require(targets[0x187b18] == [0xba6a4, 0xbd7a8] and targets[0x187d00] == [0xba7f0, 0xbd9d0],
+            'GLINK channel close and listener removal')
+    # Exact indexed pointer/length loads and stores, excluding register aliases.
+    for pc in (0xbe17c, 0xbe194, 0xbf49c, 0xbf4b0):
+        require(segment.count(segment[pc:pc+8]) == 1, 'GLINK queue entry accesses')
+    require(segment.count(bytes.fromhex('397b030680c28049')) == 17,
+            'fourth saved AICL pointer loads into r0')
     # Each call immediately follows an extended absolute load into r0.
     loads = [segment[pc-8:pc] for pc in targets[0x1ed730]]
     require(loads == [bytes.fromhex('2a7b030600c38049')]*4 + [bytes.fromhex('347b030600c68049')]
@@ -322,6 +335,12 @@ def remote_current(image):
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
     check_remote_dispatch(segment)
+    require([struct.unpack_from('<I', tables, 0x7698+112*i+80)[0] for i in range(6)] ==
+            [0, 0, 0, 0x600e1250, 0x600e1ae0, 0x600e1c60], 'TCPCI OCP method slots')
+    require(struct.unpack_from('<5I', tables, 0x582c) == (1, 0x700, 0, 0x2500, 4)
+            and struct.unpack_from('<I', tables, 0x7658)[0] == 0x600dd9e0
+            and struct.unpack_from('<I', tables, 0x7668)[0] == 0x600dd9e0,
+            'mode 1 cleanup descriptor and both method slots')
     require(hashlib.sha256(tables).hexdigest() == 'ab87923dde73a4dd4be5d4149d297098f4894f3067afd8b73b48ecd300fb3f37',
             'ADSP header and tables')
     for index, base, part in [(1, 0xfe100000, retained[1]), (2, 0xfe106000, retained[2]),
@@ -1044,6 +1063,58 @@ def remote_current(image):
         (0x1ef2c0, 0x1ef338, '5351ddf688ce72e223e0b5f2a52a8ca98803f6e26719aa6ec4e6bde83f614cf7'),
         (0x1a15e0, 0x1a16f8, 'ab40c93553e31edd24a5f99d0f2a9a678831dffe441cb929f47db805f43252af'),
         (0x1b18d8, 0x1b18ec, 'a621aae391061de2c1a94e40617b5e69b1df5790d9b6e5f7cb59bdf5556895a8'),
+        # TCPCI writable map, per-byte copy and event dispatch.
+        (0x1592b0, 0x1592d0, 'cff0b840098b49bef2b84f8c0850c7d20964d2f9ba4581552db1c09f6ae39492'),
+        (0x1728e4, 0x172944, '5bf61e2f9f7d751f169e4898d1878da324be24dea6fd859e73586e2d9405c80c'),
+        (0x172e48, 0x172e7c, 'b1076cee140ee316f2252c45cdea90bfac9723f13412cfa7ef67ad45c2cf1e8a'),
+        (0x172ee8, 0x172f08, '12a67ae60d9adc472ac38fa860ac52b488548476972e3c18141a323aa61fea1c'),
+        (0x1731b4, 0x17326c, 'edfbebb528757f2d419d6b3bcda3ccd3f79bf7d78300751692320f242b9b5f2a'),
+        (0x173320, 0x173398, '7c62f52b9d086afa75134d36fa9ba2c3989eb203f2f1a2aa0be90e16f148ef58'),
+        (0x173554, 0x173570, 'ba159ac0a71750b4b8ff1302ed719fbe39f24f262bbd61e94dee3f3a7dbdd0a6'),
+        (0x1736dc, 0x173758, 'a9f7c024e49d578028717f3bc31b7938cfe79fed12c218ed03c7d669ca999820'),
+        (0x176850, 0x176864, '9a3f18b083a140e40d177def8290687e6991d09eded5a562954c1fd2b63b294b'),
+        (0x176a1c, 0x176a44, '1957ab042bd5d9895c3a467a883a644216c45a2ace72b8c76eca630670f7853e'),
+        # GLINK link-state callback, channel open, RX buffers and listener removal.
+        (0xbd630, 0xbd7f4, '6a64ba30879e2bc3ae6593cc5165faa96a1c734dc6260d5209c1b7f72cdb0fbe'),
+        (0x187978, 0x187afc, '4abad2786b8c57532375c5dcedbb694882bb77e57dfb28aae5199b4a525d7848'),
+        (0x187b18, 0x187c24, 'c325cfd04dce901c152a849895610a3df200b82f9f28a9e2a0fb5428fe3c3054'),
+        (0x187c28, 0x187d64, 'e93160a438413853a7f74bb067c21c29c81a92410bdc03518266b136a4cbf212'),
+        # TCPCI pending bit 11, local copy, method +80 and three masked write paths.
+        (0x1740f8, 0x1741d8, 'e1ebee589fd5d14041270bed54908ef89b56931ab8c11d9fa8be8f7f19e770f9'),
+        (0x1743c8, 0x174430, 'af8036751c1aa9e1133d14015987f20f34f4fe7115b1d3106f2f09870ceab9a6'),
+        (0x175170, 0x175234, 'a76e698faf9511b1c0c872b9a8e58f848da662bbad6bb8056822a6542da4a744'),
+        (0x175240, 0x1752d4, 'fb8b64919ba94887c4d5a25bbb337e04c33aa64dc8b82e8b2d6268bd277373bd'),
+        (0x15cfd8, 0x15cff0, '9773eaf3345032520e9ec0f17ceeb978a6751661d15badc2dd494742af8364ea'),
+        (0x15d3a0, 0x15d3e4, 'e4fb6c4f0aa6940eba9c93173fc1822f7e5d5560fbc98f86e7e70956a3994877'),
+        (0x15d428, 0x15d450, '5887e3385424a74569683821b33b40639d02ba6aa359475035908320c6c72e54'),
+        (0x15ea70, 0x15ebac, 'bb38291c2c235c9ccb4b3ec2a83507579d833963eb05b9f6cf36fe86ac06a408'),
+        (0x172fb0, 0x173090, '5412419edb1653f26e730999971f0e4d55de9a97b6797ace82a762398603f0f8'),
+        (0x1697b0, 0x169a9c, '2c303c1b3424d0db152fa3fd32205fdc7fd2ee4b2e4e69debc34425ea0f37f87'),
+        (0xc3130, 0xc3270, 'e9085bfbad30c2f709e2148323ead0c5e811f5e3dfd47b15a2ec669c4d3e1907'),
+        (0xe1e80, 0xe20ec, '710675cf87a0785f70999cd83640ab7650d6901f6bbb92f09be40eda95eef64e'),
+        (0x294114, 0x2941fc, '0c6de54556d5bdc1999fb20f7d8da672b43786ee5a6caac6620ad5affa0d18c0'),
+        (0xe1250, 0xe13d4, '55e709fa0db3cdeacef9001b9ca5f387f231725c050b6d9e1f3566adca9cb6d6'),
+        (0xe1ae0, 0xe1c5c, '8f72da4f63e27cf5e720c32c68ac0773e4e8ee08c0116843afcd95e2a33ebef2'),
+        (0xe1c60, 0xe1d98, '03a316088bf0d12536d919d5ff96bcf105a6f357148921f3377c5735f22d3749'),
+        # Mode 1 teardown gate, indirect method +8 and selector-dependent binding.
+        (0xa9c40, 0xa9d50, '4432fa8feb269ae711e3a0fc0bcda8219f6067624e03d9f1c3b1db406b6af5b5'),
+        (0xc0b40, 0xc0d70, '5e496a21c5fe28d4dc5611b813187b895c7a54eebc0717cc722a884ed9281a13'),
+        (0xdd9e0, 0xdda8c, '12927197d31f0644270673d022e9120017279e02dea2304180a33a2e6ce7d45b'),
+        (0xddce8, 0xdddd0, '55e0e36d197c4a7b4b7f99859fb9b58c4f4f6ddca3ee24ee56bdb36c5740f585'),
+        (0x293c18, 0x293d00, '2fe9186f588592d1b7d23f841a03d589ab350134c0bfb87f404761ac58126c4a'),
+        # Shared +208 lock setup, release, teardown gate, delay and reset.
+        (0x698bc, 0x698cc, 'c887ce7379c76d56af347e0c2e593fe43ca6da617c77a37f09d40c7c775a1209'),
+        (0x69bb8, 0x69bc8, 'fc96c6fa16e31ed3c95cb1f0715cb340a038345701f82d74aa9295017d3818d6'),
+        (0x6882c, 0x6883c, 'af0f333ea1b20f1cdf32f7ce168840fcdf992d7d0c9023aba5ebec734a7876b4'),
+        (0x7a1a8, 0x7a1b8, '241807030ca2b568ddfe0150c1c76f9797fabf92b2de3e3782e92cb6d7a58a24'),
+        (0x55470, 0x554b4, '160dd8da8d138c1c264f2f69bd1d25ceca5afab0ff56c0bc2da9012257004012'),
+        (0x6a5f0, 0x6a610, '53126166e3e2a9f4815877314f9e4d3ab30e1c26caa878709118e6c17c53a071'),
+        (0x6a6b0, 0x6a738, '2830438fceec8eae07cfe4b853da6d59109690a2ca1e914ba8ef59ed1ee23381'),
+        (0x6a750, 0x6a7dc, 'd82b6282166b83304c727cd669d4558bc6ae6b48164c11bda438a4a1b048d665'),
+        (0xa9b00, 0xa9b18, 'a558ce744936cd7c6007442543a10932e9ab8f979d0a55531d34431f4ba53911'),
+        (0xaaf10, 0xaaf80, 'b7281249970fde131940744335afec3b042d42fae4a39b561d847e174fd166c6'),
+        # Fourth saved pointer also feeds two later methods.
+        (0x1bd4e8, 0x1bd510, '2e2d082e1738ae08afd05c29c175dfdb6feae413afcaa32da7363e25c5b3f169'),
         (0x1b962c, 0x1b9648, '1aba7030817909502170a733c35f479f3ea04a3782ec2757e362afdcb1bcf6d2'),
         (0x1c2b40, 0x1c2b54, '246d49706ffe1e202372884b6979aaed12aa9c535e9f7c8086242ff9a487a7d2'),
         (0x1c54d4, 0x1c54e8, 'e7c57491e7d4e6d9093b458ef9d74349c8d1f9713d3810507c5f67f434272f41'),

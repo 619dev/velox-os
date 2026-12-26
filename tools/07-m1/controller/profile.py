@@ -34,6 +34,25 @@ def topology(t, spec):
 LOCAL_ADC = '/soc/qcom,spmi@c42d000/qcom,pmk8550@0/vadc@9000'
 
 
+def check_wireless_rx(t):
+    """Check the merged overlay without inferring probe or runtime selection."""
+    wls = '/soc/oplus,chg_wls'
+    virtual, = t.resolve(wls, 'oplus,rx_ic', 1)
+    rx, = t.resolve(virtual, 'oplus,rx_ic', 1)
+    group, = t.resolve(virtual, 'oplus,rx_ic_func_group', 1)
+    for path in (wls, virtual, rx, group):
+        enabled(t, path)
+    require(t.strings(t.node(virtual), 'compatible') == ['oplus,virtual_rx']
+            and t.cells(t.node(virtual), 'oplus,rx_ic_index') == [0]
+            and t.cells(t.node(group), 'functions').count(106) == 1,
+            'wireless RX output current function group')
+    require(rx == '/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@98c000/oplus,p9415@3b'
+            and t.strings(t.node(rx), 'compatible') == ['oplus,rx-p9415']
+            and t.cells(t.node(rx), 'reg') == [0x3b]
+            and t.cells(t.node(rx), 'oplus,ic_index') == [0],
+            'wireless P9415 receiver binding')
+
+
 def impedance_policy(t):
     path = '/soc/oplus,ufcs_charge/oplus,impedance_node/ufcs_input_impedance'
     node = t.node(path)
@@ -434,6 +453,7 @@ def simulate(t, spec):
         if any(s == 'qcom,ufshc' or 'sdhci' in s or 'ufshc' in s or s == 'snps,dwc3' for s in names):
             path = t.path(node)
             require(path == core or t.status(path) == ['disabled'], 'extra controller ' + path)
+    check_wireless_rx(t)
     virtual = '/soc/oplus,mms_wired/oplus,virtual_buck'
     buck = t.node(virtual)
     target, = t.resolve(virtual, 'oplus,buck_ic', 1)

@@ -2153,6 +2153,53 @@ class WaffleHal:
                     status=min(0, put['result']) if removed else -1,
                     remote_release_verified=False, release_allowed=False)
 
+    @classmethod
+    def replay_dal_borrows(cls, events):
+        """One ordinary proxy, one handle, successful temporary gets only.
+
+        Serialize at the successful compare/exchange, not at the earlier load.
+        Tokens are unique per borrow. No assumption about device-side refs.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid proxy history')
+        word, attached, released_by = 0x510000, True, None
+        active, seen = set(), set()
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0 or released_by is not None):
+                raise ValueError('invalid proxy event')
+            op, token = event
+            if op == 'get' and attached and token > 0 and token not in seen and word < 0x51fffd:
+                # b15 +0x5ef8 retries from +0x5ea0 on a changed count.
+                word += 1
+                active.add(token)
+                seen.add(token)
+                continue
+            if op == 'close' and token == 0 and attached:
+                attached = False
+            elif op == 'put' and token in active:
+                active.remove(token)
+            else:
+                raise ValueError('unmatched proxy reference')
+            put = cls.replay_dal_put(word)
+            word = put['after']
+            if put['release_slot'] == 8:
+                released_by = event
+        return dict(attached=attached, active=tuple(sorted(active)), word=word,
+                    released_by=released_by, callbacks_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_rx_update(*, status, written):
+        """Injected function 106 result on the active +0x84154 work path."""
+        if (type(status) is not int or not -(1 << 31) <= status < (1 << 31)
+                or written is not None and (type(written) is not int
+                                           or not -(1 << 31) <= written < (1 << 31))):
+            raise ValueError('invalid wireless RX update')
+        # +0x841d8 stores the local even on the negative-status logging path.
+        return dict(field=0x3a8 + 5572, value=0 if written is None else written,
+                    initialized_only=written is None, read_ok=status >= 0 and written is not None,
+                    fresh=False, independent_protection_verified=False, release_allowed=False)
+
     @staticmethod
     def replay_wireless_input(state, *, status, output, fallback):
         """Injected signed results at the three normal wireless current callers."""
@@ -2163,7 +2210,94 @@ class WaffleHal:
         # The getter can already reflect a shared completion or a virtual sum.
         return dict(function=237, opcode=52, property=3, value=fallback if status < 0 else output,
                     source='field_6508' if status < 0 else 'getter',
+                    used_input_result=status >= 0,
                     fresh=False, independent_protection_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_tcpci_133(cls, *, offset, payload, prior, model, handler_status):
+        """Project a mode-1 packet onto byte 133 only, with its gate enabled.
+
+        Assume successful per-byte locks and handler dispatch. A later packet
+        can replace the byte before the pending mask is consumed.
+        """
+        if (type(offset) is not int or not 0 <= offset <= 255 or type(payload) is not bytes
+                or type(prior) is not int or not 0 <= prior <= 255):
+            raise ValueError('invalid TCPCI cache snapshot')
+        valid = 1 <= len(payload) <= 31 and offset + len(payload) <= 256
+        covers = valid and offset <= 133 < offset + len(payload)
+        value = payload[133-offset] if covers else prior
+        result = cls.replay_vbus_ocp(model=model, copied=value, handler_status=handler_status)
+        return dict(bounds_error=0 if valid else 515, cached=value, sets_bit_11=covers,
+                    handler=result if covers else None, generation_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_ocp_rmw(*, encoded, read_status, before, write_status):
+        """One masked 0x2753 update. The only read here precedes the write."""
+        def fits(x, limit):
+            return type(x) is int and 0 <= x <= limit
+
+        if (not fits(encoded, 255) or not fits(read_status, 65535)
+                or (read_status == 0 and (not fits(before, 255) or not fits(write_status, 0xffffffff)))
+                or (read_status != 0 and (before is not None or write_status is not None))):
+            raise ValueError('invalid OCP masked write')
+        # +0xa8568 truncates the lower-layer result before testing it.
+        return dict(attempted_byte=None if read_status else (before & 0x88) | (encoded & 0x77),
+                    status=read_status or (512 if write_status & 255 else 0), post_write_verified=False,
+                    hardware_trip_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_p9415_iout(cls, address_result, read_result=None, data=None):
+        """Two I2C transfer lengths for RX function 106. Preserve raw units."""
+        def count(value):
+            return type(value) is int and -(1 << 31) <= value <= 2
+
+        if (not count(address_result) or (address_result == 2 and not count(read_result))
+                or (address_result != 2 and read_result is not None)):
+            raise ValueError('invalid P9415 transfer trace')
+        last = read_result if address_result == 2 else address_result
+        if ((last == 2 and (type(data) is not bytes or len(data) != 2))
+                or (last != 2 and data is not None)):
+            raise ValueError('invalid P9415 response')
+        status = 0 if last == 2 else last if last < 0 else -5
+        raw = int.from_bytes(data, 'little') if status == 0 else None
+        return dict(status=status, raw=raw, fallback=cls.replay_rx_update(status=status, written=raw),
+                    runtime_binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vbus_ocp(*, model, copied, handler_status):
+        """Bit 11 handler with an injected table binding and final status.
+
+        None means no byte was copied into the zeroed local. The copy
+        helper's return does not control dispatch. The clear mask still
+        depends on later processing before +0x15d44c.
+        """
+        methods = {32: None, 41: None, 46: None, 50: None,
+                   71: 0xe1250, 76: 0xe1ae0, 89: 0xe1c60}
+        if (type(model) is not int or model not in methods
+                or copied is not None and (type(copied) is not int or not 0 <= copied <= 255)
+                or type(handler_status) is not int or not 0 <= handler_status <= 65535):
+            raise ValueError('invalid VBUS OCP dispatch')
+        method = methods[model]
+        return dict(request=((copied or 0) & 127) * 50, copy_observed=copied is not None,
+                    method=method, write_candidate=(0x2753, 0x77) if method else None,
+                    pending_clear_candidate=handler_status == 0,
+                    hardware_trip_verified=False, independent_protection_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_usb_cleanup(*, sid, bound, status):
+        """Initial b18 mode 1 only. Model the gate before the +208 lock reset.
+
+        sid is the injected byte at record +1. status is the low halfword
+        returned at +0x6a784, including errors before the bus request.
+        """
+        if (type(sid) is not int or not 0 <= sid <= 255 or type(bound) is not bool
+                or type(status) is not int or not 0 <= status <= 65535):
+            raise ValueError('invalid USB cleanup observation')
+        candidate = bound and sid <= 13
+        return dict(device=7, write_candidate=(sid, 0x2500 | 22, 255, 4) if candidate else None,
+                    gate_passed=status == 0, lock_reset_verified=False,
+                    teardown_excluded=False, hardware_write_verified=False, release_allowed=False)
 
     @classmethod
     def replay_usb_outer_lock(cls, events, loads, *, caller, lock_result=None):
@@ -2189,20 +2323,28 @@ class WaffleHal:
             raise ValueError('invalid GLINK worker trace')
         queue, live, processing, seen = [], set(), {}, set()
         discarded, overlap = [], False
+        reset_pending, rejected, freed = [], [], []
+        failed_starts = set()
         stopping, requested, exited, joined = set(), set(), set(), set()
         for event in events:
             if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
                     or event[1] < 0):
                 raise ValueError('invalid GLINK worker event')
             action, token = event
-            if action == 'start' and token not in seen:
+            if action in ('start', 'open_failed') and token not in seen:
                 # 0xbd8f0 zeroes the 268-byte queue before client setup.
+                reset_pending.extend(queue)  # no observed free for these copies
                 discarded.extend(queue)
                 queue.clear()
-                live.add(token)
                 seen.add(token)
+                if action == 'open_failed':
+                    # +0xbd9d0 attempts listener removal. No worker was created.
+                    failed_starts.add(token)
+                else:
+                    live.add(token)
             elif action == 'enqueue':
                 if len(queue) == 32:
+                    rejected.append(token)  # capacity checked before allocation
                     discarded.append(token)
                 else:
                     queue.append(token)
@@ -2211,7 +2353,7 @@ class WaffleHal:
                 processing[token] = queue.pop(0)
                 overlap |= len(processing) > 1
             elif action == 'finish' and token in processing:
-                del processing[token]
+                freed.append(processing.pop(token))  # normal +0xbd454 path
             elif action == 'stop_branch' and token in live and token not in processing and token not in stopping:
                 # +0xbaee8 clears the running flag before cleanup and /os/thread 259.
                 stopping.add(token)
@@ -2228,9 +2370,13 @@ class WaffleHal:
             else:
                 raise ValueError('out-of-order GLINK worker event')
         return dict(queued=tuple(queue), processing=processing, discarded=tuple(discarded),
+                    reset_without_free=tuple(reset_pending), full_before_alloc=tuple(rejected),
+                    free_calls=tuple(freed), queue_reclamation_verified=False,
                     stopping=tuple(sorted(stopping)), exit_requested=tuple(sorted(requested)),
                     awaiting_join=tuple(sorted(exited - joined)),
-                    host_joined=bool(seen) and seen == joined, firmware_join_verified=False,
+                    listener_removal_attempts=tuple(sorted(failed_starts)),
+                    host_joined=bool(joined) and seen - failed_starts == joined,
+                    firmware_join_verified=False, producer_drain_verified=False,
                     overlapping_handlers=overlap, serialization_verified=False, release_allowed=False)
 
     @staticmethod

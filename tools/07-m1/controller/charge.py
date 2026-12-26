@@ -575,6 +575,43 @@ def check_dc_consumers(data, code, probe, rx):
                    'ldr w9, [x0, #712]', 'cmp w8, w9', 'b.cs 1bd578 ', 'ldr x9, [x0, #704]',
                    'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
                    'b 1bd584 ')
+    # Both selectors use byte offsets in instruction units. The physical
+    # selector name is shared by several independent chip implementations.
+    require(jump(data, 0xc658, 1, 106, 0x12e43c) == 0x12e64c
+            and jump(data, 0x19e58, 1, 106, 0x232400) == 0x23259c,
+            'virtual and P9415 RX current selectors')
+    for pc, base, case, target in (('12e454', 'c658', '12e64c', '12ffd4'),
+                                   ('232418', '19e58', '23259c', '2334a4')):
+        begin = code.find(pc + ': R_AARCH64_ADR_PREL_PG_HI21')
+        require(begin >= 0, 'missing RX selector')
+        check_sequence(' '.join(code[begin:begin+16000].split()), '.rodata+0x' + base,
+                       'ldrb w11, [x9, x8]', 'add x10, x10, x11, lsl #2', 'br x10',
+                       case + ': R_AARCH64_ADR_PREL_PG_HI21 .text+0x' + target,
+                       'ADD_ABS_LO12_NC .text+0x' + target)
+    check_sequence(function_body(code, 'oplus_chg_vr_get_iout'), 'mov w2, #0x6a ',
+                   '<oplus_chg_ic_func_check_support_by_table>', 'mov w1, #0x6a ',
+                   '<oplus_chg_ic_debug_get_func>', 'blr x8', 'mov w20, w0', 'mov w0, w20')
+    check_sequence(function_body(code, 'p9415_get_iout'), 'mov x19, x1', 'add x2, sp, #0x4',
+                   'mov w1, #0x44 ', 'mov w3, #0x2 ', '<p9415_read_data>',
+                   'tbnz w0, #31, 233514 ', 'ldrh w8, [sp, #4]', 'str w8, [x19]')
+    check_sequence(function_body(code, 'p9415_read_data'), 'mov w21, w3', 'strh wzr, [sp, #4]',
+                   'strb w1, [sp, #5]', 'CALL26 mutex_lock', 'mov w2, #0x2 ', 'mov w3, wzr',
+                   'CALL26 i2c_transfer_buffer_flags', 'cmp w0, #0x1', 'b.gt 235e50 ',
+                   '235e50:', 'mov w2, w21', 'mov w3, #0x1 ', 'CALL26 i2c_transfer_buffer_flags',
+                   'cmp w0, w21', 'b.ge 235e9c ', 'mov w8, #0xfffffffb', 'csel w20, w0, w8, lt',
+                   'CALL26 mutex_unlock', '<p9415_i2c_err_inc>', '235e9c:', 'CALL26 mutex_unlock')
+    # work is embedded at +0x3a8. Its +5572 is the parent's +6508.
+    # A failing RX getter may leave the zero-initialized local unchanged.
+    check_sequence(function_body(code, 'oplus_chg_wls_data_update_work'),
+                   'mov x19, x0', 'str wzr, [sp, #24]', 'sub x20, x19, #0x3a8',
+                   'mov x0, x20', '<oplus_chg_wls_update_track_info>',
+                   'add x1, sp, #0x18', '<oplus_chg_wls_rx_get_iout>',
+                   'tbz w0, #31, 84194 ', 'b.ge 84374 ', '84194:',
+                   'ldp w8, w9, [sp, #20]', 'str w9, [x19, #5572]',
+                   '84374:', 'b 84194 ', 'b 841b4 ', 'b 841d4 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_get_iout'),
+                   'mov x19, x1', 'mov w1, #0x6a ', '<oplus_chg_ic_debug_get_func>',
+                   'mov x1, x19', 'blr x8', 'tbnz w0, #31, 133674 ')
     for state in ('epp', 'epp_plus', 'quiet'):
         check_sequence(function_body(code, 'oplus_chg_wls_rx_handle_state_' + state),
                        '<oplus_chg_wls_nor_get_input_curr>', 'tbnz w0, #31,',

@@ -6,7 +6,7 @@ import unittest
 import struct
 from tree import Tree, checked, lib
 from usb2 import board, capped, UCSI, SWITCH
-from profile import duplicate_monitors, olc_defaults, switch_bus
+from profile import check_wireless_rx, duplicate_monitors, olc_defaults, switch_bus
 from profile import LOCAL_ADC, auxiliary_feedback, named_feedback, protection_paths, aicl_policy, wired_paths, simulate, topology, current_channels
 
 
@@ -74,6 +74,20 @@ class Profiles(unittest.TestCase):
         node = self.tree.node(LOCAL_ADC)
         checked(lib.fdt_setprop(self.tree.buf, node, b'board,sample-r-microohms', struct.pack('>I', 5), 4))
         self.assertRaisesRegex(ValueError, 'input measurement property', simulate, self.tree, self.spec)
+
+    def test_rx_106_missing_from_group(self):
+        path, = self.tree.resolve('/soc/oplus,virtual_rx', 'oplus,rx_ic_func_group', 1)
+        node = self.tree.node(path)
+        functions = self.tree.cells(node, 'functions')
+        functions.remove(106)
+        data = struct.pack('>' + 'I'*len(functions), *functions)
+        checked(lib.fdt_setprop(self.tree.buf, node, b'functions', data, len(data)))
+        self.assertRaisesRegex(ValueError, 'current function group', check_wireless_rx, self.tree)
+
+    def test_p9415_wrong_address(self):
+        path, = self.tree.resolve('/soc/oplus,virtual_rx', 'oplus,rx_ic', 1)
+        checked(lib.fdt_setprop(self.tree.buf, self.tree.node(path), b'reg', struct.pack('>I', 0x3c), 4))
+        self.assertRaisesRegex(ValueError, 'receiver binding', check_wireless_rx, self.tree)
 
     def test_wireless_monitor_enabled(self):
         node = self.tree.node(LOCAL_ADC + '/pm8550b_wls_therm')
