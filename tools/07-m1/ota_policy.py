@@ -428,6 +428,19 @@ def remote_current(image):
             (0xddf30, 0xddf70, '0221678d8b42de617211239664f2abcb0a947dc13ea35fae2936bc5eeadd7039'),
             (0x1c9bc, 0x1c9e8, '2d3684eaab098a6570d29f47ac317b38655d8edd5edd8779c7d867fefac30396'),
             (0x1f19c, 0x1f1bc, '09d22255d98071696296d211e6fd6ed31ebcdd3e2264cd7c945cf65d6b6d32b5'),
+            # Peer snapshot, close event owner, wait and notification paths.
+            (0x1b690, 0x1b728, '5e1e1382f0158e91db1b11bb34ce1adec3b20496984d2651ba901c9abd3c5997'),
+            (0x92f48, 0x92f6c, '1bf120c2c5c39ce37ded860c02aaaf2e1332a2ced180d3bff5bd7cefdc560ded'),
+            (0x925e0, 0x92620, '7ad36e51d0fa35605127e9b2874967a494406d9a438dafee571d694c3ccc39dc'),
+            (0x45cac, 0x45e10, '94604e40dc9d3ca9cf9ca111afdfe7cec7ea19f1a37e891c6451310306e8ad92'),
+            (0x1c268, 0x1c2e0, '923711cd515cc5c258b4f58deedbfd68963bbd2f9fa9bf3e661ce77aa268fbf8'),
+            (0x13a94, 0x13b68, 'db4ecb6798153a43a3a202b3e8daaa051d278a13a01ebe6d78b8c8d0c7fa74f3'),
+            (0xe1020, 0xe10e0, '53d85495b98b66e5a853226a88b6962bb65d45a8c885833496ec9c4425397226'),
+            # Diagnostic dispatch, signal set and clear share the b15 atomic helpers.
+            (0xec5b8, 0xec640, '3d1644f674c80d86e4bf6e52e88c60d2eb0f119ac4b6511c564abc653af177f9'),
+            (0xecb28, 0xecb30, '0882b4f7870bd75cf86257b2b66b3706f2055c289e0071f724a7c3884cfbcaf2'),
+            (0x2efc8, 0x2efd0, '46c0005b63e6e26b841fa6906e277fd0d954b486dc8b2562e2caba69aae12aae'),
+            (0x280f8, 0x2813c, '9fa4acc26b6c41fd7665e95b58619a03f3466adbfc4e75d6610a7cda97aca283'),
             # ID collision, wrap, channel transfer and QDI return.
             (0x8d674, 0x8d744, '6bac49405535c5cf9618c196b3932e491468f08f7b705ad48ca01ce02cbd24da'),
             (0x8d778, 0x8d81c, '394f3521976c7cd46f530e3e43492a1aaa055164452f0d9cf3341106ecae783f'),
@@ -531,6 +544,11 @@ def remote_current(image):
     # The PC-relative table starts at 0xf001bb60. Its initial limit is -1.
     require(struct.unpack_from('<i', retained[14], 0x19b70)[0] == -1, 'QDI dispatch limit')
     for start, end, expected in (
+            # GLINK wait, atomic OR/clear, diagnostic register save and restore.
+            (0x5538, 0x556c, '91058f2be8c5f72c6e04de5cd3d047e83b4343c30dc7c5abcb9500395d5e2cd3'),
+            (0x53d4, 0x54a0, 'b3dbe5dfccb85dbf454833cf21568044ed150c4badcd92343c6d462d3921da0a'),
+            (0x634c, 0x63b0, '39d09fe81533088d2feaeff76224a5654bbf4f802105935493be5b47f0cf5c85'),
+            (0x2395c, 0x23994, 'c8d2664627e4d177742316648fc6c1e1593552e7d4e62fecb872e0fe6e67781f'),
             (0x50bc, 0x50c8, 'a8e145543b63d905bb7b984fb4567d9dab1295ae706419c719de7736d9ae2658'),
             (0x5d0c, 0x5e60, '5df92ce13ce98dc8b3b651d1ccdcfa7fc1483c181eef7d09631e1f4f677aef9c'),
             (0x14534, 0x14568, '7ebea71906d87e30584bc745d880aed832fea7b797e6467a4774d3fafd3c8a00'),

@@ -253,6 +253,9 @@ def glink_dispatch(path):
     check_sequence(function_body(transport, 'qcom_glink_tx'),
                    '1d9c:', 'ldr x0, [x19, #88]', 'ldr x8, [x0, #32]',
                    'blr x8 ', 'CALL26 mbox_send_message', 'CALL26 mbox_client_txdone')
+    check_sequence(function_body(smem, 'glink_smem_tx_avail'), 'ldp x9, x8, [x0, #48]',
+                   'ldr w8, [x8]', 'ldr w9, [x9]', 'subs w8, w9, w8', 'b.ls 4d0 ',
+                   'add w8, w8, w9', 'subs w8, w8, #0x10', 'csel w8, wzr, w8, cc')
     check_sequence(function_body(smem, 'glink_smem_tx_write'), 'CALL26 memcpy',
                    'add w9, w25, #0x7 ', 'dsb st ', 'and w9, w9, #0xfffffff8 ',
                    'ldr x10, [x19, #56]', 'str w8, [x10]')

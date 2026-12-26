@@ -32,6 +32,11 @@ EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
            'devm_request_threaded_irq': (0x15f5600, 0x1419f8),
            'mbox_send_message': (0x161444c, 0xc05990),
            'mbox_client_txdone': (0x16143f8, 0xc05870),
+           'sysfs_create_file_ns': (0x161b8ec, 0x44d6e4),
+           'driver_create_file': (0x160f724, 0x8afc4c),
+           'devm_kmalloc': (0x160e914, 0x8b48cc),
+           'generic_permission': (0x15f8aa4, 0x39b85c),
+           'inode_permission': (0x15f9cec, 0x39b9fc),
            'queue_work_on': (0x15fe5d0, 0xcd870),
            '_raw_spin_unlock_irq': (0x15f3914, 0xfdcabc),
            'down_write': (0x15f5be8, 0xfd7334),
@@ -103,13 +108,17 @@ EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
 
 def board_sense_names(blob):
     # Raw DT strings include labels and node names as well as property keys.
+    port = rb'(?:vbus|usbin|wired|ibus|iin|usb[-_]in)'
+    fault = rb'(?:trip|fault|ocp|efuse|shunt|over.?curr|rsns|sense.?res)'
+    nearby = re.compile(port + rb'.{0,18}' + fault + b'|' + fault + rb'.{0,18}' + port, re.I)
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'
                          rb'(?:usb|vbus|ibus|iin|usbin|input|wired)[-_]?(?:ocp|ovp|over[-_]?current|fuse|protect|cutoff|resist|sample|ilim|r[-_]?det|cali|det[-_]?r|adc|rsh)|'
+                         rb'(?:usb|vbus|ibus|iin|usbin|input|wired)[-_]?(?:e[-_]?fuse|i[-_]?sense|oc[-_]?fault|oc[-_]?irq|r[-_]?shunt|oc[-_]?latch)|'
                          rb'(?:ocp|ovp|protect)[-_]?(?:usb|vbus|wired|iin)|(?:micro|milli)[-_]?ohm|'
                          rb'(?:ibus|iin|usbin|usb[-_]in)[-_]?(?:gain|scale|ratio|adc|fb|imon|trim|calib|sense|shunt)',
                          re.I)
     return {m.group() for m in re.finditer(rb'[ -~]{4,}', blob)
-            if m.group() != b'earsense,tx-rx-num' and pattern.search(m.group())}
+            if m.group() != b'earsense,tx-rx-num' and (pattern.search(m.group()) or nearby.search(m.group()))}
 
 
 def check_board_sense(folder):
@@ -119,7 +128,9 @@ def check_board_sense(folder):
         for tree in trees:
             raw = tree.read_bytes()
             require(b'8547' not in raw.lower() and b'oplus,use_vooc_phy' not in raw and
-                    (b'adsp-voocphy' in raw.lower()) == (suffix == 'dtbo'),
+                    (b'adsp-voocphy' in raw.lower()) == (suffix == 'dtbo') and
+                    (suffix != 'dtbo' or (raw.count(b'oplus,adsp-voocphy\0') == 3 and
+                                          raw.count(b'oplus,vphy_ic\0') == 1)),
                     'review SC8547 and ADSP PHY candidates in ' + tree.name)
             require(board_sense_names(raw) == expected,
                     'review input sensing labels in ' + tree.name)
@@ -286,6 +297,11 @@ def stage_kernel(kernel, dest):
         (0x8abc6c, 0x8abc9c, '167e805bd9a1ffe6b644a0d5f434f23e8059289604567d3df865d02512cbd8e4'),
         (0x8acba8, 0x8accc8, '506d39ebeb371bf18439e289e5a5b7d033e0d4107f778cd8f3e4e1cf2fff5d6f'),
         (0x8ae538, 0x8ae560, '662617010ad1c567c10e71ac88562aeb09bee1180d725ddbe167ff9937ea8373'),
+        # Managed owner, sysfs mode propagation and inode permission checks.
+        (0x8b48cc, 0x8b49ac, 'd8fb86f49a736febe4aa01002fb658f3ec2eb53fd49aa126ae20dedd58d2915f'),
+        (0x8afc4c, 0x8afc80, 'c8f2c4dd1c213ffc5b6ae5e4fca25c3ee0809f86af195b458d9dd1463ceadb2c'),
+        (0x44d6e4, 0x44d750, 'd0760a8cc868495fa1394bf5974b7040c4e9f264ee1b862032831ce4c571200c'),
+        (0x39b9fc, 0x39baf0, 'b54eafbb836186ec29c8ffface1f62bb428d106a7c15fecee7031a3a8bc6d679'),
         # Busy worker match by work, callback and queue, then list insertion.
         (0xcd8f0, 0xcd930, '09196247b1c0d31fd4f9b5e43f043e3b323e94255ec312d0ecd6c843abeeb0fc'),
         (0xcda64, 0xcdc50, 'e4decc43757e20f691390e1e1a0f34141301d5f5080d9c784c4486254c76d067'),

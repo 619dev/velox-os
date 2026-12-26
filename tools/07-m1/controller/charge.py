@@ -542,8 +542,12 @@ def check_rx106_binding(data, code):
     check_sequence(wireless, 'CALL26 hrtimer_cancel', 'ldr x1, [x20, #6424]', 'CALL26 devm_kfree',
                    'ldr x1, [x20, #6408]', 'CALL26 devm_kfree', 'ldr x0, [x20, #248]',
                    'CALL26 destroy_workqueue', 'CALL26 devm_kfree')
-    check_sequence(receiver, 'CALL26 disable_irq', 'CALL26 disable_irq',
-                   'CALL26 devm_oplus_chg_ic_unregister')
+    check_sequence(function_body(code, 'p9415_driver_probe'), 'mov w1, #0x3c0 ',
+                   'CALL26 devm_kmalloc', 'mov x19, x0 ', 'str x22, [x0, #8]',
+                   'str x19, [x20, #184]', 'CALL26 devm_oplus_chg_ic_register',
+                   'str x0, [x19, #16]')
+    check_sequence(receiver, 'ldr x20, [x0, #184]', 'CALL26 disable_irq', 'CALL26 disable_irq',
+                   'CALL26 devm_oplus_chg_ic_unregister', 'str xzr, [x19, #184]')
     check_sequence(wireless, 'CALL26 oplus_chg_unreg_mutual_notifier',
                    *(['CALL26 oplus_mms_unsubscribe'] * 4), 'CALL26 misc_deregister')
     check_sequence(function_body(code, 'oplus_chg_unreg_mutual_notifier'),
@@ -562,6 +566,13 @@ def check_rx106_binding(data, code):
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231d14 ',
                    'ADD_ABS_LO12_NC .text+0x236d04 ', 'str w1, [x19, #44]',
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ')
+    check_sequence(function_body(code, 'p9415_connect_work'), 'add x0, x19, #0x88 ',
+                   'CALL26 cancel_delayed_work_sync', 'mov w0, #0x1f4 ',
+                   'CALL26 round_jiffies_relative', 'add x2, x19, #0x88 ',
+                   'CALL26 queue_delayed_work_on')
+    for path in (receiver, function_body(code, 'p9415_exit'), function_body(code, 'p9415_driver_probe')):
+        require(not re.search(r'(?:CALL|JUMP)26 (?:cancel_|flush_work|flush_delayed_work|drain_workqueue|destroy_workqueue)',
+                              path), 'review direct P9415 work cleanup')
     check_sequence(function_body(code, 'p9415_event_work'),
                    'sub x8, x0, #0x150 ', 'ldr x8, [x8]', 'ldrb w8, [x8, #224]',
                    'tbz w8, #0, 232648 ', 'sub x0, x0, #0x160 ', 'bl 236d90 ')
@@ -1028,6 +1039,62 @@ def trace(driver):
                        'CALL26 oplus_register_voocphy')
     # Each driver's OF table and VOOC operations must refer to the same variant.
     constants = rodata(driver)
+    require(table.get(('.data', 0x177e0)) == ('.text', 0x2028e0)
+            and table.get(('.data', 0x17838)) == ('.rodata', 0x11058)
+            and constants.startswith(b'oplus,adsp-voocphy\0', 0x11098)
+            and table.get(('.data', 0x176f8)) == ('.text', 0x20232c)
+            and len(constants) > 0x111e8 + 113
+            and 0x204a58 + 4 * constants[0x111e8 + 713 - 600] == 0x204ac8,
+            'ADSP VOOC PHY driver or function 713 changed')
+    check_sequence(function_body(disassembly, 'adsp_voocphy_probe'),
+                   'ADD_ABS_LO12_NC adsp_voocphy_vinf ', 'CALL26 oplus_chglib_register_vphy',
+                   'str x0, [x19, #48]', 'LDST64_ABS_LO12_NC g_voocphy_chip')
+    check_sequence(function_body(disassembly, 'oplus_chglib_register_vphy'),
+                   'mov x21, x1 ', 'str x21, [x0, #128]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x3170d ',
+                   'CALL26 of_property_read_variable_u32_array', 'tbnz w0, #31, 2048d8 ',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x5bd70 ', 'CALL26 of_property_read_variable_u32_array',
+                   'ADD_ABS_LO12_NC .text+0x2049f4 ', 'str x8, [sp, #224]',
+                   'CALL26 devm_oplus_chg_ic_register', 'str x0, [x21, #120]',
+                   'cbz x0, 204938 ', 'CALL26 oplus_mms_wait_topic')
+    check_sequence(function_body(disassembly, 'vphy_get_func'), 'cmp w1, #0x2 ', 'b.cc 204a34 ',
+                   'ldrb w8, [x0, #224]', 'tbnz w8, #0, 204a34 ', 'sub w8, w3, #0x25c ',
+                   'ADD_ABS_LO12_NC .rodata+0x111e8 ', 'br x10 ', 'ADD_ABS_LO12_NC .text+0x2053e4 ',
+                   'ADD_ABS_LO12_NC .text+0x2053f8 ', 'ADD_ABS_LO12_NC .text+0x2053cc ')
+    check_sequence(function_body(disassembly, 'vphy_init'), 'mov w9, #0x1 ', 'mov w0, #0x4 ',
+                   'strb w9, [x8, #224]')
+    check_sequence(function_body(disassembly, 'vphy_exit'), 'strb wzr, [x8, #224]')
+    check_sequence(function_body(disassembly, 'vphy_reply_data'), 'ldrb w8, [x0, #224]',
+                   'b.ne 20545c ', 'ldr x8, [x0, #8]', 'ldr x8, [x8, #152]', 'ldr x8, [x8, #48]',
+                   'cbz x8, 20545c ', 'ldr x9, [x8, #128]', 'cbz x9, 20545c ',
+                   'ldr x9, [x9]', 'cbz x9, 20545c ', 'blr x9 ', 'mov w0, wzr ')
+    check_sequence(function_body(disassembly, 'oplus_adsp_voocphy_set_vooc_current'),
+                   'CALL26 oplus_adsp_voocphy_set_curve_num', 'CALL26 complete',
+                   'CALL26 oplus_adsp_voocphy_set_cool_down')
+    require(re.search(r'\[\s*b5a0\]\s+oplus,vphy_ic\s*$', strings, re.M)
+            and re.search(r'\[\s*fde54\]\s+oplus,dpdm_switch_ic\s*$', strings, re.M),
+            'virtual PHY child properties')
+    check_sequence(function_body(disassembly, 'oplus_chg_vphy_get_func'),
+                   'cmp w3, #0x1 ', 'b.eq 1242a8 ', 'ADD_ABS_LO12_NC .text+0x1242b8 ')
+    check_sequence(function_body(disassembly, 'oplus_chg_vphy_init'),
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0xfde54 ', 'CALL26 of_get_oplus_chg_ic',
+                   'cbz x0, 1244bc ', 'strb w24, [x20, #224]',
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0xb5a0 ', 'mov x1, x23 ',
+                   'CALL26 of_get_oplus_chg_ic', 'CALL26 oplus_chg_ic_set_parent',
+                   'mov w1, #0x1 ', 'CALL26 oplus_chg_ic_debug_get_func',
+                   'cbz x0, 124350 ', 'blr x8 ', 'tbnz w0, #31, 12435c ',
+                   'b 1244fc ', 'str w0, [x19, #172]')
+    check_sequence(function_body(disassembly, 'oplus_adsp_voocphy_set_cool_down'),
+                   'mov w9, #0x16b7 ', 'ldrb w10, [x8, x9]', 'and w9, w0, #0xff ',
+                   'orr w9, w9, w1, lsl #16', 'cmp w10, #0x1 ', 'b.ne 1b71d8 ',
+                   'str w9, [sp, #20]', 'ldr w11, [x8, #272]', 'mov x10, #0x4a00000000 ',
+                   'str w9, [sp, #20]', 'ldr w11, [x8, #624]', 'mov x10, #0x1c00000000 ',
+                   'mov w2, #0x18 ', 'stur x10, [sp, #12]', 'str w11, [sp, #8]',
+                   'bl 1b767c ', 'tbnz w0, #31, 1b7230 ')
+    check_sequence(function_body(disassembly, 'battery_chg_write'),
+                   'ldr w8, [x0, #776]', 'cbz w8, 1b7714 ', 'CALL26 mutex_lock',
+                   'CALL26 pmic_glink_write', 'cbz w0, 1b771c ', 'CALL26 mutex_unlock',
+                   '1b7714:', 'mov w0, wzr ', 'mov w1, #0x271 ', 'CALL26 wait_for_completion_timeout',
+                   'cbz w0, 1b7744 ', 'mov w0, #0xffffffc3 ', 'mov w0, #0xffffff92 ')
     for variant, probe_slot, probe, match, ops, update, check, reg in (
             ('a', 0x18a70, 0x212db8, 0x115e8, 0x18b80, 0x2171c8, 0x2198c0, 'x22'),
             ('d', 0x190d8, 0x21d7e0, 0x117d0, 0x191e8, 0x2226f8, 0x224c50, 'x21')):
@@ -1054,6 +1121,13 @@ def trace(driver):
         offset, _ = symbol(target, section)
         require(f'{section}+0x{offset:x}' in address[owner], 'missing reference ' + target)
 
+    require(symbol('adsp_voocphy_vinf', '.data') == (0x176f8, 232)
+            and symbol('oplus_adsp_voocphy_set_vooc_current', '.text')[0] == 0x20232c
+            and symbol('adsp_voocphy_probe', '.text')[0] == 0x2028e0
+            and symbol('vphy_reply_data', '.text')[0] == 0x2053f8
+            and re.search(r'\[\s*3170d\]\s+oplus,ic_type\s*$', strings, re.M)
+            and re.search(r'\[\s*5bd70\]\s+oplus,ic_index\s*$', strings, re.M),
+            'ADSP PHY operations or IC properties changed')
     require('__oplus_chg_module_start' in address['oplus_chg_modules_init'], 'no charger table')
     for offset, name in ((0xfba0, 'proc_debug_reg_read'), (0xfbb0, 'proc_debug_reg_write')):
         require(table.get(('.rodata', offset)) == ('.text', symbol(name, '.text')[0]),

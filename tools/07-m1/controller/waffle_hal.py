@@ -2500,21 +2500,109 @@ class WaffleHal:
                     peer_receipt_verified=False, release_allowed=False)
 
     @staticmethod
-    def replay_diag_server(events):
-        """Serialized operation 265 and the bit-7 worker. No lock inferred."""
+    def replay_adsp_vphy(events):
+        """One registered IC and at most one outstanding function 713 lookup."""
         if type(events) is not tuple:
+            raise ValueError('invalid VOOC PHY trace')
+        registered = online = pending = False
+        replies = callbacks = 0
+        for event in events:
+            if event == 'register' and not registered:
+                registered = True
+            elif event == 'init' and registered and not online:
+                online = True
+            elif event == 'exit' and online:
+                online = False
+            elif event == 'lookup_713' and online and not pending:
+                pending = True
+            elif event in ('invoke', 'missing_ops') and pending:
+                pending = False
+                replies += 1
+                callbacks += int(online and event == 'invoke')
+            else:
+                raise ValueError('unavailable VOOC PHY operation')
+        return dict(registered=registered, online=online, pending=pending, zero_returns=replies,
+                    callbacks=callbacks, runtime_binding_verified=False,
+                    current_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adsp_cool_down(level, parameter, selector, outcome):
+        """Inject a selected ADSP callback. The reply wrapper discards transport status."""
+        if (any(type(v) is not int or not 0 <= v <= 0xffffffff for v in (level, parameter))
+                or type(selector) is not int or not 0 <= selector <= 255
+                or outcome not in ('offline', 'write_error', 'timeout', 'remote_error', 'complete')):
+            raise ValueError('invalid ADSP cool-down trace')
+        return dict(property_id=74 if selector == 1 else 28, opcode_offset=272 if selector == 1 else 624,
+                    packed_value=(level & 255) | ((parameter & 65535) << 16),
+                    attempted=outcome != 'offline', completion=outcome in ('remote_error', 'complete'),
+                    transport_result={'offline': 0, 'timeout': -110, 'remote_error': -61,
+                                      'complete': 0}.get(outcome),
+                    wrapper_result=0, hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_smem_peer(capacity, cursor, snapshot, latest, consumed):
+        """Eight-byte commands only. No overwritten data or second lap."""
+        if (type(capacity) is not int or not 24 <= capacity <= 0xffffffff or capacity % 8
+                or any(type(x) is not int or not 0 <= x < capacity or x % 8
+                       for x in (cursor, snapshot, latest, consumed))):
+            raise ValueError('invalid SMEM cursor')
+        batch = (snapshot - cursor) % capacity
+        trailing = (latest - snapshot) % capacity
+        if consumed > batch or batch + trailing > capacity - 16:
+            raise ValueError('invalid SMEM batch')
+        published = snapshot if consumed == batch else cursor
+        return dict(local_cursor=(cursor + consumed) % capacity, published_cursor=published,
+                    tx_available=capacity - 16 - (latest - published) % capacity,
+                    delivery_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_close_window(count, early, *, owner_match, intervening_clear=False, before_clear=0):
+        """Inject notifications after the nonzero count check and during a successful wake."""
+        if (any(type(n) is not int or n < 0 for n in (count, early, before_clear))
+                or not 0 < count <= 0xffffffff or early + before_clear > count
+                or type(owner_match) is not bool or type(intervening_clear) is not bool):
+            raise ValueError('invalid close window')
+        # The b15 atomic OR is persistent. Only inject a clear after publication.
+        if intervening_clear and not early:
+            raise ValueError('no early signal to clear')
+        woke = owner_match and not intervening_clear and early > 0
+        if before_clear and not woke:
+            raise ValueError('no signal to clear')
+        remaining = count - early - before_clear
+        return dict(remaining=remaining, owner_fault=not owner_match,
+                    rechecked=woke, missed_wake_candidate=owner_match and not woke and remaining == 0,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_diag_server(events, *, serialized=False):
+        """Split the flag load/store and the worker signal/flag clears."""
+        if type(events) is not tuple or type(serialized) is not bool:
             raise ValueError('invalid diagnostic service trace')
-        latched = ready = False
-        calls = coalesced = handled = 0
+        latched = ready = cleared = signal = False
+        calls = coalesced = handled = samples = 0
         for action in events:
-            if action == 'op265':
+            if action in ('op265', 'sample'):
+                if serialized and samples:
+                    raise ValueError('producer already holds dispatch lock')
                 if latched:
                     coalesced += 1
-                else:
-                    latched = True
-                    calls += 1
-            elif action == 'bit7_clear' and latched and not ready:
-                latched = False
+                    continue
+                samples += 1
+                if action == 'sample':
+                    continue
+                action = 'publish'
+            if action == 'publish' and samples:
+                samples -= 1
+                latched = signal = True
+                calls += 1
+            elif action in ('bit7_clear', 'clear_signal') and signal and not (ready or cleared):
+                signal = False
+                cleared = action == 'clear_signal'
+                if not cleared:
+                    latched = False
+                ready = not cleared
+            elif action == 'reset_latch' and cleared:
+                cleared = latched = False
                 ready = True
             elif action == 'process' and ready:
                 ready = False
@@ -2522,15 +2610,17 @@ class WaffleHal:
             else:
                 raise ValueError('out-of-order diagnostic event')
         return dict(signal_calls=calls, coalesced=coalesced, latched=latched,
+                    signal_pending=signal, unpublished=samples, clearing=cleared,
                     processing=ready, handled=handled, join_verified=False, release_allowed=False)
 
     @staticmethod
-    def replay_platform_unbind(events, *, attribute_created, driver_match):
+    def replay_platform_unbind(events, *, attribute_created, driver_match,
+                               owner_match, policy_allows, dac_override=False):
         """A candidate store against a found device, with successful inner detach."""
         if (type(events) is not tuple or type(attribute_created) is not bool
-                or type(driver_match) is not bool):
+                or any(type(v) is not bool for v in (driver_match, owner_match, dac_override, policy_allows))):
             raise ValueError('invalid independent unbind')
-        invoked = attribute_created and driver_match
+        invoked = attribute_created and driver_match and (owner_match or dac_override) and policy_allows
         trace = events + (('direct_platform_remove',) if invoked else ())
         return dict(WaffleHal.replay_usb_producer(trace), unbind_invoked=invoked,
                     access_verified=False)
@@ -2542,8 +2632,15 @@ class WaffleHal:
             raise ValueError('invalid P9415 IRQ trace')
         registered, freed = [], []
         disabled, queued, late = set(), set(), []
-        removing = False
+        removing = owner_freed = False
+        pending_at_free = ()
         for event in events:
+            if owner_freed:
+                raise ValueError('P9415 work owner already freed')
+            if event == 'owner_free' and freed:
+                owner_freed = True
+                pending_at_free = tuple(sorted(queued))
+                continue
             if not removing and event == 'register_event' and not registered:
                 registered.append('event')
             elif not removing and event == 'register_connect' and registered == ['event']:
@@ -2564,6 +2661,17 @@ class WaffleHal:
                 removing = True
                 while registered:
                     freed.append(registered.pop())
+            elif event == 'pending_ldo' and not removing and registered:
+                queued.add('ldo')
+            elif event == 'connect_cancel_ldo' and 'connect' in queued:
+                queued.discard('ldo')
+                queued.remove('connect')
+                queued.add('connect_resuming')
+            elif event == 'connect_rearm_ldo' and 'connect_resuming' in queued:
+                queued.remove('connect_resuming')
+                queued.add('ldo')
+                if freed:
+                    late.append('connect')
             elif event == 'pending_check' and not removing and registered:
                 # Inject a pre-existing check independently of the IRQ handlers.
                 queued.add('check')
@@ -2583,6 +2691,7 @@ class WaffleHal:
                 raise ValueError('out-of-order P9415 IRQ event')
         return dict(registered=tuple(registered), free_irq_calls=tuple(freed),
                     outstanding_work=tuple(sorted(queued)), post_free_work=tuple(late),
+                    owner_freed=owner_freed, pending_at_free=pending_at_free,
                     object_lifetime_verified=False, release_allowed=False)
 
     @staticmethod

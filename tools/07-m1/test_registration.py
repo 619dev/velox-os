@@ -180,7 +180,8 @@ class RegistrationTests(unittest.TestCase):
 
     def test_protection_and_shunt_markers(self):
         from controller.recovery import board_sense_names
-        markers = [b'usbin-ocp', b'vbus_fuse', b'protect-wired', b'board,milli-ohm', b'usb-cutoff']
+        markers = [b'usbin-ocp', b'vbus_fuse', b'protect-wired', b'board,milli-ohm', b'usb-cutoff',
+                   b'usbin-oc-latch', b'vbus_efuse', b'input-i-sense', b'wired-oc-irq', b'fault-latched-usbin', b'vbus-input-trip']
         self.assertEqual(board_sense_names(b'\0'.join(markers)), set(markers))
 
     def test_retry_cannot_outlive_shutdown(self):
@@ -1333,6 +1334,115 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(trace + (('reuse_ok', 2),))
 
+    def test_adsp_reply_without_current_callback(self):
+        replay = self.hal().replay_adsp_vphy
+        with self.assertRaises(ValueError):
+            replay(('register', 'lookup_713'))
+        start = ('register', 'init', 'lookup_713')
+        for tail, calls in [(('exit', 'invoke'), 0), (('missing_ops',), 0), (('invoke',), 1)]:
+            row = replay(start + tail)
+            self.assertEqual((row['zero_returns'], row['callbacks']), (1, calls))
+            self.assertFalse(row['runtime_binding_verified'] or row['current_verified'] or row['release_allowed'])
+
+    def test_adsp_packed_request_and_transport(self):
+        replay = self.hal().replay_adsp_cool_down
+        for selector, prop, offset in [(0, 28, 624), (1, 74, 272), (2, 28, 624)]:
+            for outcome, rc in [('offline', 0), ('timeout', -110), ('write_error', None),
+                                ('remote_error', -61), ('complete', 0)]:
+                row = replay(0x1ff, 0x12345, selector, outcome)
+                self.assertEqual((row['property_id'], row['opcode_offset']), (prop, offset))
+                self.assertEqual(row['packed_value'], 0x234500ff)
+                self.assertEqual(row['attempted'], outcome != 'offline')
+                self.assertEqual(row['transport_result'], rc)
+                self.assertEqual(row['wrapper_result'], 0)
+                self.assertFalse(row['hardware_feedback'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(1, 2, True, 'complete')
+
+    def test_diag_outer_serialization_only_constrains_producers(self):
+        replay = self.hal().replay_diag_server
+        with self.assertRaises(ValueError):
+            replay(('sample', 'sample'), serialized=True)
+        row = replay(('sample', 'publish', 'clear_signal', 'op265', 'reset_latch'), serialized=True)
+        self.assertEqual(row['coalesced'], 1)
+
+    def test_retained_close_signal_and_explicit_clear(self):
+        replay = self.hal().replay_close_window
+        self.assertTrue(replay(1, 1, owner_match=True)['rechecked'])
+        self.assertFalse(replay(2, 1, owner_match=True, intervening_clear=True)['missed_wake_candidate'])
+        with self.assertRaises(ValueError):
+            replay(1, 0, owner_match=True, intervening_clear=True)
+
+    def test_connect_sync_cancel_does_not_drain_rearm(self):
+        replay = self.hal().replay_p9415_irqs
+        prefix = ('register_event', 'register_connect', 'pending_ldo', 'queue_connect',
+                  'connect_cancel_ldo', 'disable_connect', 'disable_event', 'release_remaining')
+        self.assertEqual(replay(prefix + ('owner_free',))['pending_at_free'], ('connect_resuming',))
+        row = replay(prefix + ('connect_rearm_ldo', 'owner_free'))
+        self.assertEqual(row['pending_at_free'], ('ldo',))
+        self.assertEqual(row['post_free_work'], ('connect',))
+        with self.assertRaises(ValueError):
+            replay(prefix + ('connect_cancel_ldo',))
+
+    def test_peer_read_cursor_published_at_batch_end(self):
+        replay = self.hal().replay_smem_peer
+        partial = replay(48, 40, 8, 16, 8)
+        self.assertEqual((partial['local_cursor'], partial['published_cursor'], partial['tx_available']),
+                         (0, 40, 8))
+        done = replay(48, 40, 8, 16, 16)
+        self.assertEqual((done['published_cursor'], done['tx_available']), (8, 24))
+        self.assertFalse(done['delivery_verified'] or done['release_allowed'])
+        for args in [(48, 40, 8, 16, 24), (48, 40, 8, 32, 0), (48, 0, 4, 8, 0)]:
+            with self.assertRaises(ValueError):
+                replay(*args)
+
+    def test_close_notification_before_wait(self):
+        replay = self.hal().replay_close_window
+        self.assertTrue(replay(1, 1, owner_match=True, intervening_clear=True)['missed_wake_candidate'])
+        done = replay(2, 1, owner_match=True, intervening_clear=False, before_clear=1)
+        self.assertTrue(done['rechecked'])
+        self.assertEqual(done['remaining'], 0)
+        self.assertFalse(done['missed_wake_candidate'] or done['release_allowed'])
+        self.assertTrue(replay(1, 1, owner_match=False, intervening_clear=False)['owner_fault'])
+        with self.assertRaises(ValueError):
+            replay(2, 1, owner_match=True, intervening_clear=True, before_clear=1)
+
+    def test_diag_concurrent_bit7(self):
+        replay = self.hal().replay_diag_server
+        row = replay(('sample', 'sample', 'publish', 'publish', 'bit7_clear', 'process'))
+        self.assertEqual((row['signal_calls'], row['handled']), (2, 1))
+        row = replay(('op265', 'clear_signal', 'op265', 'reset_latch', 'process'))
+        self.assertEqual(row['coalesced'], 1)
+        self.assertFalse(row['signal_pending'] or row['join_verified'])
+        row = replay(('sample', 'op265', 'clear_signal', 'publish', 'reset_latch', 'process'))
+        self.assertTrue(row['signal_pending'] and not row['latched'])
+        again = replay(('sample', 'op265', 'clear_signal', 'publish', 'reset_latch', 'process',
+                        'clear_signal', 'op265'))
+        self.assertEqual(again['signal_calls'], 3)
+        with self.assertRaises(ValueError):
+            replay(('publish',))
+
+    def test_unbind_access_conditions(self):
+        for owner, override, policy, expected in [(False, False, True, False), (False, True, True, True),
+                                                  (True, False, False, False), (True, True, False, False)]:
+            row = self.hal().replay_platform_unbind((), attribute_created=True, driver_match=True,
+                                                    owner_match=owner, dac_override=override,
+                                                    policy_allows=policy)
+            self.assertEqual(row['unbind_invoked'], expected)
+            self.assertFalse(row['access_verified'] or row['release_allowed'])
+
+    def test_p9415_work_at_owner_release(self):
+        replay = self.hal().replay_p9415_irqs
+        start = ('register_event', 'register_connect', 'queue_connect', 'pending_check',
+                 'disable_connect', 'disable_event', 'release_remaining', 'connect_queue_ldo')
+        self.assertFalse(replay(start)['owner_freed'])
+        row = replay(start + ('owner_free',))
+        self.assertEqual(row['pending_at_free'], ('check', 'ldo'))
+        self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(start + ('owner_free', 'finish_ldo'))
+        self.assertEqual(replay(start + ('finish_check', 'finish_ldo', 'owner_free'))['pending_at_free'], ())
+
     def test_close_batch_wake_rechecks_count(self):
         replay = self.hal().replay_close_batch
         trace = (('open', 1), ('open', 2), ('stop', 0), ('move', 1), ('move', 2),
@@ -1398,12 +1508,12 @@ class RegistrationTests(unittest.TestCase):
     def test_platform_unbind_requires_attribute_and_driver_match(self):
         replay = self.hal().replay_platform_unbind
         for created, match in ((False, True), (True, False), (False, False)):
-            self.assertFalse(replay((), attribute_created=created, driver_match=match)['unbind_invoked'])
-        row = replay(('enter',), attribute_created=True, driver_match=True)
+            self.assertFalse(replay((), owner_match=True, policy_allows=True, attribute_created=created, driver_match=match)['unbind_invoked'])
+        row = replay(('enter',), owner_match=True, policy_allows=True, attribute_created=True, driver_match=True)
         self.assertTrue(row['producer_exposed'] and row['active'])
         self.assertFalse(row['access_verified'] or row['release_allowed'])
         cleared = replay(('rpmsg_remove', 'destroy_begin', 'clear_slot'),
-                         attribute_created=True, driver_match=True)
+                         owner_match=True, policy_allows=True, attribute_created=True, driver_match=True)
         self.assertFalse(cleared['producer_exposed'])
 
     def test_glink_duplicate_close_after_mailbox_error(self):

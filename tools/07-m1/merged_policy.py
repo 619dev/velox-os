@@ -21,6 +21,27 @@ def av_rules(data, pos, count):
     require(pos == len(data), 'AV table boundary')
 
 
+def sysfs_prefixes(data, path):
+    """Fixed version-30 sysfs genfs records, with the pinned empty category sets."""
+    require(data[0x16900c:0x169019] == struct.pack('<I5sI', 5, b'sysfs', 641), 'sysfs genfs')
+    pos = 0x169019
+    matches = []
+    for _ in range(641):
+        size, = struct.unpack_from('<I', data, pos)
+        pos += 4
+        require(0 < size <= 0x177dae - pos - 36, 'sysfs label extent')
+        prefix = data[pos:pos+size]
+        pos += size
+        kind, user, role, target = struct.unpack_from('<4I', data, pos)
+        require((kind, user, role) == (0, 1, 1) and
+                struct.unpack_from('<5I', data, pos+16) == (1, 1, 64, 0, 0), 'sysfs context')
+        if path.startswith(prefix):
+            matches.append((prefix, target))
+        pos += 36
+    require(pos == 0x177dae, 'sysfs genfs boundary')
+    return matches
+
+
 def review(odm, child, inflate, labels):
     meta = odm[0]+odm[0x200000]
     directory = child(meta, child(meta, 40, 'etc'), 'selinux')
@@ -32,7 +53,11 @@ def review(odm, child, inflate, labels):
     require(length == len(data) and hashlib.sha256(data).hexdigest() == DIGEST and
             data[8:16] == b'SE Linux' and struct.unpack_from('<I', data, 16)[0] == 30,
             'pinned policy version or mapping')
-    types = {'init': 848, 'hal_oplus_charger_aidl_exec': 3868, 'hal_oplus_charger_aidl': 3867,
+    require(b'/bus/platform/drivers' not in data and b'/unbind' not in data,
+            'review explicit platform unbind labels')
+    require(sysfs_prefixes(data, b'/bus/platform/drivers/pmic_glink/unbind') == [(b'/', 418)],
+            'review platform driver label')
+    types = {'sysfs': 418, 'shell': 1536, 'ueventd': 1562, 'init': 848, 'hal_oplus_charger_aidl_exec': 3868, 'hal_oplus_charger_aidl': 3867,
              'vendor_proc_charger': 3808, 'vendor_sysfs_usb_supply': 2883}
     for name, ident in types.items():
         require(struct.pack('<4I', len(name), ident, 1, 0)+name.encode() in data[:0x381cd],
@@ -49,7 +74,11 @@ def review(odm, child, inflate, labels):
     count, = struct.unpack_from('<I', data, 0x381cd)
     relevant = {(src, dst, cls, spec): value for src, dst, cls, spec, value
                 in av_rules(data[:0x164813], 0x381d1, count)
-                if (src, dst) in ((848, 3868), (3867, 3808), (3867, 2883))}
+                if (src, dst) in ((848, 3868), (3867, 3808), (3867, 2883))
+                or (dst == 418 and src in (848, 1536, 1562, 3867) and cls == 6 and spec == 1)}
+    # Exact type pairs only. Attribute expansion, transitions and live labels remain open.
+    require({key[0]: mask for key, mask in relevant.items() if key[1] == 418}
+            == {848: 0x90, 1562: 0x40644}, 'review direct sysfs file permissions')
     require(relevant[848, 3868, 2, 16] == 3867, 'init transition')
     for dst in (3808, 2883):
         require(relevant[3867, dst, 8, 1] & (1 << 28) and
