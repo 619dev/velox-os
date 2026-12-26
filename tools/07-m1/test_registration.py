@@ -1333,6 +1333,162 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(trace + (('reuse_ok', 2),))
 
+    def test_close_batch_wake_rechecks_count(self):
+        replay = self.hal().replay_close_batch
+        trace = (('open', 1), ('open', 2), ('stop', 0), ('move', 1), ('move', 2),
+                 ('wait', 0), ('state_1', 2), ('wake', 0))
+        self.assertEqual(replay(trace)['close_count'], 1)
+        with self.assertRaises(ValueError):
+            replay(trace + (('drain', 0),))
+        with self.assertRaises(ValueError):
+            replay(trace + (('state_1', 2),))
+        done = replay(trace + (('wait', 0), ('state_1', 1), ('wake', 0), ('drain', 0)))
+        self.assertEqual(done['wake_count'], 2)
+        self.assertTrue(done['notification_walk'])
+        self.assertFalse(done['release_allowed'])
+
+    def test_close_missing_owner_preserves_unresolved_count(self):
+        replay = self.hal().replay_close_batch
+        trace = (('open', 1), ('stop', 0), ('move', 1), ('missing_owner', 1))
+        self.assertTrue(replay(trace)['owner_error'])
+        self.assertEqual(replay(trace)['close_count'], 1)
+        with self.assertRaises(ValueError):
+            replay(trace + (('state_1', 1),))
+        self.assertTrue(replay((('stop', 0), ('drain', 0)))['notification_walk'])
+
+    def test_smem_publication_survives_mailbox_failure(self):
+        replay = self.hal().replay_smem_ack
+        for status in (-105, 0, 19):
+            row = replay(64, 56, status, client_completion=True)
+            self.assertEqual(row['published_cursor'], 0)
+            self.assertEqual(row['mailbox_accepted'], status >= 0)
+            self.assertEqual(row['local_status'], 0)
+            self.assertTrue(row['client_slot_clear'])
+            self.assertFalse(row['peer_receipt_verified'])
+        self.assertFalse(replay(64, 8, 3, client_completion=False)['client_slot_clear'])
+        for cursor in (-1, 7, 64):
+            with self.assertRaises(ValueError):
+                replay(64, cursor, 0, client_completion=True)
+
+    def test_diag_latch_clears_before_processing(self):
+        hal = self.hal()
+        self.assertEqual(hal.replay_diag_commit(8, 8, 16)['operation'], 265)
+        trace = ('op265', 'op265', 'bit7_clear', 'op265', 'process')
+        row = hal.replay_diag_server(trace)
+        self.assertEqual((row['signal_calls'], row['coalesced'], row['handled']), (2, 1, 1))
+        self.assertTrue(row['latched'])
+        self.assertFalse(row['join_verified'])
+        self.assertEqual(hal.replay_diag_server(trace + ('bit7_clear', 'process'))['handled'], 2)
+        with self.assertRaises(ValueError):
+            hal.replay_diag_server(('op265', 'process'))
+
+    def test_p9415_post_irq_work_can_schedule_more_work(self):
+        replay = self.hal().replay_p9415_irqs
+        trace = ('register_event', 'register_connect', 'pending_check', 'queue_connect',
+                 'disable_connect', 'disable_event', 'release_remaining',
+                 'connect_queue_ldo', 'check_requeue')
+        row = replay(trace)
+        self.assertEqual(row['outstanding_work'], ('check', 'ldo'))
+        self.assertEqual(row['post_free_work'], ('connect', 'check'))
+        self.assertFalse(row['object_lifetime_verified'])
+        self.assertFalse(replay(trace + ('finish_ldo', 'finish_check'))['outstanding_work'])
+        with self.assertRaises(ValueError):
+            replay(trace + ('connect_queue_ldo',))
+
+    def test_platform_unbind_requires_attribute_and_driver_match(self):
+        replay = self.hal().replay_platform_unbind
+        for created, match in ((False, True), (True, False), (False, False)):
+            self.assertFalse(replay((), attribute_created=created, driver_match=match)['unbind_invoked'])
+        row = replay(('enter',), attribute_created=True, driver_match=True)
+        self.assertTrue(row['producer_exposed'] and row['active'])
+        self.assertFalse(row['access_verified'] or row['release_allowed'])
+        cleared = replay(('rpmsg_remove', 'destroy_begin', 'clear_slot'),
+                         attribute_created=True, driver_match=True)
+        self.assertFalse(cleared['producer_exposed'])
+
+    def test_glink_duplicate_close_after_mailbox_error(self):
+        replay = self.hal().replay_endpoint_close
+        row = replay(['close_mailbox_error', 'close'])
+        self.assertTrue(row['mailbox_error_unchecked'] and row['duplicate_warning'])
+        self.assertEqual(row['ack_attempts'], 1)
+        self.assertFalse(row['peer_receipt_verified'] or row['remote_mapped'])
+        self.assertFalse(replay(['close', 'close_mailbox_error'])['mailbox_error_unchecked'])
+
+    def test_glink_event_drain_distinguishes_pending_and_recycled(self):
+        replay = self.hal().replay_glink_redelivery
+        first = (('receive', 1), ('notify', 1))
+        stop = (('stop', 0), ('cleanup', 0), ('drain_events', 0))
+        self.assertEqual(replay(first + stop)['shutdown_frees'], (1,))
+        consumed = replay(first + (('consume', 1),) + stop)
+        self.assertEqual(consumed['shutdown_frees'], ())
+        suppressed = replay((('receive', 1), ('stop', 0), ('notify', 1)) + stop[1:])
+        self.assertEqual(suppressed['recycled'], (1,))
+        self.assertFalse(suppressed['shutdown_frees'] or suppressed['pending_events'])
+        with self.assertRaises(ValueError):
+            replay(first + (('stop', 0), ('drain_events', 0)))
+
+    def test_p9415_irq_release_order_and_residual_work(self):
+        replay = self.hal().replay_p9415_irqs
+        probe = ('register_event', 'register_connect')
+        trace = probe + ('queue_connect', 'disable_connect', 'queue_event',
+                         'disable_event', 'release_remaining')
+        row = replay(trace)
+        self.assertEqual(row['free_irq_calls'], ('connect', 'event'))
+        self.assertEqual(row['outstanding_work'], ('connect', 'event'))
+        self.assertEqual(replay(trace + ('finish_connect',))['outstanding_work'], ('event',))
+        self.assertEqual(replay(('register_event', 'release_remaining'))['free_irq_calls'], ('event',))
+        for bad in (('disable_event',), ('disable_connect', 'queue_connect'),
+                    ('disable_connect', 'release_remaining')):
+            with self.assertRaises(ValueError):
+                replay(probe + bad)
+
+    def test_tcpci_diag_threshold_cannot_join(self):
+        replay = self.hal().replay_diag_commit
+        self.assertEqual(replay(15, 16, 32)['counter'], 31)
+        self.assertEqual(replay(16, 16, 32)['operation'], 265)
+        self.assertEqual(replay(17, 16, 32)['counter'], 0)
+        row = replay(0xfffffff8, 16, 32)
+        self.assertTrue(row['wrapped'])
+        self.assertIsNone(row['operation'])
+        self.assertFalse(row['join_verified'])
+        with self.assertRaises(ValueError):
+            replay(0, 65536, 0)
+
+    def test_native_callback_blocks_slot_clear_until_return(self):
+        replay = self.hal().replay_usb_producer
+        trace = ('enter', 'rpmsg_remove', 'destroy_begin')
+        self.assertTrue(replay(trace)['lock_contended'])
+        with self.assertRaises(ValueError):
+            replay(trace + ('clear_slot',))
+        for done in ('return', 'error_return'):
+            row = replay(trace + (done, 'clear_slot', 'unregister_return', 'module_platform_remove'))
+            self.assertTrue(row['slot_cleared'])
+            self.assertFalse(row['producer_exposed'] or row['queued_frames_drained'])
+        with self.assertRaises(ValueError):
+            replay(('rpmsg_remove', 'module_platform_remove'))
+        self.assertTrue(replay(('rpmsg_remove', 'enter', 'direct_platform_remove'))['producer_exposed'])
+
+    def test_sc8547_block_short_read_and_error_aliases(self):
+        replay = self.hal().replay_sc8547_block
+        for result, data, value in ((-5, b'', 255), (9, bytes([8])*9, 0), (0, b'', 0)):
+            row = replay(result, data)
+            full = replay(10, bytes(9) + bytes([value]))
+            self.assertEqual(row['cached'], full['cached'])
+            self.assertTrue(full['complete'])
+            self.assertFalse(row['complete'] or full['input_protection_verified'])
+        with self.assertRaises(ValueError):
+            replay(9, bytes(10))
+
+    def test_sc8547_failed_read_hides_flag_in_shadow(self):
+        replay = self.hal().replay_sc8547_flag
+        self.assertTrue(replay(0x88)['mask_set'])
+        failed = replay(-5)
+        self.assertEqual(failed['cached'], replay(0)['cached'])
+        self.assertFalse(failed['read_ok'] or failed['input_protection_verified'])
+        self.assertFalse(replay(8)['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(256)
+
     def test_glink_shutdown_recycles_event_without_delivery(self):
         replay = self.hal().replay_glink_redelivery
         trace = (('receive', 1), ('stop', 0), ('notify', 1))

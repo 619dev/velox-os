@@ -29,6 +29,9 @@ EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
            'devres_remove': (0x160ef08, 0x8b3c10),
            'destroy_workqueue': (0x160d6c0, 0xd0044),
            'drain_workqueue': (0x160f70c, 0xceaf8),
+           'devm_request_threaded_irq': (0x15f5600, 0x1419f8),
+           'mbox_send_message': (0x161444c, 0xc05990),
+           'mbox_client_txdone': (0x16143f8, 0xc05870),
            'queue_work_on': (0x15fe5d0, 0xcd870),
            '_raw_spin_unlock_irq': (0x15f3914, 0xfdcabc),
            'down_write': (0x15f5be8, 0xfd7334),
@@ -114,7 +117,11 @@ def check_board_sense(folder):
         trees = list(folder.glob('*.' + suffix))
         require(len(trees) == count, 'review raw board inventory')
         for tree in trees:
-            require(board_sense_names(tree.read_bytes()) == expected,
+            raw = tree.read_bytes()
+            require(b'8547' not in raw.lower() and b'oplus,use_vooc_phy' not in raw and
+                    (b'adsp-voocphy' in raw.lower()) == (suffix == 'dtbo'),
+                    'review SC8547 and ADSP PHY candidates in ' + tree.name)
+            require(board_sense_names(raw) == expected,
                     'review input sensing labels in ' + tree.name)
 
 
@@ -172,6 +179,9 @@ def stage_kernel(kernel, dest):
     slot = 0x1fdaf30
     require(len(kernel) >= slot+4 and slot+struct.unpack_from('<i', kernel, slot)[0] == 0x1c28394,
             'early tracepoint retirement entry')
+    require(struct.unpack_from('<4Q', kernel, 0x213b220) ==
+            (0xffffffc0094c0b45, 0o200, 0, 0xffffffc0088acba8)
+            and kernel.startswith(b'unbind\0', 0x14c0b45), 'driver unbind attribute')
     require(struct.unpack_from('<Q', kernel, 0x213b868+80)[0] == 0xffffffc0088b24b8,
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
@@ -265,6 +275,17 @@ def stage_kernel(kernel, dest):
         (0xceaf8, 0xceb48, '7b0e30a0ff610e1e8f51adeb8877777925e21afdfcd912d58b7a1cb5cf5185c8'),
         (0xcec04, 0xcec20, '456f010ab390be76149b82d388dc62bbafb0148cbf6c860039c7b9ab95dc32cf'),
         (0xd1b48, 0xd1bb0, 'd685fe3c35082e4dd5eb513dc30745dc3ede0db0e5accce782fc24411324dcdd'),
+        # Managed IRQ registration and release, append order and detach return.
+        (0x1419f8, 0x141afc, '6f9213584b6ff6d3a4f06150b7ed6551336354ba3f2d8c992e8947bf37b3d674'),
+        (0x8b3900, 0x8b39b0, '6343d6ba0e99336775285d576b25965f59afd53d5160c933a1987f5bf568f8b4'),
+        (0x8b3f1c, 0x8b3ff4, '0a163161acc5d23dc8115fd6e478def3f1e11fc8bdee8d3a5c2b7a57c12d4673'),
+        (0x8ae624, 0x8ae634, '63031b7247045980486f0aa16d866ac58156675190a05099335f0047e941d2fd'),
+        # Mailbox local completion and independent driver unbind store.
+        (0xc05870, 0xc05920, '617db57cc38d4fc9d37f4e06e9a76d2bdadde529cf17564498486cd250951d79'),
+        (0xc05990, 0xc05ae8, 'cfbace1a00d81120a68cdf1a48806a7c7f4df268bc443f9489176936846851cd'),
+        (0x8abc6c, 0x8abc9c, '167e805bd9a1ffe6b644a0d5f434f23e8059289604567d3df865d02512cbd8e4'),
+        (0x8acba8, 0x8accc8, '506d39ebeb371bf18439e289e5a5b7d033e0d4107f778cd8f3e4e1cf2fff5d6f'),
+        (0x8ae538, 0x8ae560, '662617010ad1c567c10e71ac88562aeb09bee1180d725ddbe167ff9937ea8373'),
         # Busy worker match by work, callback and queue, then list insertion.
         (0xcd8f0, 0xcd930, '09196247b1c0d31fd4f9b5e43f043e3b323e94255ec312d0ecd6c843abeeb0fc'),
         (0xcda64, 0xcdc50, 'e4decc43757e20f691390e1e1a0f34141301d5f5080d9c784c4486254c76d067'),

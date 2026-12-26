@@ -182,6 +182,14 @@ def glink_dispatch(path):
     require([slots.get(('.data', 0x138+i)) for i in (192, 200)] ==
             [('.text', 0x109c), ('.text', 0x1174)], 'RPMsg remove and receive slots')
     check_sequence(body('probe'), 'ADD_ABS_LO12_NC .text+0xacc ', 'str x9, [x19, #208]')
+    # Platform driver +0x30 embeds device_driver. Bit zero at +32
+    # suppresses bind attributes. This only checks the initial value.
+    section = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
+                        command('readelf', '-WS', str(path)))
+    require(section and int(section[2], 16) > 0x90
+            and not path.read_bytes()[int(section[1], 16) + 0x90] & 1
+            and slots.get(('.data', 0x48)) == ('.text', 0x9c0),
+            'PMIC platform unbind candidate')
     native = path.with_name('qcom_glink.ko')
     ops = pointer_table(command('readelf', '-Wr', str(native)))
     require(ops.get(('.rodata', 0x128)) == ('.text', 0x28e4), 'endpoint destroy operation')
@@ -202,6 +210,21 @@ def glink_dispatch(path):
                    'CALL26 __wake_up', 'add x0, x19, #0x50 ', 'CALL26 idr_find', 'cbz x0, fac ',
                    '8e8:', 'ldr w1, [x23, #128]', 'CALL26 idr_remove', 'str wzr, [x23, #128]',
                    'CALL26 _raw_spin_unlock_irqrestore', '908:', '90c:', 'b fd4 ')
+    # A repeated CLOSE with a missing remote ID reaches the warning.
+    # Waiting for TX space is distinct from resending a written ACK.
+    check_sequence(work, '780:', 'CALL26 kfree', '99c:', 'cbz x22, f98 ',
+                   'a3c:', 'mov w5, #0x1 ', 'bl 1ae8 ', 'a44:', 'add x0, x19, #0x4c ',
+                   'CALL26 idr_remove', 'f98:', 'CALL26 __warn_printk', 'brk #0x800 ', 'b 780 ')
+    check_sequence(function_body(transport, 'qcom_glink_tx'),
+                   'blr x9 ', 'cmp x0, x26 ', 'b.cs 1d98 ', 'CALL26 schedule_timeout',
+                   'CALL26 finish_wait', 'blr x8 ', 'cmp x0, x26 ', 'b.cc 1ba8 ',
+                   '1d98:', '1dcc:', 'blr x8 ', 'CALL26 mbox_send_message',
+                   'ldr x0, [x19, #72]', 'mov w1, wzr ', 'CALL26 mbox_client_txdone',
+                   'mov w20, wzr ')
+    check_sequence(function_body(transport, 'qcom_glink_native_rx'),
+                   '4074:', 'blr x8 ', 'tbz w0, #31, 42f0 ', 'cbz x8, 42ec ',
+                   'CALL26 ___ratelimit', 'cbz w0, 42ec ', 'CALL26 _dev_err',
+                   'b 42ec ', '42ec:', '42f0:', 'CALL26 _raw_spin_unlock_irqrestore')
     check_sequence(work, '968:', 'add x0, x19, #0x68 ', 'CALL26 idr_find', 'cbz x22, f98 ',
                    'add x0, x22, #0xc0 ', 'CALL26 kthread_cancel_work_sync', 'ldr x8, [x22, #96]',
                    'cbz x8, 9fc ', 'CALL26 rpmsg_unregister_device', 'str xzr, [x22, #96]',
@@ -222,6 +245,17 @@ def glink_dispatch(path):
                    'mov x1, x21', 'CALL26 idr_find', 'cbz x0, 3f68 ', 'mov x22, x0',
                    'CALL26 _raw_spin_unlock_irqrestore', '39e0:', 'CALL26 complete_all')
     smem = command('objdump', '-dr', str(path.with_name('qcom_glink_smem.ko')))
+    check_sequence(function_body(smem, 'qcom_glink_smem_register'),
+                   'mov x3, x20 ', 'ADD_ABS_LO12_NC .text+0x504 ', 'str x9, [x20, #32]',
+                   'CALL26 qcom_glink_native_probe')
+    check_sequence(function_body(transport, 'qcom_glink_native_probe'),
+                   'mov x24, x3 ', 'stp x23, x24, [x0, #80]')
+    check_sequence(function_body(transport, 'qcom_glink_tx'),
+                   '1d9c:', 'ldr x0, [x19, #88]', 'ldr x8, [x0, #32]',
+                   'blr x8 ', 'CALL26 mbox_send_message', 'CALL26 mbox_client_txdone')
+    check_sequence(function_body(smem, 'glink_smem_tx_write'), 'CALL26 memcpy',
+                   'add w9, w25, #0x7 ', 'dsb st ', 'and w9, w9, #0xfffffff8 ',
+                   'ldr x10, [x19, #56]', 'str w8, [x10]')
     check_sequence(function_body(smem, 'qcom_glink_smem_unregister'),
                    '67c:', 'CALL26 qcom_glink_native_remove')
     check_sequence(function_body(transport, 'qcom_glink_rx_defer'),

@@ -157,6 +157,13 @@ def work_evidence(text, callback_offset):
                 event_observed=False)
 
 
+def body_at(code, address, name):
+    # Several charging implementations share local symbol names.
+    marker = f'{address:016x} <{name}>:'
+    require(code.count(marker) == 1, 'missing function ' + marker)
+    return ' '.join(code.split(marker, 1)[1].split('\n\n', 1)[0].split())
+
+
 def function_body(text, name):
     blocks = re.findall(r'^[0-9a-f]+ <' + re.escape(name) + r'>:\n((?:[^\n]+\n)*)', text, re.M)
     require(len(blocks) == 1, 'ambiguous function ' + name)
@@ -550,6 +557,25 @@ def check_rx106_binding(data, code):
                    'CALL26 devm_request_threaded_irq', 'CALL26 devm_request_threaded_irq',
                    'ldp x0, x1, [x19, #8]', 'CALL26 devm_oplus_chg_ic_unregister',
                    'b.lt 231c04 ')
+    check_sequence(function_body(code, 'p9415_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x236c74 ', 'str w1, [x19, #52]',
+                   'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231d14 ',
+                   'ADD_ABS_LO12_NC .text+0x236d04 ', 'str w1, [x19, #44]',
+                   'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ')
+    check_sequence(function_body(code, 'p9415_event_work'),
+                   'sub x8, x0, #0x150 ', 'ldr x8, [x8]', 'ldrb w8, [x8, #224]',
+                   'tbz w8, #0, 232648 ', 'sub x0, x0, #0x160 ', 'bl 236d90 ')
+    check_sequence(function_body(code, 'p9415_check_event_work'),
+                   'mov x19, x0 ', 'CALL26 msleep', 'bl 236d90 ', 'mov x2, x19 ',
+                   'mov w3, #0xfa ', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'p9415_check_ldo_on_work'),
+                   'bl 236d90 ', 'bl 235dbc ', 'CALL26 oplus_chg_ic_virq_trigger')
+    for handler, offset in (('event', 0x160), ('connect', 0x1e8)):
+        check_sequence(function_body(code, f'p9415_{handler}_handler'),
+                       'ADR_PREL_PG_HI21 system_wq', f'add x2, x1, #{offset:#x} ',
+                       'CALL26 queue_delayed_work_on')
+    check_sequence(receiver, 'ldr w0, [x20, #44]', 'CALL26 disable_irq',
+                   'ldr w0, [x20, #52]', 'CALL26 disable_irq')
     check_sequence(receiver, 'ldp x0, x1, [x20, #8]', 'CALL26 devm_oplus_chg_ic_unregister',
                    'str xzr, [x19, #184]')
     check_sequence(function_body(code, 'devm_oplus_chg_ic_register'),
@@ -570,19 +596,13 @@ def check_rx106_binding(data, code):
                 'review indirect wireless work cleanup')
     require('CALL26 cancel_delayed_work_sync' not in wireless + receiver,
             'review changed wireless removal synchronization')
-    # Both charger frameworks define these names. Match only the IC implementation.
-    def ic_store(address, name):
-        marker = f'{address:016x} <{name}>:'
-        require(code.count(marker) == 1, 'missing IC ' + name)
-        return ' '.join(code.split(marker, 1)[1].split('\n\n', 1)[0].split())
-
-    check_sequence(ic_store(0xe391c, 'overwrite_store'), 'CALL26 oplus_chg_ic_overwrite_support',
+    check_sequence(body_at(code, 0xe391c, 'overwrite_store'), 'CALL26 oplus_chg_ic_overwrite_support',
                    'CALL26 mutex_lock', 'ldr w9, [x26, #568]', 'CALL26 __list_del_entry_valid',
                    'CALL26 synchronize_rcu', 'CALL26 devm_kfree', 'CALL26 mutex_unlock',
                    'CALL26 oplus_chg_ic_debug_data_check', 'CALL26 devm_kmalloc',
                    'ldr w8, [x26, #568]', 'CALL26 memcpy', 'CALL26 mutex_lock',
                    'CALL26 __list_add_valid', 'stlr x23, [x20]', 'CALL26 mutex_unlock')
-    check_sequence(ic_store(0xe3c4c, 'clean_overwrite_store'), 'CALL26 mutex_lock',
+    check_sequence(body_at(code, 0xe3c4c, 'clean_overwrite_store'), 'CALL26 mutex_lock',
                    'CALL26 __list_del_entry_valid', 'CALL26 synchronize_rcu',
                    'CALL26 devm_kfree', 'CALL26 mutex_unlock')
     require(jump(data, 0x8e20, 2, 106, 0xe42b8) == 0xe4564 and
@@ -967,9 +987,59 @@ def trace(driver):
     # This layout belongs only to the pinned ARM64 module. Validate records and
     # their relocations before reporting any possible callback connections.
     disassembly = command('objdump', '-dr', str(driver))
+    # Candidate charge-pump flag only. Neither board selection nor latch
+    # freshness follows from the compiled SC8547 table.
+    data_section = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
+                             command('readelf', '-WS', str(driver)))
+    require(data_section and int(data_section[2], 16) >= 0x18f68, 'SC8547 flag section')
+    flag = struct.unpack_from('<I32sI', driver.read_bytes(), int(data_section[1], 16) + 0x18f40)
+    require(flag == (8, b'IBUS_OCP'.ljust(32, b'\0'), 1), 'SC8547 IBUS flag')
+    check_sequence(body_at(disassembly, 0x2171c8, 'sc8547_voocphy_update_data'),
+                   'strb wzr, [sp, #16]', 'CALL26 mutex_lock', 'add x2, sp, #0x10 ',
+                   'mov w1, #0xf ', 'bl 215b84 ', 'CALL26 mutex_unlock',
+                   'ldrb w8, [sp, #16]', 'b 21726c ', 'str w8, [x19, #2672]')
+    check_sequence(body_at(disassembly, 0x215b84, '__sc8547_read_byte'),
+                   'mov x20, x2 ', 'CALL26 i2c_smbus_read_byte_data', 'mov w19, w0 ',
+                   'tbnz w0, #31, 215be0 ', 'b 215c38 ', 'strb w19, [x20]', 'mov w0, w19 ')
+    check_sequence(body_at(disassembly, 0x2198c0, 'sc8547_voocphy_check_cp_int_happened'),
+                   'ldr w9, [x0, #2672]', 'ADD_ABS_LO12_NC .data+0x18f40 ',
+                   'ldr w8, [x19]', 'tst w9, w8 ', 'b.eq 219960 ', 'ldr w10, [x19, #36]',
+                   'cbnz w10, 2199b8 ')
+    check_sequence(body_at(disassembly, 0x2226f8, 'sc8547_voocphy_update_data'),
+                   'bl 224390 ', 'and w8, w0, #0xff ', 'str w8, [x19, #2672]')
+    check_sequence(body_at(disassembly, 0x224390, 'sc8547_voocphy_get_int_value'),
+                   'strh wzr, [sp, #16]', 'str xzr, [sp, #8]', 'CALL26 mutex_lock',
+                   'add x3, sp, #0x8 ', 'mov w1, #0x6 ', 'mov w2, #0xa ',
+                   'CALL26 i2c_smbus_read_i2c_block_data', 'mov w20, w0 ',
+                   'CALL26 mutex_unlock', 'tbnz w20, #31, 224490 ',
+                   'ldrb w8, [sp, #8]', 'ldrb w9, [sp, #11]', 'ldrb w0, [sp, #17]',
+                   'b 2244a0 ', '224490:', 'mov w0, #0xff ')
     direct, address, indirect = extract_edges(disassembly)
     table = pointer_table(command('readelf', '-Wr', str(driver)))
     sections = {int(i): s for i, s in re.findall(r'\[\s*(\d+)\]\s+(\S+)', command('readelf', '-WS', str(driver)))}
+    strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    require(re.search(r'\[\s*27c10\]\s+oplus,use_vooc_phy\s*$', strings, re.M),
+            'SC8547 VOOC property')
+    for variant, flag, skip in (('a', 219, '213370'), ('d', 291, '21dbd8')):
+        check_sequence(function_body(disassembly, f'sc8547{variant}_driver_probe'),
+                       'ADD_ABS_LO12_NC .rodata.str1.1+0x27c10 ', 'CALL26 of_find_property',
+                       'cmp x0, #0x0 ', 'cset w9, ne ', f'strb w9, [x19, #{flag}]',
+                       f'ldrb w8, [x19, #{flag}]', 'cmp w8, #0x1 ', f'b.ne {skip} ',
+                       'CALL26 oplus_register_voocphy')
+    # Each driver's OF table and VOOC operations must refer to the same variant.
+    constants = rodata(driver)
+    for variant, probe_slot, probe, match, ops, update, check, reg in (
+            ('a', 0x18a70, 0x212db8, 0x115e8, 0x18b80, 0x2171c8, 0x2198c0, 'x22'),
+            ('d', 0x190d8, 0x21d7e0, 0x117d0, 0x191e8, 0x2226f8, 0x224c50, 'x21')):
+        require(table.get(('.data', probe_slot)) == ('.text', probe)
+                and table.get(('.data', probe_slot + 0x58)) == ('.rodata', match)
+                and constants.startswith(f'oplus,sc8547{variant}\0'.encode(), match + 64)
+                and table.get(('.data', ops + 48)) == ('.text', update)
+                and table.get(('.data', ops + 280)) == ('.text', check),
+                'SC8547 driver and operations ' + variant)
+        check_sequence(body_at(disassembly, probe, f'sc8547{variant}_driver_probe'),
+                       f'ADD_ABS_LO12_NC .data+{ops:#x} ', f'str x8, [{reg}, #16]',
+                       'CALL26 oplus_register_voocphy')
     locations = defaultdict(list)
     for line in command('readelf', '-Ws', str(driver)).splitlines():
         row = line.split()

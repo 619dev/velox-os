@@ -2357,6 +2357,8 @@ class WaffleHal:
         phase = 'posted'
         stopping = False
         queued, recycled, displaced = [], [], []
+        pending, discarded = [], []
+        drained = False
         for event in events:
             if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int):
                 raise ValueError('invalid GLINK delivery event')
@@ -2374,18 +2376,31 @@ class WaffleHal:
                     phase = 'suppressed'
                 else:
                     queued.append(current)
+                    pending.append(current)
                     phase = 'notified'
+            elif action == 'consume' and pending and pending[0] == generation:
+                pending.pop(0)
+            elif (action == 'drain_events' and generation == 0 and stopping and not drained
+                  and phase == 'cleanup_return_attempted'):
+                discarded.extend(pending)
+                pending.clear()
+                drained = True
             elif (action == 'reuse' and phase == 'notified' and 0 < generation <= current
                   and not stopping):
+                # Existing reuse traces imply successful receipt of the current
+                # notification. An old return need not consume the new one.
                 if generation != current:
                     displaced.append((generation, current))
+                elif current in pending:
+                    pending.remove(current)
                 phase = 'posted'
             elif action == 'cleanup' and stopping and phase in ('suppressed', 'notified'):
                 phase = 'cleanup_return_attempted'
             else:
                 raise ValueError('out-of-order GLINK delivery event')
         return dict(phase=phase, queued=tuple(queued), recycled=tuple(recycled),
-                    displaced=tuple(displaced), release_allowed=False)
+                    displaced=tuple(displaced), pending_events=tuple(pending),
+                    shutdown_frees=tuple(discarded), release_allowed=False)
 
     @staticmethod
     def replay_tcpci_creation(result, *, record_allocated):
@@ -2400,6 +2415,206 @@ class WaffleHal:
                     record_offset=20 if record_allocated else None,
                     record_handle=handle if record_allocated else None,
                     join_target_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sc8547_flag(result):
+        """Only the 0x0f update and mask test on the candidate SC8547 path."""
+        if type(result) is not int or not -0x80000000 <= result <= 255:
+            raise ValueError('invalid SMBus byte result')
+        cached = result if result >= 0 else 0
+        return dict(cached=cached, read_ok=result >= 0, mask_set=bool(cached & 8),
+                    input_protection_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sc8547_block(result, data=b''):
+        """Second implementation, assuming only the returned prefix was written."""
+        if (type(result) is not int or not -0x80000000 <= result <= 10
+                or type(data) is not bytes or len(data) != max(0, result)):
+            raise ValueError('invalid SC8547 block')
+        cached = 255 if result < 0 else data.ljust(10, b'\0')[9]
+        return dict(cached=cached, complete=result == 10,
+                    input_protection_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_diag_commit(used, length, threshold):
+        """Accepted b17 record, after the bounds and trailer checks."""
+        if (any(type(value) is not int or not 0 <= value <= 0xffffffff
+                for value in (used, length, threshold)) or length > 0xffff):
+            raise ValueError('invalid diagnostic counters')
+        total = (used + length) & 0xffffffff
+        signal = total >= threshold
+        return dict(counter=0 if signal else total, wrapped=total < used,
+                    operation=265 if signal else None, join_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_close_batch(events):
+        """Service shutdown for distinct channels. Tokens identify objects, not wire IDs."""
+        if type(events) is not tuple:
+            raise ValueError('invalid GLINK shutdown trace')
+        active, closing, seen = set(), set(), set()
+        stopped = waiting = drained = fault = False
+        wakes = 0
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0 or drained or fault):
+                raise ValueError('invalid shutdown event')
+            action, token = event
+            if action == 'open' and not stopped and token not in seen:
+                seen.add(token)
+                active.add(token)
+            elif action == 'stop' and token == 0 and not stopped:
+                stopped = True
+            elif action == 'move' and stopped and token in active:
+                active.remove(token)
+                closing.add(token)
+            elif action == 'wait' and stopped and closing and not active and token == 0 and not waiting:
+                waiting = True
+            elif action == 'wake' and waiting and token == 0:
+                waiting = False
+                wakes += 1
+            elif action == 'state_1' and token in closing:
+                # Assumes a live +12 service pointer and successful unlink.
+                closing.remove(token)
+            elif action == 'missing_owner' and token in closing:
+                fault = True
+            elif action == 'drain' and stopped and not (waiting or active or closing) and token == 0:
+                drained = True
+            else:
+                raise ValueError('out-of-order shutdown event')
+        return dict(close_count=len(closing), waiting=waiting, wake_count=wakes,
+                    notification_walk=drained, owner_error=fault, release_allowed=False)
+
+    @staticmethod
+    def replay_smem_ack(capacity, cursor, mailbox_result, *, client_completion):
+        """Eight-byte command 11 after TX space was obtained, with an aligned ring."""
+        if (type(capacity) is not int or not 16 <= capacity <= 0xfffffff8 or capacity % 8
+                or type(cursor) is not int or not 0 <= cursor < capacity or cursor % 8
+                or type(mailbox_result) is not int or not -0x80000000 <= mailbox_result < 20
+                or type(client_completion) is not bool):
+            raise ValueError('invalid SMEM ACK')
+        # The driver calls client_txdone with zero regardless of mailbox result.
+        # When selected, that path clears the current slot, possibly an older TX.
+        return dict(published_cursor=(cursor + 8) % capacity, mailbox_accepted=mailbox_result >= 0,
+                    client_slot_clear=client_completion, local_status=0,
+                    peer_receipt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_diag_server(events):
+        """Serialized operation 265 and the bit-7 worker. No lock inferred."""
+        if type(events) is not tuple:
+            raise ValueError('invalid diagnostic service trace')
+        latched = ready = False
+        calls = coalesced = handled = 0
+        for action in events:
+            if action == 'op265':
+                if latched:
+                    coalesced += 1
+                else:
+                    latched = True
+                    calls += 1
+            elif action == 'bit7_clear' and latched and not ready:
+                latched = False
+                ready = True
+            elif action == 'process' and ready:
+                ready = False
+                handled += 1
+            else:
+                raise ValueError('out-of-order diagnostic event')
+        return dict(signal_calls=calls, coalesced=coalesced, latched=latched,
+                    processing=ready, handled=handled, join_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_platform_unbind(events, *, attribute_created, driver_match):
+        """A candidate store against a found device, with successful inner detach."""
+        if (type(events) is not tuple or type(attribute_created) is not bool
+                or type(driver_match) is not bool):
+            raise ValueError('invalid independent unbind')
+        invoked = attribute_created and driver_match
+        trace = events + (('direct_platform_remove',) if invoked else ())
+        return dict(WaffleHal.replay_usb_producer(trace), unbind_invoked=invoked,
+                    access_verified=False)
+
+    @staticmethod
+    def replay_p9415_irqs(events):
+        """One device. Track successful managed IRQ registrations in list order."""
+        if type(events) is not tuple:
+            raise ValueError('invalid P9415 IRQ trace')
+        registered, freed = [], []
+        disabled, queued, late = set(), set(), []
+        removing = False
+        for event in events:
+            if not removing and event == 'register_event' and not registered:
+                registered.append('event')
+            elif not removing and event == 'register_connect' and registered == ['event']:
+                registered.append('connect')
+            elif event in ('queue_event', 'queue_connect'):
+                irq = event[6:]
+                if irq not in registered or irq in disabled:
+                    raise ValueError('IRQ unavailable')
+                queued.add(irq)
+            elif event == 'disable_connect' and not removing and len(registered) == 2:
+                removing = True
+                disabled.add('connect')
+            elif event == 'disable_event' and disabled == {'connect'}:
+                disabled.add('event')
+            elif (event == 'release_remaining' and not freed and registered
+                  and (len(disabled) == 2 or not removing)):
+                # Also covers failed probe with only the first action installed.
+                removing = True
+                while registered:
+                    freed.append(registered.pop())
+            elif event == 'pending_check' and not removing and registered:
+                # Inject a pre-existing check independently of the IRQ handlers.
+                queued.add('check')
+            elif event in ('connect_queue_ldo', 'check_requeue'):
+                source = 'connect' if event == 'connect_queue_ldo' else 'check'
+                if source not in queued:
+                    raise ValueError('no work to reschedule')
+                queued.remove(source)
+                queued.add('ldo' if source == 'connect' else 'check')
+                if freed:
+                    late.append(source)
+            elif event in ('finish_event', 'finish_connect', 'finish_check', 'finish_ldo') and event[7:] in queued:
+                if freed:
+                    late.append(event[7:])
+                queued.remove(event[7:])
+            else:
+                raise ValueError('out-of-order P9415 IRQ event')
+        return dict(registered=tuple(registered), free_irq_calls=tuple(freed),
+                    outstanding_work=tuple(sorted(queued)), post_free_work=tuple(late),
+                    object_lifetime_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_producer(events):
+        """One bound native endpoint. RPMsg removal alone leaves the callback slot."""
+        if type(events) is not tuple:
+            raise ValueError('invalid USB producer trace')
+        active = removed = waiting = cleared = unregistered = platform = False
+        exposed = False
+        for event in events:
+            if event == 'enter' and not (active or waiting or cleared):
+                active = True
+            elif event in ('return', 'error_return') and active:
+                active = False
+            elif event == 'rpmsg_remove' and not removed:
+                removed = True
+            elif event == 'destroy_begin' and removed and not (waiting or cleared):
+                waiting = True
+            elif event == 'clear_slot' and waiting and not active:
+                cleared, waiting = True, False
+            elif event == 'unregister_return' and cleared and not unregistered:
+                unregistered = True
+            elif event == 'module_platform_remove' and unregistered and not platform:
+                platform = True
+            elif event == 'direct_platform_remove' and not platform:
+                platform = True
+                exposed = not cleared
+            else:
+                raise ValueError('out-of-order USB producer event')
+        return dict(active=active, lock_contended=waiting and active, slot_cleared=cleared,
+                    platform_started=platform, producer_exposed=exposed,
+                    queued_frames_drained=False, release_allowed=False)
 
     @staticmethod
     def replay_p9415_release(events):
@@ -4405,14 +4620,20 @@ class WaffleHal:
             raise ValueError('invalid RPMsg binding')
         local = remote = True
         actions = []
+        attempted = warned = mailbox_error = False
         for event in events:
-            if event in ('close', 'close_tx_error'):
+            if event in ('close', 'close_tx_error', 'close_mailbox_error'):
                 if not remote:
+                    # The warning path contains BRK. Later events in this
+                    # replay assume a returning handler.
+                    warned = True
                     actions.append('remote_miss')
                     continue
                 actions.append('cancel_work_sync')
                 if rpmsg_present:
                     actions.append('unregister_rpmsg')
+                attempted = True
+                mailbox_error = event == 'close_mailbox_error'
                 actions += ['ack_failed' if event == 'close_tx_error' else 'send_ack',
                             'remove_remote', 'put_remote']
                 remote = False
@@ -4426,6 +4647,9 @@ class WaffleHal:
             else:
                 raise ValueError('invalid close event')
         return dict(actions=actions, local_mapped=local, remote_mapped=remote,
+                    ack_attempts=int(attempted), duplicate_warning=warned,
+                    mailbox_error_unchecked=mailbox_error,
+                    peer_receipt_verified=False,
                     callbacks_drained=False, release_allowed=False)
 
     @classmethod

@@ -395,6 +395,10 @@ def remote_current(image):
     require(struct.unpack_from('<I', segment, 0x2bf244)[0] == 0x60003080
             and struct.unpack_from('<III', segment, 0x2824ec) ==
             (0x21520061, 4, 0x60427bc4), 'TCPCI fill slot and creation record descriptor')
+    require(segment.startswith(b'/dev/diag\0', 0x2bb346), 'TCPCI diagnostic record destination')
+    require(server.startswith(b'/dev/diag\0', 0x2558b0)
+            and struct.unpack_from('<I', server, 0x254f94 + (265-257)*4)[0] == 0xf01f0a8c,
+            'diagnostic server operation 265')
     # Both transport tables have the state-4 callback at +24. Events 1, 3
     # and 8 select distinct client-side ownership transitions.
     require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
@@ -413,6 +417,17 @@ def remote_current(image):
             (0x92a44, 0x92b6c, 'f4b8e309b0846b36df67732a8c6d330095899df519c4caff123c31dc11c677d9'),
             (0x92dbc, 0x92e4c, '90c9b6e148ace7c9cdc8d7b9862e865bbe2faa7fa45763aa317ea4d7fdd56cd9'),
             (0x93080, 0x930e4, 'adbb11016ba25b9052c457fd6b2f1e10f4aec346f9977bd525e72e86ccce7f62'),
+            # Diagnostic service dispatch, bit 7 latch and close wait/signal helpers.
+            (0xed54c, 0xed580, 'aaac34758e1e64db3b71c2678378c1c0edf3fd99108134597c6856afa09b7b5a'),
+            (0xec5b8, 0xec640, '3d1644f674c80d86e4bf6e52e88c60d2eb0f119ac4b6511c564abc653af177f9'),
+            (0xeca8c, 0xeca98, '70d28436221658525a9304e269d42e364ed2d01dd333acf4c024b9e97802bb0a'),
+            (0xecb28, 0xecb30, '0882b4f7870bd75cf86257b2b66b3706f2055c289e0071f724a7c3884cfbcaf2'),
+            (0xddff0, 0xde030, '1ef6eeb703e73dcca86d74503061aacc65ce9053b4dca20b7b361780b973e2c6'),
+            (0x2efc8, 0x2efd0, '46c0005b63e6e26b841fa6906e277fd0d954b486dc8b2562e2caba69aae12aae'),
+            (0x280f8, 0x2813c, '9fa4acc26b6c41fd7665e95b58619a03f3466adbfc4e75d6610a7cda97aca283'),
+            (0xddf30, 0xddf70, '0221678d8b42de617211239664f2abcb0a947dc13ea35fae2936bc5eeadd7039'),
+            (0x1c9bc, 0x1c9e8, '2d3684eaab098a6570d29f47ac317b38655d8edd5edd8779c7d867fefac30396'),
+            (0x1f19c, 0x1f1bc, '09d22255d98071696296d211e6fd6ed31ebcdd3e2264cd7c945cf65d6b6d32b5'),
             # ID collision, wrap, channel transfer and QDI return.
             (0x8d674, 0x8d744, '6bac49405535c5cf9618c196b3932e491468f08f7b705ad48ca01ce02cbd24da'),
             (0x8d778, 0x8d81c, '394f3521976c7cd46f530e3e43492a1aaa055164452f0d9cf3341106ecae783f'),
@@ -1219,6 +1234,11 @@ def remote_current(image):
         (0xfc600, 0xfc714, 'dbbda1d8ad025cd81a4f95d90bcebacdac862b637b7c8608c0618d769bd04799'),
         # Bounded fill helper for the TCPCI shadow bytes.
         (0x19b080, 0x19b0b0, '5d669a275903370e1a94e2c63c7d2a4783f40abc7bc3da1cfed88840826234a9'),
+        # Diagnostic handle, byte threshold, delayed signal and operation 265.
+        (0x190828, 0x190868, 'af28e9cc55460b3c6b9fbfdb8077b1ba23dcd0ece3cea206b9708d4cc59d2b97'),
+        (0x195628, 0x19563c, 'ad4fcb5492c5029b9fd4ed993edaa01e67a8a2888c93ee78eddbee7058c6c250'),
+        (0x196140, 0x19621c, 'e2e2f9d82e594e9be6fdbc695ebbef881af9f15b32202995e70c98112d70e9af'),
+        (0x9484, 0x94ac, '0ffdc5f2a15d046b539e77a8612dc17921d9cf344e8ee2d33a8e0b240456596f'),
         # Creation output, conditional record packing and TCPCI request buffer.
         (0xeed0, 0xef20, '6b32255c13d3f5364701e3bc7a58c26ac6af805c03ffac5ac371f6702a570e68'),
         (0xf160, 0xf1c4, 'b2fddbc50e1cf37648dd6bf1ba69acbdfd7636a572e8f6e572938adbe838be96'),
