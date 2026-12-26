@@ -366,8 +366,32 @@ def remote_current(image):
     require(server.startswith(b'/dev/glink\0', 0x232931)
             and struct.unpack_from('<4I', server, 0x2328c0) ==
             (0xf0197154, 0xf0197428, 0xf0197434, 0xf01974c8), 'GLINK server operations')
+    # Both transport tables have the state-4 callback at +24. Events 1, 3
+    # and 8 select distinct client-side ownership transitions.
+    require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
+                for base in (0x44884, 0x448c8)), 'GLINK close callback slots')
+    require(struct.unpack_from('<9I', segment, 0x2b80fc) ==
+            (0x60187688, 0x601877b0, 0x601877e4, 0x60187890, 0x601878a8,
+             0x601878b0, 0x601878d0, 0x60187760, 0x601877cc), 'GLINK client events')
     # QDI service entry, receive list, close callback and final object cleanup.
     for start, end, expected in (
+            # Close state and transport dispatch.
+            (0x2ed94, 0x2eda4, '9993679fd72822ee3abf8bf31836f1777c1c21bdc372eb14504276f374d8c21a'),
+            (0x8e384, 0x8e390, 'e9dbd28a08c5c81e245f48644499b927e9833cfe004463f1e1befde3335e69c7'),
+            (0x8e574, 0x8e580, 'a7d9bc5783b9635477cc95755cc1069643d4305e8cbcc4387dc08e3a4999f10d'),
+            (0x8f3fc, 0x8f504, 'f23609d6fc1907ab6bfb6c572c6e2e7902f2e194bf7c8f8dd3badbd25a597b69'),
+            (0x94070, 0x94090, '6b4cfb0b97a26129e1a8acc25796b43cdffc4c0a6be57a7db949ce1fb44d49d8'),
+            # QDI event 8, detached RX list and two transport-private release methods.
+            (0x931d8, 0x93228, '8788c86a8cb6cc6bfe75b07782c39d43a80036ecc1c49d0e366d66dbcc6b0982'),
+            (0x9337c, 0x93388, '2df5b89aae3993405ad5ee1a47da93c639ba0c63511a610762f93194700ce7c0'),
+            (0x8f18c, 0x8f1ac, '6107fe5d5dbf9627def412f6842ce46843c18769b5a8552c0a76ffbbe886fb41'),
+            (0x8f2d4, 0x8f314, '500550b6adca71bdba3965ed8f9ed492e7dbfbae088554bc79950bc1f1ae153c'),
+            (0x8fd74, 0x8ff10, '6e82749cfd2b7e0c6dd55c31f071e1ab3af5d45a9926111f806bf83451cf4ab1'),
+            (0xa40b0, 0xa40e0, 'cf87d6740d9c6ee253e3748471ccea4df2012895a5722739824028630ec5cfb5'),
+            (0x95090, 0x95108, '4815e55500324a4841c6996a025bc2b5c4208b12754dc2dbbc9791ad7b656231'),
+            (0x9568c, 0x956bc, 'd3daa9d95fc5e4019e2f6d6a67ea6bc3a57737cc5e18ce6696a3ab1dea4b7db0'),
+            (0x95d3c, 0x95da4, '355169743282b2dab2d69d063dc99b710b1d918b490e15f3d4a56e10ebdc1c61'),
+            (0x963b8, 0x963d4, 'ee18a338f894a83ef143c189dd75dbde9f4997a73850e7aa8b732bc6a47a48db'),
             # Channel teardown, transport envelopes and event 8.
             (0x8e11c, 0x8e14c, '653ad6bcf51d01f913ae2cde3dc097e153c5a6c77772a831c14f42be2287f3e9'),
             (0x8e408, 0x8e438, 'bb481c6320d0f57887266aac1458fbf349cca557991fec0e7d1e6bcb7c52b019'),
@@ -1101,6 +1125,44 @@ def remote_current(image):
         (0xe3270, 0xe332c, '302b8942e13183c029ae1fb6ac2118c9b6f7b5f16ea9845073f5aca35676c50e'),
         (0xe5390, 0xe53a0, '8c013a66460dd566d4f7832f197ad9fd4222275098f064d419dc5c911835d554'),
         (0xe5458, 0xe550c, '69f14ae895bcd14c0c56d6a624865c601dc55fc94e04776c7f04b60382ec090b'),
+        # VCONN-specific interrupt, worker gate and hardware-failure mask.
+        (0x16c060, 0x16c090, 'd27c7eafd24fabd6da9684d4eb915c82c6e6c1b349fa8b29bf9d99d79afc9521'),
+        (0x16c13c, 0x16c170, '6e5c1d193e0593ed9a2019c4f0ff04d17677724daa73b0fc8875c9f5bd0f303f'),
+        (0x16c1d8, 0x16c1f4, '94fe0eb5c1f897dd353c02fd0f198f2796f6a75d85d20dd55a1a06f463c873c0'),
+        (0x2aea22, 0x2aea4f, '37413d141c5c5d6d1203ba25885bfcb9f64afc99d08ecf260615a851298a331b'),
+        (0x15ed10, 0x15ed88, '1f8fe75aa4e4ed3dddbc80799032df94ed8bced9537d6162e07d010f8a1ce683'),
+        (0x15ee40, 0x15ee6c, 'f366a1378f352e88a0a2a55cd838eb9841e35fc11e72db16694454289154a530'),
+        (0x177288, 0x1772a0, 'b24e88cd13d34d99794f35562f88524de02cb595199781ae57f3b4589564fbbc'),
+        (0x17735c, 0x177370, '01a96c162e66bf9c2458a695a75f3d56e440e4285b99aee808e79467eb834a17'),
+        (0x1775c0, 0x1775dc, '6714308aba59e730dca03649606aced82a90300da2805dac3937c6df57f72f02'),
+        # Client RX lists, abort and disconnect events, TCPCI exit.
+        (0xbd490, 0xbd51c, 'd084729769b43cabb45a9b6dc82082f912253d092353d69cf8f4a5b7476a6048'),
+        (0xbd6b0, 0xbd6c4, 'db4d80a067e0a7496c797cf325585afafb2de767c2e92987814bbfab6aa73231'),
+        (0xbd994, 0xbd9a8, 'f08216c08586ae9c520d774c15e729dcd9ad08ac244c3fc7fc64ad73e245e532'),
+        (0x18765c, 0x1876f4, 'a27520acebfe0b4431ccc35573e61565ea4a24f993ee06fdd7b1a9be1e1cfc4e'),
+        (0x187760, 0x1877b0, '1e7bc5f3ac0d678271ca011f0202c853af95438fd7cdec7609d937367b16fd93'),
+        (0x1877e4, 0x187890, 'dc796f7360ff7355f736b2f7b72574af27e09be2069f26aa563e4943b5b72cb6'),
+        (0x1879d0, 0x1879fc, '737a468e623149868a4b49a75298e0ff49f4b53b800d1a8828a1511faa7db93b'),
+        (0x187b84, 0x187c20, '3c71e5073f706a8a3acf868b922d3f467a743370766ce443e68e9278532746d8'),
+        (0x176a10, 0x176a1c, '8e895a8d44eec7344081b8a25743e34ddda8a477c7cfd49f7174855f35a7cf2d'),
+        (0x176b1c, 0x176b28, '4a1cc2924e6ac9952f5f5f262e7230ce698a54803ca74682c840ab289fb81572'),
+        (0x1770e4, 0x17711c, '26979c140df52391eafb8ea65d0e33e59b32a67617901e8168070768cce19f1b'),
+        (0x1771a8, 0x1771c0, '24d79c6945d111d8e98f7b69a826c62f1b1c5429b64881d2958967ad1e61d90c'),
+        # Request semaphore initialization and cleanup, USB property dispatch.
+        (0x1228dc, 0x1228f0, '7550fb803d575e83d97050f53cb2ea2bb958319bf56909e3322b970edef517dc'),
+        (0x122550, 0x122558, '0033e09c8fb961cc24e62fd90c87115d0f2523034b65e5f3f6c1cbb32af5f3df'),
+        (0x123eac, 0x123ec4, 'f840afba763f990dcdd2e6e693245641259c437f80c1ee5db38d05ed0b64f70f'),
+        (0xaaf80, 0xaafb4, '7b6dd09223eb9fd0df7521c5b1e85ec3490de89c8b61a5be252f9f632ea7942c'),
+        (0xaafe0, 0xab044, 'b86e623101ba3a886ddc15386e1e08bd951f6005f42222bb045df73ae99ff7c6'),
+        (0x10410, 0x10450, 'dec86fafd615daa545ecb3ab8797940b09821161a0820e9faa0cf67a67cc5798'),
+        (0x7f40, 0x7f90, 'daa9f43b3d504e5ec19cdc0bd2fe1c2db4fe0a3f13d46cfc32c64886523a30c7'),
+        (0xbaf80, 0xbafa4, '7df91270763762cee9cb1f1e7f4dcf510d85138d53a6b8ecd04352331710d636'),
+        (0xbb040, 0xbb06c, 'df5bbd8e65d267fa6b8f6e13b4d16b1a053227c4e0bfd2638f7b74ba05b21f7c'),
+        (0xbb16c, 0xbb190, 'dd5da82acf3011dbc0f94d17a2a76f4a1b8055309485534037bc524a97f9ccdc'),
+        (0xbc2ac, 0xbc2e4, '5aef05b8faca6543efbf763a38581a67d7e98be81b1c5cb7df1179b124adf147'),
+        (0x201aa0, 0x201abc, 'd4438cd99d0066def27dd194d9e5fa210867b1d91f164e339c74475f35bee328'),
+        (0x483a8, 0x483b8, 'c28810d24f9bc048f6610452af91bbe68ff330dc2da0b3e2b4f1cd32516658d6'),
+        (0x60a24, 0x60a34, 'c28810d24f9bc048f6610452af91bbe68ff330dc2da0b3e2b4f1cd32516658d6'),
         # Dynamic debug selector, shared address, byte return and two consumers.
         (0x102c80, 0x102dd4, 'b8ba2bb405358cf36807b9ea43b2f3ec0e11f67440e3395341aca000479dffda'),
         (0x202630, 0x2026ec, 'cbc3152fff83efb3751025212365b509230d73b82ac0b2b1bbb8111300467b46'),

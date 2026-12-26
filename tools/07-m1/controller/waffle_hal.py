@@ -2223,6 +2223,84 @@ class WaffleHal:
                     status_forwarded=False, hardware_trip_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_debug_cache(request_mode, return_mode, write_status):
+        """Host proc read. A completed GLINK call need not refresh the selected cache."""
+        if (any(type(v) is not int for v in (request_mode, return_mode, write_status))
+                or not 0 <= request_mode <= 255 or not 0 <= return_mode <= 255
+                or not -(1 << 31) <= write_status < 1 << 31):
+            raise ValueError('invalid debug cache trace')
+        requested = 22 if request_mode == 1 else 27
+        # Both the direct and printk paths converge at +0x1cb01c.
+        selected = 22 if return_mode else 27
+        return dict(requested=requested, formatted_from=selected,
+                    mismatched=selected != requested, write_failed=write_status != 0,
+                    fresh_verified=False, hardware_trip_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_debug_reply(cache, packet, *, prior_error=False):
+        """Normal USB array only. Model one callback during a shared wait.
+
+        The packet has no host generation tag. Even an update to property 27
+        cannot establish that this request selected the sampled register.
+        """
+        if (type(cache) is not tuple or len(cache) != 76 or type(packet) is not bytes
+                or len(packet) < 12 or type(prior_error) is not bool
+                or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in cache)):
+            raise ValueError('invalid USB debug callback')
+        opcode = int.from_bytes(packet[8:12], 'little')
+        if opcode not in (50, 51):
+            raise ValueError('not a USB callback')
+        updated = None
+        completed = error = prior_error
+        if len(packet) == 24:
+            index = int.from_bytes(packet[12:16], 'little')
+            if any(packet[20:24]):
+                error = completed = True
+            elif opcode == 51:
+                completed = True
+            elif index < len(cache):
+                updated, completed = index, True
+                value = int.from_bytes(packet[16:20], 'little')
+                cache = cache[:index] + (value,) + cache[index+1:]
+        return dict(cache=cache, updated=updated, completed=completed, error=error,
+                    formatted_word=cache[27], fresh_verified=False,
+                    hardware_trip_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_tcpci_cleanup(events):
+        """One initialized semaphore. Each poll is an observation, never a host wait.
+
+        A wait returning 47 rolls back the high half (waiter count). A post
+        increments the low half, even if its request generation is unknown.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid TCPCI cleanup history')
+        count, polls = 1, 0
+        closing = sampled = reset = False
+        for event in events:
+            if event == 'post':
+                # Conditional on the same storage remaining live. No generation check.
+                count = min(65535, count + 1)
+            elif reset:
+                raise ValueError('cleanup already reset the semaphore')
+            elif event == 'acquire' and count and not closing:
+                count -= 1
+            elif event == 'wait_47' and not count and not closing:
+                continue
+            elif event == 'cleanup' and not closing:
+                closing = True
+            elif event == 'poll' and closing and not sampled:
+                polls += 1
+                sampled = count >= 1
+            elif event == 'reset' and sampled:
+                count, reset, sampled = 1, True, False
+            else:
+                raise ValueError('out-of-order TCPCI cleanup event')
+        return dict(tokens=count, polls=polls, waiting=closing and not (sampled or reset),
+                    reset_pending=sampled, reset=reset, consumption_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
     def replay_rx_override(events):
         """Single IC function 106, one reader and serialized list mutations.
 
@@ -2233,7 +2311,8 @@ class WaffleHal:
             raise ValueError('invalid override history')
         current = reader = retiring = None
         generation = 0
-        locked = stale = False
+        locked = stale = validated = False
+        first_stale = None
         for event in events:
             if event == 'publish' and retiring is None and current is None:
                 generation += 1
@@ -2246,15 +2325,24 @@ class WaffleHal:
                 retiring, current = current, None
             elif event == 'grace_free' and retiring is not None and not locked:
                 retiring = None
+            elif event == 'validate' and reader is not None and not locked and not validated:
+                # The wrapper saves the same pointer across validation and item lookup.
+                if reader not in (current, retiring):
+                    stale = True
+                    first_stale = first_stale or event
+                validated = True
             elif event == 'consume' and reader is not None and not locked:
-                stale |= reader not in (current, retiring)
-                reader = None
+                if reader not in (current, retiring):
+                    stale = True
+                    first_stale = first_stale or event
+                reader, validated = None, False
             elif event == 'validation_failed' and current is None and retiring is None:
                 # Validation does not restore the old entry.
                 continue
             else:
                 raise ValueError('out-of-order override event')
         return dict(active=current, pending_free=retiring, stale_reader=stale,
+                    first_stale=first_stale,
                     hardware_verified=False, release_allowed=False)
 
     @staticmethod
@@ -2435,6 +2523,54 @@ class WaffleHal:
                     ownership_unconfirmed=lock_result != 0, teardown_excluded=False)
 
     @staticmethod
+    def replay_glink_close(local, peer, transport):
+        """b9 +0x8f3fc with valid context. The direct transport remains opaque."""
+        if any(type(v) is not int or not 0 <= v <= 255 for v in (local, peer, transport)):
+            raise ValueError('invalid GLINK close state')
+        accepted = local in (2, 3)
+        callback = accepted and (peer == 3 or transport != 2)
+        return dict(accepted=accepted, entered_state_4=accepted,
+                    dispatch=('callback_24' if callback else 'transport_20') if accepted else None,
+                    abort_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_glink_client(events):
+        """One open channel. Inputs are observed client events, not server sends."""
+        if type(events) is not tuple:
+            raise ValueError('invalid GLINK client history')
+        posted, delivered, seen = {}, set(), set()
+        freed = []
+        closed = blocked = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or event[1] < 0 or closed or blocked):
+                raise ValueError('invalid GLINK client event')
+            action, token = event
+            if action == 'post' and token not in seen:
+                posted[token] = None
+                seen.add(token)
+            elif action in ('event_8', 'event_1') and token in posted:
+                del posted[token]
+                if action == 'event_8':
+                    freed.append(token)
+                else:
+                    # Successful delivery with a configured receive callback.
+                    delivered.add(token)
+            elif action == 'disconnect' and token == 0:
+                # Event 3, state 1 checks +92 before draining +80.
+                if delivered:
+                    blocked = True  # stop at the unresolved error handler
+                else:
+                    freed.extend(posted)
+                    posted.clear()
+                    closed = True
+            else:
+                raise ValueError('out-of-order GLINK client event')
+        return dict(posted=tuple(posted), delivered=tuple(sorted(delivered)),
+                    free_calls=tuple(freed), channel_free_called=closed,
+                    error_path=blocked, release_allowed=False)
+
+    @staticmethod
     def replay_dc_server(events):
         """One QDI channel, with host tokens for 32-byte RX records.
 
@@ -2448,6 +2584,9 @@ class WaffleHal:
         # Only model posts on the +228 transport list. Record callbacks
         # are independent observations, even during transport teardown.
         envelopes = set()
+        detached = set()
+        aborted = []
+        moved = False
         drained = None
         freed, returned = [], []
         closing = released = waiting = False
@@ -2457,10 +2596,20 @@ class WaffleHal:
                     or event[1] < 0):
                 raise ValueError('invalid GLINK server event')
             action, token = event
-            if action == 'transport_drain' and token == 0 and closing and drained is None:
+            if (action == 'detach_state_4' and token == 0 and closing and not released
+                    and not moved and drained is None):
+                # +144 installed. Move list +228 while locked, then dispatch unlocked.
+                detached, envelopes = envelopes, set()
+                moved = True
+            elif action == 'abort_release' and token in detached and token not in posted:
+                # +0x8fe9c follows the synchronous +144 callback for this envelope.
+                detached.remove(token)
+                aborted.append(token)
+            elif action == 'transport_drain' and token == 0 and closing and drained is None:
                 drained = tuple(sorted(envelopes))
                 envelopes.clear()
-            elif action == 'event_8' and token in posted:
+            elif (action == 'event_8' and token in posted
+                  and ((token in detached and detached <= posted) or (not moved and drained is not None))):
                 posted.remove(token)
                 freed.append(token)
             elif action == 'close_return' and waiting:
@@ -2479,7 +2628,7 @@ class WaffleHal:
                 posted.remove(token)
                 linked[token] = None  # insertion order follows the receive list
             elif (action in ('done', 'reuse', 'delivery_failed') and token in linked
-                  and not (action == 'reuse' and drained is not None)):
+                  and not (action == 'reuse' and (moved or drained is not None))):
                 del linked[token]
                 returned.append(token)
                 if action == 'reuse':
@@ -2495,14 +2644,15 @@ class WaffleHal:
                     returned.extend(linked)
                     freed.extend(linked)
                     linked.clear()
-            elif action == 'state_1' and token == 0 and closing:
+            elif action == 'state_1' and token == 0 and closing and not detached:
                 # +0x92c30 drains only the +136 list, then drops +100.
                 freed.extend(linked)
                 linked.clear()
                 released = True
             else:
                 raise ValueError('out-of-order GLINK server event')
-        return dict(drained_envelopes=drained, pending_envelopes=tuple(sorted(envelopes)),
+        return dict(detached=tuple(sorted(detached)), abort_releases=tuple(aborted),
+                    drained_envelopes=drained, pending_envelopes=tuple(sorted(envelopes)),
                     posted_unaccounted=tuple(sorted(posted)), linked=tuple(linked),
                     free_calls=tuple(freed), return_calls=tuple(returned),
                     close_result=close_result, awaiting_close_return=waiting,

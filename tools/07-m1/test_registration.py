@@ -1275,6 +1275,139 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_debug_cache_formatted_even_on_send_failure(self):
+        replay = self.hal().replay_debug_cache
+        for status in (0, -110):
+            for start, end in ((0, 0), (1, 1), (0, 1), (1, 0), (2, 2)):
+                row = replay(start, end, status)
+                self.assertEqual(row['requested'], 22 if start == 1 else 27)
+                self.assertEqual(row['formatted_from'], 22 if end else 27)
+                self.assertEqual(row['mismatched'], start != end or start == 2)
+                self.assertEqual(row['write_failed'], status != 0)
+                self.assertFalse(row['fresh_verified'] or row['hardware_trip_verified']
+                                 or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(True, 0, 0)
+
+    def test_tcpci_cleanup_waits_for_low_half(self):
+        replay = self.hal().replay_tcpci_cleanup
+        stalled = ('acquire', 'wait_47', 'cleanup') + ('poll',) * 64
+        row = replay(stalled)
+        self.assertEqual((row['tokens'], row['polls'], row['waiting']), (0, 64, True))
+        self.assertFalse(row['reset'])
+        for trace in (stalled + ('post', 'poll'), ('cleanup', 'poll'),
+                      ('acquire', 'post', 'post', 'cleanup', 'poll')):
+            row = replay(trace + ('reset',))
+            self.assertEqual((row['tokens'], row['reset']), (1, True))
+            self.assertFalse(row['consumption_verified'] or row['release_allowed'])
+        for trace in (('poll',), ('acquire', 'acquire'), ('acquire', 'cleanup', 'poll', 'reset')):
+            with self.assertRaises(ValueError):
+                replay(trace)
+
+    def test_tcpci_posts_on_both_sides_of_reset(self):
+        replay = self.hal().replay_tcpci_cleanup
+        trace = ('acquire', 'cleanup', 'poll', 'post', 'poll')
+        self.assertTrue(replay(trace)['reset_pending'])
+        before = replay(trace + ('post', 'reset'))
+        after = replay(trace + ('reset', 'post'))
+        self.assertEqual((before['tokens'], after['tokens']), (1, 2))
+        self.assertFalse(after['release_allowed'] or after['consumption_verified'])
+        with self.assertRaises(ValueError):
+            replay(trace + ('reset', 'reset'))
+
+    def test_glink_close_routes(self):
+        close = self.hal().replay_glink_close
+        for local in range(6):
+            for peer in range(5):
+                for transport in (1, 2):
+                    row = close(local, peer, transport)
+                    if local not in (2, 3):
+                        self.assertIsNone(row['dispatch'])
+                    elif peer != 3 and transport == 2:
+                        self.assertEqual(row['dispatch'], 'transport_20')
+                    else:
+                        self.assertEqual(row['dispatch'], 'callback_24')
+                    self.assertFalse(row['abort_verified'] or row['release_allowed'])
+
+    def test_glink_client_ownership_on_disconnect(self):
+        replay = self.hal().replay_glink_client
+        trace = tuple(('post', i) for i in range(6)) + (('event_8', 3),)
+        row = replay(trace + (('disconnect', 0),))
+        self.assertEqual(row['free_calls'], (3, 0, 1, 2, 4, 5))
+        self.assertTrue(row['channel_free_called'])
+        row = replay(trace + (('event_1', 2), ('disconnect', 0)))
+        self.assertEqual((row['free_calls'], row['delivered']), ((3,), (2,)))
+        self.assertTrue(row['error_path'])
+        self.assertFalse(row['channel_free_called'] or row['release_allowed'])
+        for tail in ((('event_8', 3),), (('event_1', 2), ('event_8', 2)),
+                     (('disconnect', 0), ('event_8', 4))):
+            with self.assertRaises(ValueError):
+                replay(trace + tail)
+
+    def test_usb_debug_cache_shared_completion(self):
+        replay = self.hal().replay_usb_debug_reply
+        cache = tuple(range(76))
+
+        def reply(opcode, index, status=0):
+            return b''.join(word.to_bytes(4, 'little')
+                            for word in (32778, 1, opcode, index, 99, status))
+
+        for index in range(76):
+            row = replay(cache, reply(50, index))
+            self.assertEqual(row['formatted_word'], 99 if index == 27 else 27)
+            self.assertTrue(row['completed'])
+            self.assertFalse(row['fresh_verified'] or row['release_allowed'])
+        ack = replay(cache, reply(51, 27))
+        self.assertTrue(ack['completed'])
+        self.assertIsNone(ack['updated'])
+        self.assertEqual(ack['cache'], cache)
+        failed = replay(cache, reply(50, 27, 1))
+        self.assertTrue(failed['error'] and failed['completed'])
+        self.assertEqual(failed['cache'], cache)
+        for packet in (reply(50, 76), reply(50, 27)[:-1], reply(51, 27) + bytes(4)):
+            self.assertFalse(replay(cache, packet)['completed'])
+            self.assertTrue(replay(cache, packet, prior_error=True)['completed'])
+        with self.assertRaises(ValueError):
+            replay(cache, reply(52, 27))
+
+    def test_rx_first_stale_access(self):
+        replay = self.hal().replay_rx_override
+        prefix = ('publish', 'lookup', 'unlock')
+        gap = ('remove', 'grace_free', 'publish')
+        self.assertEqual(replay(prefix + gap + ('validate', 'consume'))['first_stale'], 'validate')
+        self.assertEqual(replay(prefix + ('validate',) + gap + ('consume',))['first_stale'], 'consume')
+
+    def test_rx_override_replacement_after_validation(self):
+        replay = self.hal().replay_rx_override
+        trace = ('publish', 'lookup', 'unlock', 'validate', 'remove')
+        self.assertFalse(replay(trace + ('consume', 'grace_free'))['stale_reader'])
+        row = replay(trace + ('grace_free', 'publish', 'consume'))
+        self.assertTrue(row['stale_reader'])
+        self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(trace + ('validate',))
+
+    def test_glink_state_four_releases_records_before_envelopes(self):
+        replay = self.hal().replay_dc_server
+        trace = (('post', 4), ('post', 5), ('post', 6), ('receive', 6),
+                 ('close', 0), ('detach_state_4', 0))
+        self.assertEqual(replay(trace)['detached'], (4, 5))
+        for event in (('abort_release', 4), ('state_1', 0), ('receive', 4), ('event_8', 6)):
+            with self.assertRaises(ValueError):
+                replay(trace + (event,))
+        trace += (('event_8', 4),)
+        row = replay(trace)
+        self.assertEqual(row['free_calls'], (4,))
+        self.assertEqual(row['detached'], (4, 5))
+        with self.assertRaises(ValueError):
+            replay(trace + (('event_8', 5),))
+        trace += (('abort_release', 4), ('event_8', 5), ('abort_release', 5), ('state_1', 0))
+        row = replay(trace)
+        self.assertEqual(row['abort_releases'], (4, 5))
+        self.assertEqual(row['free_calls'], (4, 5, 6))
+        self.assertEqual(row['posted_unaccounted'], ())
+        self.assertFalse(row['client_buffers_verified'] or row['release_allowed'])
+
     def test_debug_byte_cannot_confirm_trip_clear(self):
         replay = self.hal().replay_debug_read
         self.assertEqual(replay(0, 0)['returned'], replay(512, None)['returned'])

@@ -515,6 +515,23 @@ def check_rx106_binding(data, code):
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ',
                    '<devm_oplus_chg_ic_unregister>', 'CALL26 queue_delayed_work_on',
                    'ADR_PREL_PG_HI21 .bss+0x19e80', 'str x19, [x9]')
+    # Check the five observed outer paths. This cannot exclude an indirect lock.
+    sites = ('6dcc0', '6e338', '6ebe8', '84180', '87430')
+    reader = 'oplus_chg_wls_rx_get_iout'
+    require(tuple(re.findall(r'^ +([0-9a-f]+):.*?bl\s+1335fc <' + reader + '>', code, re.M))
+            == sites, 'wireless current callers')
+    callers = ['rx_enter_state_epp', 'rx_enter_state_epp_plus', 'rx_enter_state_fast',
+               'data_update_work', 'epp_iout_too_small_check_work']
+    for suffix, pc in zip(callers, sites):
+        body = function_body(code, 'oplus_chg_wls_' + suffix)
+        check_sequence(body, pc + ':', '<' + reader + '>')
+        require('CALL26 mutex_lock' not in body.split(pc + ':', 1)[0],
+                'review outer RX mutex ' + suffix)
+    for name in (reader, 'oplus_chg_vr_get_iout', 'ic_auto_debug_oplus_ic_func_rx_get_iout'):
+        require(not re.search(r'CALL26 (?:mutex_lock|__rcu_read_lock|kref_get|refcount_inc)',
+                              function_body(code, name)), 'review RX reader lifetime ' + name)
+    check_sequence(function_body(code, 'oplus_chg_wls_data_update_work'), '84180:', '84544:',
+                   'CALL26 mutex_lock', '<oplus_chg_wls_rx_set_vout_ms>', 'CALL26 mutex_unlock')
     # Multiple drivers use the same local symbol name. Anchor on the probe's relocation.
     start = code.find('00000000002323cc <oplus_chg_get_func>:')
     require(start >= 0, 'missing P9415 selector')
@@ -534,16 +551,49 @@ def check_rx106_binding(data, code):
                    'ldr x8, [x0, #280]', 'mov w1, #0x6a ', 'blr x8', 'cbz x0, eb91c ',
                    'mov w1, #0x6a ', '<oplus_chg_ic_get_overwrite_data>', 'cbnz x0, eb93c ',
                    'eb8f4:', 'blr x21', 'eb91c:', 'mov w0, #0xfffffdf4',
-                   'eb93c:', '<oplus_chg_ic_debug_data_check>', 'tbz w0, #0, eb970 ',
-                   'mov w1, wzr', '<oplus_chg_ic_get_item_data>', 'mov w0, wzr',
+                   'eb93c:', 'ldr w1, [x0, #24]', 'str x0, [x29, #24]', 'add x0, x0, #0x1c',
+                   '<oplus_chg_ic_debug_data_check>', 'tbz w0, #0, eb970 ',
+                   'ldr x8, [x29, #24]', 'mov w1, wzr', 'add x0, x8, #0x1c',
+                   '<oplus_chg_ic_get_item_data>', 'mov w0, wzr',
                    'str w8, [x19]', 'b.lt eb8f4 ', 'b eb8f4 ')
     check_sequence(function_body(code, 'oplus_chg_ic_get_overwrite_data'),
                    'CALL26 __rcu_read_lock', 'add x8, x20, #0x240', 'cmp w10, w19',
-                   'CALL26 __rcu_read_unlock', 'mov x0, x19')
+                   'sub x19, x9, #0x8', 'CALL26 __rcu_read_unlock', 'mov x0, x19')
+    check_sequence(function_body(code, 'oplus_chg_ic_get_item_data'), 'ldr w4, [x0, #8]',
+                   'add x9, x0, #0xc', 'ldr w12, [x11, #4]', 'ldur x0, [x11, #12]')
 
 
 def check_dc_consumers(data, code, probe, rx):
     """Pin the two direct wireless readers and the shared opcode 52 completion."""
+    check_sequence(probe, '1b88e8:', '<init_debug_reg_proc>')
+    check_sequence(function_body(code, 'init_debug_reg_proc'), 'ADR_PREL_PG_HI21 .rodata+0xfb90',
+                   'mov w1, #0x1a4', 'CALL26 proc_create_data')
+    # USB get stores a word before signalling. USB set only acknowledges.
+    require([jump(data, 0xee38, 2, op-4, 0x1bcf1c) for op in (50, 51)] ==
+            [0x1bd278, 0x1bcf1c], 'USB debug response dispatch')
+    check_sequence(rx, 'mov w9, #0x2880', 'add x20, x0, x9', '1bcf1c:', 'cmp x2, #0x18',
+                   'cbz w5, 1bd584 ', '1bd278:', 'cmp x2, #0x18', 'b.ne 1bd5d4 ',
+                   'ldr w5, [x1, #20]', 'cbz w5, 1bd908 ', 'b.lt 1bd570 ',
+                   '1bd570:', 'strb w8, [x20, #649]', '1bd578:', 'ldrb w8, [x20, #649]',
+                   'b.ne 1bd58c ', '1bd584:', 'CALL26 complete', '1bd908:',
+                   'ldr w8, [x1, #12]', 'ldr w9, [x0, #664]', 'b.cs 1bd578 ',
+                   'ldr x9, [x0, #656]', 'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]',
+                   'str w10, [x9, x8, lsl #2]', 'b 1bd584 ')
+    check_sequence(function_body(code, 'battery_chg_write'), 'mov w22, #0x2b09',
+                   'CALL26 mutex_lock', 'strb wzr, [x19, x22]', 'CALL26 pmic_glink_write',
+                   'CALL26 wait_for_completion_timeout', 'ldrb w8, [x19, x22]')
+    # Host debug requests select different property arrays and opcodes by mode.
+    check_sequence(function_body(code, 'proc_debug_reg_read'), 'mov w23, #0x16b7',
+                   'cmp w8, #0x1', 'b.ne 1cafb8 ', 'ldr w10, [x22, #268]',
+                   'mov x8, #0x1600000000', 'mov x8, #0x1b00000000', 'ldr w8, [x22, #668]',
+                   '<battery_chg_write>', 'cbz w0, 1cb018 ', 'b.lt 1cb01c ',
+                   'ldrb w8, [x22, x23]', 'mov w10, #0x58', 'mov w9, #0x6c',
+                   'csel x9, x10, x9, ne', 'ldr w2, [x8, x9]', 'CALL26 sprintf',
+                   '1cb0f4:', 'CALL26 _printk', 'b 1cb01c ')
+    check_sequence(function_body(code, 'proc_debug_reg_write'), 'mov w8, #0x16b7',
+                   'cmp w9, #0x1', 'b.ne 1cb338 ', 'ldr w10, [x20, #272]',
+                   'mov x9, #0x1600000000', 'mov x9, #0x1b00000000',
+                   'ldr w8, [x20, #672]', 'mov w2, #0x18', '<battery_chg_write>')
     # A literal 52 can be a byte offset into a cache, not the GLINK opcode.
     for name, reg in (('get_charger_type', 'w9'), ('get_otg_switch_status', 'w10')):
         check_sequence(function_body(code, 'oplus_chg_8350_' + name), f'mov {reg}, #0x34 ',
@@ -842,6 +892,9 @@ def trace(driver):
         require(f'{section}+0x{offset:x}' in address[owner], 'missing reference ' + target)
 
     require('__oplus_chg_module_start' in address['oplus_chg_modules_init'], 'no charger table')
+    for offset, name in ((0xfba0, 'proc_debug_reg_read'), (0xfbb0, 'proc_debug_reg_write')):
+        require(table.get(('.rodata', offset)) == ('.text', symbol(name, '.text')[0]),
+                'unexpected debug register callback ' + name)
     # Follow class_groups through its attribute array to both accessors.
     for key, expected in (
             (('.data', 0x16780), ('.rodata', 0xfb00)),
