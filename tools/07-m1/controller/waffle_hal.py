@@ -2801,6 +2801,187 @@ class WaffleHal:
         return dict(cls.replay_track_report(events, count=count, elapsed=delta),
                     sampled_seconds=seconds, elapsed=delta)
 
+    @classmethod
+    def replay_mms_retire(cls, events):
+        """Keep subscriber grace separate from ownership of either notify link."""
+        if type(events) is not tuple:
+            raise ValueError('invalid retirement trace')
+        detached = grace = False
+        reading, trace = set(), []
+        for step in events:
+            if step == 'detach' and not detached:
+                detached = True
+            elif step == 'grace' and detached and not reading and not grace:
+                grace = True
+            elif type(step) is tuple and len(step) == 2 and type(step[1]) is int:
+                action, owner = step
+                if action in ('sync', 'async'):
+                    if detached:
+                        raise ValueError('new selection after detach')
+                    reading.add(owner)
+                elif action == 'unlock':
+                    reading.discard(owner)
+                trace.append(step)
+            else:
+                raise ValueError('invalid subscriber fence')
+        row = cls.replay_mms_nodes(tuple(trace))
+        return dict(row, grace=grace, retirement_ready=grace and row['nodes_drained'])
+
+    @classmethod
+    def replay_charger_launch(cls, process, handle, *, generations, created, start_status, **mapping):
+        """Inject directory revisions at selectors 84/79 and trap 103 results."""
+        if (type(generations) is not tuple or len(generations) != 2
+                or any(type(g) is not int or g < 0 for g in generations)
+                or type(created) is not int or not 0 <= created < 2**32
+                or (created == 0 and start_status is not None)
+                or (created and (type(start_status) is not int or not -2**31 <= start_status < 2**31))):
+            raise ValueError('invalid process creation trace')
+        row = cls.replay_charger_open(process, handle, **mapping)
+        stable = generations[0] == generations[1]
+        started = bool(created) and start_status == 0
+        return dict(row, entry_candidate=row['entry_candidate'] if stable and started else None,
+                    process_handle=created if started else None, directory_stable=stable,
+                    cleanup_requested=bool(created) and not started, cleanup_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_paired_schedule(cls, events, queues, *, priority, outgoing):
+        """One fault pair with a supplied competing ready list at selection."""
+        paired = cls.replay_fault_observer(events)
+        if len(events) != 2 or tuple(e[0] for e in events) != ('fault', 'register'):
+            raise ValueError('expected one fault delivery')
+        _, receiver, observer = paired['deliveries'][0]
+        row = cls.replay_fault_handoff(queues, faulting=receiver, observer=observer,
+                                       priority=priority, continuation=0xfe0018c4, outgoing=outgoing)
+        return dict(row, observer_selected=row['selected'] == observer, release_allowed=False)
+
+    @staticmethod
+    def replay_cep_cancel(attempts, *, running, flushed, late_queue):
+        """Trace try_to_grab_pending retries through clear and a possible producer race."""
+        if (type(attempts) is not tuple or not attempts
+                or any(x not in ('retry', 'wait') for x in attempts[:-1])
+                or attempts[-1] not in ('timer', 'queued', 'idle')
+                or any(type(x) is not bool for x in (running, flushed, late_queue))):
+            raise ValueError('invalid delayed work cancellation')
+        return dict(cancel_result=attempts[-1] != 'idle', waits=attempts.count('wait'),
+                    pending_after_clear=late_queue, worker_drained=not running or flushed,
+                    quiet_at_return=(not running or flushed) and not late_queue, release_allowed=False)
+
+    @classmethod
+    def replay_usb_recovery(cls, events, *, workers, exits, missing_through, previous_floor, **boundary):
+        """Only accept a new complete snapshot covering the known gap after all exits."""
+        if (type(workers) is not tuple or not workers or type(exits) is not tuple
+                or any(type(t) is not int or t <= 0 for t in workers + exits)
+                or len(set(workers)) != len(workers) or len(set(exits)) != len(exits)
+                or not set(exits) <= set(workers) or type(missing_through) is not int
+                or not 0 <= missing_through < 2**63
+                or type(previous_floor) is not int or previous_floor < 0):
+            raise ValueError('invalid listener recovery')
+        boundary['previous_floor'] = max(missing_through, previous_floor)
+        waiting = tuple(t for t in workers if t not in exits)
+        row = cls.replay_listener_replacement(events, stopped=not waiting, **boundary)
+        return dict(row, waiting=waiting, release_allowed=False)
+
+    @staticmethod
+    def replay_mms_nodes(events):
+        """One subscription, two embedded links and a stack head per invocation."""
+        if type(events) is not tuple:
+            raise ValueError('invalid MMS ownership trace')
+        links = {}
+        states = {}
+        for step in events:
+            if (type(step) is not tuple or len(step) != 2 or type(step[1]) is not int or step[1] <= 0):
+                raise ValueError('invalid MMS notification')
+            action, owner = step
+            if action in ('sync', 'async') and owner not in states:
+                link = 176 if action == 'sync' else 160
+                if link in links:
+                    raise ValueError('embedded node still owned')
+                links[link] = owner
+                states[owner] = 'select'
+            elif action == 'unlink' and states.get(owner) == 'return':
+                link = next(k for k, v in links.items() if v == owner)
+                del links[link]
+                states[owner] = 'done'
+            elif (action in ('unlock', 'call', 'return')
+                  and states.get(owner) == {'unlock': 'select', 'call': 'unlock', 'return': 'call'}[action]):
+                states[owner] = action
+            else:
+                raise ValueError('invalid MMS node transition')
+        return dict(owners=links, callbacks_done=all(s in ('return', 'done') for s in states.values()),
+                    nodes_drained=not links, release_allowed=False)
+
+    @classmethod
+    def replay_charger_open(cls, process, handle, *, opened_name, method12_status, copy_results):
+        """Join the pinned first static process to a synthetic successful method 13."""
+        if (type(process) is not dict or process.get('name') != b'charger_process'
+                or type(opened_name) is not bytes or opened_name != process['name']
+                or process.get('entry') != 0x60000000 or process.get('copies') != 5
+                or type(process.get('descriptor_words')) is not tuple or len(process['descriptor_words']) != 15
+                or type(copy_results) is not tuple or len(copy_results) != 5
+                or any(type(code) is not int or not -2**31 <= code < 2**31
+                       for code in copy_results + (method12_status,))):
+            raise ValueError('invalid charger process binding')
+        row = cls.replay_method13(handle, record=(1, 15), descriptor_words=process['descriptor_words'])
+        # The five method 83 returns are not folded into the mapping status.
+        # Keep a failed copy disqualifying even if method 12 reports success.
+        failed = tuple(i for i, code in enumerate(copy_results) if code != 0)
+        return dict(row, entry_candidate=process['entry'] if method12_status >= 0 and not failed else None,
+                    failed_copies=failed,
+                    mappings_verified=False, warm_entry_verified=False)
+
+    @classmethod
+    def replay_cep_queue(cls, history, *, item, pending, delay):
+        """One validated function 110 item. Reject stale reads before modeling a queue."""
+        if (type(history) is not tuple or history.count('lookup') != 1 or history.count('validate') != 1
+                or history.count('consume') != 1 or not history or history[-1] != 'consume'
+                or type(item) is not int or not 0 <= item < 2**32 or type(pending) is not bool
+                or type(delay) is not int or not 0 <= delay < 2**64):
+            raise ValueError('invalid CEP queue input')
+        lifetime = cls.replay_rx_override(history)
+        stale = lifetime['stale_reader']
+        admitted = None if stale else not pending
+        return dict(lifetime, value=None if stale else item, admitted=admitted,
+                    route=('timer' if delay else 'direct') if admitted else None,
+                    previous_pending=pending, execution_verified=False)
+
+    @classmethod
+    def replay_listener_replacement(cls, events, *, epoch, previous_floor, scan, stopped, loss):
+        """Require tagged messages and a fresh, non-regressing snapshot across replacement."""
+        if (type(epoch) is not int or epoch < 0 or type(previous_floor) is not int
+                or not 0 <= previous_floor < 2**63 or type(scan) is not tuple or type(loss) is not bool):
+            raise ValueError('invalid listener boundary')
+        accepted = []
+        late = 0
+        tail = set()
+        floor = None
+        for entry in scan:
+            if type(entry) is not tuple or len(entry) != 2 or type(entry[0]) is not int:
+                raise ValueError('untagged listener event')
+            generation, event = entry
+            if generation == epoch:
+                late += 1
+                if type(event) is tuple and event and event[0] == 'live':
+                    if (len(event) != 3 or type(event[1]) is not int or not 0 < event[1] < 2**63
+                            or type(event[2]) is not bytes):
+                        raise ValueError('invalid old listener event')
+                    tail.add(event[1])
+                continue
+            if generation != epoch+1:
+                raise ValueError('unknown listener generation')
+            if type(event) is tuple and len(event) == 2 and event[0] == 'snapshot':
+                floor = event[1]
+            accepted.append(event)
+        row = cls.replay_usb_buffered_scan(events, epoch=epoch, snapshot_epoch=epoch+1,
+                                            stopped=stopped, scan=tuple(accepted))
+        # Never replay the retiring listener. An event beyond the snapshot
+        # seen only on that listener signals a possible handoff gap.
+        fresh = {key for key, _ in row['replay']}
+        gap = floor is not None and any(key > floor and key not in fresh for key in tail)
+        valid = row['accept_events'] and not (loss or gap) and floor is not None and floor >= previous_floor
+        return dict(row, gap=gap, epoch=epoch+1 if valid else epoch, resync=not valid, accept_events=valid,
+                    late=late, replay=row['replay'] if valid else ())
+
     @staticmethod
     def replay_mms_snapshot(events):
         """Local RCU section in notify_caller, then indirect calls via +160/+176."""
@@ -2858,30 +3039,39 @@ class WaffleHal:
 
     @staticmethod
     def replay_fault_observer(events):
-        """One global slot at fe0122c8. Model only the unpaired registration path."""
+        """Global slot at fe0122c8 and the adjacent circular fault list."""
         if type(events) is not tuple:
             raise ValueError('invalid observer trace')
         slot = None
         busy, deliveries = [], []
+        faults = deque()
         for item in events:
             if (type(item) is not tuple or len(item) != 2 or type(item[1]) is not int
                     or not 0 < item[1] < 2**32):
                 raise ValueError('invalid observer event')
             action, thread = item
             if action == 'register':
-                if slot is None:
-                    slot = thread
-                else:
-                    busy.append(thread)
-            elif action in ('fault', 'notice'):
+                if thread in faults:
+                    raise ValueError('faulted observer')
                 if slot is not None:
+                    busy.append(thread)
+                elif faults:
+                    deliveries.append(('fault', faults.popleft(), thread))
+                else:
+                    slot = thread
+            elif action in ('fault', 'notice'):
+                if action == 'fault' and thread in faults:
+                    raise ValueError('fault node already linked')
+                if slot is None and action == 'fault':
+                    faults.append(thread)
+                elif slot is not None:
                     if action == 'fault' and thread == slot:
                         raise ValueError('parked observer cannot fault concurrently')
                     deliveries.append((action, thread, slot))
                     slot = None
             else:
                 raise ValueError('unknown observer event')
-        return dict(slot=slot, busy=tuple(busy), deliveries=tuple(deliveries),
+        return dict(slot=slot, busy=tuple(busy), deliveries=tuple(deliveries), pending=tuple(faults),
                     continuation=0xfe0018c4 if slot is not None else None,
                     receiver_resumed_verified=False, release_allowed=False)
 
@@ -5690,7 +5880,7 @@ class WaffleHal:
 
     @staticmethod
     def replay_rx_override(events):
-        """Single IC function 106, one reader and serialized list mutations.
+        """Single IC override (106 or 110), one reader and serialized list mutations.
 
         Model only a matching entry. A replace is a removal followed by a
         separate publish attempt. No raw pointer is dereferenced here.

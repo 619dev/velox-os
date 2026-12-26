@@ -133,6 +133,31 @@ def check_startup_segment(header):
             'ADSP startup storage')
 
 
+def charger_process(directory, config):
+    """Follow b9's static selectors 79 and 84 through b10 -> b8 -> b10."""
+    require(len(directory) >= 0x2604 and len(config) >= 0x26b3c, 'short process tables')
+    root, = struct.unpack_from('<I', config, 0x231c8)
+    require(root == 0xf01035f8, 'process directory pointer')
+    table, = struct.unpack_from('<I', directory, root - 0xf0101000 + 2*4)
+    require(table == 0xf03d8f60, 'process group pointer')
+    base = table - 0xf03b3000
+    count, = struct.unpack_from('<I', config, base + (79-77)*4)
+    offset, = struct.unpack_from('<H', config, base + (84-77)*4)
+    pos = base + offset*4
+    require(count == 3 and pos == 0x269c0, 'process descriptor selector')
+    name, entry, maps, copies = struct.unpack_from('<36sI12xII', config, pos)
+    require(name.rstrip(b'\0') == b'charger_process' and entry == 0x60000000
+            and (maps, copies) == (15, 5), 'charger process header')
+    start = pos + 60
+    rows = tuple(struct.unpack_from('<4I', config, start + i*16) for i in range(maps))
+    require(rows[0][:3] == (entry >> 12, 0x1400, 0x100)
+            and all(a[0]+a[2] == b[0] and a[1]+a[2] == b[1] for a, b in zip(rows, rows[1:]))
+            and all(size and not flags & 0x100 for _, _, size, flags in rows)
+            and start + maps*16 == 0x26aec, 'charger mapping descriptors')
+    return dict(name=name.rstrip(b'\0'), entry=entry, descriptor_words=tuple(r[3] for r in rows),
+                copies=copies, runtime_verified=False)
+
+
 def check_startup_ranges(part):
     """Bound the observed descriptors only. Loader zeroing is not inferred."""
     require(len(part) >= 0x26b3c, 'short startup descriptors')
@@ -402,7 +427,7 @@ def remote_current(image):
         check_startup_extenders(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
-        if index in (1, 2, 3, 4, 5, 6, 9, 10, 14, 15, 17, 18):
+        if index in (1, 2, 3, 4, 5, 6, 8, 9, 10, 14, 15, 17, 18):
             retained[index] = part
         entry += 64
     require(entry == 0x1e560 and digest.hexdigest() ==
@@ -414,6 +439,9 @@ def remote_current(image):
             struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
             'ADSP writable load segment')
     check_startup_ranges(retained[10])
+    process = charger_process(retained[8], retained[10])
+    require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
+            'charger entry does not match b17')
     require(struct.unpack_from('<II', retained[9], 0x22c330) == (2, 0xf0181270)
             and struct.unpack_from('<II', retained[9], 0x22b4b0) == (46, 0xf017b6e0),
             'QDI named open and allocator request registrations')
@@ -437,7 +465,7 @@ def remote_current(image):
     for index, base, part in [(1, 0xfe100000, retained[1]), (2, 0xfe106000, retained[2]),
                               (3, 0xfe523000, retained[3]),
                               (4, 0xfe000000, retained[4]), (5, 0xfe007000, retained[5]),
-                              (6, 0xe0f4d000, retained[6]),
+                              (6, 0xe0f4d000, retained[6]), (8, 0xf0101000, retained[8]),
                               (9, 0xf0104000, retained[9]), (10, 0xf03b3000, retained[10]),
                               (14, 0xf0002000, retained[14]), (15, 0xf003c888, retained[15]),
                               (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
@@ -696,6 +724,34 @@ def remote_current(image):
             'trap 2 candidate dispatcher')
     # Candidate EVB, vector jump, SSR selector, context save and trap 39 paths.
     for index, start, end, digest_hex in (
+            (9, 0x7876c, 0x78840, '4e349311ba0a6952ff2d5c7414342d1e19f398814749a46ff33deaf049bf5844'),
+            (4, 0x26cc, 0x26e4, '2a36f1ce2e50980cd6c80ace6fc6b4447c51ee762ea95191bc24e0e0421c46ea'),
+            (1, 0x2e40, 0x2e64, 'ede234978899b38e01f2cc3389b0f4f8b2d9ffba4823d540e1c6645d117eee06'),
+            (3, 0x1a8c, 0x1b80, '80177bf928c4c11a5671b3404810cd8494af602ec30e7613b9a9ab5c62cd8600'),
+            (9, 0x78880, 0x7890c, '54c7d3a09a2bfb6e6cf17d9f9dab0a6bec629ecb351388394f009aaedbefdd5f'),
+            # Process launch, method 83 forwarding, biased table reads and paired fault routing.
+            (9, 0x7824c, 0x782a8, 'bab5344744c98727efddb013e2ad08aedc64e914585a98e29f55042d1200a393'),
+            (9, 0x78304, 0x78340, 'a5e4da42017570f3f3fb798b1071504b796ea649f7de1f15aa6941b971698cd6'),
+            (9, 0x1f3d4, 0x1f3dc, 'e3174fa12b22cbccf50aac89eb807db06f1ec6a5b8f35cc4b29cbf2ebb366624'),
+            (9, 0xd350, 0xd38c, '398bdb586f03adcf233062572f6f2e36a32857fb76526d67e60438cece3017c2'),
+            (15, 0x5858, 0x591c, '6c859844df9b378f9fb131a04906c1d4f0d9dd5321aa1d9b039355486231bac8'),
+            (15, 0x521c, 0x52a0, '08c064040d91190138ccaf68ed6d231f6dada44f357e5877c3ad9e8a986fbba2'),
+            (15, 0x604c, 0x61c0, 'e338b98a92a47734d59bd112003594854a571c1e029811bfd133d02256e46d87'),
+            (9, 0x7e6f8, 0x7e738, '536902e5d73075b35bae4952da80a5e12b7bca88d3339f96561a9b1bf112a494'),
+            (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
+            (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
+            (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            # Boot handoff, event list removal and method 13 descriptor providers.
+            (1, 0x120, 0x19c, '1cd3943afe8c53e0a120c15acd4ac61ffef7d031daf2fe5e886333da620bdac5'),
+            (1, 0x750, 0x7d0, 'b4533bf1d3f3cfc0af047b962651e1eb3744537085a5819dd040b33eb92f0369'),
+            (3, 0x19f8, 0x1a8c, '286acbfb0b868e18dcf90d4ddc662900b6d6efdbca47f6104f1c186d1d532da6'),
+            (4, 0xa60, 0xae4, '38f2313ef55390b15edbe5a60e280f53277ffcf1497f02a28552e61a450503df'),
+            (4, 0x5af4, 0x5b28, 'ef241b130cfee8833b5c8ee6ba6445404292ceb695f759588e4cd35fe55601b6'),
+            (9, 0x71480, 0x714ac, 'bc821fa889a407cdcba93cabd48f9f71339a6b008dae6007cfdef04de6116fbd'),
+            (9, 0x789d0, 0x78a40, '3899535c723f3280e4f0c703bf3c82d6421e726cf887e5dfc9bdb39be8f3b1b4'),
+            (9, 0x7e1e4, 0x7e30c, 'ade9d7826114ea3520c2a6377c41de1cc9215744c105c2aa63fa012c2c2e7e72'),
+            (9, 0x78c40, 0x78ca8, 'bd884ba3536955bdd1a503cdad0462c0b16a0133db20cd4f8d1b5656d7f6f54d'),
+            (9, 0x79c20, 0x79cc0, '6e6d6d0a27672f82f658e76b760f186b86ccbe62a1fafd8e1dc3a5bb20cea3e2'),
             # Observer publication, competing consumption and method 13 service records.
             (3, 0x10624, 0x10750, 'd7aed3b14e3e2181bce0dcca9c6a56f71395d48df2ca29fb7bb8361931ab2336'),
             (4, 0x5968, 0x59e4, '72ebc45c51489c1bb6cbcf475112dfd0c9f7b39127a92ba98c3198c66cb39c09'),
@@ -1156,6 +1212,8 @@ def remote_current(image):
             'GLINK receiver and state notification')
     require(struct.unpack_from('<I', retained[9], 0x2328c0 + 6*4)[0] == 0xf0104000 + 0x9365c,
             'endpoint event read dispatch 262')
+    require(struct.unpack_from('<I', retained[9], 0x22c3c0 + (83-3)*4)[0] == 0xf0104000 + 0xd350,
+            'method 83 copy dispatch')
     require(struct.unpack_from('<I', retained[9], 0x22c3c0 + (81-3)*4)[0] == 0xf0104000 + 0xd570,
             'method 81 object close')
     require(struct.unpack_from('<I', retained[1], 0x4d54 + 3*4)[0] == 0xfe527490,

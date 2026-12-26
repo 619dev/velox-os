@@ -579,6 +579,25 @@ def check_gauge_dispatch(driver, code):
                    '4d3d4:', 'LDST32_ABS_LO12_NC .bss+0x3a3c ', '4d408:', 'cmp w8, #0x9 ',
                    'b.gt 4d368 ', 'add w8, w8, #0x1 ', '4d418:', '4d424:',
                    'LDST32_ABS_LO12_NC .bss+0x3a40 ', '4d43c:', '4d510:')
+    # Topic mutexes +104 and +56 differ from the subscription spinlock at +48.
+    check_sequence(function_body(code, '__oplus_mms_publish_msg'),
+                   '14712c:', 'add x0, x19, #0x68 ', 'CALL26 mutex_lock', 'bl 148c58 ',
+                   'CALL26 mutex_unlock', '14714c:', 'add x0, x19, #0x38 ', 'CALL26 mutex_lock')
+    check_sequence(function_body(code, 'oplus_mms_msg_work'),
+                   'sub x22, x19, #0x120 ', 'CALL26 __rcu_read_unlock', 'bl 148c58 ',
+                   'sub x22, x19, #0xe8 ', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid',
+                   'CALL26 mutex_unlock', 'CALL26 synchronize_rcu', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_mms_unsubscribe'),
+                   '147ec8:', 'add x0, x20, #0x30 ', 'CALL26 _raw_spin_lock',
+                   'add x0, x19, #0x90 ', 'CALL26 __list_del_entry_valid',
+                   'CALL26 _raw_spin_unlock', 'CALL26 synchronize_rcu', 'CALL26 kfree')
+    # Stack list head, embedded per-subscriber nodes. Unlink follows callback.
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148c94:', 'stp x24, x24, [sp, #8]', 'CALL26 __rcu_read_lock',
+                   '148cd0:', 'add x22, x26, #0x20 ', 'CALL26 __list_add_valid',
+                   '148cf4:', 'add x22, x26, #0x10 ', 'CALL26 __list_add_valid',
+                   'CALL26 __rcu_read_unlock', '148f24:', 'blr x8', 'CALL26 __list_del_entry_valid',
+                   '148fc4:', 'blr x8', 'CALL26 __list_del_entry_valid')
     # Both error logs rejoin the initial topic reads, even on failed subscribe.
     for topic, read, branch in (('common', '4d62c', '4d694'), ('vooc', '4d700', '4d7d8')):
         subscriber = function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic')

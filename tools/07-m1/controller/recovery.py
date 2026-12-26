@@ -198,6 +198,8 @@ def stage_kernel(kernel, dest):
                      'device_unregister': (0x160df9c, 0x8a86ac),
                      'klist_iter_exit': (0x161378c, 0xf939ac),
                      'kobject_put': (0x15faeb0, 0xf94770),
+                     'queue_delayed_work_on': (0x15fe5b8, 0xcded8),
+                     'del_timer': (0x15f4eec, 0x17a2ec),
                      'sk_free': (0x15ffe9c, 0xce49c0),
                      'skb_queue_tail': (0x16001b4, 0xcef820),
                      'skb_recv_datagram': (0x16001cc, 0xcf6394),
@@ -225,6 +227,11 @@ def stage_kernel(kernel, dest):
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        (0xcf348, 0xcf36c, '2e42d697a62c7f2804ab92daa882ff4e472a08140a1acf56a09ae3a1f268edb7'),
+        (0xcef4c, 0xcf0ec, '1044df20cde0b26c6e03673c8d5507d137b9d1256b53193aed559927938bceac'),
+        (0xce12c, 0xce2d8, '0b79a71766b6cd645c3634771ff8850da0c97b5f6f0071312fe34c2f8ecf897f'),
+        (0xcec6c, 0xced00, '13178f8ab17f88e29eba3799a57bea2faaab4a50363b6456f3e75dfa9859d81e'),
+        (0xcdea8, 0xcdfe4, 'cc081711444be610837999ccdf2934ee35fe191d6aa5967569dd79141c752f02'),
         # Matched class lookup, device put and final release slot.
         (0x8b0460, 0x8b04d0, '70572b29878ee38de6dd24be785f266a8db0f695a0b851ab8803dc7769bb9cd1'),
         (0x8a5690, 0x8a56bc, 'dd8c1de16ea96927e38bda37c82f6203bef08af44d860fd9de2f3e5f236ab9a7'),
