@@ -1,4 +1,5 @@
 """Local PJD110 adapter for the offline diagnostic contract. No Binder or device access."""
+from collections import deque
 import json
 import re
 import struct
@@ -2789,6 +2790,239 @@ class WaffleHal:
                     candidate_routes=routes if accepted else (), replacement_verified=False,
                     release_allowed=False)
 
+    @classmethod
+    def replay_stale_key(cls, bitmap, *, old_key, values, allocation=True, setter=0):
+        """Inject the current thread's value table. A non-null lookup skips allocation."""
+        if (type(values) is not tuple or len(values) > 64
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in values)):
+            raise ValueError('invalid thread values')
+        row = cls.replay_slot_registration(bitmap, registered=old_key, allocation=allocation, setter=setter)
+        key = row['lookup_slot']
+        value = values[key] if key < len(values) else 0
+        if value:
+            row.update(bound_to_new_slot=False, released_on_failure=False)
+        return dict(row, existing=value, stale_lookup=row['destructor_slot'] is None,
+                    setter_called=not value and allocation, ownership_verified=False)
+
+    @classmethod
+    def replay_ready_queue(cls, queues, *, outgoing):
+        """Stable nonempty ready lists keyed by (outer bit * 32 + inner bit)."""
+        if type(queues) is not dict:
+            raise ValueError('invalid ready lists')
+        seen = set()
+        for index, entries in queues.items():
+            if (type(index) is not int or not 0 <= index < 1024
+                    or type(entries) is not tuple or not entries):
+                raise ValueError('invalid ready list')
+            for entry in entries:
+                if (type(entry) is not tuple or len(entry) != 2
+                        or any(type(x) is not int or not 0 < x < 2**32 for x in entry)
+                        or entry[0] in seen):
+                    raise ValueError('invalid saved thread')
+                seen.add(entry[0])
+        remaining = queues.copy()
+        index = min(remaining, default=None)
+        selected = continuation = None
+        if index is not None:
+            head, *tail = remaining.pop(index)
+            selected, continuation = head
+            if tail:
+                remaining[index] = tuple(tail)
+        row = cls.replay_trap_schedule(outgoing, selected)
+        return dict(row, selected=selected, remaining=remaining, next_index=min(remaining, default=511),
+                    saved_return=continuation == 0xfe0018c4)
+
+    @staticmethod
+    def replay_fe_completion(payload, *, before, locked, waiting):
+        """AE command snapshots at cache update, locked recheck and completion delivery.
+
+        Each token identifies one AE wait in the host trace. None denotes no AE.
+        Completion targets shared storage even if a new wait has started.
+        """
+        if (type(payload) is not int or not 0 <= payload <= 255
+                or any(t is not None and (type(t) is not int or t <= 0) for t in (before, locked, waiting))):
+            raise ValueError('invalid FE trace')
+        return dict(cache_write=None if before is None else payload < 61,
+                    cancel_send=locked is not None, complete=locked is not None,
+                    wake=waiting if locked is not None else None,
+                    changed=before != locked or locked != waiting,
+                    fresh_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_pid_consumer(records, *, found, op4=0, op5=0):
+        """One dequeue after the wait. Only record +4 is passed to the next lookup."""
+        if (type(records) is not tuple or type(found) is not bool
+                or any(type(v) is not int or not -(2**31) <= v < 2**31 for v in (op4, op5))
+                or any(type(rec) is not tuple or len(rec) != 2
+                       or any(type(x) is not int or not 0 <= x < 2**32 for x in rec) for rec in records)):
+            raise ValueError('invalid cleanup queue')
+        handle = records[0][0] if records else None
+        calls = ()
+        if records and found:
+            calls = (4,) if op4 else (4, 5)
+        return dict(remaining=records[1:], handle=handle, record_release=bool(records), calls=calls,
+                    continued=bool(calls and not op4 and not op5),
+                    final_free_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_group_allocator(flags, *, alternate_enabled):
+        """Only the observed b9+777d4 branch. Both release slots can converge."""
+        if type(flags) is not int or not 0 <= flags < 2**32 or type(alternate_enabled) is not bool:
+            raise ValueError('invalid group allocator')
+        alternate = bool(flags & 1)
+        return dict(table=0x22c0b0 if alternate else 0x22c0a8,
+                    release=0x7e0ac if alternate else 0x1f864,
+                    alternate_heap=alternate and alternate_enabled,
+                    reader_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_track_report(events):
+        """Separate the track work item, the mutable error word and MMS message ownership."""
+        if type(events) is not tuple:
+            raise ValueError('invalid track trace')
+        check = pending = running = False
+        error = sampled = None
+        skipped = 0
+        published, freed = [], []
+        for event in events:
+            if event == 'start_check' and not check:
+                check = True
+            elif event == 'cancel_check_sync' and check:
+                check = False
+            elif (type(event) is tuple and len(event) == 2 and event[0] in ('check', 'report')
+                  and type(event[1]) is int and 0 < event[1] < 2**32 and (event[0] == 'report' or check)):
+                pending, error = True, event[1]
+            elif event == 'start_track' and pending and not running:
+                running, pending, sampled = bool(error), False, error
+                skipped += not running
+            elif event in ('alloc_failed', 'publish_failed', 'published') and running:
+                if event != 'alloc_failed':
+                    (published if event == 'published' else freed).append(sampled)
+                    error = 0
+                running = False
+            else:
+                raise ValueError('invalid track transition')
+        return dict(check=check, pending=pending, running=running, error=error, published=tuple(published),
+                    freed=tuple(freed), skipped=skipped, unsubscribe_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_slot_registration(bitmap, *, registered, allocation, setter):
+        """b17+260d0 registration winner, followed by a missing per-thread value."""
+        if (type(bitmap) is not int or not 0 <= bitmap < 2**64
+                or type(registered) is not int or not 0 <= registered < 64
+                or type(allocation) is not bool or type(setter) is not int or setter not in (0, 2, 4, 12)):
+            raise ValueError('invalid slot registration')
+        free = ~bitmap & ((1 << 64) - 1)
+        slot = (free & -free).bit_length() - 1 if free else None
+        # 2610c publishes state 2 even if the wrapper did not publish a new slot.
+        return dict(state=2, registration_status=0 if free else 23, destructor_slot=slot,
+                    lookup_slot=slot if free else registered, released_on_failure=allocation and setter != 0,
+                    bound_to_new_slot=bool(free and allocation and not setter),
+                    startup_write_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_trap_schedule(outgoing, selected):
+        """Common b4+2540 tail. Scheduler selection is injected, not inferred from logging."""
+        if (type(outgoing) is not int or not 0 <= outgoing < 256
+                or selected is not None and (type(selected) is not int or not 0 < selected < 2**32)):
+            raise ValueError('invalid scheduler observation')
+        return dict(old_byte=255, selected_byte=None if selected is None else outgoing,
+                    target=0x2b6c if selected is None else 0x2af4,
+                    receiver_resumed_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_quiet_commands(cls, events):
+        """A single outstanding AE or AC wait. No reply generation on the wire is assumed."""
+        if type(events) is not tuple:
+            raise ValueError('invalid quiet trace')
+        pending = None
+        valid = cached = False
+        timeouts = ignored = 0
+        for event in events:
+            if type(event) is int and event in (0xae, 0xac) and pending is None:
+                pending = event
+            elif event in ('timeout', 'complete') and pending is not None:
+                timeouts += event == 'timeout'
+                pending = None
+            elif event == 'reset':
+                # RX reset clears +1a42 and +1a44. It does not establish a sender drain.
+                cached = valid = False
+            elif type(event) is tuple and len(event) == 2 and event[0] == 0xfe:
+                reply = cls.replay_rx_feedback(7, 7, 7, cached=cached, valid=valid,
+                                               command=pending or 0, response=event[0], payload=event[1])
+                cached, valid = reply['cached'], reply['valid']
+                ignored += not reply['updated']
+            else:
+                raise ValueError('invalid quiet operation')
+        return dict(pending=pending, timeouts=timeouts, ignored=ignored, cached=cached, valid=valid,
+                    fresh_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_pid_work(mapped, *, closing, same_thread, ready, allocated, empty):
+        """Method 40 with caller 3, after successful object and permission checks."""
+        if (type(mapped) is not int or not 0 <= mapped < 2**31 or mapped == 3
+                or any(type(v) is not bool for v in (closing, same_thread, ready, allocated, empty))):
+            raise ValueError('invalid PID dispatch')
+        enqueue = not closing and not same_thread and ready and allocated
+        return dict(submit=not closing, queued=enqueue, wake=enqueue and empty,
+                    direct_cleanup=False, final_free_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_handoff(events, *, cold_boot_done=False, threaded=True):
+        """Host fence around a single cold walk and concurrent live handler calls.
+
+        Preserve FIFO start order. Hold records through the handler, including
+        completed keys for this finite replay. Fail closed on conflicting copies.
+        """
+        if type(events) is not tuple or type(cold_boot_done) is not bool or type(threaded) is not bool:
+            raise ValueError('invalid USB handoff')
+        # Host history survives removal from the native-style in-flight index.
+        records, running = {}, set()
+        pending, started = deque(), []
+        joined, failed = cold_boot_done, False
+        cold_high = 0
+        floor = None
+        duplicates = 0
+        for event in events:
+            if event == 'join' and not joined:
+                joined = True
+                continue
+            if event == 'pop':
+                if failed or floor is None or not pending or (not threaded and running):
+                    raise ValueError('USB dispatch unavailable')
+                seq = pending.popleft()
+                started.append(seq)
+                running.add(seq)
+                continue
+            if (type(event) is not tuple or len(event) not in (2, 3)
+                    or type(event[1]) is not int or not 0 < event[1] < 2**63):
+                raise ValueError('invalid USB key')
+            kind, seq = event[:2]
+            if len(event) == 2:
+                if kind == 'finish' and seq in running:
+                    running.remove(seq)
+                elif kind == 'snapshot' and joined and floor is None:
+                    floor = seq
+                    failed |= cold_high > floor
+                    pending = deque(n for n in pending if n > floor)
+                else:
+                    raise ValueError('invalid USB boundary')
+                continue
+            if kind not in ('cold', 'live') or type(event[2]) is not bytes or kind == 'cold' and joined:
+                raise ValueError('invalid USB source')
+            if kind == 'cold':
+                cold_high = max(seq, cold_high)
+            if seq in records:
+                duplicates += 1
+                failed |= records[seq] != event[2]
+                continue
+            records[seq] = event[2]
+            if kind == 'live' and (floor is None or seq > floor):
+                pending.append(seq)
+        return dict(started=tuple(started), in_flight=tuple(sorted(running)), duplicates=duplicates,
+                    indexed=tuple(sorted(running.union(pending))) if threaded else (),
+                    pending=tuple(pending), resync=failed or floor is None, release_allowed=False)
+
     @staticmethod
     def replay_slot_callback(index, replacement, *, length=64, allocation=True):
         """Inject a setter during one destructor. Model only ordinary indices."""
@@ -2836,13 +3070,15 @@ class WaffleHal:
                     valid=valid or updated, hardware_verified=False, release_allowed=False)
 
     @staticmethod
-    def replay_group_retirement(word):
+    def replay_group_retirement(word, *, returned=True):
         """Trace the object callback and subsequent stores on the observed retirement branch."""
-        if type(word) is not int or not 0 <= word < 2**32:
+        if type(word) is not int or not 0 <= word < 2**32 or type(returned) is not bool:
             raise ValueError('invalid group word')
         group = word & 127
-        steps = ('table_callback', 'clear_table', 'clear_secondary')
-        if group:
+        steps = ('table_callback',)
+        if returned:
+            steps += ('clear_table', 'clear_secondary')
+        if group and returned:
             steps += ('clear_group_low', 'clear_group_high')
         return dict(group=group, steps=steps, reader_drain_verified=False, release_allowed=False)
 
@@ -3098,8 +3334,18 @@ class WaffleHal:
         exit_started = resources_released = global_cleared = False
         subscribers = set()
         readers = readers_at_remove = 0
+        works = set()
         topic = False
         for event in events:
+            if event == 'queue_check' and 'vooc' in subscribers and not removed:
+                works.add('check')
+                continue
+            if event == 'queue_track' and readers and not removed:
+                works.add('track')
+                continue
+            if event in ('cancel_check', 'drain_track') and event.split('_')[1] in works:
+                works.remove(event.split('_')[1])
+                continue
             if event == 'register_topic' and not topic and not removed:
                 topic = True
                 continue
@@ -3154,7 +3400,7 @@ class WaffleHal:
         return dict(cached=cached, outstanding=tuple(sorted(live)), removed=removed,
                     stranded=stranded if stranded in live else None, pending=tuple(sorted(unpublished)),
                     topic_registered=topic and not resources_released, subscribers=tuple(sorted(subscribers)),
-                    readers=readers, readers_at_remove=readers_at_remove,
+                    readers=readers, readers_at_remove=readers_at_remove, works=tuple(sorted(works)),
                     exit_started=exit_started, resources_released=resources_released,
                     global_exposed=removed and not global_cleared, global_clear_verified=False,
                     indirect_put_verified=False, release_allowed=False)

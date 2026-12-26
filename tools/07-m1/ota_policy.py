@@ -124,6 +124,23 @@ def check_gauge_literals(part):
         require(struct.pack('<I', address) not in part, 'Gauge callback literal references')
 
 
+def check_startup_extenders(index, part):
+    # Known aligned high bits for 0x60324680. Include packet parse-bit variants.
+    expected = {0x6984: '08308028', 0x69dc: '00410078', 0xe920: '00410078',
+                0xe938: '052a8068', 0xe98c: '00c10078', 0xf464: '02438049',
+                0xf4b4: '02d6919b', 0xf4dc: '1cd2a048', 0xf4ec: '20d2a048'}
+    hits = {}
+    for bits in range(4):
+        key = struct.pack('<I', 0x0603091a | bits << 14)
+        pos = part.find(key)
+        while pos >= 0:
+            if pos % 4 == 0:
+                hits[pos] = part[pos:pos+8].hex()
+            pos = part.find(key, pos+1)
+    require(hits == ({pos: '1a490306' + tail for pos, tail in expected.items()} if index == 17 else {}),
+            'SPMI startup extended operands')
+
+
 def check_gauge_extenders(index, part):
     """Pinned aligned Hexagon extender forms only. Other address computations are unresolved."""
     # High parts for the slot pair and external deinit. Check the following
@@ -364,6 +381,7 @@ def remote_current(image):
         digest.update(part)
         check_gauge_literals(part)
         check_gauge_extenders(index, part)
+        check_startup_extenders(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
         if index in (1, 2, 3, 4, 5, 6, 9, 10, 14, 15, 17, 18):
@@ -372,6 +390,10 @@ def remote_current(image):
     require(entry == 0x1e560 and digest.hexdigest() ==
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
+    # Only full little-endian literals. Extender pairs and runtime aliases are separate.
+    for address in (0x60324688, 0x60324698):
+        require(all(struct.pack('<I', address) not in part for part in retained.values()),
+                'review SPMI lock or startup flag literal')
     check_remote_dispatch(segment)
     require(all(struct.unpack_from('<I', tables, 0x7938+148*i+72)[0] == 0x600e3270
                 for i in range(5)), 'PMIC OR 0x50 reader slots')
@@ -394,6 +416,8 @@ def remote_current(image):
                 'ADSP load segment')
     # Server registration and the operation-133 proxy live outside b17.
     server = retained[9]
+    require(struct.unpack_from('<4I', server, 0x22c0a8) ==
+            (0xf012a748, 0xf0123864, 0xf0182050, 0xf01820ac), 'group allocator and release pairs')
     require(server.startswith(b'/dev/glink\0', 0x232931)
             and struct.unpack_from('<4I', server, 0x2328c0) ==
             (0xf0197154, 0xf0197428, 0xf0197434, 0xf01974c8), 'GLINK server operations')
@@ -665,6 +689,50 @@ def remote_current(image):
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
             (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
             (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Registration gate, secondary list removal and asynchronous queue.
+            (17, 0x260d0, 0x260f8, '2a8d724fe2c5ad3e079721537c463d483bb018f4ac6d83ac937ffeab76284658'),
+            (9, 0x76ec4, 0x76ef4, '31f5264a43ab2eb71891348a6982d081248e7f7a914175dfe29e8ed35f8df398'),
+            (9, 0x2c4a0, 0x2c53c, '92213d2e693cd3c9005f597bb261421c3dcc8e1c7888ffd62fd7f3b1d0c8e79d'),
+            # Slot lookup, ready queues, saved continuation and cleanup consumer.
+            (17, 0x4528, 0x454c, '20544a51faca45c5a74cedf060969b1536f94cfcc478784c602ad32af169a2b9'),
+            (17, 0x26110, 0x26164, '16b3d99e904607e97f1220b4d236e0aa20172031a6570c3ce489aeee065dd5d9'),
+            (17, 0x187290, 0x187294, '204bff1a4af47311d9779606150d14a6cd08d1b5f0d5ad6c4e5340234a5e589e'),
+            (4, 0x28c0, 0x296c, 'e28fb69c0ab0e8871a0f57f68c999938f6ec74e6386251839c905434459b4630'),
+            (4, 0x2cb4, 0x2ce8, '010b245bd4e00d0439f66a1e27032f9e6e8536c48b8cca3c497484ad0ea220f6'),
+            (4, 0x1740, 0x1770, '746d27481dfb57816d32d5fb7a81c421878be56f099d63543ba0194af37d3149'),
+            (4, 0x18c4, 0x19b0, '8a3d1e9bce1fc0de1cb27cea6c09cb71cf967ae9a420ba8f47c5e3fa278daaaf'),
+            (9, 0x7ee80, 0x7ef38, '477606c0b9c66d8de6fd04ac2a0a42604a20d469835c80ea18c6af2034d000cf'),
+            (9, 0x2e360, 0x2e3bc, 'e65807691a88011d71e43f3b87ae07da7972934d96d7da4ac82238443e6e0e67'),
+            (9, 0x24c5c, 0x24c98, 'b987d7d948210d6621aea4f919c8128cfd6a9cb3b61a2ee4c0f7c0e5eb71f4b7'),
+            (9, 0x2ac80, 0x2ad40, '37a51508542c4e19cda0fed8f66b8fbfe3ef3867055160489c4c00e9350962d7'),
+            (9, 0x2ad40, 0x2ae10, '9477ad5059bdf22263da220bd3d823fc66ff11f15433bd4c526a57e19bca2c39'),
+            (9, 0x2ae10, 0x2aefc, 'a8119a5d07c45af8fd282723d2b70b9e4226acd6fa6d28643342987392c402b4'),
+            (9, 0x777cc, 0x777f4, 'bff763d35a59d59acd4ea2677ae7ed19f13bf4b7f53fe924b4d37d6b9b87043d'),
+            (9, 0x778d8, 0x77904, '959f0b1c954d0bc547fdce97ab034c611c1272eb61f10755292cf195e553f6a9'),
+            (9, 0x77998, 0x77a38, '2afcc78a71977dcbf4351204d0ef7d15b51e0e87b5bc2be7dbb4e7f32c900912'),
+            (9, 0x77b64, 0x77b78, '47f30f94b7174b97b838a94d785c09c45708ba00dbe63e4a72881aac9b85c688'),
+            (9, 0x1f864, 0x1f8a8, 'fdb5593350d4417a5735411303b6b85defb25fcb577b8afea36ac65548065682'),
+            (9, 0x7e0ac, 0x7e108, '06c32c3b265ee33bf5dd1da9cdc824f6b13e59effc3abae453bd6e14c093fbb5'),
+            # Destructor publication, scheduler handoff and PID cleanup branches.
+            (17, 0xe92c, 0xe9a0, 'c8d0cb81e4631ff57a410d80a0d9399e4588b70fffc2189611116697a2f7bf2f'),
+            (17, 0xda74, 0xdaac, '5ab46e9a16f40debea00de576ca537f2cd1ce15d01a8417970def2aa041b0025'),
+            (17, 0xb400, 0xb428, 'b6833ea7ba6dd1ba1f97c476c9f06d6b529044724d6187b9373af1d1ab85bdac'),
+            (17, 0x186940, 0x186950, '36eea7c91864659a670723a2ecfe96f74dd1c5b0feff8a420e7166b8ea67d2a0'),
+            (17, 0x187250, 0x187294, '581c6dfc71dfb0d6ac04eeda5001e359c6d0e7a85e1e04df29263da5322ba28d'),
+            (17, 0x260f8, 0x26164, '85799cccc978f225b03881593909071557b57aeda6723417fd44bda02fa1f2f1'),
+            (17, 0x49c0, 0x4a00, '66196bbd5ea6f4b6eb7373949b4259e80325b34f8cd1256badacfab7e714b2df'),
+            (17, 0xf4a0, 0xf520, '8d99341d54dafbc2595df9cba8fef26ec785ce3d7df352ea15c4d99ce4635f0e'),
+            (4, 0x5af4, 0x5b74, 'c27a8e93a035c81759cdc50122c9c849eab5d40552a68486f4e1b81916f1aab9'),
+            (4, 0x2540, 0x25c0, '3bf007887ebe1f9787c09807bf4d46f62002b97588ce7be65166cf698ec743bc'),
+            (4, 0x2af4, 0x2b7c, '0ea1b8bf4189c675cca32850cb6e5823a560cdad9ee8fb2053814981f2e50611'),
+            (3, 0x1250, 0x1284, '341d4b1022a31fa2b02d07cccef2413de6014315ef8c9dcd865ba049322eab52'),
+            (9, 0x229a0, 0x229cc, 'a37770b307f50ae769d2cc201df643d5c85d7d0358c58572d66ce828155163ec'),
+            (9, 0x2836c, 0x28444, '80ee2f7a7b3a98c0672e3b6555d9888180eb3c997c64fff7c19a0bf3f0ee8413'),
+            (9, 0x28480, 0x28528, '9878205ce56d9afc7db9d3f6662444f88e29abf673de7705ab3ec6b8f923961d'),
+            (9, 0x2b210, 0x2b2bc, '98da387273159c5b66eea82e9cdf5f63c55b0e9077aa69fee8627523bb9a2a7c'),
+            (9, 0x242cc, 0x24360, '0f951239d26809e7eaafc71fc993ace6c596b1502075cd7d7784e88b82603a1b'),
+            (9, 0x31098, 0x31138, '2623131714f5a4afce2441cb01a6b92a7873c0a428679c9ee2915b66ed6a5a84'),
+            (9, 0x76e80, 0x76ec4, 'f4b2833b605b43501ddb7ba6c0a32a0e0ba1a2f4f458321a25cfea5c4052155b'),
             # Per-thread slots, trap 39 routing, group retirement and PID lookup.
             (17, 0xe9a0, 0xea60, '3b4eb7643ced8a6549e286ad0c93a1a60eb53ff27fd498917ef5b8cb13121a04'),
             (17, 0xef64, 0xefec, '6fc28d24fb9f4e17ed8d11170fae96cb84cbeab5a6acb18327a86d3ca00c901a'),

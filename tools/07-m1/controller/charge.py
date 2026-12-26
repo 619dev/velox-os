@@ -520,6 +520,60 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_chg_wls_mms_update_quiet_mode'),
                    'CALL26 oplus_mms_get_drvdata', 'ldr w8, [x8, #6464]', 'cmp w8, #0x7 ',
                    'cset w8, eq', 'str w8, [x19]')
+    # Directly relocated readers only. The error reporter can queue owner work.
+    loads = re.findall(r'^\s*([0-9a-f]+):[^\n]*\bldr\s+[^\n]+\n[^\n]*'
+                       r'LDST64_ABS_LO12_NC\s+\.bss\+0x3a30$', code, re.M)
+    require(loads == '4b674 4b690 4b700 4b740 4b788 4b7a4 4b7f4 4c6c4 4cc7c 4d89c 4d904'.split(),
+            'dual channel global readers')
+    check_sequence(function_body(code, 'oplus_get_dual_chan_support'),
+                   '4b740:', 'ldr x8, [x8]', 'cmp x8, #0x0', 'cset w0, ne', 'ret')
+    report = function_body(code, 'oplus_dual_chan_err_report')
+    check_sequence(report, '4d89c:', 'ldr x8, [x20]', '4d8b8:', 'str w0, [x8, #1028]',
+                   'add x2, x8, #0x318 ', 'CALL26 queue_delayed_work_on', '4d904:', 'ldr x8, [x20]')
+    for name in ('oplus_dual_chan_remove', 'oplus_dual_chan_common_subs_callback',
+                 'oplus_dual_chan_vooc_subs_callback', 'oplus_dual_chan_err_report'):
+        body = function_body(code, name)
+        require(not any(token in body for token in ('oplus_mms_unsubscribe', 'synchronize_rcu',
+                                                     'get_device', 'put_device')),
+                'review dual channel reader lifetime')
+    check_sequence(function_body(code, 'oplus_dual_chan_vooc_subs_callback'),
+                   '4e5b4:', 'add x2, x19, #0x180 ', 'CALL26 queue_delayed_work_on',
+                   '4e5f0:', 'add x0, x19, #0x180 ', 'CALL26 cancel_delayed_work_sync')
+    check_sequence(function_body(code, 'oplus_chg_wls_set_quiet_mode'),
+                   '778cc:', 'mov w1, #0xae ', 'mov w3, #0x2 ', 'bl 724bc ',
+                   '778ec:', 'mov w1, #0xac ', 'mov w3, #0x2 ', 'bl 724bc ')
+    check_sequence(function_body(code, 'oplus_chg_wls_send_msg'),
+                   '724dc:', 'mov w20, w3', '72660:', 'CALL26 queue_delayed_work_on',
+                   'mov w8, #0x3e8 ', 'mul w0, w20, w8', 'CALL26 __msecs_to_jiffies',
+                   'CALL26 wait_for_completion_timeout', 'cbnz x8, 726a8 ',
+                   'CALL26 cancel_delayed_work_sync', '726a4:', '726a8:', 'str xzr, [x21]',
+                   '72790:', 'b 7269c ')
+    check_sequence(function_body(code, 'oplus_chg_wls_reset_variables'),
+                   '8c63c:', 'mov w9, #0x1a3f ', 'mov w8, #0x1a44 ', 'str wzr, [x0, x9]',
+                   'add x8, x0, x8', '8c66c:', 'str xzr, [x8]', 'str xzr, [x0, #6464]')
+    # The check worker itself can produce a track report before its sync cancel returns.
+    check_sequence(function_body(code, 'oplus_chg_dual_chan_check_work'),
+                   '4c6dc:', 'add x2, x8, #0x318 ', 'str w20, [x8, #1028]',
+                   '4c6ec:', 'CALL26 queue_delayed_work_on')
+    track = function_body(code, 'oplus_chg_dual_chan_track_work')
+    check_sequence(track, '4d400:', 'ldr w9, [x19, #236]', 'cbz w9, 4d368 ',
+                   '4d43c:', 'ldr w8, [x19, #236]', '4d510:', 'CALL26 oplus_mms_alloc_str_msg', 'cbz x0, 4d54c ',
+                   '4d524:', 'CALL26 oplus_mms_publish_msg', 'tbz w0, #31, 4d544 ',
+                   'CALL26 kfree', '4d544:', 'str wzr, [x19, #236]')
+    require('oplus_mms_unsubscribe' not in track and 'queue_delayed_work_on' not in track,
+            'review track cleanup')
+    require(not any(name == 'oplus_mms_unsubscribe' or (name, off) == ('.text', 0x147eac)
+                    for (section, _), (name, off) in callbacks.items()
+                    if section.startswith(('.data', '.rodata'))), 'review unsubscribe callback slots')
+    # FE samples the command twice. Only the second sample gates complete().
+    check_sequence(function_body(code, 'oplus_chg_wls_standard_msg_handler'),
+                   '745b0:', 'ldrb w8, [x24]', 'cmp w8, #0xae ', 'b.ne 745d4 ',
+                   '745c8:', 'strb w9, [x23, #292]', '745d0:', 'strb w8, [x23, #290]',
+                   'CALL26 mutex_lock', '745e4:', 'ldrb w21, [x24]', 'CALL26 mutex_unlock',
+                   'cmp w21, #0xae ', 'b.eq 74b60 ', '74b60:', 'add x0, x19, #0x298 ',
+                   'CALL26 cancel_delayed_work_sync', 'add x0, x8, #0x308 ', 'CALL26 complete')
+    check_sequence(function_body(code, 'oplus_chg_wls_send_msg_work'),
+                   '83500:', 'mov x19, x0', '83670:', 'add x0, x8, #0x70 ', 'CALL26 complete')
     # Check the local remove body only. Device-managed actions may run later.
     remove = function_body(code, 'oplus_dual_chan_remove')
     check_sequence(remove, 'ldr x1, [x0, #168]', 'CALL26 devm_kfree',

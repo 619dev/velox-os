@@ -701,15 +701,40 @@ def inline_tables(data):
     require(data.startswith(b'/sys/devices\0', 0x23313) and data.startswith(b'DEVNAME=\0', 0x276ae),
             'coldboot root and device name')
     for table, target in ((0x2b0db0, 0xda938), (0x2b0e40, 0xdab04), (0x2b0e88, 0xdaf88),
-                          (0x2b17a8, 0x136060), (0x2b18b8, 0x136178), (0x2b1970, 0x136c5c)):
+                          (0x2b1760, 0x135fc0), (0x2b17a8, 0x136060), (0x2b18b8, 0x136178), (0x2b1970, 0x136c5c)):
         require(table + 48 in slots and struct.unpack_from('<Q', data, table + 48)[0] == target,
                 'init scan callback')
+    require(data.startswith(b'ro.cold_boot_done\0', 0x217e2), 'coldboot bypass property')
     require({0x2b19c8, 0x2b19d0} <= slots and
             struct.unpack_from('<QQ', data, 0x2b19c8) == (0x13712c, 0x137304),
             'coldboot start and join callbacks')
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Listener dispatch and post-handler tree deletion.
+        (0x133cf4, 0x133d2c, '09a9a20ee678bd0236ee6f997c2c2daaacdfa4168c5a2b47a2be76ec5ef610bf'),
+        (0x135fc0, 0x136014, '9bc4147ba130abce3ac06c6318b02f7f7e2928fe044a1db6ddfa556e2009e72c'),
+        (0x137fd4, 0x138004, '53e8c7aef144ba3b4fc0169152401a6859bccdb5e1240c76f99b38875a2c3b3c'),
+        (0x138314, 0x138380, 'c4e25fd7ca993c2d82819306e8483ed034f68cf41a090517b8398c45825147e4'),
+        (0x138380, 0x1383cc, 'f6157c7cd7d82d0ac5060c5e2041de8d9c1018490395de9f24a917092a453e51'),
+        # Coldboot bypass and direct versus threaded listener selection.
+        (0x134e40, 0x134e90, '072da2a6c633a2622bbdeee82830007cb757117c255f01060ac7bb0f30586d79'),
+        (0x13517c, 0x1351cc, 'd18c115ac8fd135ae97230a7d8922087846256fd09a0e2775b9ff98d41fdf698'),
+        (0x1351e4, 0x135208, '4ed2bebb094adc5611a00871d91e1cdaed5d61273ffd2380569b8aa67d4c151a'),
+        (0x137c48, 0x137c70, 'f1f7dba7f29d57d6d1efba94c976dbd8fb9abcdcaa9dbdc24fe5f38e29b386cd'),
+        # Live worker creation, predicate wait, FIFO pop, handler and post-dispatch lookup.
+        (0x13501c, 0x13502c, 'd6b1b1524675d6cd43181c54a65cce9b7e47dab1f566ba0083f9984af0715d67'),
+        (0x13511c, 0x135148, '68137a597f26f64c0f6477d267f51c2c701c080755732870a0eb8431ac356c79'),
+        (0x1352bc, 0x1352c4, '0234df23ba00fcfb4e7e9aac90dee97a9dfd8e89f2a1aaaec43007b3b8c7b35e'),
+        (0x13536c, 0x135374, '49c31124de16984330e12ce1cb0462a6849af34e80f76ca85ad0bdb0bf2b4125'),
+        (0x135c38, 0x135ca0, 'f774854cfdfabc6cb3f7274a609808224680edcfd3b9cca182d15769964181cf'),
+        (0x136458, 0x136464, '6f85546a3d281f4117a26c9a95d473daf57231fe512f94c85fff13c2e402912d'),
+        (0x137c70, 0x137c88, 'ca50a3a6089f5e35a8c1496f615b1850c56e6337dc1451ae6b7fcd1a588c348c'),
+        (0x137cac, 0x137d54, 'a04f79759355c522e7316447e1227ebebe016e37f05069c5f611ec88d63bf8df'),
+        (0x137d54, 0x137da0, '6c8bebdea22d4527faf89be72fe085246efa2f882fa881605dcd486fee29be32'),
+        (0x137e78, 0x137e98, '46488e2e26a444f92dcab13d38f53bf93713ccc34c13044030f25a5e7bda5709'),
+        (0x137ec4, 0x137f40, '090a13dd05aee81a3c994e47740272c19c23fefc4a5bc9dad9d5cc072435600f'),
+        (0x137f98, 0x137fe4, 'b0df2f34146f93743dcd95842f6ac4f8d68527a477c10fc7955569c2afbbb44f'),
         # Coldboot vector, worker stride, child dispatch and parent status checks.
         (0x1369fc, 0x136a6c, '7ba3d24ad4de6d455c2a90ea458a43b062a0860702a953f43dcf7f6ae649590e'),
         (0x136e84, 0x136f94, '71b2b271c67d5c587d9dbb4c2f71e9d8f38ac0ab54b6863378a42ba62c6538d0'),
