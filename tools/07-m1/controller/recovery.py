@@ -111,6 +111,7 @@ def board_sense_names(blob):
     port = rb'(?:vbus|usbin|wired|ibus|iin|usb[-_]in)'
     fault = (rb'(?:trip|fault|ocp|efuse|shunt|over.?curr|rsns|sense.?res|oc[-_]?stat|oc[-_]?det|'
              rb'r[-_]?sample|sense[-_]?gain|oc[-_]?alert|oc[-_]?flag|'
+             rb'oc[-_]?feedback|oc[-_]?readback|oc[-_]?latched|r[-_]?sense[-_]?value|'
              rb'current[-_]?sense|sense[-_]?ratio|r[-_]?meas|oc[-_]?int|oc[-_]?mon)')
     nearby = re.compile(port + rb'.{0,18}' + fault + b'|' + fault + rb'.{0,18}' + port, re.I)
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'
@@ -192,6 +193,9 @@ def stage_kernel(kernel, dest):
     slot = 0x1fdaf30
     require(len(kernel) >= slot+4 and slot+struct.unpack_from('<i', kernel, slot)[0] == 0x1c28394,
             'early tracepoint retirement entry')
+    require(struct.unpack_from('<6Q', kernel, 0x213b160) ==
+            (0xffffffc0088acaa8, 0xffffffc0091ee310, 0, 0, 0, 0),
+            'driver kobject ownership callback changed')
     require(struct.unpack_from('<4Q', kernel, 0x213b220) ==
             (0xffffffc0094c0b45, 0o200, 0, 0xffffffc0088acba8)
             and kernel.startswith(b'unbind\0', 0x14c0b45), 'driver unbind attribute')
@@ -299,6 +303,13 @@ def stage_kernel(kernel, dest):
         (0x8abc6c, 0x8abc9c, '167e805bd9a1ffe6b644a0d5f434f23e8059289604567d3df865d02512cbd8e4'),
         (0x8acba8, 0x8accc8, '506d39ebeb371bf18439e289e5a5b7d033e0d4107f778cd8f3e4e1cf2fff5d6f'),
         (0x8ae538, 0x8ae560, '662617010ad1c567c10e71ac88562aeb09bee1180d725ddbe167ff9937ea8373'),
+        # Driver kobject type selection and publication before attribute creation.
+        (0x8abb80, 0x8abbc0, 'f5a589f80a7c9d321a3b1cd44b4b137109bbe625465b617da29166949831acfe'),
+        (0xf94334, 0xf943e0, 'a5b4f8e85a74e32c86728845b16dd539611e4e11de34629dbe24aedd13d2b667'),
+        # Default sysfs ownership, optional override and generic DAC checks.
+        (0xf93ee0, 0xf93f28, '114c1b4848666f7eca89a7cbf2ea0b35565ccb2ab2d9e29f83192849284d3a56'),
+        (0x44d4f4, 0x44d6e4, '6f56979b153f17fbb613e6a02c9e033e0a18562abdb91e29dc003c4e6effed3d'),
+        (0x39b85c, 0x39b9fc, 'e6a8771f00f1f72a25a1a5fb8cb64ea1879ce9f91681b1e4b1698da5bd07157b'),
         # Managed owner, sysfs mode propagation and inode permission checks.
         (0x8b48cc, 0x8b49ac, 'd8fb86f49a736febe4aa01002fb658f3ec2eb53fd49aa126ae20dedd58d2915f'),
         (0x8afc4c, 0x8afc80, 'c8f2c4dd1c213ffc5b6ae5e4fca25c3ee0809f86af195b458d9dd1463ceadb2c'),

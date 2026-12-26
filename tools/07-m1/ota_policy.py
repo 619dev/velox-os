@@ -387,6 +387,22 @@ def remote_current(image):
             and struct.unpack_from('<I8xI', retained[10], 0x23200) == (0xf017a198, 0xf01316fc)
             and struct.unpack_from('<3I', server, 0x22aa98) ==
             (0xf0131778, 0xf0131784, 0xf0131794), 'thread service dispatch')
+    require(segment.startswith(b'PMIC_LOGS_ADSP_APPS\0', 0x285529)
+            and segment.startswith(b'PMIC_RTR_ADSP_APPS\0', 0x285729)
+            and segment.startswith(b'apss\0SMEM\0', 0x28553d), 'PMIC receive endpoints')
+    require(struct.unpack_from('<I', tables, 0x7430)[0] == 0x60101820
+            and [struct.unpack_from('<I', tables, base + 28)[0]
+                 for base in (0x89c8, 0x8a34, 0x8aa0)] == [0, 0, 0x600ffd90],
+            'PMIC VOOC teardown or reply slot changed')
+    require(retained[6][0x65d0:0x65e8] == tables[0x7428:0x7440]
+            and [struct.unpack_from('<I', retained[6], pos)[0] for pos in (0x7b8c, 0x7bf8, 0x7c64)]
+            == [0, 0, 0x600ffd90], 'second VOOC registration and reply slots')
+    require(struct.unpack_from('<I', server, 0x22c0b8 + 4*(80-3))[0] == 0xf011209c and
+            struct.unpack_from('<5i', retained[14], 0x19b60) == (0, -1, 0, -1, -1),
+            'QDI initial handle bounds or method 80 route')
+    require(struct.unpack_from('<I', tables, 0x8aa0+92)[0] == 0x60100b90
+            and struct.unpack_from('<I', retained[6], 0x7c48+92)[0] == 0x60100b90,
+            'VOOC register dump slot')
     # Battery compensation dispatch by PMIC model. Model 50 lacks slot +88.
     require([struct.unpack_from('<II', tables, base + 84)
              for base in (0x8718, 0x878c, 0x8800)] ==
@@ -446,6 +462,24 @@ def remote_current(image):
             (0x1120, 0x1160, '08be9b4f43ec36571e723aa289ea295ac78be4f11a202b5f0d9732f86f195dda'),
             (0x1180, 0x1208, '177b50be8194d4d3cb908fe868a9b42f8acdb150e89eaa1b67082280c804b1d9'),
             (0x93ef0, 0x93f10, '86822bde9b179ec99a1047e625d106c1a14929acafe81e52dbbd059f6bcc44d9'),
+            # Channel allocation and method table publication before slot initialization.
+            (0xfaac, 0xfafc, '63e8c1d49550cf14f75fbb63d30067d10154125b60eb05c58f5ff01d481d8ef1'),
+            (0xf394, 0xf3dc, '1a8274e502846a4adce9f66271a1f2abfff0d0de1a82ec4b50e72e15b4987501'),
+            (0x7c488, 0x7c4c4, '996ced4a3b71331b91363354311047e8ca7fb06d4a661dde40520c79bd086c9c'),
+            # Method 80 table dispatch and handle publication.
+            (0xdf5c, 0xdfac, 'bd6670c7b7f1171302bd8ce2985b76e16b36c7208a099b69b5e09d652cebbc6e'),
+            (0xe09c, 0xe0e0, '8f3d69e37111928a8ff24d22b995e1779b13222cc3757dd15ea515b97e6e0564'),
+            (0x7e150, 0x7e15c, 'b1b33823bd00bfab253ce5ae68abaf5d9d56aa17ed311051b526604ea70ac27f'),
+            (0x89420, 0x894e0, '8daa6ad51c6cdcef960cf6349f5198ce53682b37dc07e3c1f2fb1fed1b992336'),
+            # Event cleanup, allocator handoff and QDI handle table users.
+            (0x92630, 0x92634, 'e038769b9d1239ee5328a660de1e6654d10dcc3c68eb151ed522a73237271a64'),
+            (0x93f10, 0x93fa0, 'a4b1b7cbe50431335ee1b2c273b3618910ea4154344089fd0c57f0d025902b40'),
+            (0x19834, 0x19838, '5cc6226776c5988f99ccee68fdc81a5ee15a9b9898a7a3db464042d1481cfb24'),
+            (0xdf20, 0xdf30, 'af37ad414eda18b7f53471823eb568f761e625e366d46444bae88578e6f1afde'),
+            (0xd77c, 0xd7bc, 'aa31401e4aa7465b6f4fe9dd7de514ed0e56004314d13decf140bd006d2f3ef0'),
+            (0xe008, 0xe070, '929c6f6a062fcb43011ccec079e23c7ff1d1d8705be34fa9151bd599b5cd3534'),
+            (0xe0e0, 0xe164, '62f5ffc3ffed3b97bcb151f451c575b90596d1716876ac1f3e86912bfb3be551'),
+            (0x7a640, 0x7a678, '2c92c31b47155dec939ec9d7b38b1eecf4f9dfd83f980fb1a86fa07a7f0634f1'),
             # Separate channel and service allocations, inline event storage and handle publication.
             (0x901ac, 0x90220, '09bcb0c2191af746cf65a78311a95773b9c497ccec7781a99b6cb80c66ea625d'),
             (0x925b0, 0x925b4, '110bc557c587112698dfa87df8b629cfbc88bf8dc8864372db2ab4a599e2d361'),
@@ -804,6 +838,7 @@ def remote_current(image):
                 (0x2900, mask, 0x60000000+callback), 'USB fault callback mapping')
     # Peripheral table rows for USB, charger miscellaneous functions and SDAM QBG.
     for index, init, models in [(2, 0xe9a00, [32, 41, 50, 71, 68, 60, 46, 76, 89]),
+                                (3, 0x1014e0, [32, 41, 50, 71, 89]),
                                 (9, 0xf2d10, [32, 41, 50, 71, 68, 60, 46, 76, 89]),
                                 (17, 0xff2c0, [47, 74, 76])]:
         row = 1613714400 - 0x602ee000 + 24*index
@@ -1653,6 +1688,44 @@ def remote_current(image):
         (0x18685c, 0x18687c, 'c072dfc7f4ca6fb10610045dfbddb22f20500469e5d144c0554b268e7419982a'),
         (0x19b080, 0x19b0c8, 'e853446b56a7eacec2c15bfe9dac49996571c1c63640a85d7386c705e130acc9'),
         (0xb04c8, 0xb04e4, '3233cc83baaf67922aa0374214a92cbb1eb79cae3bee9b9ec7ed077f1f09dd65'),
+        # Base bus selector construction and repeated dispatch table reads.
+        (0xdca90, 0xdcb24, 'd8eee68f2daffcb81dea7250be79f352302e20f28504168b5a0bbc7933c05fa2'),
+        (0xd6cac, 0xd6d00, '0557087699bddc185ac2ad8a597b6d3d82d69965e49842a07a0d06d2b127d891'),
+        (0xd7c2c, 0xd7c74, 'e53661d6aba57afde2c21783f02761705688fe7b4c73043430ab5354d67ee327'),
+        # Independent VOOC register dump command and sequential reads, no generation tag.
+        (0x1000f0, 0x1002d0, 'a4a6fbab3e0e95b7286e3e78f73a8c34ea326a77fc39eed682d16c2de8b8f9e1'),
+        (0x100b90, 0x100fdc, 'ca093a9d4fc0234cc217f9eefe797c6eb14f0bb826d37ccd976375d1c0406baa'),
+        (0xd7b60, 0xd7c90, 'e6c0c8c2efb05ef69587686901b8a61baca0fddbfdac47c76dfd39fc3e2ea967'),
+        (0x296cd8, 0x296d18, '40bf3cc633ad466f0be8eff0e6a8e0f5484cf93783d155f0b0f4f85a3e59dfe9'),
+        (0x72570, 0x725ac, '40d578958f8140fb74684555faf33bb4c024dcedb8ac660c06413a26e466c170'),
+        # PMIC endpoint setup and other masks sharing register 0x2991.
+        (0x2b2a8, 0x2b2bc, '3f8a1efff38ced9475788bd1546b36c2c2d4bafa8ff75e4a1e89b052a99b4cf3'),
+        (0xba790, 0xba800, '7c4f8539777d007743b66fb7e75d1ffc8da4dfd0fe024bb37675eb61860a0380'),
+        (0xbd970, 0xbd9e0, '57c6411811e3bb070be75b0c7d3a68d08cdb5bf11f2543237083c4c6af3cf825'),
+        (0x187c28, 0x187d00, '1ee6df8f4f1dbb31ec7f7fe7b7048438179c538d30ab61ab4e78d7f0f5843b38'),
+        (0xffba0, 0xffbbc, '1b5c44576891cec191dda0a1d973ecb8fbd109f7187e20807554a8e2267f780b'),
+        (0xffc30, 0xffc4c, 'b1c01716e779ff3d05e11029c8dd9c6db31ff83d52f00b84edea42b8c349fd8c'),
+        (0xffcc0, 0xffcdc, '1f50f23ef7d01d8c9388a94525360cf5b53b0ffc4f955da033d0fa388449c64f'),
+        (0xffd50, 0xffd6c, 'e7048fd9dc7e89defcdecff4991c0465240918845df89841ffb963ab1b938ed1'),
+        (0x100004, 0x100024, 'a5b0176640679930fa0df3fb317bb0bc7a8f389415c063fe945282948edc5f32'),
+        # GLINK RX registration, PMIC VOOC model dispatch and two masked updates.
+        (0xba410, 0xba540, '5a8c235c60380d326f674042383924854022f31fe0c411c82f8f7bfbe206b005'),
+        (0xba570, 0xba598, 'd5203d99b15fbcebf090b70eac4379ee3c246afb58910a92e1f88ce453792f41'),
+        (0xbaac0, 0xbabc4, '64e3a109ffa10d804498a271d054e6148567617dc28cd1edea2ff6568b072c6f'),
+        (0xbd460, 0xbd590, '03c1f30a603b33a04700df40deb80dbd907978945c6a57219dbbd439b07138ea'),
+        (0xbd5d0, 0xbd5f8, 'bf190d796fc15fddfb9e3d1a00098f0421ea5f4b9e351cbd81c8be22c60f2ace'),
+        (0xbf410, 0xbf514, '315a25543ca593ab94ea2448aedc4f8a30c7554a94b2f79bb3a38e5dd4840ba9'),
+        (0xdbcc8, 0xdbd08, '6542d5307991c85a1df9e9c60dd7a69de489a10ed704f17ca9579ad2a88defe3'),
+        (0xdbe0c, 0xdbe60, 'e5ce6f246e8dae858411d721ae3122e7942f1d914a22e6e11fd68ac6dd2ff329'),
+        (0xdbf74, 0xdbfa4, '598c9292c3630ad10ce5e9d81fc07c7359a596dbfb9570ec01ebdde947e09a32'),
+        (0xdc20c, 0xdc2e0, 'a6154ab085fb879ff6e1bcd35de6cde6219ba308d053110fa2e785ffe300bb8e'),
+        (0x1014e0, 0x101514, 'e36f720e4129c26e01a0b9120eb0d24bace9d13434825d88d7afea9642e00181'),
+        (0x1015b4, 0x1015d4, '8661097b0d351f9fc50da63df166ab2570b827b779b09120f0a2b04189dead25'),
+        (0x101678, 0x101750, '522ac9977a326c234874ad6b428dea78032f16715395e774a37270db6398224d'),
+        (0x1017f4, 0x101850, 'ad84d06df707588a817c764eff589c1a97ed2752ca45694f0b88a8795ff6b518'),
+        (0x1018f0, 0x101928, '6e1edd368ed0853a29d040af1b460f93426195c4631616f5e44b47fc39f70f1c'),
+        (0xffd90, 0xffe3c, '2c10ea0bcfc3696ae7b6258d7693b8c84a193437f4b469216550347ca49db1e9'),
+        (0xa8450, 0xa850c, 'f740858d69a3f3409f41435420ac784ce536a8723e6dbb06f851bb0a263f2e85'),
         # Conditional reply packing, ten-bit reversal and per-device dispatch at slot +28.
         (0x65714, 0x657d0, '618f5ff4c63ed6805cf384ba0d316352b526c9aecccdf10b163f0b0545fe2a51'),
         (0x72100, 0x72110, '961e7c84f973487b453673a1ad35e2b46ea8a1e4d7fcd375f4a2081f43dad81e'),
@@ -2352,6 +2425,10 @@ def inspect_ota(path, staged):
             'ODM charger references')
     require(b'service oplus_charger_hal_service /odm/bin/hw/vendor.oplus.hardware.charger-V10-service'
             in data[0x166b5000].splitlines(), 'ODM service declaration')
+    # These ownership directives affect device-tree properties only.
+    for suffix in (b'vbat', b'vph'):
+        require(b'    chown system system /proc/device-tree/soc/qcom,pmic_glink/qcom,battery_charger/'
+                + b'qcom,pmic_ftm_' + suffix in data[0x166b5000].splitlines(), 'PMIC factory property owner')
     return dict(remote_current=remote, zip_sha256=digest.hexdigest(), vendor_dlkm=modules, service=service, partition='odm', init_path='/odm/etc/init/'+INIT_FILE,
                 fragment_sha256={hex(k): v for k, v in BLOCKS.items()},
                 olc=owner_rule(data[0x166b5000].decode()), input_path_literals=list(INPUTS.values()),

@@ -151,8 +151,9 @@ def review(odm, child, inflate, labels):
             'pinned policy version or mapping')
     require(b'/bus/platform/drivers' not in data and b'/unbind' not in data,
             'review explicit platform unbind labels')
-    require(sysfs_prefixes(data, b'/bus/platform/drivers/pmic_glink/unbind') == [(b'/', 418)],
-            'review platform driver label')
+    for path in (b'/', b'/bus', b'/bus/platform', b'/bus/platform/drivers',
+                 b'/bus/platform/drivers/pmic_glink', b'/bus/platform/drivers/pmic_glink/unbind'):
+        require(sysfs_prefixes(data, path) == [(b'/', 418)], 'review sysfs path prefix')
     types = {'sysfs': 418, 'shell': 1536, 'ueventd': 1562, 'init': 848, 'hal_oplus_charger_aidl_exec': 3868, 'hal_oplus_charger_aidl': 3867,
              'vendor_proc_charger': 3808, 'vendor_sysfs_usb_supply': 2883}
     for name, ident in types.items():

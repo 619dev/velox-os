@@ -635,6 +635,19 @@ def check_rx106_binding(data, code):
     check_sequence(body_at(code, 0xe3c4c, 'clean_overwrite_store'), 'CALL26 mutex_lock',
                    'CALL26 __list_del_entry_valid', 'CALL26 synchronize_rcu',
                    'CALL26 devm_kfree', 'CALL26 mutex_unlock')
+    require([jump(data, 0x8e20, 2, i, 0xe42b8) for i in (1, 129)] == [0xe42b8, 0xe5290]
+            and jump(data, 0x19e58, 1, 129, 0x232400) == 0x232494, 'P9415 producer slots')
+    check_sequence(function_body(code, 'oplus_chg_ic_debug_get_func'),
+                   'ADD_ABS_LO12_NC .text+0xeaef0 ', 'ADD_ABS_LO12_NC .text+0xecb10 ')
+    for method, selector in (('init', 1), ('rx_check_connect', 129)):
+        wrapper = function_body(code, 'ic_auto_debug_oplus_ic_func_' + method)
+        check_sequence(wrapper, 'ldr x8, [x0, #280]', f'mov w1, #{selector:#x} ',
+                       'blr x8 ', 'cbz x0, ', 'mov x8, x0 ', 'mov x0, x19 ', 'blr x8 ')
+        require('CALL26 ' not in wrapper, 'review IC producer synchronization')
+    check_sequence(body_at(code, 0x2323cc, 'oplus_chg_get_func'),
+                   'cmp w1, #0x2 ', 'b.cc 23240c ', 'ldrb w8, [x0, #224]',
+                   'tbnz w8, #0, 23240c ', 'ADD_ABS_LO12_NC .text+0x232d60 ',
+                   'br x10 ', 'ADD_ABS_LO12_NC .text+0x235cd8 ')
     require(jump(data, 0x8e20, 2, 106, 0xe42b8) == 0xe4564 and
             [jump(data, 0x19e58, 1, i, 0x232400) for i in (0, 1)] == [0x232438, 0x232400],
             'RX debug and lifecycle selectors')
@@ -1013,10 +1026,29 @@ def supply_trace(driver, disassembly, table, symbol):
                 runtime_provider_verified=False, independent_switch_verified=False, load_permitted=False)
 
 
+def check_sender_and_ic_callers(code):
+    check_sequence(function_body(code, 'oplus_chg_set_curr_level_to_voocphy'),
+                   'mov w8, #0x16b7 ', 'ldrb w8, [x19, x8]', 'cmp w8, #0x1 ', 'b.ne 1b5a34 ',
+                   'ldr w10, [x19, #272]', 'mov x8, #0x4a00000000 ', 'ldr w10, [x19, #624]',
+                   'mov x8, #0x1c00000000 ', 'mov w2, #0x18 ', 'stur x8, [sp, #28]',
+                   'str w10, [sp, #24]', 'bl 1b767c ')
+    check_sequence(function_body(code, 'battery_chg_write'),
+                   'cbz w8, 1b7714 ', 'mov w8, #0x19d8 ', 'ldrb w9, [x8, #2]',
+                   'cmp w9, #0x1 ', 'b.ne 1b76c4 ', 'ldrb w8, [x8]', 'tbz w8, #0, 1b76c4 ',
+                   'mov w0, wzr ', 'b 1b7700 ', 'CALL26 mutex_lock', 'CALL26 pmic_glink_write')
+    for name, selector, load, reload in (
+            ('oplus_chg_wls_mms_init_work', '0x1', 'ldr x0, [x8, #16]', 'ldr x0, [x9, #16]'),
+            ('oplus_chg_vr_connect_check', '0x81', 'ldr x0, [x8, x22]', 'ldr x0, [x9, x22]')):
+        body = function_body(code, name)
+        check_sequence(body, load, 'mov w1, #' + selector + ' ', 'CALL26 oplus_chg_ic_debug_get_func',
+                       'cbz x0, ', 'mov x8, x0 ', reload, 'blr x8 ')
+
+
 def trace(driver):
     # This layout belongs only to the pinned ARM64 module. Validate records and
     # their relocations before reporting any possible callback connections.
     disassembly = command('objdump', '-dr', str(driver))
+    check_sender_and_ic_callers(disassembly)
     # Candidate charge-pump flag only. Neither board selection nor latch
     # freshness follows from the compiled SC8547 table.
     data_section = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
