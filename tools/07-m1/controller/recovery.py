@@ -109,7 +109,9 @@ EXPORTS = {'get_state_synchronize_rcu': (0x1611104, 0x156880),
 def board_sense_names(blob):
     # Raw DT strings include labels and node names as well as property keys.
     port = rb'(?:vbus|usbin|wired|ibus|iin|usb[-_]in)'
-    fault = rb'(?:trip|fault|ocp|efuse|shunt|over.?curr|rsns|sense.?res)'
+    fault = (rb'(?:trip|fault|ocp|efuse|shunt|over.?curr|rsns|sense.?res|oc[-_]?stat|oc[-_]?det|'
+             rb'r[-_]?sample|sense[-_]?gain|oc[-_]?alert|oc[-_]?flag|'
+             rb'current[-_]?sense|sense[-_]?ratio|r[-_]?meas|oc[-_]?int|oc[-_]?mon)')
     nearby = re.compile(port + rb'.{0,18}' + fault + b'|' + fault + rb'.{0,18}' + port, re.I)
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'
                          rb'(?:usb|vbus|ibus|iin|usbin|input|wired)[-_]?(?:ocp|ovp|over[-_]?current|fuse|protect|cutoff|resist|sample|ilim|r[-_]?det|cali|det[-_]?r|adc|rsh)|'

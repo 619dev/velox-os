@@ -566,11 +566,30 @@ def check_rx106_binding(data, code):
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231d14 ',
                    'ADD_ABS_LO12_NC .text+0x236d04 ', 'str w1, [x19, #44]',
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ')
+    check_sequence(function_body(code, 'p9415_driver_probe'), 'add x2, x19, #0x1e8 ',
+                   'CALL26 queue_delayed_work_on', 'str x19, [x9]',
+                   'LDST64_ABS_LO12_NC .bss+0x19e80 ')
+    check_sequence(function_body(code, 'p9415_init'), 'LDST64_ABS_LO12_NC .bss+0x19e80 ',
+                   'strb w9, [x0, #224]', 'cbz x8, 232db4 ', 'add x2, x8, #0x1e8 ',
+                   'CALL26 queue_delayed_work_on', 'LDST64_ABS_LO12_NC .bss+0x19e80 ',
+                   'mov w3, #0x7d ', 'add x2, x8, #0x160 ', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'p9415_connect_check'), 'ldr x8, [x0, #8]',
+                   'ldr x8, [x8, #152]', 'add x2, x8, #0x1e8 ', 'CALL26 queue_delayed_work_on')
+    require(len(re.findall(r'LDST64_ABS_LO12_NC\s+\.bss\+0x19e80\b', code)) == 3,
+            'review receiver owner slot references')
+    unregister = function_body(code, 'devm_oplus_chg_ic_unregister')
+    release = function_body(code, 'devm_oplus_chg_ic_release')
+    check_sequence(unregister, 'ADD_ABS_LO12_NC .text+0xe3250 ',
+                   'ADD_ABS_LO12_NC .text+0xe3564 ', 'CALL26 devres_destroy',
+                   'cbz w0, e351c ', 'brk #0x800 ', 'e351c:', 'ret')
+    check_sequence(release, 'CALL26 mutex_lock', 'CALL26 synchronize_rcu',
+                   'CALL26 devm_kfree', 'CALL26 device_destroy', 'CALL26 ida_free')
     check_sequence(function_body(code, 'p9415_connect_work'), 'add x0, x19, #0x88 ',
                    'CALL26 cancel_delayed_work_sync', 'mov w0, #0x1f4 ',
                    'CALL26 round_jiffies_relative', 'add x2, x19, #0x88 ',
                    'CALL26 queue_delayed_work_on')
-    for path in (receiver, function_body(code, 'p9415_exit'), function_body(code, 'p9415_driver_probe')):
+    for path in (receiver, unregister, release, function_body(code, 'p9415_shutdown'),
+                 function_body(code, 'p9415_exit'), function_body(code, 'p9415_driver_probe')):
         require(not re.search(r'(?:CALL|JUMP)26 (?:cancel_|flush_work|flush_delayed_work|drain_workqueue|destroy_workqueue)',
                               path), 'review direct P9415 work cleanup')
     check_sequence(function_body(code, 'p9415_event_work'),

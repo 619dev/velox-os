@@ -42,6 +42,102 @@ def sysfs_prefixes(data, path):
     return matches
 
 
+def type_sets(data, pos, total):
+    """Read the final version-30 type-to-attribute ebitmaps, including self bits."""
+    result = {}
+    for ident in range(1, total + 1):
+        require(pos + 12 <= len(data), 'short type bitmap')
+        width, high, count = struct.unpack_from('<III', data, pos)
+        pos += 12
+        require(width == 64 and 0 < count <= (total + 63) // 64 and
+                pos + count * 12 <= len(data), 'type bitmap size')
+        members = set()
+        previous = -64
+        for _ in range(count):
+            base, bits = struct.unpack_from('<IQ', data, pos)
+            pos += 12
+            require(base % 64 == 0 and previous < base and bits and
+                    base + bits.bit_length() <= total, 'type bitmap node')
+            previous = base
+            while bits:
+                members.add(base + (bits & -bits).bit_length())
+                bits &= bits - 1
+        require(high == previous + 64 and ident in members, 'type bitmap identity')
+        result[ident] = members
+    require(pos == len(data), 'trailing type data')
+    return result
+
+
+def expanded_sysfs_masks(rules, memberships):
+    """Unconditional file and directory allows only. This cannot authorize access."""
+    masks = {src: [0, 0] for src in (848, 1536, 1562, 3867)}
+    for src, dst, kind, spec, mask in rules:
+        if spec == 1 and kind in (6, 8) and dst in memberships[418]:
+            for subject, pair in masks.items():
+                if src in memberships[subject]:
+                    pair[0 if kind == 6 else 1] |= mask
+    return masks
+
+
+def sysfs_constraints(data, pos, end, kind, name, permissions):
+    """Evaluate selected postfix constraints with unknown MLS comparisons.
+
+    For the pinned policy, target type 418 alone resolves the selected expressions.
+    Leave source and level comparisons unknown. No access decision is made here.
+    """
+    def words(count):
+        nonlocal pos
+        require(pos + 4 * count <= end <= len(data), 'short constraint')
+        row = struct.unpack_from('<' + str(count) + 'I', data, pos)
+        pos += 4 * count
+        return row
+
+    def contains_target():
+        width, high, count = words(3)
+        require(width == 64 and high <= 4032 and count <= high // 64, 'constraint bitmap')
+        previous, found = -64, False
+        for _ in range(count):
+            base, low, upper = words(3)
+            require(previous < base < high and base % 64 == 0 and (low or upper), 'constraint bits')
+            if base <= 417 < base + 64:
+                found = bool((low | upper << 32) & (1 << (417 - base)))
+            previous = base
+        require(previous + 64 == high, 'constraint high bit')
+        return found
+
+    size, common, cls, _, extra, rules = words(6)
+    require((size, common, cls) == (len(name), 4, kind) and
+            data[pos:pos+size+4] == name + b'file', 'constraint class')
+    pos += size + 4
+    for _ in range(extra):
+        length, _ = words(2)
+        pos += length
+    matched = []
+    for _ in range(rules):
+        mask, count = words(2)
+        stack = []
+        for _ in range(count):
+            token, attr, op = words(3)
+            if token == 5:
+                present = contains_target()
+                contains_target()  # positive type set before expansion
+                contains_target()  # negative type set
+                require(words(1) == (0,) and attr in (4, 12) and op in (1, 2), 'constraint names')
+                stack.append((present == (op == 1)) if attr == 12 else None)
+            elif token == 4:
+                stack.append(None)
+            else:
+                require(token in (2, 3) and len(stack) >= 2, 'constraint operator')
+                pair = (stack.pop(), stack.pop())
+                decisive = token == 3  # true for OR, false for AND
+                stack.append(decisive if decisive in pair else None if None in pair else not decisive)
+        require(len(stack) == 1, 'constraint stack')
+        if mask & permissions:
+            matched.append((mask, stack[0]))
+    require(pos == end, 'constraint boundary')
+    return matched
+
+
 def review(odm, child, inflate, labels):
     meta = odm[0]+odm[0x200000]
     directory = child(meta, child(meta, 40, 'etc'), 'selinux')
@@ -72,11 +168,23 @@ def review(odm, child, inflate, labels):
         require(struct.pack('<II', len(perm), bit)+perm in data[475:880 if bit != 29 else 55900],
                 'permission bit')
     count, = struct.unpack_from('<I', data, 0x381cd)
+    require(struct.unpack_from('<I', data, 0x164813)[0] == 0, 'review conditional AV rules')
+    require(sysfs_constraints(data, 0x6737, 0x75a9, 6, b'file', 0x40004) ==
+            [(0x43820, True), (0x3a24, True)] and
+            sysfs_constraints(data, 0xd9af, 0xe838, 8, b'dir', 1 << 28) ==
+            [(0x3e042030, True), (0x10000012, True)],
+            'review sysfs open, write or directory search constraints')
+    memberships = type_sets(data, 0x17995a, 3980)
+    require(memberships[418] == {4, 16, 49, 418}, 'generic sysfs attributes')
+    masks = expanded_sysfs_masks(av_rules(data[:0x164813], 0x381d1, count), memberships)
+    require(masks == {848: [0x192, 0x100501b2], 1536: [0, 0x11140053],
+                      1562: [0x11407f7, 0x111401f3], 3867: [0, 0x10000010]},
+            'review expanded sysfs permissions')
     relevant = {(src, dst, cls, spec): value for src, dst, cls, spec, value
                 in av_rules(data[:0x164813], 0x381d1, count)
                 if (src, dst) in ((848, 3868), (3867, 3808), (3867, 2883))
                 or (dst == 418 and src in (848, 1536, 1562, 3867) and cls == 6 and spec == 1)}
-    # Exact type pairs only. Attribute expansion, transitions and live labels remain open.
+    # Exact type pairs only. Compare direct rules with the expansion above.
     require({key[0]: mask for key, mask in relevant.items() if key[1] == 418}
             == {848: 0x90, 1562: 0x40644}, 'review direct sysfs file permissions')
     require(relevant[848, 3868, 2, 16] == 3867, 'init transition')

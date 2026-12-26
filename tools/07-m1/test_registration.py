@@ -181,7 +181,8 @@ class RegistrationTests(unittest.TestCase):
     def test_protection_and_shunt_markers(self):
         from controller.recovery import board_sense_names
         markers = [b'usbin-ocp', b'vbus_fuse', b'protect-wired', b'board,milli-ohm', b'usb-cutoff',
-                   b'usbin-oc-latch', b'vbus_efuse', b'input-i-sense', b'wired-oc-irq', b'fault-latched-usbin', b'vbus-input-trip']
+                   b'usbin-oc-latch', b'vbus_efuse', b'input-i-sense', b'wired-oc-irq', b'fault-latched-usbin', b'vbus-input-trip',
+                   b'oc_alert_port_usbin', b'ibus-monitor-r_sample', b'oc-flag-usbin', b'vbus_sense_ratio']
         self.assertEqual(board_sense_names(b'\0'.join(markers)), set(markers))
 
     def test_retry_cannot_outlive_shutdown(self):
@@ -1343,6 +1344,145 @@ class RegistrationTests(unittest.TestCase):
             row = replay(start + tail)
             self.assertEqual((row['zero_returns'], row['callbacks']), (1, calls))
             self.assertFalse(row['runtime_binding_verified'] or row['current_verified'] or row['release_allowed'])
+
+    def test_vooc_other_queue_does_not_select_setter(self):
+        replay = self.hal().replay_vooc_setter
+        for opcode, prop in [(768, 74), (49, 28)]:
+            row = replay(opcode, prop, 123, present=True, cached=12, receiver=0xb8d34)
+            self.assertFalse(row['setter_reached'] or row['hardware_verified'])
+            self.assertEqual(row['cached'], 12)
+        with self.assertRaises(ValueError):
+            replay(768, 74, 123, present=False, cached=None, receiver=0)
+
+    def test_vooc_selection_soc_boundaries(self):
+        replay = self.hal().replay_vooc_selection
+        for soc, expected in [(75, (55, 55, 80)), (76, (17, 30, 30)),
+                              (85, (17, 30, 30)), (86, (17, 20, 20))]:
+            row = replay(80, limit42=80, limit44=65, limit45=60, limit46=55,
+                         previous38=17, previous39=17, soc=soc, countdown=2)
+            self.assertEqual((row['level38'], row['level39'], row['limit42']), expected)
+            self.assertEqual(row['countdown'], 5 if soc == 75 else 2)
+            self.assertFalse(row['hardware_verified'])
+        row = replay(60, limit42=80, limit44=65, limit45=60, limit46=0,
+                     previous38=17, previous39=40, soc=86, countdown=0)
+        self.assertEqual((row['level38'], row['level39'], row['limit42']), (40, 40, 80))
+
+    def test_all_vooc_reply_encodings(self):
+        replay = self.hal().replay_vooc_dispatch
+        for word in range(1024):
+            for shift in (False, True):
+                expected = int(format(word, '010b')[::-1], 2) >> shift
+                row = replay(word & 255, 252 | (word >> 8), shifted=shift, device=10, callback_result=0)
+                self.assertEqual(row['args'], (10, expected >> 8, expected & 255))
+                self.assertTrue(row['called'])
+                self.assertEqual(row['wrapper_result'], 0)
+                self.assertFalse(row['hardware_verified'] or row['release_allowed'])
+
+    def test_vooc_dispatch_missing_or_failed(self):
+        replay = self.hal().replay_vooc_dispatch
+        for index, result, status in [(11, 0, 514), (0, None, 513), (3, 19, 19)]:
+            row = replay(255, 3, shifted=False, device=index, callback_result=result)
+            self.assertEqual((row['status'], row['wrapper_result']), (status, 512))
+            self.assertEqual(row['called'], index == 3)
+        with self.assertRaises(ValueError):
+            replay(256, 0, shifted=False, device=0, callback_result=0)
+
+    def test_vooc_countdown_preserves_other_bits(self):
+        replay = self.hal().replay_vooc_countdown
+        for n in range(5, 0, -1):
+            row = replay(n, 5, 0xa4)
+            self.assertEqual((row['byte1'], row['byte2'], row['countdown']), (0xfd, 0xa7, n-1))
+            self.assertFalse(row['transmitted'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(0, 0, 0)
+
+    def test_glink_reset_preserves_separate_channel(self):
+        replay = self.hal().replay_glink_reset
+        for bit in (0, 1):
+            row = replay(4096, 4376, before=3, after=bit, channel_bits=2)
+            self.assertEqual((row['service_handle'], row['channel_handle']), (4208, 4408))
+            self.assertEqual((row['service_bits'], row['channel_bits']), (bit, 2))
+            self.assertEqual(row['recheck_possible'], bool(bit))
+        with self.assertRaises(ValueError):
+            replay(4096, 4176, before=1, after=0, channel_bits=0)
+
+    def test_qdi_open_dispatch_bound_is_not_method_number(self):
+        replay = self.hal().replay_qdi_open
+        for client, limit, route in [(0, -1, 'trap2'), (3, 3, 'table_lookup'), (4, 3, 'trap2')]:
+            row = replay(client, limit)
+            self.assertEqual((row['method'], row['route']), (80, route))
+            self.assertFalse(row['thread_verified'] or row['serialized_verified'])
+
+    def test_p9415_non_irq_producers_after_record_destroy(self):
+        replay = self.hal().replay_p9415_irqs
+        start = ('register_event', 'register_connect', 'probe_publish', 'finish_connect',
+                 'disable_connect', 'disable_event', 'destroy_record')
+        for source, pending in [('ic_init', ('connect', 'event')), ('connect_check', ('connect',))]:
+            row = replay(start + (source, 'release_remaining', 'owner_free'))
+            self.assertTrue(row['record_destroyed'])
+            self.assertEqual(row['pending_at_free'], pending)
+            self.assertEqual(row['late_producers'], (source,))
+            self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(start + ('destroy_record',))
+
+    def test_vooc_remote_mirror_and_cache(self):
+        hal = self.hal()
+        for selector, expected in [(0, 49), (1, 768)]:
+            tx = hal.replay_adsp_cool_down(1, 2500, selector, 'complete')
+            self.assertEqual(tx['opcode'], expected)
+            args = (expected, tx['property_id'], tx['packed_value'])
+            row = hal.replay_vooc_setter(*args, present=False, cached=None)
+            self.assertEqual(row['property_mirror'], args[2] if expected == 49 else None)
+            self.assertIsNone(row['cached'])
+            row = hal.replay_vooc_setter(*args, present=True, cached=0)
+            self.assertEqual(row['changed'], expected == 49)
+            self.assertFalse(row['hardware_verified'] or row['release_allowed'])
+            self.assertFalse(hal.replay_vooc_setter(*args, present=True, cached=args[2])['changed'])
+        with self.assertRaises(ValueError):
+            hal.replay_vooc_setter(49, 74, 1, present=False, cached=None)
+
+    def test_vooc_level_split_and_bounds(self):
+        replay = self.hal().replay_vooc_level
+        for level, result in [(0, 7), (1, 15), (2, 15), (11, 60), (12, 63), (13, 65), (25, 125), (26, 7)]:
+            row = replay(level, level, lower=1, upper=25, fallback=7)
+            self.assertEqual(row['candidate'], result)
+        row = replay(1, (2599 << 16) | 12, lower=1, upper=25, fallback=7)
+        self.assertTrue(row['changed_between_reads'])
+        self.assertEqual(row['candidate'], 25)
+        self.assertFalse(row['current_verified'])
+
+    def test_vooc_soc_is_not_input_feedback(self):
+        replay = self.hal().replay_vooc_soc
+        for source, value in [('uninitialized', None), ('cache', 50), ('sample', 50)]:
+            row = replay(source, value)
+            self.assertEqual(row['scaled_soc'], 5000)
+            self.assertEqual(row['fresh'], source == 'sample')
+            self.assertEqual(row['read_error'], source == 'cache')
+            self.assertFalse(row['input_feedback'] or row['release_allowed'])
+        self.assertEqual(replay('sample', 101)['scaled_soc'], 10000)
+
+    def test_wait_trap_retries_and_exception(self):
+        replay = self.hal().replay_wait_trap
+        self.assertTrue(replay(2, 0, mask=1, trap=42)['retry'])
+        self.assertEqual(replay(2, 1, mask=1, trap=43)['bits'], 3)
+        row = replay(0, 0, mask=1, trap=42, status=47)
+        self.assertTrue(row['empty_result'])
+        self.assertEqual(row['waiter_mask'], 0)
+        self.assertFalse(row['release_allowed'])
+
+    def test_qdi_per_handle_serialization(self):
+        replay = self.hal().replay_diag_opens
+        for serial, calls in [(True, 1), (False, 2)]:
+            self.assertEqual(replay((4, 5), global_serialization=serial)['signal_calls'], calls)
+        with self.assertRaises(ValueError):
+            replay((4, 4), global_serialization=False)
+
+    def test_busy_ldo_keeps_existing_work(self):
+        trace = ('register_event', 'register_connect', 'queue_connect', 'connect_cancel_ldo',
+                 'pending_ldo', 'connect_rearm_busy', 'disable_connect', 'disable_event',
+                 'release_remaining', 'owner_free')
+        self.assertEqual(self.hal().replay_p9415_irqs(trace)['pending_at_free'], ('ldo',))
 
     def test_adsp_packed_request_and_transport(self):
         replay = self.hal().replay_adsp_cool_down

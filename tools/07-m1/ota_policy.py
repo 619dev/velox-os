@@ -441,6 +441,25 @@ def remote_current(image):
             (0xecb28, 0xecb30, '0882b4f7870bd75cf86257b2b66b3706f2055c289e0071f724a7c3884cfbcaf2'),
             (0x2efc8, 0x2efd0, '46c0005b63e6e26b841fa6906e277fd0d954b486dc8b2562e2caba69aae12aae'),
             (0x280f8, 0x2813c, '9fa4acc26b6c41fd7665e95b58619a03f3466adbfc4e75d6610a7cda97aca283'),
+            # Reset both handles before the close loop. Channel wait uses a different base.
+            (0x137c0, 0x13800, 'be2ad915621b51f4dca176f28cf452aed4c3c9872933de43bc10b6e8095b1328'),
+            (0x1120, 0x1160, '08be9b4f43ec36571e723aa289ea295ac78be4f11a202b5f0d9732f86f195dda'),
+            (0x1180, 0x1208, '177b50be8194d4d3cb908fe868a9b42f8acdb150e89eaa1b67082280c804b1d9'),
+            (0x93ef0, 0x93f10, '86822bde9b179ec99a1047e625d106c1a14929acafe81e52dbbd059f6bcc44d9'),
+            # Separate channel and service allocations, inline event storage and handle publication.
+            (0x901ac, 0x90220, '09bcb0c2191af746cf65a78311a95773b9c497ccec7781a99b6cb80c66ea625d'),
+            (0x925b0, 0x925b4, '110bc557c587112698dfa87df8b629cfbc88bf8dc8864372db2ab4a599e2d361'),
+            (0x92f00, 0x92f60, '203c41172b23dba8f16e6b0210b74e61e274514a31036c23e08f8a0a67b5e464'),
+            (0x1f4a8, 0x1f4b0, '31c51beb7eb821beca6f3fac6ed0f05294a5c67cc9e600ecbb5d08ebf34fa512'),
+            (0x45d08, 0x45d78, 'f297ea89b31d9cd52dd314baeccb781d0ad670f50f6ef6f401e0f6f3e0cfc85d'),
+            (0x93c8c, 0x93ca0, 'f3b57f9e2f9294e6dea52208f1f2167cf2ffd6e6e0a2bff7bb3d53dade6903a4'),
+            (0x90280, 0x902b0, 'a067008cbdfcb097387bf8b5b6a1dd721423d607a197d0039af6d02a81040457'),
+            # Channel timed wait and clear paths, diagnostic per-open allocation.
+            (0x90174, 0x901ac, '5aca930d5d207d566b309fb174171dd7cb45b20a4e3f7b1872472dad359cbb11'),
+            (0x92634, 0x92684, '57b531a7080f58dddfda6180447169ecc405f833411ee9b66ab8fd942b32d3e3'),
+            (0x45e28, 0x461d4, '708e607b4aa52a33b2f0fb03df370881ec32ac909d786cd28515d003d9a07601'),
+            (0x1c9bc, 0x1c9ec, 'a64c5c5c1ef208b759a017e239a8dd3bf6e281e76e9a1070488a727af4949797'),
+            (0xec534, 0xec5b8, 'fbf876b16640944d1b548017b297ddbf3e8ad2c55e3206dab5af251d93c5705e'),
             # ID collision, wrap, channel transfer and QDI return.
             (0x8d674, 0x8d744, '6bac49405535c5cf9618c196b3932e491468f08f7b705ad48ca01ce02cbd24da'),
             (0x8d778, 0x8d81c, '394f3521976c7cd46f530e3e43492a1aaa055164452f0d9cf3341106ecae783f'),
@@ -544,6 +563,9 @@ def remote_current(image):
     # The PC-relative table starts at 0xf001bb60. Its initial limit is -1.
     require(struct.unpack_from('<i', retained[14], 0x19b70)[0] == -1, 'QDI dispatch limit')
     for start, end, expected in (
+            # Trap 43 retry and QDI register arguments.
+            (0x54a0, 0x54d4, '8b656fc754ee077b316ddc0e5dcdbc59ff6e6055961c35a658b15296b3affdc1'),
+            (0x5a18, 0x5a24, '80e4a430574a0801f32ce17794f57125fbabeb80118624425e4feee7444f9aab'),
             # GLINK wait, atomic OR/clear, diagnostic register save and restore.
             (0x5538, 0x556c, '91058f2be8c5f72c6e04de5cd3d047e83b4343c30dc7c5abcb9500395d5e2cd3'),
             (0x53d4, 0x54a0, 'b3dbe5dfccb85dbf454833cf21568044ed150c4badcd92343c6d462d3921da0a'),
@@ -1625,6 +1647,46 @@ def remote_current(image):
         (0xc1558, 0xc1568, '9a5f45f7dfe39ef8c6b503eadd5fcb80b13f0bb8469776f449c77985c79c6251'),
         (0xc1680, 0xc16a0, '2a3cb03a46a2544a97da8dcfe1d883667d27ab9b138937c9db6f63abd3d9eb59'),
         (0xc17a4, 0xc17ac, 'd76fb9461f31dd9bad89f77527293b6fb9813504874d87d84642bb04963a561f'),
+        # Literal 768 length arguments, including buffer initialization.
+        (0x81b1c, 0x81c00, '9bba176cde904757ebd28a18a70d69fdacbe5485a7e73207e8c58a636356afa3'),
+        (0xb89e0, 0xb8a04, '6544f5ec48b611ebfded34a84ed17912317521f60c33320e1270012f49dda958'),
+        (0x18685c, 0x18687c, 'c072dfc7f4ca6fb10610045dfbddb22f20500469e5d144c0554b268e7419982a'),
+        (0x19b080, 0x19b0c8, 'e853446b56a7eacec2c15bfe9dac49996571c1c63640a85d7386c705e130acc9'),
+        (0xb04c8, 0xb04e4, '3233cc83baaf67922aa0374214a92cbb1eb79cae3bee9b9ec7ed077f1f09dd65'),
+        # Conditional reply packing, ten-bit reversal and per-device dispatch at slot +28.
+        (0x65714, 0x657d0, '618f5ff4c63ed6805cf384ba0d316352b526c9aecccdf10b163f0b0545fe2a51'),
+        (0x72100, 0x72110, '961e7c84f973487b453673a1ad35e2b46ea8a1e4d7fcd375f4a2081f43dad81e'),
+        (0x72244, 0x72250, 'f9c3d14a45067b0b9f68ed0e268afb51d4f04998ab1212547138a74425f3c438'),
+        (0x71220, 0x71274, '335285b4a9bc810b6cc096f60ab5562d779d06a21f5abc09810e15185c6270da'),
+        (0x72310, 0x72780, '7f4dc4edb5f1b9b04b886273b7b977415406e9dfe8c1dff4c28cd9b1d30e381f'),
+        (0xd6bd0, 0xd6dc4, 'ee707f5bc833edacc1da41c004baf3a2f1806be3ae4bda99062cbbc6b42ad8e7'),
+        # Second owner 32778 queue, current selection, countdown and masked reply fields.
+        (0xb8d34, 0xb8dbc, '3952048cfc77cc04706b2fbfcaa58482617dc3822d3f5e06a6aa4dedd979598d'),
+        (0xb91b4, 0xb91bc, 'c2f661ad2da2c7f78f9791c00057d1b20c6034c7562b13cfab80794b0ef81adc'),
+        (0xba400, 0xba410, '3f1fce430f599e69c8214dba774e4b742e15b5f5bb88c51fb1639800ccd21eea'),
+        (0x753d0, 0x75b20, '1f2ef6931ea538211caba313bc628e2b0ef01138c84bce678df38e0b372477ce'),
+        (0x7125c, 0x71264, '4364e095d509041e2807dfa640c4d29bf578b79e8abfbf440200a1b90eb4586b'),
+        (0x71310, 0x7163c, '3e13b533d41742a07e9eabbf8bb9750d3990cef97def890b5de47ce1a4811e04'),
+        (0x6a890, 0x6aa90, 'c0f1a0cb7e8d1e58583dcaa3c65a32f8a96f48c3763302939d31b424f4792cab'),
+        # Property mirror, VOOC SOC fallback, cached error and sample conversion.
+        (0x1ff878, 0x1ff890, '2918ce85389c39222e047214cb515eeb763244bfda2a0f9e748261958674dcbd'),
+        (0x752a0, 0x752d4, '82649151e242b81f8a883a1de8445a4a9a9ecb7e8e991fc9c0c9a6d630208671'),
+        (0x2154b0, 0x2157b8, '4f69e1e66ee16b9198d1bff2c2aa81e6f1751798d287a53caac433a435d1787c'),
+        (0x20cb40, 0x20cb80, 'f213e31994b9a8c09026138b1e54bb48f258ca60eedc38068114c2a32a334f8a'),
+        (0x27170d, 0x27172e, '13b3d54c894398ba53aff0b78e82917e5ce4d95d681f6dfd0f89e51b9742c8c5'),
+        (0x2d0bf4, 0x2d0c30, '0b926646e4e7bc282c3bf46cbad0eeb316f831b7a098e258e3b4ef2ce0e114ee'),
+        # Owner 32778, opcode 49 setter, default route, cache and split consumer.
+        (0xbaf48, 0xbb194, '04afcacb6e3fe4ec126c9aa476dfe9dc48eb2d21dd136be2c3ce6ff08c74f294'),
+        (0xbbfb4, 0xbc090, 'c0b162ad8ade8f8a41d98e2433d1d55aa5f68088dc4c8d9f1478d77fa88e32d2'),
+        (0xbcd38, 0xbcd40, 'f8145671adf79dac77025bde79d2dec317120de2f9ac67218423e57862bbf51e'),
+        (0xbd450, 0xbd460, '5f4d193004cf59a183f6d021e8707f6d453a5a82033de0526b798df13e7ade06'),
+        (0x1ff7f0, 0x1ff878, '242616fa63b5c69ecb6e58dca77b2ada182721dc6513e0a0b4bfc47994ec365c'),
+        (0x200dc8, 0x200de8, 'bf20f061d0b9227a550e99ecf1bb2f37da65555adfb7ddab26ea2bc3b6b65aaa'),
+        (0x200f0c, 0x200f3c, 'f006dfe2ded35679474615073be33a92bfe8e1e4d351926e35199563ccd863df'),
+        (0x76390, 0x76498, 'c4a46538ff917d8dbdcf86a9ab3e6e83724180eced306af0eb1ee3a8ed6996d9'),
+        (0x69f24, 0x69f30, 'dc82bc7407fd7bd2bb29c7cfb66e77e8fbf5e7781f75ca5da48f29e7444b16ee'),
+        (0x74d88, 0x751ec, '5b8ca8229e75bc44e2914ba79a153d25df554066341e280e0306214c50241461'),
+        (0x751f0, 0x752a0, '4c76cce9e9afe4733bf207979f5693db203dab69358aefe2289161cbe327cdc4'),
         (0xbb06c, 0xbb080, '56c624d28a2ae1d7ee30e705dd3ca429066102903a5a86614fac9e4d3665c65f'),
         (0xbc4d0, 0xbc4fc, '51e844082f37c61e19c9046b9372a9c491038d4fdbf3eb262862e92d0134e324'),
         (0x204200, 0x2042b8, 'c8f67bdebc2b3fe1f8776580cad2bf1abff7efa50409de22b8e3485cfc9298e4'),

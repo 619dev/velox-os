@@ -15,6 +15,37 @@ class PolicyTests(unittest.TestCase):
         self.action = 'on property:sys.boot_completed=1\n    chown system system ' + OLC
         self.odm = record('odm')
 
+    def test_constraint_target_decides_unknown_level_or(self):
+        from merged_policy import sysfs_constraints
+        header = struct.pack('<6I', 4, 4, 6, 0, 0, 1) + b'filefile'
+        unknown = struct.pack('<III', 4, 32, 1)
+        target = struct.pack('<IIIIIIIQ', 5, 12, 1, 64, 448, 1, 384, 1 << 33)
+        target += struct.pack('<III', 64, 0, 0) * 2 + bytes(4)
+        for op, result in [(3, True), (2, None)]:
+            data = header + struct.pack('<II', 4, 3) + unknown + target + struct.pack('<III', op, 0, 0)
+            self.assertEqual(sysfs_constraints(data, 0, len(data), 6, b'file', 4), [(4, result)])
+            with self.assertRaises(ValueError):
+                sysfs_constraints(data[:-1], 0, len(data)-1, 6, b'file', 4)
+
+    def test_type_bitmap_identity_and_membership(self):
+        from merged_policy import type_sets
+        def node(bits):
+            return struct.pack('<IIIIQ', 64, 64, 1, 0, bits)
+        data = node(3) + node(2)
+        self.assertEqual(type_sets(data, 0, 2), {1: {1, 2}, 2: {2}})
+        for bad in (data[:-1], data + b'0', node(2) + node(2), node(5) + node(2)):
+            with self.assertRaises(ValueError):
+                type_sets(bad, 0, 2)
+
+    def test_attribute_allow_requires_both_memberships(self):
+        from merged_policy import expanded_sysfs_masks
+        types = {418: {418, 16}, 848: {848}, 1536: {1536}, 1562: {1562, 3}, 3867: {3867}}
+        rules = [(3, 16, 6, 1, 4), (1562, 418, 6, 1, 0x40000), (3, 16, 8, 1, 0x10000000),
+                 (3, 49, 6, 1, 8), (3, 16, 6, 16, 8)]
+        masks = expanded_sysfs_masks(rules, types)
+        self.assertEqual(masks[1562], [0x40004, 0x10000000])
+        self.assertEqual(masks[1536], [0, 0])
+
     def test_peripheral_teardown_references_are_confined_to_table_copies(self):
         check_teardown_slots(20, bytes(32))
         for address in (0x600ddeb0, 0x600e9dd0, 0x600ff630, 0x60107df0):

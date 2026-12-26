@@ -2532,12 +2532,112 @@ class WaffleHal:
                 or type(selector) is not int or not 0 <= selector <= 255
                 or outcome not in ('offline', 'write_error', 'timeout', 'remote_error', 'complete')):
             raise ValueError('invalid ADSP cool-down trace')
-        return dict(property_id=74 if selector == 1 else 28, opcode_offset=272 if selector == 1 else 624,
+        return dict(opcode=768 if selector == 1 else 49, property_id=74 if selector == 1 else 28,
+                    opcode_offset=272 if selector == 1 else 624,
                     packed_value=(level & 255) | ((parameter & 65535) << 16),
                     attempted=outcome != 'offline', completion=outcome in ('remote_error', 'complete'),
                     transport_result={'offline': 0, 'timeout': -110, 'remote_error': -61,
                                       'complete': 0}.get(outcome),
                     wrapper_result=0, hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_setter(opcode, prop, value, *, present, cached, receiver=0xbaf48):
+        """One delivered 32778 message in either reviewed b17 loop."""
+        if (type(opcode) is not int or type(prop) is not int or (opcode, prop) not in ((49, 28), (768, 74))
+                or type(receiver) is not int or receiver not in (0xbaf48, 0xb8d34)
+                or type(present) is not bool or present != (cached is not None)
+                or any(type(n) is not int or not 0 <= n <= 0xffffffff
+                       for n in ([value, cached] if present else [value]))):
+            raise ValueError('invalid VOOC request')
+        handled = receiver == 0xbaf48 and opcode == 49
+        changed = handled and present and cached != value
+        return dict(setter_reached=handled, property_mirror=value if handled else None,
+                    changed=changed, cached=value if changed else cached,
+                    hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_level(first, second, *, lower, upper, fallback):
+        """The +140 clear branch samples +60 then +62. No physical units assumed."""
+        if (any(type(n) is not int or not 0 <= n <= 0xffffffff for n in (first, second))
+                or any(type(n) is not int or not 0 <= n <= 255 for n in (lower, upper, fallback))
+                or lower > upper):
+            raise ValueError('invalid VOOC level')
+        level, parameter = first & 255, second >> 16
+        result = None
+        if not lower <= level <= upper:
+            result = fallback
+        elif level == 1:
+            result = 15
+        elif 2 <= level <= 11:
+            result = 5 * (level + 1)
+        elif level == 12:
+            result = 63
+        elif 13 <= level <= 25:
+            result = level * 5
+        if level == 1 and parameter:
+            result = (parameter // 100) & 255
+        return dict(level=level, parameter=parameter, candidate=result, changed_between_reads=first != second,
+                    current_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_selection(request, *, limit42, limit44, limit45, limit46,
+                              previous38, previous39, soc, countdown):
+        """Stable object, direct caller at 0x7517c. All levels are firmware codes."""
+        if (any(type(v) is not int or not 0 <= v <= 255 for v in
+                (request, limit42, limit44, limit45, limit46, previous38, previous39, countdown))
+                or type(soc) is not int or not 0 <= soc <= 65535):
+            raise ValueError('invalid VOOC selection')
+        level = min(request, limit42, limit44, limit45)
+        if limit46:
+            level = min(level, limit46)
+        floor = 20 if soc > 85 else 30 if soc > 75 else 0
+        if floor:
+            level = min(level, previous39)
+        next39 = max(level, floor)
+        if floor and next39 == floor:
+            limit42 = min(limit42, next39)
+        return dict(level38=level, level39=next39, limit42=limit42,
+                    countdown=5 if level != previous38 else countdown,
+                    hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_countdown(countdown, first, second):
+        """Only the nonzero +56 branch of 0x71310, after earlier overrides."""
+        if (any(type(v) is not int or not 0 <= v <= 255 for v in (countdown, first, second))
+                or not countdown):
+            raise ValueError('inactive VOOC countdown')
+        return dict(countdown=countdown - 1, byte1=first | 0xf8, byte2=second | 3,
+                    transmitted=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_dispatch(first, second, *, shifted, device, callback_result):
+        """Synthetic b17 reply after successful preparation. None denotes an absent slot."""
+        if (any(type(v) is not int or not 0 <= v <= 255 for v in (first, second, device))
+                or type(shifted) is not bool or (callback_result is not None and
+                    (type(callback_result) is not int or not 0 <= callback_result <= 65535))):
+            raise ValueError('invalid VOOC dispatch')
+        source = first | ((second & 3) << 8)
+        bits = 0
+        for index in range(10):
+            bits |= ((source >> index) & 1) << (9 - index)
+        if shifted:
+            bits >>= 1
+        called = device <= 10 and callback_result is not None
+        status = callback_result if called else (514 if device > 10 else 513)
+        return dict(args=(device, bits >> 8, bits & 255), called=called, status=status,
+                    wrapper_result=512 if status else 0, hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_vooc_soc(source, value=None):
+        """Valid output pointer and a stable gauge object on the read paths."""
+        if source == 'uninitialized' and value is None:
+            scaled = 5000
+        elif source in ('cache', 'sample') and type(value) is int and 0 <= value <= 65535:
+            scaled = (100 * (min(value, 100) if source == 'sample' else value)) & 65535
+        else:
+            raise ValueError('invalid VOOC gauge result')
+        return dict(scaled_soc=scaled, read_error=source == 'cache', fresh=source == 'sample',
+                    input_feedback=False, release_allowed=False)
 
     @staticmethod
     def replay_smem_peer(capacity, cursor, snapshot, latest, consumed):
@@ -2572,6 +2672,52 @@ class WaffleHal:
         return dict(remaining=remaining, owner_fault=not owner_match,
                     rechecked=woke, missed_wake_candidate=owner_match and not woke and remaining == 0,
                     release_allowed=False)
+
+    @staticmethod
+    def replay_glink_reset(service, channel, *, before, after, channel_bits):
+        """Live, separately allocated service and channel context, first event handles."""
+        if (any(type(v) is not int or not 0 <= v <= 0xffffffff for v in
+                (service, channel, before, after, channel_bits))
+                or not service or not channel or service % 4 or channel % 4
+                or max(service + 280, channel + 272) > 1 << 32
+                or (service < channel + 272 and channel < service + 280)):
+            raise ValueError('invalid GLINK live allocations')
+        return dict(service_handle=service + 104 + 8, channel_handle=channel + 24 + 8,
+                    discarded=before, service_bits=after, channel_bits=channel_bits,
+                    recheck_possible=bool(after & 1), release_allowed=False)
+
+    @staticmethod
+    def replay_qdi_open(client, dispatch_limit):
+        """Method 80 is in r2. The signed dispatch comparison uses r1."""
+        if (type(client) is not int or not 0 <= client < 1 << 31 or type(dispatch_limit) is not int
+                or not -(1 << 31) <= dispatch_limit < 1 << 31):
+            raise ValueError('invalid QDI open')
+        return dict(method=80, route='trap2' if client > dispatch_limit else 'table_lookup',
+                    thread_verified=False, serialized_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wait_trap(pending, returned, *, mask, trap, status=0):
+        """One any-bit wait iteration with a post-trap shared word."""
+        if (any(type(n) is not int or not 0 <= n <= 0xffffffff for n in (pending, returned, mask))
+                or not mask or type(trap) is not int or trap not in (42, 43) or type(status) is not int or status not in (0, 47)
+                or (trap == 42 and returned != 0) or (trap == 43 and status)):
+            raise ValueError('invalid blocked wait')
+        # Trap 42 re-reads shared bits. Trap 43 merges its result using a locked retry.
+        observed = pending | returned if trap == 43 else pending
+        retry = status != 47 and not (observed & mask)
+        return dict(bits=observed, retry=retry, waiter_mask=mask if retry else 0,
+                    empty_result=not retry and not observed, release_allowed=False)
+
+    @staticmethod
+    def replay_diag_opens(handles, *, global_serialization):
+        """Inject concurrent 265 requests, assuming at most one in flight per handle."""
+        if (type(handles) is not tuple or type(global_serialization) is not bool
+                or any(type(h) is not int or h < 0 for h in handles)
+                or len(set(handles)) != len(handles)):
+            raise ValueError('invalid diagnostic open set')
+        count = len(handles)
+        trace = ('op265',) * count if global_serialization else ('sample',) * count + ('publish',) * count
+        return WaffleHal.replay_diag_server(trace, serialized=global_serialization)
 
     @staticmethod
     def replay_diag_server(events, *, serialized=False):
@@ -2632,7 +2778,8 @@ class WaffleHal:
             raise ValueError('invalid P9415 IRQ trace')
         registered, freed = [], []
         disabled, queued, late = set(), set(), []
-        removing = owner_freed = False
+        removing = owner_freed = destroyed = published = False
+        independent = set()
         pending_at_free = ()
         for event in events:
             if owner_freed:
@@ -2641,7 +2788,19 @@ class WaffleHal:
                 owner_freed = True
                 pending_at_free = tuple(sorted(queued))
                 continue
-            if not removing and event == 'register_event' and not registered:
+            if event == 'probe_publish' and not removing and len(registered) == 2 and not published:
+                queued.add('connect')
+                published = True
+            elif event == 'destroy_record' and len(disabled) == 2 and not freed and not destroyed:
+                destroyed = True
+            elif event in ('ic_init', 'connect_check') and published:
+                # Inject a still-reachable caller. Disabling IRQs alone cannot exclude it.
+                queued.add('connect')
+                if removing:
+                    independent.add(event)
+                if event == 'ic_init':
+                    queued.add('event')
+            elif not removing and event == 'register_event' and not registered:
                 registered.append('event')
             elif not removing and event == 'register_connect' and registered == ['event']:
                 registered.append('connect')
@@ -2661,6 +2820,8 @@ class WaffleHal:
                 removing = True
                 while registered:
                     freed.append(registered.pop())
+            elif event == 'connect_rearm_busy' and 'connect_resuming' in queued and 'ldo' in queued:
+                queued.remove('connect_resuming')
             elif event == 'pending_ldo' and not removing and registered:
                 queued.add('ldo')
             elif event == 'connect_cancel_ldo' and 'connect' in queued:
@@ -2691,6 +2852,7 @@ class WaffleHal:
                 raise ValueError('out-of-order P9415 IRQ event')
         return dict(registered=tuple(registered), free_irq_calls=tuple(freed),
                     outstanding_work=tuple(sorted(queued)), post_free_work=tuple(late),
+                    record_destroyed=destroyed, late_producers=tuple(sorted(independent)),
                     owner_freed=owner_freed, pending_at_free=pending_at_free,
                     object_lifetime_verified=False, release_allowed=False)
 
