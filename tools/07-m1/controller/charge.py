@@ -482,6 +482,16 @@ def transport_trace(driver, code):
                    'ldr w1, [x28, #24]!', 'CALL26 idr_find ', 'mov x27, x0 ',
                    'ldr x8, [x27, #80]', 'ldp x0, x8, [x27, #72]', 'mov x1, x28 ',
                    'ldr x2, [x21, #16]', 'blr x8')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
+                   'ldr x21, [x23, #296]', 'add x22, x23, #0x120 ', 'CALL26 __list_add_valid',
+                   'str x19, [x23, #296]', 'stp x22, x21, [x19]', 'str x19, [x21]',
+                   'CALL26 _raw_spin_unlock_irqrestore', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'pmic_glink_rx_work'),
+                   'ldr x21, [x26, #104]!', 'cmp x24, x26 ', 'ldr x24, [x21]',
+                   'CALL26 _raw_spin_unlock_irqrestore', 'CALL26 mutex_lock', 'CALL26 idr_find',
+                   'CALL26 mutex_unlock', 'blr x8 ', 'CALL26 _raw_spin_lock_irqsave',
+                   'CALL26 __list_del_entry_valid', 'ldp x9, x8, [x21]', 'str x8, [x9, #8]',
+                   'str x9, [x8]', 'b b24 ')
     return dict(channel_property='qcom,pmic-glink-channel', client_owner=0x800a,
                 receive_path=['pmic_glink_rpmsg_callback', 'pmic_glink_rx_work', 'idr_find',
                               'battery_chg_callback'], remote_firmware_verified=False,
@@ -490,6 +500,36 @@ def transport_trace(driver, code):
 
 def check_rx106_binding(data, code):
     """Keep probe, online gating and both layers of function 106 observable."""
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x8263c ', 'str x8, [x19, #552]',
+                   'ADD_ABS_LO12_NC .text+0x872bc ', 'str x9, [x19, #4904]')
+    check_sequence(function_body(code, 'oplus_chg_wls_connect_work'),
+                   'mov x19, x0 ', 'ADR_PREL_PG_HI21 system_wq', 'add x2, x19, #0x198 ',
+                   'CALL26 queue_delayed_work_on', 'sub x8, x19, #0x118 ',
+                   'sub x2, x19, #0x110 ', 'ldr x1, [x8]', 'CALL26 queue_delayed_work_on',
+                   'add x0, x19, #0x198 ', 'CALL26 cancel_delayed_work_sync',
+                   'sub x0, x19, #0x110 ', 'CALL26 cancel_delayed_work_sync')
+    check_sequence(function_body(code, 'oplus_chg_wls_data_update_work'),
+                   'ADR_PREL_PG_HI21 system_wq', 'mov x2, x19 ', 'mov w3, #0x7d ',
+                   'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_epp_iout_too_small_check_work'),
+                   '#0x110 ', 'CALL26 cancel_delayed_work ', 'ADR_PREL_PG_HI21 system_wq',
+                   'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'p9415_driver_probe'),
+                   '.text+0x232620 ', '#376]', '.text+0x232698 ', '#512]',
+                   '.text+0x23295c ', '#648]', '.text+0x232bd0 ', '#784]')
+    check_sequence(function_body(code, 'p9415_connect_work'),
+                   'mov x19, x0 ', 'add x0, x19, #0x88 ', 'CALL26 cancel_delayed_work_sync',
+                   'ADR_PREL_PG_HI21 system_wq', 'add x2, x19, #0x88 ', 'CALL26 queue_delayed_work_on')
+    wireless = function_body(code, 'oplus_chg_wls_driver_remove')
+    receiver = function_body(code, 'p9415_driver_remove')
+    check_sequence(wireless, 'CALL26 hrtimer_cancel', 'ldr x1, [x20, #6424]', 'CALL26 devm_kfree',
+                   'ldr x1, [x20, #6408]', 'CALL26 devm_kfree', 'ldr x0, [x20, #248]',
+                   'CALL26 destroy_workqueue', 'CALL26 devm_kfree')
+    check_sequence(receiver, 'CALL26 disable_irq', 'CALL26 disable_irq',
+                   'CALL26 devm_oplus_chg_ic_unregister')
+    require('CALL26 cancel_delayed_work_sync' not in wireless + receiver,
+            'review changed wireless removal synchronization')
     # Both charger frameworks define these names. Match only the IC implementation.
     def ic_store(address, name):
         marker = f'{address:016x} <{name}>:'
@@ -515,6 +555,19 @@ def check_rx106_binding(data, code):
                    'CALL26 devm_request_threaded_irq', 'tbnz w0, #31, 231ddc ',
                    '<devm_oplus_chg_ic_unregister>', 'CALL26 queue_delayed_work_on',
                    'ADR_PREL_PG_HI21 .bss+0x19e80', 'str x19, [x9]')
+    # Compare the three entry slots with the separate state and exit dispatches.
+    sm = function_body(code, 'oplus_chg_wls_rx_sm')
+    check_sequence(sm, 'mov w8, #0x1930', 'ldrb w9, [x0, x8]', 'tbz w9, #0, 81c14 ',
+                   'mov x19, x0', 'ldr w8, [x19, #6208]', 'ldr w9, [x19, #6216]', 'b.ne 81c30 ',
+                   'ldr x8, [x8, #8]', '81c30:', 'ldr w9, [x19, #6212]', 'b.ne 81c80 ',
+                   'ldr x8, [x8, #16]', '81c5c:', 'sub x0, x19, #0x100', 'blr x8',
+                   '81c80:', 'cmp w9, #0xb', 'mov w8, #0x18 ', 'umull x8, w9, w8',
+                   'ADD_ABS_LO12_NC oplus_chg_wls_rx_state_handler', 'ldr x8, [x9, x8]',
+                   'cbnz x8, 81c5c ')
+    require('CALL26 mutex_lock' not in sm, 'review wireless state dispatch lock')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   'ADD_ABS_LO12_NC .text+0x840f0', 'str x8, [x19, #960]',
+                   'ADD_ABS_LO12_NC .text+0x87388', 'str x9, [x19, #5176]')
     # Check the five observed outer paths. This cannot exclude an indirect lock.
     sites = ('6dcc0', '6e338', '6ebe8', '84180', '87430')
     reader = 'oplus_chg_wls_rx_get_iout'
@@ -895,6 +948,12 @@ def trace(driver):
     for offset, name in ((0xfba0, 'proc_debug_reg_read'), (0xfbb0, 'proc_debug_reg_write')):
         require(table.get(('.rodata', offset)) == ('.text', symbol(name, '.text')[0]),
                 'unexpected debug register callback ' + name)
+    states, size = symbol('oplus_chg_wls_rx_state_handler', '.data')
+    require(size == 12 * 24, 'unexpected wireless state table')
+    for index, mode in enumerate(('epp', 'epp_plus', 'fast'), 2):
+        target, _ = symbol('oplus_chg_wls_rx_enter_state_' + mode, '.text')
+        require(table.get(('.data', states + 24 * index)) == ('.text', target),
+                'wireless entry binding ' + mode)
     # Follow class_groups through its attribute array to both accessors.
     for key, expected in (
             (('.data', 0x16780), ('.rodata', 0xfb00)),

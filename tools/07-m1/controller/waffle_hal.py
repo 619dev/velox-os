@@ -2267,6 +2267,154 @@ class WaffleHal:
                     hardware_trip_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_glink_ack(word, channel, state):
+        """Decode a ring command after channel lookup on the selected transport."""
+        if (type(word) is not int or not 0 <= word <= 0xffffffff
+                or type(channel) is not int or not 0 <= channel <= 0xffff
+                or type(state) is not int or state < 0):
+            raise ValueError('invalid GLINK acknowledgement')
+        matched = (word & 0xffff) == 11 and word >> 16 == channel
+        return dict(matched=matched, abort_candidate=matched and state == 4,
+                    drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_rx_work(events):
+        """Inject observed work transitions, including requeue during execution."""
+        if type(events) is not tuple:
+            raise ValueError('invalid wireless work trace')
+        pending, running = set(), set()
+        destroyed = False
+        for event in events:
+            if type(event) is not tuple or len(event) != 2:
+                raise ValueError('invalid wireless work event')
+            action, item = event
+            if item not in ('state', 'update', 'flag_clear', 'ldo', 'event'):
+                raise ValueError('unknown wireless work')
+            if item == 'state' and destroyed:
+                raise ValueError('private queue already destroyed')
+            if action == 'queue' and item not in pending:
+                pending.add(item)
+            elif action == 'start' and item in pending and item not in running:
+                pending.remove(item)
+                running.add(item)
+            elif action == 'finish' and item in running:
+                running.remove(item)
+            elif action == 'cancel' and item == 'flag_clear':
+                pending.discard(item)
+            elif action == 'sync_done' and item in ('update', 'state', 'ldo'):
+                pending.discard(item)
+                running.discard(item)
+            elif action == 'destroy_done' and item == 'state' and item not in running:
+                # A delayed timer need not have reached the private queue yet.
+                destroyed = True
+            else:
+                raise ValueError('out-of-order wireless work event')
+        return dict(pending=tuple(sorted(pending)), running=tuple(sorted(running)),
+                    private_destroyed=destroyed, release_allowed=False)
+
+    @staticmethod
+    def replay_usb_rx_queue(events):
+        """Model successful RPMsg list operations for one worker and registered owner."""
+        if type(events) is not tuple:
+            raise ValueError('invalid USB receive trace')
+        queue, callbacks, seen = [], [], set()
+        active = None
+        passes = 0
+        new_pass = True
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2
+                    or type(event[1]) is not int or event[1] < 0):
+                raise ValueError('invalid USB receive event')
+            action, token = event
+            if action == 'enqueue' and token not in seen:
+                seen.add(token)
+                queue.append(token)
+            elif (action == 'dispatch' and active is None and queue and queue[0] == token):
+                passes += int(new_pass)
+                active = token
+                # x24 is saved before releasing the list lock.
+                new_pass = len(queue) == 1
+                callbacks.append((passes, token))
+            elif action == 'finish' and active == token:
+                queue.pop(0)
+                active = None
+            else:
+                raise ValueError('out-of-order USB receive event')
+        return dict(callbacks=tuple(callbacks), active=active, linked=tuple(queue),
+                    generation_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_debug_waits(cls, cache, events):
+        """Serialize property-27 reads. Generation labels exist only in the test harness.
+
+        Model callbacks entering before or after a new completion is initialized.
+        A matched label is never evidence of a device-side generation check.
+        """
+        if (type(events) is not tuple or type(cache) is not tuple or len(cache) != 76
+                or any(type(v) is not int or not 0 <= v <= 0xffffffff for v in cache)):
+            raise ValueError('invalid USB history')
+        generation = 0
+        pending = error = False
+        wakes, late_updates = [], []
+        for event in events:
+            if event == 'send' and not pending:
+                generation += 1
+                pending, error = True, False
+            elif event == 'timeout' and pending:
+                pending = False
+            elif (type(event) is tuple and len(event) == 2 and type(event[0]) is int
+                  and 0 <= event[0] <= generation):
+                # Label zero denotes unrelated work using the same completion.
+                source, packet = event
+                row = cls.replay_usb_debug_reply(cache, packet, prior_error=error)
+                cache, error = row['cache'], row['error']
+                if row['updated'] == 27 and (not pending or source != generation):
+                    late_updates.append(source)
+                if pending and row['completed']:
+                    wakes.append((generation, source, cache[27], error))
+                    pending = False
+            else:
+                raise ValueError('out-of-order USB history')
+        return dict(wakes=tuple(wakes), late_updates=tuple(late_updates), pending=pending,
+                    cache=cache, fresh_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_tcpci_worker(events):
+        """One successful thread creation. Schedule parent and child independently.
+
+        The parent's +25324 flag, worker cleanup and the request semaphore
+        are three separate observations. A reset requires a positive sample.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid TCPCI worker trace')
+        phase = 'created'
+        published = flag = sampled = reset = False
+        reset_phase = None
+        for action in events:
+            if action == 'publish' and not published:
+                published = flag = True
+            elif phase == 'created' and action in ('init_ok', 'init_failed'):
+                phase = 'waiting' if action == 'init_ok' else 'returned'
+            elif action == 'exit_signal' and phase == 'waiting':
+                phase, flag = 'cleanup', False
+            elif action == 'exit_call' and phase == 'cleanup':
+                phase = 'exit_called'
+            elif action == 'thread_service' and phase == 'exit_called':
+                phase = 'thread_service'
+            elif action == 'exit_trap' and phase == 'thread_service':
+                phase = 'exit_trap'
+            elif action == 'exit_returned' and phase == 'exit_trap':
+                phase = 'self_loop'
+            elif action == 'positive_poll' and not sampled:
+                sampled = True
+            elif action == 'reset' and sampled and not reset:
+                reset, reset_phase = True, phase
+            else:
+                raise ValueError('out-of-order TCPCI worker event')
+        return dict(phase=phase, flag=flag, reset_phase=reset_phase,
+                    joined_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_tcpci_cleanup(events):
         """One initialized semaphore. Each poll is an observation, never a host wait.
 
@@ -2301,6 +2449,24 @@ class WaffleHal:
                     release_allowed=False)
 
     @staticmethod
+    def replay_rx_dispatch(enabled, current, next_state, target):
+        """Project the state worker's three indices onto the pinned 24-byte table."""
+        if (type(enabled) is not bool or any(type(v) is not int or not 0 <= v < 12
+                                            for v in (current, next_state, target))):
+            raise ValueError('invalid RX state')
+        slot = None
+        if enabled:
+            if current == target:
+                slot = current * 24 + 8
+            elif current == next_state:
+                slot = current * 24 + 16
+            else:
+                slot = next_state * 24
+        # These entries can reach the getter. Internal branches can skip it.
+        return dict(slot=slot, current_reader={48: 'epp', 72: 'epp_plus', 96: 'fast'}.get(slot),
+                    lifetime_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_rx_override(events):
         """Single IC function 106, one reader and serialized list mutations.
 
@@ -2311,7 +2477,7 @@ class WaffleHal:
             raise ValueError('invalid override history')
         current = reader = retiring = None
         generation = 0
-        locked = stale = validated = False
+        locked = validated = False
         first_stale = None
         for event in events:
             if event == 'publish' and retiring is None and current is None:
@@ -2328,12 +2494,10 @@ class WaffleHal:
             elif event == 'validate' and reader is not None and not locked and not validated:
                 # The wrapper saves the same pointer across validation and item lookup.
                 if reader not in (current, retiring):
-                    stale = True
                     first_stale = first_stale or event
                 validated = True
             elif event == 'consume' and reader is not None and not locked:
                 if reader not in (current, retiring):
-                    stale = True
                     first_stale = first_stale or event
                 reader, validated = None, False
             elif event == 'validation_failed' and current is None and retiring is None:
@@ -2341,7 +2505,7 @@ class WaffleHal:
                 continue
             else:
                 raise ValueError('out-of-order override event')
-        return dict(active=current, pending_free=retiring, stale_reader=stale,
+        return dict(active=current, pending_free=retiring, stale_reader=first_stale is not None,
                     first_stale=first_stale,
                     hardware_verified=False, release_allowed=False)
 
@@ -2524,7 +2688,7 @@ class WaffleHal:
 
     @staticmethod
     def replay_glink_close(local, peer, transport):
-        """b9 +0x8f3fc with valid context. The direct transport remains opaque."""
+        """b9 +0x8f3fc with valid context. Method +20 needs a runtime binding."""
         if any(type(v) is not int or not 0 <= v <= 255 for v in (local, peer, transport)):
             raise ValueError('invalid GLINK close state')
         accepted = local in (2, 3)
@@ -2534,12 +2698,29 @@ class WaffleHal:
                     abort_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_glink_transport(method, channel, state):
+        """Conditional +20 projections. A local submit cannot confirm remote closure."""
+        if (type(method) is not int or method not in (0x947d8, 0x95cb0)
+                or type(channel) is not int or not 0 <= channel <= 0xffff
+                or type(state) is not int or not 0 <= state <= 255):
+            raise ValueError('invalid GLINK transport snapshot')
+        packed = method == 0x95cb0
+        return dict(command=(channel << 16) | 3 if packed else None,
+                    state_rejected=not packed and state not in (4, 5),
+                    abort_verified=False, release_allowed=False)
+
+    @staticmethod
     def replay_glink_client(events):
-        """One open channel. Inputs are observed client events, not server sends."""
+        """One channel of equal-sized 512-byte posts. Client events are observations.
+
+        The reuse helper drops its lock for operation 259. On failure it
+        searches the posted list by length, so the head may be a different token.
+        """
         if type(events) is not tuple:
             raise ValueError('invalid GLINK client history')
         posted, delivered, seen = {}, set(), set()
-        freed = []
+        freed, rollbacks = [], []
+        returning = None
         closed = blocked = False
         for event in events:
             if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
@@ -2556,7 +2737,19 @@ class WaffleHal:
                 else:
                     # Successful delivery with a configured receive callback.
                     delivered.add(token)
-            elif action == 'disconnect' and token == 0:
+            elif action == 'reuse_begin' and token in delivered and returning is None:
+                delivered.remove(token)
+                posted[token] = None
+                returning = token
+            elif action in ('reuse_ok', 'reuse_failed') and returning == token:
+                returning = None
+                if action == 'reuse_failed':
+                    victim = next(iter(posted), None)
+                    if victim is not None:
+                        del posted[victim]
+                        freed.append(victim)
+                    rollbacks.append((token, victim))
+            elif action == 'disconnect' and token == 0 and returning is None:
                 # Event 3, state 1 checks +92 before draining +80.
                 if delivered:
                     blocked = True  # stop at the unresolved error handler
@@ -2566,7 +2759,8 @@ class WaffleHal:
                     closed = True
             else:
                 raise ValueError('out-of-order GLINK client event')
-        return dict(posted=tuple(posted), delivered=tuple(sorted(delivered)),
+        return dict(returning=returning, rollbacks=tuple(rollbacks),
+                    posted=tuple(posted), delivered=tuple(sorted(delivered)),
                     free_calls=tuple(freed), channel_free_called=closed,
                     error_path=blocked, release_allowed=False)
 
@@ -2588,7 +2782,7 @@ class WaffleHal:
         aborted = []
         moved = False
         drained = None
-        freed, returned = [], []
+        freed, returned, unresolved = [], [], []
         closing = released = waiting = False
         close_result = None
         for event in events:
@@ -2627,6 +2821,11 @@ class WaffleHal:
                 envelopes.remove(token)
                 posted.remove(token)
                 linked[token] = None  # insertion order follows the receive list
+            elif action == 'reuse_lower_miss' and token in linked:
+                # QDI unlinks +136 before the lower +240 lookup can fail.
+                del linked[token]
+                returned.append(token)
+                unresolved.append(token)
             elif (action in ('done', 'reuse', 'delivery_failed') and token in linked
                   and not (action == 'reuse' and (moved or drained is not None))):
                 del linked[token]
@@ -2657,6 +2856,7 @@ class WaffleHal:
                     free_calls=tuple(freed), return_calls=tuple(returned),
                     close_result=close_result, awaiting_close_return=waiting,
                     closing_count=int(closing and not released), channel_released=released,
+                    unresolved_returns=tuple(unresolved),
                     client_buffers_verified=False, release_allowed=False)
 
     @staticmethod

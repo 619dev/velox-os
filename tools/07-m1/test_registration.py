@@ -1304,6 +1304,149 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay(trace)
 
+    def test_glink_alternate_close_methods(self):
+        replay = self.hal().replay_glink_transport
+        for state in range(8):
+            row = replay(0x947d8, 7, state)
+            self.assertEqual(row['state_rejected'], state not in (4, 5))
+            self.assertFalse(row['abort_verified'] or row['release_allowed'])
+        packed = replay(0x95cb0, 7, 2)
+        self.assertEqual(packed['command'], 0x70003)
+        self.assertFalse(packed['abort_verified'])
+        with self.assertRaises(ValueError):
+            replay(0, 7, 2)
+
+    def test_glink_reuse_failure_selects_first_equal_length(self):
+        replay = self.hal().replay_glink_client
+        trace = (('post', 1), ('post', 2), ('event_1', 1), ('reuse_begin', 1))
+        self.assertEqual(replay(trace)['posted'], (2, 1))
+        row = replay(trace + (('reuse_failed', 1),))
+        self.assertEqual(row['rollbacks'], ((1, 2),))
+        self.assertEqual(row['free_calls'], (2,))
+        self.assertEqual(row['posted'], (1,))
+        row = replay(trace + (('event_8', 2), ('reuse_failed', 1)))
+        self.assertEqual(row['rollbacks'], ((1, 1),))
+        self.assertEqual(row['free_calls'], (2, 1))
+        row = replay(trace + (('reuse_ok', 1), ('disconnect', 0)))
+        self.assertTrue(row['channel_free_called'])
+        self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(trace + (('reuse_ok', 2),))
+
+    def test_glink_peer_command_requires_channel_and_current_state(self):
+        ack = self.hal().replay_glink_ack
+        word = (7 << 16) | 11
+        self.assertTrue(ack(word, 7, 4)['abort_candidate'])
+        for args in ((word, 8, 4), (word, 7, 1), (word - 8, 7, 4)):
+            self.assertFalse(ack(*args)['abort_candidate'])
+        self.assertFalse(ack(word, 7, 4)['drain_verified'])
+        with self.assertRaises(ValueError):
+            ack(word + (1 << 32), 7, 4)
+
+    def test_glink_lower_miss_and_equal_length_rollback(self):
+        hal = self.hal()
+        posts = (('post', 1), ('post', 2))
+        server = hal.replay_dc_server(posts + (('receive', 1), ('reuse_lower_miss', 1)))
+        client = hal.replay_glink_client(posts + (('event_1', 1), ('reuse_begin', 1),
+                                                  ('reuse_failed', 1)))
+        self.assertEqual(server['linked'], ())
+        self.assertEqual(server['unresolved_returns'], client['posted'])
+        self.assertEqual(server['posted_unaccounted'], client['free_calls'])
+        self.assertEqual(client['rollbacks'], ((1, 2),))
+        self.assertFalse(server['release_allowed'] or client['release_allowed'])
+
+    def test_wireless_private_destroy_leaves_system_work(self):
+        replay = self.hal().replay_rx_work
+        trace = (('queue', 'state'), ('queue', 'update'), ('start', 'update'),
+                 ('queue', 'update'), ('queue', 'ldo'), ('sync_done', 'ldo'),
+                 ('queue', 'ldo'), ('sync_done', 'state'), ('destroy_done', 'state'))
+        row = replay(trace)
+        self.assertEqual(row['pending'], ('ldo', 'update'))
+        self.assertEqual(row['running'], ('update',))
+        self.assertFalse(row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(trace + (('queue', 'state'),))
+
+    def test_wireless_nonblocking_cancel_preserves_running_callback(self):
+        replay = self.hal().replay_rx_work
+        trace = (('queue', 'flag_clear'), ('start', 'flag_clear'), ('cancel', 'flag_clear'),
+                 ('queue', 'flag_clear'))
+        self.assertEqual(replay(trace)['running'], ('flag_clear',))
+        self.assertEqual(replay(trace + (('finish', 'flag_clear'),))['pending'], ('flag_clear',))
+
+    def test_usb_tail_snapshot_and_late_fifo_reply(self):
+        hal = self.hal()
+        replay = hal.replay_usb_rx_queue
+        trace = (('enqueue', 1), ('enqueue', 2), ('dispatch', 1))
+        with self.assertRaises(ValueError):
+            replay(trace + (('dispatch', 2),))
+        trace += (('finish', 1), ('dispatch', 2), ('enqueue', 3))
+        self.assertEqual(replay(trace)['linked'], (2, 3))
+        row = replay(trace + (('finish', 2), ('dispatch', 3), ('finish', 3)))
+        self.assertEqual(row['callbacks'], ((1, 1), (1, 2), (2, 3)))
+        self.assertFalse(row['generation_verified'])
+        packet = struct.pack('<6I', 32778, 1, 50, 27, 42, 0)
+        source = row['callbacks'][0][1]
+        waits = hal.replay_usb_debug_waits((0,) * 76, ('send', 'timeout', 'send', (source, packet)))
+        self.assertEqual(waits['wakes'], ((2, 1, 42, False),))
+
+    def test_tcpci_exit_trap_is_not_join(self):
+        replay = self.hal().replay_tcpci_worker
+        trace = ('publish', 'init_ok', 'positive_poll', 'exit_signal', 'exit_call')
+        with self.assertRaises(ValueError):
+            replay(trace + ('exit_trap',))
+        trace += ('thread_service', 'exit_trap')
+        self.assertEqual(replay(trace + ('reset',))['reset_phase'], 'exit_trap')
+        row = replay(trace + ('exit_returned', 'reset'))
+        self.assertEqual(row['reset_phase'], 'self_loop')
+        self.assertFalse(row['joined_verified'] or row['flag'] or row['release_allowed'])
+
+    def test_usb_late_reply_crosses_completion_reset(self):
+        replay = self.hal().replay_usb_debug_waits
+        cache = (0,) * 76
+        packet = struct.pack('<6I', 32778, 1, 50, 27, 42, 0)
+        trace = ('send', 'timeout')
+        early = replay(cache, trace + ((1, packet), 'send'))
+        self.assertTrue(early['pending'])
+        self.assertEqual(early['cache'][27], 42)
+        late = replay(cache, trace + ('send', (1, packet)))
+        self.assertEqual(late['wakes'], ((2, 1, 42, False),))
+        self.assertEqual(late['late_updates'], (1,))
+        current = replay(cache, trace + ('send', (2, packet)))
+        self.assertEqual(current['cache'], late['cache'])
+        self.assertFalse(current['fresh_verified'] or late['release_allowed'])
+        ack = struct.pack('<6I', 32778, 1, 51, 27, 99, 0)
+        self.assertEqual(replay(cache, ('send', (0, ack)))['wakes'], ((1, 0, 0, False),))
+        for invalid in (('send', 'send'), ('send', (2, packet)), ('timeout',)):
+            with self.assertRaises(ValueError):
+                replay(cache, invalid)
+
+    def test_tcpci_flag_is_not_worker_exit(self):
+        replay = self.hal().replay_tcpci_worker
+        row = replay(('init_failed', 'publish'))
+        self.assertEqual((row['flag'], row['phase']), (True, 'returned'))
+        prefix = ('publish', 'init_ok', 'positive_poll')
+        for events, phase in [(('reset', 'exit_signal', 'exit_call'), 'waiting'),
+                              (('exit_signal', 'reset', 'exit_call'), 'cleanup'),
+                              (('exit_signal', 'exit_call', 'reset'), 'exit_called')]:
+            row = replay(prefix + events)
+            self.assertEqual(row['reset_phase'], phase)
+            self.assertFalse(row['flag'] or row['joined_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('init_failed', 'exit_signal'))
+
+    def test_rx_entry_slots_are_distinct_from_handle_and_exit(self):
+        dispatch = self.hal().replay_rx_dispatch
+        for index, name in enumerate(('epp', 'epp_plus', 'fast'), 2):
+            row = dispatch(True, 1, index, 5)
+            self.assertEqual(row['current_reader'], name)
+            self.assertFalse(row['lifetime_verified'] or row['release_allowed'])
+            self.assertEqual(dispatch(True, index, index, 5)['slot'], index * 24 + 16)
+            self.assertEqual(dispatch(True, index, 1, index)['slot'], index * 24 + 8)
+            self.assertIsNone(dispatch(False, 1, index, 5)['slot'])
+        with self.assertRaises(ValueError):
+            dispatch(True, 1, 12, 3)
+
     def test_tcpci_posts_on_both_sides_of_reset(self):
         replay = self.hal().replay_tcpci_cleanup
         trace = ('acquire', 'cleanup', 'poll', 'post', 'poll')

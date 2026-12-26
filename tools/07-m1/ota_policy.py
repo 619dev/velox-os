@@ -366,6 +366,20 @@ def remote_current(image):
     require(server.startswith(b'/dev/glink\0', 0x232931)
             and struct.unpack_from('<4I', server, 0x2328c0) ==
             (0xf0197154, 0xf0197428, 0xf0197434, 0xf01974c8), 'GLINK server operations')
+    require(segment.startswith(b'PmicTccPlatform_Schg_PDPhy_R1_HW_SetVconn\0', 0x2abaa3),
+            'VCONN recovery target')
+    require(struct.unpack_from('<I', server, 0x2337cc + 11 * 4)[0] == 0xf01059c8,
+            'GLINK command 11 dispatch')
+    require(segment.startswith(b'/os/thread\0', 0x2577c4)
+            and server.startswith(b'/os/thread\0', 0x22ae8a)
+            and struct.unpack_from('<I8xI', retained[10], 0x23200) == (0xf017a198, 0xf01316fc)
+            and struct.unpack_from('<3I', server, 0x22aa98) ==
+            (0xf0131778, 0xf0131784, 0xf0131794), 'thread service dispatch')
+    # Battery compensation dispatch by PMIC model. Model 50 lacks slot +88.
+    require([struct.unpack_from('<II', tables, base + 84)
+             for base in (0x8718, 0x878c, 0x8800)] ==
+            [(0x600fb130, 0), (0x600fbc20, 0x600fbd10), (0x600fbc20, 0x600fbd10)],
+            'QBG compensation methods')
     # Both transport tables have the state-4 callback at +24. Events 1, 3
     # and 8 select distinct client-side ownership transitions.
     require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
@@ -375,6 +389,28 @@ def remote_current(image):
              0x601878b0, 0x601878d0, 0x60187760, 0x601877cc), 'GLINK client events')
     # QDI service entry, receive list, close callback and final object cleanup.
     for start, end, expected in (
+            # Peer close ACK, RX return and thread service.
+            (0x1b738, 0x1b79c, '4fb880de1276d4b125684b79bf7771ac0688e14d1d092bca724c03e4d23038ed'),
+            (0x19c8, 0x19e0, 'a08d51491bf0c17812164b25ca8b58b47cdfc19c4b1ba84beb949f970d9fea95'),
+            (0x8fa3c, 0x8fa68, 'e5360074b73df91e6c8c7c2721b9b2cd54d5f12cec4e651e1c20505849400c78'),
+            (0x96358, 0x96368, 'e74e703f9f842cc362e97f9d5e3ebffe5e2b9b87cf8eb9242788ccc41896f1d8'),
+            (0x95cc8, 0x95ce0, '03415b855021889ea478e1bb17da43c39e8db97a04b9f3a6fef20d779148312e'),
+            (0x249dc, 0x24a3c, 'a36b01e1b3138031b7c533e799e4e8075311ab06bac6df88bf45c0ac42cb8194'),
+            (0x934c8, 0x935a0, '879bd13be7045e86ed62251f697d23e7f461e6091164890b55057c4b6963bf41'),
+            (0x20e08, 0x20f94, 'b33d5db3c615dad8499cf6c0f9702ada2cb3b4f19e9d85d69d7bc4b7bfeae7ba'),
+            (0x1084, 0x1098, '94b7171814703c15835f0d70f9505a59c65d3bccba47f692cb5c49c96886e970'),
+            (0x76180, 0x761b4, '16a106880fac07bbd652c44149bfa31dc12412d17a7031beb446f89f13828c67'),
+            (0x2d6fc, 0x2d738, '63dac521b7e47a08a036e8c0d340e0ba70a0a7bfcf7fca0e64f09ee7a1cafd11'),
+            (0x2d794, 0x2d7a0, 'f9f318d8cea09a881f0c71ed331a7c97dd5829dd71b76305b80a976dc9424c23'),
+            (0x2b210, 0x2b2c0, 'cea3d6319487dc8f1d96ed0c043d98a948a6ada4cf2bf4ab7426933d032abfb8'),
+            (0x1f3d4, 0x1f3dc, 'e3174fa12b22cbccf50aac89eb807db06f1ec6a5b8f35cc4b29cbf2ebb366624'),
+            # Transport +20 implementations and send path.
+            (0x9567c, 0x9568c, '202c6ce24f16415c426ecbd7df112ca96101b1a9460bd668c44758824a80946e'),
+            (0x96338, 0x96348, '6d386f7e7c44aa2827ced08166af5b2a90acb5b1b11513070d6eac3aa09d1fb0'),
+            (0x947d8, 0x949dc, 'c61bef44fb6e8d040458fd3ba460e62873fffa05f6e8d9182cb9ec591c714373'),
+            (0x95cb0, 0x95cbc, '7ae47aad9bd61d7de976222a6341fd2059c9dd17708b4f899070e8e70cb6b78b'),
+            (0x21e10, 0x21e18, '417e81db95d187d45a4d53532a8d399837b21a9543066bc105ab36838a60a489'),
+            (0x1d1dc, 0x1d27c, 'b8fd7f63a0698eaf320374f4f3cca3a32020b5973bfa04c03ba6cbce0f1cc6de'),
             # Close state and transport dispatch.
             (0x2ed94, 0x2eda4, '9993679fd72822ee3abf8bf31836f1777c1c21bdc372eb14504276f374d8c21a'),
             (0x8e384, 0x8e390, 'e9dbd28a08c5c81e245f48644499b927e9833cfe004463f1e1befde3335e69c7'),
@@ -1135,6 +1171,47 @@ def remote_current(image):
         (0x177288, 0x1772a0, 'b24e88cd13d34d99794f35562f88524de02cb595199781ae57f3b4589564fbbc'),
         (0x17735c, 0x177370, '01a96c162e66bf9c2458a695a75f3d56e440e4285b99aee808e79467eb834a17'),
         (0x1775c0, 0x1775dc, '6714308aba59e730dca03649606aced82a90300da2805dac3937c6df57f72f02'),
+        # PMIC model selection and writes to 0x3062/0x3063.
+        (0xfb130, 0xfb220, '11ad29471de4fcead011f0a2ac65057ef7c511511580591fa351e7d0a9029278'),
+        (0xfbc20, 0xfbe00, 'cfe3b49f7a96d6285839e528ffed3fa09cbdb30851ff6179dd2e3aead50ecef8'),
+        # QBG scale feeds two battery pack compensation setters.
+        (0x9cf24, 0x9cf54, '428915023fd1ddfd6e124825bc31da03ea9c8cb38174494549b3abfeafbb1bbb'),
+        (0x9d08c, 0x9d0cc, 'def9103ae1a64d21fd0efbe7c2ed3d62c918618ab9150cff89ec8e79ffce7dd5'),
+        (0x9d200, 0x9d240, '1cf1e64b1252c185576abc2b4a514ccf1ec0deeb6862a624a0535768f1e0e680'),
+        (0xd290c, 0xd2944, '9c7a377e9f7925e02780eaf3a055b548d2ae75ce6133ec8f85acb01ad6dd8482'),
+        (0xd2a5c, 0xd2a94, '7085d34ed9692fdffe83abe78e4f6a8cd7b0183f0f209bfdc63e12eba6db3c9f'),
+        (0x28f80b, 0x28f886, '14806370a914d0ba3770ce817edb220f374c6474e5d8c0a8ebef68ba11691e63'),
+        # Submit the USB response through GLINK operation 260.
+        (0xbdc00, 0xbdc1c, 'b51809a84934105c43140f1286865cf67aacd876984d028d3edf83f8636b8fd8'),
+        (0x7e0c, 0x7e50, '622a932356c3d9949cfb1afd4eba8c13226718b76c9004994339252680ba97ae'),
+        # Thread handle, create and separate wait path.
+        (0xf430, 0xf450, '38f59bf01787061a03746c538b0a036c82f23505669fb88530776f512c158156'),
+        (0xf13c, 0xf16c, '27d417ba73e92c764d1639735d21fffcf11f8ffd617de4cf479b6c4e82ccd67c'),
+        (0xedd0, 0xedf8, '8b6a1241ab41cb235e9c7969862622c07879bc54e0953225ce81347b34cb19d4'),
+        (0x8df8, 0x8e10, 'da9b519f6d919a251bb8a82ecaffc565e4ac661e174553b7651fc8edfad31525'),
+        (0x8d98, 0x8db8, '38db3d5797721d90f19015edbd310c24ab9c72872f2aaab3cf14d4225f684f9b'),
+        # RX reuse, USB reply fields, TCPCI thread lifecycle and VCONN recovery.
+        (0x7be4, 0x7d18, '93875c181c9758713178dd4971362f6185768f7e2c4f902032a652d09a6a6470'),
+        (0x1fac, 0x1fc4, 'f549b714892e70a0768d4a471873859c11e1be6890867846d841fef6c8b4e2b5'),
+        (0x6664, 0x6684, 'e81260ca2a34a7a661d778c66e0b4f1564093dd49594eaf55e12aa4da61e446b'),
+        (0xbae30, 0xbae60, '05ab63a5f4ebbe39479973b630cf6f380035c9911295006858925df10d9a5eb6'),
+        (0xbd5d0, 0xbd610, 'c0442ed637456e183e2d4ca0678bb1c10e5735e6f5667ae87c353d64f3c69453'),
+        (0xbf410, 0xbf538, '448d857b6cf09f56d9310ca3cb7bde738e10b36be3db6acc5a185d5b0efa82f5'),
+        (0xbc184, 0xbc290, '8233374e5ff75b8285f77fab1ff6b20fac5a8bc09a4ca88b89b9705cd744b6e2'),
+        (0xbc2ac, 0xbc3a0, 'a3ae723b15b4ea41343f1a692305005ec100ff9a101891de2d3cf765692518e8'),
+        (0x1764b0, 0x1764f0, 'fd22efa3e8d614bc8c4fcb76d67d949fe6f4ab3073ef36e9585fb65aa5e00b11'),
+        (0x176660, 0x176680, '853e7d8cd53b835feb7b750ea532d351679b1ed31375f0c4c64d6f7a6278e69c'),
+        (0x176730, 0x17676c, '0e108c10e6a322053108b94b1c2800c08d84db4d46ef178ef849c0ee2a252dfb'),
+        (0x176bc0, 0x176bd0, '841005de8adf459eff2d709f02a6971931a6f8fdcc22c5e40e13ec78b9b8d150'),
+        (0x177540, 0x1775ec, '524662451197223dc5112f760e62e0ab42e0342ff549af4849346fd1851a45e5'),
+        (0xaad14, 0xaad30, 'c21b8738503ec4f59f17f4958fbc4c883c53f5f79ade57675dbc3eb9bb3f3f50'),
+        (0xaadf0, 0xaae04, 'e266a0e7549915fb335c53092c38baefc07b96912c06479d12e3b4d50283f504'),
+        (0x8510, 0x8528, 'a3dc67064ddd63db61e5a30ccaef96fcd21e9d55825d3a3cf0899ed5708c20ec'),
+        (0x8c70, 0x8ce0, 'dcd6bab560b8bd04ffda8264d059ca68b66d2eceb10a139d424afcb20c15bb05'),
+        (0x15eea8, 0x15ef38, '65401f8743b1bb6fa676b33f1010e508576d954a20ee762b771992e36e8747f0'),
+        (0x15efd4, 0x15eff8, '0315aa6bb4c4fd470e26858ea6abfda4c5ffa076a1a7773822345636402a0312'),
+        (0x164698, 0x1646d0, 'aff08c508307f5fda0e1c8b869b372cd4dde4a739d75517d96b369a1a4bcf98c'),
+        (0x164750, 0x16476c, '60ce1b58fc9be9be981cee0994716dd42e2a5a3d6e6bca00c5e1d04258526b29'),
         # Client RX lists, abort and disconnect events, TCPCI exit.
         (0xbd490, 0xbd51c, 'd084729769b43cabb45a9b6dc82082f912253d092353d69cf8f4a5b7476a6048'),
         (0xbd6b0, 0xbd6c4, 'db4d80a067e0a7496c797cf325585afafb2de767c2e92987814bbfab6aa73231'),
