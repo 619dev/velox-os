@@ -1391,6 +1391,146 @@ class RegistrationTests(unittest.TestCase):
                         self.assertEqual((row['words'], row['local_result']), (None, 0))
                     self.assertFalse(row['delivery_verified'] or row['release_allowed'])
 
+    def test_mms_final_put_is_separate_from_borrowed_reader(self):
+        replay = self.hal().replay_mms_unregister
+        steps = ('get_by_name', 'get_by_name', 'item', 'unsubscribe', 'unregister', 'drain')
+        row = replay(steps + ('put_device',))
+        self.assertEqual(row['external'], 1)
+        self.assertFalse(row['known_holds_gone'])
+        row = replay(steps + ('put_device', 'put_device'))
+        self.assertTrue(row['nonzero_after_decrement'] and row['borrow_exposed'])
+        self.assertFalse(row['host_quiescent'] or row['release_allowed'])
+        self.assertTrue(replay(('get_by_name', 'put_device', 'unsubscribe', 'unregister', 'drain'))['host_quiescent'])
+        with self.assertRaises(ValueError):
+            replay(('put_device',))
+
+    def test_local_startup_stores_preserve_flag_and_scan(self):
+        replay = self.hal().replay_startup_words
+        args = dict(mode4=0xaabbccdd, mode1=0x01020304)
+        old = bytes(range(28))
+        row = replay(old, cold=False, **args)
+        self.assertEqual(row['image'][:8], (254).to_bytes(8, 'little'))
+        self.assertEqual(row['image'][8:12], old[8:12])
+        self.assertEqual(row['image'][12:16], bytes(4))
+        self.assertEqual(row['flag'], 0x13121110)
+        self.assertEqual(row['image'][20:], bytes.fromhex('04030201ddccbbaa'))
+        self.assertFalse(row['scan_cleared'] or row['flag_writer_verified'] or row['release_allowed'])
+        self.assertEqual(replay(old, cold=True, **args)['flag'], 0)
+
+    def test_reaper_only_registered_thread_receives_pid(self):
+        replay = self.hal().replay_reaper
+        for current, priority in ((9, False), (8, True)):
+            row = replay((12, 91), registered=8, current=current, priority_pending=priority)
+            self.assertIsNone(row['exit_pid'])
+            self.assertEqual(row['remaining'], (12, 91))
+        row = replay((12, 91), registered=8, current=8)
+        self.assertEqual((row['exit_pid'], row['trap28_op'], row['remaining']), (12, 14, (91,)))
+        self.assertFalse(row['endpoint_verified'] or row['callback_drain_verified'] or row['release_allowed'])
+
+    def test_quiet_clients_are_independent(self):
+        replay = self.hal().replay_wls_teardown
+        other = ('reset_quiet_mode', 'clear_audio_mode')
+        self.assertTrue(replay(other)['boot_vote'])
+        drained = replay(other + ('stop', 'drain_init', 'drain_quiet'))
+        self.assertTrue(drained['boot_vote'] and drained['host_quiescent'])
+        self.assertFalse(replay(other + ('quiet_callback',))['boot_vote'])
+
+    def test_close_route_does_not_acknowledge_operation_two(self):
+        replay = self.hal().replay_context_close
+        for site in (0x75b38, 0x78678, 0x7c518, 0x800a0):
+            checked = site in (0x75b38, 0x78678)
+            row = replay(6, limit=5, site=site, operation2=-1)
+            self.assertEqual(row['cleanup4'], checked)
+            self.assertEqual(row['close_route'], 'trap2')
+            self.assertFalse(row['remote_release_verified'] or row['publication_candidate'] or row['release_allowed'])
+            row = replay(6, limit=6, site=site, operation2=0)
+            self.assertEqual(row['publication_candidate'], checked)
+            self.assertEqual(row['close_route'], 'table_lookup')
+            self.assertEqual((row['close_method'], row['default_method']), (3, 81))
+
+    def test_usb_parser_and_explicit_resync(self):
+        replay = self.hal().replay_usb_stream
+        def packet(epoch, value):
+            return ('packet', epoch, b'ACTION=bind\0SEQNUM=' + value + b'\0')
+        row = replay((('snapshot', 0, 9), packet(0, b'11'), packet(0, b'11'), 'rebuild',
+                      packet(1, b'15'), ('snapshot', 1, 16), packet(0, b'99'), packet(1, b'20'),
+                      ('packet', 1, bytes(8192)), packet(2, b'21'), ('snapshot', 2, 23), packet(2, b'24')))
+        self.assertEqual(row['accepted'], ((0, 11), (1, 20), (2, 24)))
+        self.assertEqual(row['discarded'], 5)
+        self.assertFalse(row['needs_snapshot'] or row['generation_verified'] or row['release_allowed'])
+        bad = (b'', b'-1', b'+1', b'4x', b'4\0SEQNUM=5', b'9223372036854775808')
+        self.assertEqual(replay((('snapshot', 0, 0),) + tuple(packet(0, x) for x in bad))['discarded'], len(bad))
+        with self.assertRaises(ValueError):
+            replay(('overflow', ('snapshot', 0, 123)))
+
+    def test_mms_grace_period_does_not_end_item_or_override_borrows(self):
+        replay = self.hal().replay_mms_unregister
+        prefix = ('override', 'item', 'unsubscribe', 'unregister', 'drain')
+        for remaining, tail in enumerate((('put_item', 'put_override'), ('put_override',), ())):
+            row = replay(prefix + tail)
+            self.assertEqual(row['readers'], remaining)
+            self.assertEqual(row['host_quiescent'], remaining == 0)
+            self.assertFalse(row['release_allowed'] or row['lifetime_verified'])
+        warned = replay(('unregister', 'unsubscribe', 'drain'))
+        self.assertTrue(warned['nonzero_after_decrement'])
+        self.assertFalse(warned['host_quiescent'])
+        with self.assertRaises(ValueError):
+            replay(('unregister', 'item'))
+
+    def test_spmi_only_full_cold_entry_clears_partial_scan(self):
+        replay = self.hal().replay_startup_scans
+        failed = ('enter', 'fail')
+        self.assertTrue(replay(failed + ('enter',))['residual_possible'])
+        cold = replay(failed + ('cold_start', 'enter', 'ready'))
+        self.assertEqual((cold['cold_resets'], cold['scans']), (1, 2))
+        self.assertFalse(cold['residual_possible'] or cold['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(('enter', 'cold_start'))
+
+    def test_retirement_notice_preserves_fifo_and_does_not_prove_drain(self):
+        replay = self.hal().replay_retirement_notice
+        for priority, waiter in ((True, True), (False, False), (False, True)):
+            row = replay((7, 135), priority_pending=priority, waiter=waiter)
+            pop = waiter and not priority
+            self.assertEqual(row['notice'], (4, 7) if pop else None)
+            self.assertEqual(row['remaining'], (135,) if pop else (7, 135))
+            self.assertFalse(row['callback_drain_verified'] or row['release_allowed'])
+        self.assertIsNone(replay((), priority_pending=False, waiter=True)['notice'])
+
+    def test_shutdown_trx_does_not_cancel_probe_timers(self):
+        replay = self.hal().replay_wls_teardown
+        row = replay(('stop', 'shutdown_trx', 'destroy_private', 'drain_init'))
+        self.assertTrue(row['vote_exposed'])
+        self.assertFalse(row['host_quiescent'] or row['cancellation_verified'])
+
+    def test_context_close_handle_survives_saved_word_replacement(self):
+        replay = self.hal().replay_context_replacement
+        args = dict(limit=-1, replacement=8, limits=(7, 8))
+        row = replay(method80=21, trap_status=0, **args)
+        self.assertEqual((row['method80_route'], row['close_handle'], row['stored_word']), ('trap2', 21, 8))
+        self.assertEqual(row['candidate_routes'], ((44, 'trap2'), (83, 'table_lookup')))
+        self.assertFalse(row['replacement_verified'] or row['release_allowed'])
+        self.assertIsNone(replay(method80=-1, trap_status=0, **args)['stored_word'])
+        failed = replay(method80=0, trap_status=1, **args)
+        self.assertEqual(failed['close_handle'], 0)
+        self.assertFalse(failed['candidate_routes'])
+        with self.assertRaises(ValueError):
+            replay(method80=True, trap_status=0, **args)
+
+    def test_global_sequence_is_not_a_device_generation(self):
+        replay = self.hal().replay_usb_rebuild
+        steps = ('queue', 'notify', 'receive', 'access', 'apply')
+        args = dict(packet_size=64, capacity=64)
+        for old, new in ((8, 8), (9, 8), (2**64 - 1, 0)):
+            self.assertFalse(replay(steps, bind_seq=old, message_seq=new, **args)['host_candidate'])
+        self.assertTrue(replay(steps, bind_seq=7, message_seq=19, **args)['host_candidate'])
+        for gap in (('remove', 'rebind'), ('close', 'defer_rcu'), ('close', 'defer_rcu', 'rcu_callback')):
+            row = replay(steps[:3] + gap + steps[3:], bind_seq=7, message_seq=19, **args)
+            self.assertTrue(row['newer'])
+            self.assertFalse(row['host_candidate'] or row['generation_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            replay(steps, bind_seq=-1, message_seq=0, **args)
+
     def test_register_lease_checks_both_lifetimes(self):
         def read(*events, selected=458):
             return self.hal().replay_register_lease(bytes(512), removed_id=458, published_id=selected,
@@ -2042,7 +2182,8 @@ class RegistrationTests(unittest.TestCase):
 
     def test_input_feedback_markers_force_review(self):
         from input_markers import check_input_markers
-        for marker in (b'usbin_overcurrent_latched', b'vbus_efuse_readback', b'usb_in_trip_status',
+        check_input_markers(b'ibus\0shuntmicroohms', 'separate identifiers')
+        for marker in (b'ibusshuntmicroohms', b'usb-in-ocp_readback', b'ibus-shunt-microohms', b'usbin_overcurrent_latched', b'vbus_efuse_readback', b'usb_in_trip_status',
                        b'ibus_shunt_resistance_uohm', b'vbus_sense_resistor_uohm', b'usb_input_gain_ppm',
                        b'usbin_ocp_feedback', b'ibus_trip_readback', b'usb_input_efuse_status',
                        b'usb_in_ocp_latched', b'usbin_rsense_microohms', b'vbus_trip_gpio_status',

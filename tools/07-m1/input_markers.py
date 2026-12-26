@@ -46,6 +46,14 @@ MARKERS = (b'pps_rmos_mohm', b'usbin_current_fault', b'usb_input_ocp', b'vbus_ef
            b'vbus_shunt_uohms', b'ibus_sense_calibration', b'usb_in_rsense_microohm')
 
 
+# Collapse separators inside identifiers only. NUL and whitespace still
+# separate distinct strings, including raw and inflated DLKM views.
+_COMPACT = tuple((marker, marker.translate(None, b'-_')) for marker in MARKERS + OCP_BINDINGS)
+
+
 def check_input_markers(lower, source, *, monitor_block=False):
-    for marker in MARKERS + (() if monitor_block else OCP_BINDINGS):
-        require(marker not in lower, f'review {source} input binding {marker.decode()}')
+    compact = lower.translate(None, b'-_')
+    for marker, alias in _COMPACT:
+        if monitor_block and marker in OCP_BINDINGS:
+            continue
+        require(alias not in compact, f'review {source} input binding {marker.decode()}')

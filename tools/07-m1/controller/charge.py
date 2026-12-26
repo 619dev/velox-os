@@ -433,6 +433,69 @@ def check_gauge_dispatch(driver, code):
     constants = rodata(driver)
     require(constants.startswith(b'oplus,chg_wls\0', 0x5ac8) and not any(constants[0x5b50:0x5c18]),
             'wireless match list')
+    check_sequence(function_body(code, '__oplus_mms_register'),
+                   'ADD_ABS_LO12_NC .text+0x148fec ', 'str x10, [x22, #1296]',
+                   'str x22, [x22, #640]')
+    check_sequence(function_body(code, 'oplus_mms_dev_release'),
+                   'sub x0, x0, #0x1e8 ', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_mms_get_by_name'),
+                   'CALL26 class_find_device', 'cbz x0, 147a1c ', 'ldr x0, [x0, #152]',
+                   '147a28:', 'add x8, x0, #0x580 ', 'ldxr w9, [x8]',
+                   'add w9, w9, #0x1 ', 'stxr w10, w9, [x8]')
+    check_sequence(function_body(code, 'oplus_mms_put'),
+                   'add x0, x0, #0x1e8 ', 'CALL26 put_device', '148428:',
+                   'add x8, x0, #0x580 ', 'ldxr w10, [x8]', 'sub w10, w10, w9',
+                   'stxr w11, w10, [x8]', 'b 148414 ')
+    require(len(re.findall(r'R_AARCH64_CALL26\s+oplus_mms_get_by_name$', code, re.M)) == 263
+            and not re.search(r'R_AARCH64_(?:CALL|JUMP)26\s+oplus_mms_put$', code, re.M),
+            'review MMS lookup and put callers')
+    strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    for offset, voter in (('41a53', 'BOOT_QUIET'), ('2a564', 'QUIET_MODE'), ('ddd17', 'AUDIO_MODE')):
+        require(re.search(r'\[\s*' + offset + r'\]\s+WLS_' + voter + r'_VOTER\s*$', strings, re.M),
+                'review wireless voter ' + voter)
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '7b3fc:', 'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, #0x1 ', 'CALL26 vote')
+    check_sequence(function_body(code, 'oplus_chg_wls_boot_quiet_clear_work'),
+                   'ADD_ABS_LO12_NC .rodata.str1.1+0x41a53 ', 'mov w2, wzr', 'CALL26 vote')
+    check_sequence(function_body(code, 'oplus_chg_wls_reset_variables'),
+                   '8cea8:', 'ldr x0, [x19, #6384]', 'ADD_ABS_LO12_NC .rodata.str1.1+0x2a564 ',
+                   'mov w2, wzr', 'CALL26 vote')
+    sleep = function_body(code, 'oplus_chg_wls_proc_user_sleep_mode_write')
+    for site, voter, enabled in (('8d684', 'ddd17', False), ('8d858', 'ddd17', True),
+                                 ('8d970', '2a564', True), ('8d9c0', '2a564', False)):
+        check_sequence(sleep, site + ':', 'ldr x0, [x20, #6384]',
+                       'ADD_ABS_LO12_NC .rodata.str1.1+0x' + voter + ' ',
+                       'mov w2, #0x1 ' if enabled else 'mov w2, wzr', 'CALL26 vote')
+    # The subscription grace period protects a different object than the
+    # override payload. Item serialization alone does not retain either.
+    check_sequence(function_body(code, 'devm_oplus_mms_register'),
+                   'ADD_ABS_LO12_NC .text+0x1489fc ', 'CALL26 __devres_alloc_node',
+                   'str x20, [x21]', 'CALL26 devres_add')
+    check_sequence(function_body(code, 'devm_oplus_mms_release'),
+                   'ldr x0, [x1]', 'CALL26 oplus_mms_unregister')
+    check_sequence(function_body(code, 'oplus_mms_unsubscribe'),
+                   'add x8, x20, #0x580 ', 'CALL26 synchronize_rcu', 'CALL26 kfree',
+                   '147f60:', 'ldxr w10, [x8]', 'stxr w11, w10, [x8]', 'b 147f0c ')
+    unregister = function_body(code, 'oplus_mms_unregister')
+    check_sequence(unregister, 'add x8, x19, #0x580 ', 'cbnz w8, 148bf4 ',
+                   'add x0, x19, #0x98 ', 'strb w8, [x19, #1406]', 'CALL26 cancel_delayed_work_sync',
+                   'add x0, x19, #0x120 ', 'CALL26 cancel_delayed_work_sync',
+                   'add x0, x19, #0x1a8 ', 'CALL26 cancel_work_sync', 'CALL26 sysfs_remove_link',
+                   'CALL26 device_remove_file', 'CALL26 device_unregister',
+                   'cbz w8, 148af4 ', '148bf4:', 'brk #0x800 ', 'b 148af4 ')
+    require(unregister.count('CALL26 device_remove_file') == 8, 'review MMS attribute teardown')
+    for name in ('ic_debug_gauge_get_reg_info', 'oplus_mms_gauge_get_reg_info', 'oplus_mms_item_update'):
+        require(not re.search(r'CALL26 (?:__rcu_read_lock|get_device|kref_get|refcount_inc)',
+                              function_body(code, name)), 'review gauge reader retention')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_shutdown'),
+                   'ldr w8, [x0, #6484]', 'cmp w8, #0x7 ', 'b.ne 7b71c ',
+                   'mov w1, wzr', 'bl 8c064 <oplus_chg_wls_set_trx_enable>')
+    trx = function_body(code, 'oplus_chg_wls_set_trx_enable')
+    check_sequence(trx, 'mov x20, x0 ', 'tbz w1, #0, 8c0cc ', 'ldr w8, [x20, #6484]',
+                   '8c144:', 'add x0, x20, #0x188 ', 'CALL26 cancel_delayed_work_sync',
+                   '8c334:', 'add x0, x20, #0x210 ', 'CALL26 cancel_delayed_work_sync',
+                   '8c480:', 'add x0, x20, #0x188 ', 'CALL26 cancel_delayed_work_sync')
+    require(trx.count('CALL26 cancel_delayed_work_sync') == 3, 'review wireless shutdown targets')
     # The selector is read separately for removal and publication. There is
     # no implication that the RCU read section covers the later payload copy.
     check_sequence(function_body(code, 'func_id_store'), 'CALL26 kstrtoint',

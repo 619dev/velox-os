@@ -665,6 +665,40 @@ def remote_current(image):
             (17, 0xa7cbc, 0xa7cd0, '280fca3e5d06d6270fc885f6aed5d79efaea574ab3b3be4fc84b21f4d522952e'),
             (3, 0x5d5c, 0x5d70, '683f703e738602fb11a4e8aa00e6b885344845a6ba1958d31b1aab2438ad542f'),
             (17, 0xdc8c4, 0xdc978, '5b4161c8515134c5d9b5c4a6e57050b4e8cf0615e4bb315de8a4010510c9ad92'),
+            # Startup flag neighbours, reaper delivery and checked versus unchecked dispatch.
+            (17, 0xe920, 0xe92c, 'a01f6924b5db47ab5ae915814851ec1bcef5135a3b56538dc8816c3f7892faaf'),
+            (17, 0xfa48, 0xfa80, '37e410ef0a4f2bdc695439dfc7e8e852a025395a7e41eeee5680dd64956b4242'),
+            (17, 0x10248, 0x10250, '071dcc58ee9d505ba575fa963ca9789dd8abb3a1c7bc0c926622ce498d879983'),
+            (17, 0xc0650, 0xc0678, '9466edea363383e3edda33127156cf4091541c1d0d26c0140f20ae21da335853'),
+            (17, 0xc178c, 0xc17a4, '052f4e0b524183fb9ca3fbc3eae7e5d1c3872bb88966ca787ee16c3ab4bf9023'),
+            (3, 0x44b4, 0x44c8, '7ad3950763e9b9b92153d5f5335a73be3455a9dda72a869f6a068acf67604148'),
+            (3, 0x44d8, 0x453c, 'ad16acb1ae1ce12986e0c64932157dc362ec7406eaaa3200e49aa5f572942e92'),
+            (3, 0x46ec, 0x4714, '54a14712b558e79b47161d91a218549390385d0f0bbc29fe944917c4e4ac60b5'),
+            (9, 0x1f3d4, 0x1f414, '88a0314bba3e9ae34ec82d10dede13dd291a66bc5e556db01ae9f04432927ba8'),
+            (9, 0x282f0, 0x283b4, '4d4e695eb9ef700b8d83ad1b996658296651f890dea785e313c7578559ef3bf8'),
+            (9, 0x28444, 0x28490, '0a757e5bbd7dc78a923d99f68403db4b207b5901f96a879659ab9cd64915e3c9'),
+            (9, 0x7f4cc, 0x7f4f4, '3648c91a8c2fcd81736b11b3ea8bd828e6d52d1f870d4b66b700c2fd7f137c35'),
+            (9, 0x88cbc, 0x88d00, '9af460775041e49134fd623e74b7329e46f2a8df6023f8121bef187e4b851449'),
+            (9, 0x88ea4, 0x88eb4, '833d86d42b76bb6b0b141fdf11460d3f2c564572ff12859837655cb7fb1f0a92'),
+            (9, 0x88f40, 0x88f74, '50769992ae90f482dc8ea9c125f4b75822217b025a121c53d9278a53fcba76e7'),
+            (9, 0x75b38, 0x75b5c, 'db6a384b5a92b607d06d4f1c51d9887ffb41ca62d14b74ca040dbfe3f6f00229'),
+            (9, 0x78678, 0x786a0, 'f42e42c3e2c2412933c6c4fdf14d97e7daf617c3e36c0e35f9fc62c6f8e4ab9e'),
+            (9, 0x80090, 0x800d8, 'e21344049f864036e1ec9676e89ca8f60c09a1c19d68b2df77fa54c2391941db'),
+            (15, 0x5f28, 0x5f68, '5e52fc2b44711aa2894dfa3905ed69ad63e2a982efdcb9161dec1d305c407746'),
+            # Startup gates, retirement consumers and method 80 replacement.
+            (17, 0xf450, 0xf4a0, '66513a6d69bccfc4555f5a82deffcab1c537a7581c61300a0dab3879c2654199'),
+            (17, 0xf53c, 0xf570, 'b9a1734fe81ce4a12949c5dd277e44e105e04e88d23818d59921e8c04b4e2392'),
+            (3, 0x5830, 0x5860, '237f86fa8cd55b4bb6c0facda0c0ae738d8ef6d8cbf3f3cb8f3b2fd9d6ef634c'),
+            (3, 0x2f60, 0x306c, '79266d6fc5fb5bdc4b8fbc2254ed961b36cd192a9d56ce32b0333d3d8fe4487f'),
+            (3, 0x4714, 0x4740, 'a978ab01de6f35a2b52ca1fa6a27fff1a770bc18fb8a49bfae66929cc9143f3b'),
+            (3, 0x47dc, 0x4868, '7dce2660315b5f2edb90d41d393fa5421e489239084902312482c3897f5e4634'),
+            (3, 0x49dc, 0x4a00, '470350dffd1feb3fdbba74adc464566cb2b1f2c42760fb9930221136dacbe90e'),
+            (9, 0x75630, 0x75684, 'aeeddb0c7fc9be51e8da54fe47256acd9d665f5d4c321d8134c05ecc14631229'),
+            (9, 0x78218, 0x7824c, '1e5663651c064a0101f90470aa8790c0a6a4248df2446dbe0ed841bd01b6d718'),
+            (9, 0x78654, 0x786a0, '36adb328b3972472ce95facd942b2429f43b0911eacfcff53b8f61474f1abbe3'),
+            (9, 0x7febc, 0x800d0, '44a8cd6e3c576565cbf51ed8754c9a4c3313b3b729c65ce547e1593144d301fc'),
+            (15, 0x59d8, 0x59e4, 'c126616d82568b80e554d27812d08ec968154adb710f5d2d0ca82de17220bbd5'),
+            (15, 0x5a24, 0x5aa8, '84d7c674ac3d09d9f667353bed935ca5ebe4701fac9823f90093f51ca5cbc982'),
             # Context initialization and trap 103 record publication.
             (3, 0x2d80, 0x2dd0, 'a86844e2594cc31a88865727c2d61f0dd4f74a5ef7aa55d62650d554bc14afd2'),
             (3, 0x2aac, 0x2b3c, 'b9c5ee88aa7e83022bcf78296557941ba9aaf909318f188b1bc6af5eddcc5414'),
@@ -877,6 +911,10 @@ def remote_current(image):
     # Profile pointers can change independently of a thread's copied selector.
     require([struct.unpack_from('<I', retained[5], p + 28)[0] for p in range(0x9f18, 0xa0d8, 64)]
             == [0x7f, 0x7e, 0, 0, 0x60, 0, 0], 'thread profile masks')
+    require(struct.unpack_from('<I', retained[1], 0x4d54 + 4*4)[0] == 0xfe523000 + 0x44b4
+            and struct.unpack_from('<I', retained[1], 0x4d54 + 10*4)[0] == 0xfe523000 + 0x44d8
+            and retained[9].startswith(b'Reaper got exit on PID 0x%x\n\0', 0x22d3bb),
+            'reaper registration and receive operations')
     require(struct.unpack_from('<I', retained[1], 0x4d54 + 4)[0] == 0xfe523000 + 0x447c,
             'thread context operation 2')
     require([(retained[5][p+60], retained[5][p+61]) for p in range(0x9f18, 0xa0d8, 64)]

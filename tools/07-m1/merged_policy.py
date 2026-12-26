@@ -693,9 +693,19 @@ def inline_tables(data):
     require(all(data.startswith(prefix, offset) for offset, prefix in
                 [(0x1f08c, b'ACTION=\0'), (0x20a6f, b'DEVPATH=\0'), (0x276a3, b'SUBSYSTEM=\0')]),
             'init device event prefixes')
+    require(data.startswith(b'SEQNUM=\0', 0x1c36a) and
+            data.startswith(b'Uevent overflowed buffer, discarding\0', 0x16cbc),
+            'uevent sequence and overflow strings')
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Sequence sentinel, signed conversion, discard and retry at two receiver sites.
+        (0x13340c, 0x1334a0, '0772de528d026259650179d6e7401760835b6552fa31d5c0fe5b7841c64077f7'),
+        (0x1336c8, 0x1336e0, '5515b01eb30d1e993a2a78a7b186842250870a6e1c1a0ef7961130d9a1b48c0f'),
+        (0x1337d8, 0x1337ec, 'b3edd569c106d350e35ef6a1261cbef2f591a02948084773ed29bccbe6c50d84'),
+        (0x13387c, 0x13389c, '6f7675d1806d11bc2ac9b24c512eee7f3b97fd6e6d8b75fd2cb78407f943ba2c'),
+        (0x133990, 0x1339c8, '5750cafe316d76cfcfbe8573c2078151540a33127b82677580550064b1befeab'),
+        (0x133cf4, 0x133d30, '41ed3b11a6276fc035359bf56cbd75abd9603b712fb51f9fa5628d90cfd025e8'),
         # One constructor caller supplies 16 MiB.
         (0xd940c, 0xd9424, 'c1cf59f7958215a5ecf6d011f2e83eaa08eb77da3bcb617c6883ae15e35dfa25'),
         # Enable credentials and check returned descriptor.

@@ -190,6 +190,14 @@ def stage_kernel(kernel, dest):
                      'skb_queue_purge': (0x16001a8, 0xcef6a8),
                      'skb_free_datagram': (0x160010c, 0xcf6468),
                      'sysfs_create_groups': (0x161b910, 0x44f3c0),
+                     'add_uevent_var': (0x160af84, 0xf961e0),
+                     'mutex_lock': (0x15fbf90, 0xfd4324),
+                     'mutex_unlock': (0x15fbfc0, 0xfd4430),
+                     'get_device': (0x1611008, 0x8a5690),
+                     'class_find_device': (0x160c070, 0x8b03d8),
+                     'device_unregister': (0x160df9c, 0x8a86ac),
+                     'klist_iter_exit': (0x161378c, 0xf939ac),
+                     'kobject_put': (0x15faeb0, 0xf94770),
                      'sk_free': (0x15ffe9c, 0xce49c0),
                      'skb_queue_tail': (0x16001b4, 0xcef820),
                      'skb_recv_datagram': (0x16001cc, 0xcf6394),
@@ -201,6 +209,7 @@ def stage_kernel(kernel, dest):
         value, label = struct.unpack_from('<ii', kernel, slot-4)
         require(slot-4+value == entry and 0 < slot+label < len(kernel)
                 and kernel.startswith(name.encode()+b'\0', slot+label), 'kernel export ' + name)
+    require(kernel.startswith(b'SEQNUM=%llu\0', 0x15a3997), 'uevent sequence format')
     mmio_hooks(kernel)
     # The relative entry references the early-list drain, without proving execution.
     slot = 0x1fdaf30
@@ -216,6 +225,15 @@ def stage_kernel(kernel, dest):
             'platform bus remove slot')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Matched class lookup, device put and final release slot.
+        (0x8b0460, 0x8b04d0, '70572b29878ee38de6dd24be785f266a8db0f695a0b851ab8803dc7769bb9cd1'),
+        (0x8a5690, 0x8a56bc, 'dd8c1de16ea96927e38bda37c82f6203bef08af44d860fd9de2f3e5f236ab9a7'),
+        (0x8a5764, 0x8a5784, '3efc7726b0d881eb921eab6b34f92d2bc302bbf343ca3826ff11c6b936c7d1e1'),
+        (0x8a86ac, 0x8a86dc, '217b4305012ac6f27a27a0a15759254584fbcfb6f6299ffd683cecb2bd48dca3'),
+        (0x8aa864, 0x8aa8c8, '2599c859c6aa15a86a2934c70ac1d66f4a074fa2d9d4b26ea2caa33fb99f3572'),
+        # Global sequence allocation precedes formatting and broadcast.
+        (0xf96180, 0xf961d8, 'b0a6ec1c390e79f430a8a2f48e9f941d515a3c1da8a261206241f419d6132f8c'),
+        (0xf961e0, 0xf96290, '1e296efa1a1f202f660f49421fe009f6bdac014f1bbb1bd7038a66dcc3c691c8'),
         # Netlink destructor installation, final reference and deferred dispatch.
         (0xd9f8bc, 0xd9f8cc, 'b0d24bc16df1cb3704afab092eb1a0adf0b7f39b1856f9ef9b823e44302d3d04'),
         (0xda4518, 0xda4528, '22c6375a541fad7490c0dff3f9420f1ba65c2d6ed918780c418d4d63243b976d'),

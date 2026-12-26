@@ -2770,27 +2770,140 @@ class WaffleHal:
         return dict(slot, candidate_handle=handle, candidate_routes=routes if handle is not None else (),
                     dispatch_verified=False)
 
+    @classmethod
+    def replay_context_replacement(cls, *, method80, limit, replacement, trap_status, limits):
+        """b9+7febc with an available context. Track the two words independently.
+
+        A successful host snapshot requires operation 2 to succeed, even if
+        the surrounding routine later returns zero. Assume stable profile 0.
+        """
+        if (any(type(x) is not int or not -(2**31) <= x < 2**31 for x in (method80, trap_status))
+                or type(replacement) is not int or not 0 <= replacement < 2**31):
+            raise ValueError('invalid replacement context')
+        route = cls._qdi_route(3, limit)
+        routes = cls.replay_method61_routes(replacement, limits)
+        created = method80 >= 0
+        accepted = created and trap_status == 0
+        return dict(method80_route=route, close_handle=method80 if created else None,
+                    stored_word=replacement if created else None,
+                    candidate_routes=routes if accepted else (), replacement_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_context_close(cls, handle, *, limit, site, operation2):
+        """Model one create/replace path and a later close request, independently.
+
+        At 7c518 and 800a0 the caller does not test the operation 2 result.
+        The method 3 -> 81 mapping is conditional on the default handler.
+        """
+        if (site not in (0x75b38, 0x78678, 0x7c518, 0x800a0) or type(site) is not int
+                or type(operation2) is not int or not -(2**31) <= operation2 < 2**31):
+            raise ValueError('invalid context call')
+        checked = site in (0x75b38, 0x78678)
+        return dict(close_route=cls._qdi_route(handle, limit), close_method=3, default_method=81,
+                    checked=checked, cleanup4=checked and operation2 != 0,
+                    publication_candidate=checked and operation2 == 0,
+                    remote_release_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_mms_unregister(events):
+        """One subscription and independent readers of an item and its override.
+
+        An RCU grace period on unsubscribe is not a lifetime guarantee for a
+        borrowed item pointer. Host retirement also requires work drainage.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid MMS trace')
+        subscription = True
+        external = 0
+        warned = stopped = drained = False
+        readers = set()
+        for event in events:
+            if event == 'get_by_name' and not stopped:
+                external += 1
+            elif event == 'put_device' and external:
+                external -= 1
+            elif event in ('override', 'item') and not stopped and event not in readers:
+                readers.add(event)
+            elif event in ('put_override', 'put_item') and event[4:] in readers:
+                readers.remove(event[4:])
+            elif event == 'unsubscribe' and subscription:
+                subscription = False
+            elif event == 'unregister' and not stopped:
+                stopped = True
+                warned = subscription or external > 0
+            elif event == 'drain' and stopped and not drained:
+                drained = True
+            else:
+                raise ValueError('invalid MMS teardown order')
+        # Model only the known holds. A borrowed item is not a device reference.
+        no_holds = drained and not subscription and not external
+        return dict(nonzero_after_decrement=warned, readers=len(readers), external=external,
+                    known_holds_gone=no_holds, borrow_exposed=no_holds and bool(readers),
+                    host_quiescent=no_holds and not readers and not warned,
+                    lifetime_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_retirement_notice(handles, *, priority_pending, waiter):
+        """b3+2f60. A queued priority record takes precedence over the +100 list."""
+        if (type(handles) is not tuple or any(type(x) is not int or not 0 <= x < 2**31 for x in handles)
+                or type(priority_pending) is not bool or type(waiter) is not bool):
+            raise ValueError('invalid retirement queue')
+        pop = waiter and not priority_pending and bool(handles)
+        return dict(notice=(4, handles[0]) if pop else None, remaining=handles[int(pop):],
+                    callback_drain_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_reaper(cls, pids, *, registered, current, priority_pending=False):
+        """Trap 103 operation 5. A PID notice is not an endpoint completion."""
+        if any(type(x) is not int or not 1 <= x < 2**32 for x in (registered, current)):
+            raise ValueError('invalid reaper thread')
+        row = cls.replay_retirement_notice(pids, priority_pending=priority_pending,
+                                           waiter=current == registered)
+        notice = row['notice']
+        return dict(row, exit_pid=notice[1] if notice else None, trap28_op=14 if notice else None,
+                    endpoint_verified=False)
+
+    @staticmethod
+    def replay_startup_words(previous, *, mode4, mode1, cold):
+        """Local 0x103c8 stores followed by two trap 26 results, relative to 0x60324688."""
+        if (type(previous) is not bytes or len(previous) != 28 or type(cold) is not bool
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (mode4, mode1))):
+            raise ValueError('invalid startup words')
+        image = bytearray(28) if cold else bytearray(previous)
+        image[:8] = (254).to_bytes(8, 'little')
+        image[12:16] = bytes(4)
+        image[20:24] = mode1.to_bytes(4, 'little')
+        image[24:28] = mode4.to_bytes(4, 'little')
+        return dict(image=bytes(image), flag=int.from_bytes(image[16:20], 'little'),
+                    scan_cleared=cold, flag_writer_verified=False, release_allowed=False)
+
     @staticmethod
     def replay_startup_scans(entries):
         """A second startup may observe ready or reuse partial storage. No assumed retry loop."""
         if type(entries) is not tuple:
             raise ValueError('invalid startup trace')
         ready = busy = stale = False
-        scans = blocked = 0
+        scans = blocked = resets = 0
+        attempted = False
         for event in entries:
-            if event == 'enter':
+            if event == 'cold_start' and not busy:
+                ready = attempted = stale = False
+                resets += 1
+            elif event == 'enter':
                 if busy or ready:
                     blocked += 1
                 else:
                     busy = True
                     scans += 1
-                    stale |= scans > 1
+                    stale |= attempted
+                    attempted = True
             elif event in ('fail', 'ready') and busy:
                 ready = event == 'ready'
                 busy = False
             else:
                 raise ValueError('invalid startup order')
-        return dict(scans=scans, host_blocked=blocked, residual_possible=stale,
+        return dict(scans=scans, cold_resets=resets, host_blocked=blocked, residual_possible=stale,
                     ready=ready, retry_verified=False, release_allowed=False)
 
     @staticmethod
@@ -2885,16 +2998,26 @@ class WaffleHal:
             raise ValueError('invalid wireless history')
         pending = {'init', 'quiet'}
         stopped = destroyed = False
+        boot_vote = True
         for event in events:
             if event == 'stop' and not stopped:
                 stopped = True
+            elif event == 'quiet_callback' and 'quiet' in pending:
+                pending.remove('quiet')
+                boot_vote = False  # assume the vote call succeeds
+            elif event in ('reset_quiet_mode', 'clear_audio_mode'):
+                continue  # same votable, distinct clients
+            elif event == 'shutdown_trx':
+                # +188 and +210 are disjoint from both probe works.
+                continue
             elif event == 'destroy_private' and not destroyed:
                 destroyed = True
             elif event in ('drain_init', 'drain_quiet') and stopped and event[6:] in pending:
                 pending.remove(event[6:])
             else:
                 raise ValueError('invalid wireless shutdown order')
-        return dict(vote_exposed='quiet' in pending, host_quiescent=stopped and not pending,
+        return dict(vote_exposed='quiet' in pending, boot_vote=boot_vote,
+                    host_quiescent=stopped and not pending,
                     private_destroyed=destroyed, cancellation_verified=False, release_allowed=False)
 
     @classmethod
@@ -2999,6 +3122,72 @@ class WaffleHal:
                 or len(limits) != 2):
             raise ValueError('invalid method 61 snapshots')
         return tuple((method, cls._qdi_route(handle, limit)) for method, limit in zip((44, 83), limits))
+
+    @staticmethod
+    def replay_usb_stream(events):
+        """Synthetic listener for already authenticated, path-matched packets.
+
+        A local generation labels each queued packet. After loss or recreation
+        only a fresh snapshot may establish a sequence floor. Do not emulate
+        atoll's permissive prefix parsing for host decisions.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid listener trace')
+        epoch = 0
+        floor = None
+        accepted = []
+        discarded = 0
+        for event in events:
+            if event in ('rebuild', 'overflow'):
+                epoch += 1
+                floor = None
+                continue
+            if type(event) is not tuple or len(event) != 3 or type(event[1]) is not int:
+                raise ValueError('invalid listener event')
+            kind, generation, data = event
+            if kind == 'snapshot':
+                if (generation != epoch or floor is not None or type(data) is not int
+                        or not 0 <= data < 2**63):
+                    raise ValueError('invalid listener snapshot')
+                floor = data
+                continue
+            if kind != 'packet' or type(data) is not bytes:
+                raise ValueError('invalid listener packet')
+            if generation != epoch or floor is None:
+                discarded += 1
+                continue
+            if len(data) >= 8192:
+                epoch += 1
+                floor = None
+                discarded += 1
+                continue
+            fields = [f[7:] for f in data.split(b"\0") if f.startswith(b'SEQNUM=')]
+            if (not data.endswith(b"\0") or len(fields) != 1 or len(fields[0]) > 19
+                    or not fields[0].isdigit() or int(fields[0]) >= 2**63):
+                discarded += 1
+                continue
+            seq = int(fields[0])
+            if seq <= floor:
+                discarded += 1
+                continue
+            floor = seq
+            accepted.append((epoch, seq))
+        return dict(accepted=tuple(accepted), discarded=discarded, epoch=epoch,
+                    needs_snapshot=floor is None, generation_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_rebuild(cls, events, *, bind_seq, message_seq, packet_size, capacity):
+        """A host sequence floor supplements the local device and socket lifetime checks.
+
+        Global numbers may skip unrelated events. Reject ambiguous wrap until
+        a new baseline is established. Sequence alone never identifies a device.
+        """
+        if any(type(n) is not int or not 0 <= n < 2**64 for n in (bind_seq, message_seq)):
+            raise ValueError('invalid uevent sequence')
+        state = cls.replay_usb_receive(events, packet_size=packet_size, capacity=capacity)
+        return dict(state, newer=message_seq > bind_seq,
+                    host_candidate=state['host_candidate'] and message_seq > bind_seq,
+                    generation_verified=False)
 
     @staticmethod
     def replay_usb_receive(events, *, packet_size, capacity):
