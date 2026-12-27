@@ -514,6 +514,13 @@ def candidates(folder, spec):
     aicl = {}
     for f in sorted(folder.glob('*.dtbo')):
         overlay = Tree(f)
+        # The OCP read option in these overlays belongs to the Iris display
+        # configuration. Revisit any new occurrence before classifying it.
+        ocp = [(overlay.path(n), overlay.cells(n, 'pxlw,ocp_read_by_i2c'))
+               for n in overlay.nodes() if overlay.prop(n, 'pxlw,ocp_read_by_i2c') is not None]
+        require(len(ocp) == 1 and ocp[0][1] == [1] and re.fullmatch(
+            r'/fragment@[0-9]+/__overlay__/pxlw/pxlw,mdss_iris_cfg_AA545_P_3_A0005_dsc_cmd',
+            ocp[0][0]), 'review OCP read property owner in ' + f.name)
         ids = overlay.cells(0, 'qcom,msm-id')
         require(len(ids) % 2 == 0, 'unpaired msm-id')
         if spec['msm_id'] not in [ids[i:i+2] for i in range(0, len(ids), 2)]:

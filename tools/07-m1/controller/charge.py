@@ -656,6 +656,42 @@ def check_gauge_dispatch(driver, code):
                    '12e220:', 'cbz x0, 12e2ac ', '12e2b4:', 'mov w22, #0xffffffed ',
                    '12e2bc:', 'mov x1, x21', '12e2c0:', 'CALL26 devm_kfree',
                    '12e2c8:', 'str xzr, [x19, #168]', '12e38c:', 'b 12e2b4 ')
+    # A gauge callback can synchronously publish to the error topic.
+    check_sequence(function_body(code, 'oplus_comm_gauge_subs_callback'),
+                   '260c8:', 'tbz w9, #0, 26210 ', '260cc:', '<oplus_comm_adjust_vbat_uv_by_current>')
+    check_sequence(function_body(code, 'oplus_comm_adjust_vbat_uv_by_current'),
+                   '252cc:', '.rodata.str1.1+0x9a19e', '252d4:', 'CALL26 oplus_mms_get_by_name',
+                   '252ec:', 'mov w2, #0x24 ', 'CALL26 oplus_mms_alloc_str_msg',
+                   '25304:', 'CALL26 oplus_mms_publish_msg_sync', 'tbz w0, #31, 25330 ',
+                   '2531c:', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '198498:', '.text+0x1a2c7c', '1984b0:', 'CALL26 oplus_mms_subscribe',
+                   '1984b8:', 'str x0, [x19, #24]')
+    check_sequence(function_body(code, 'oplus_chg_track_err_subs_callback'),
+                   '1a2ca0:', 'cmp w1, #0x1 ', '1a2cc0:', 'cmp w2, #0x24 ',
+                   '1a2ccc:', '.rodata+0xdfd8', 'adr x10, 1a2ce4 ', 'ldrb w11, [x9, x8]',
+                   'br x10', '1a2f18:', '<oplus_chg_track_upload_shutdown_vol_info>')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_shutdown_vol_info'),
+                   '1a6688:', 'mov w1, #0x24 ', 'mov w3, wzr', 'CALL26 oplus_mms_get_item_data',
+                   'tbnz w0, #31, 1a670c ', 'mov w2, #0x748 ', 'CALL26 kmalloc_trace',
+                   'cbz x0, 1a673c ', 'mov w2, #0x73f ', 'CALL26 strncpy',
+                   'strb wzr, [x19, #1863]', '<oplus_chg_track_upload_trigger_data>', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
+                   '19f09c:', 'CALL26 kmalloc_trace', 'mov w2, #0x748 ', 'CALL26 memcpy',
+                   '19f1f8:', 'add x0, x21, #0xc8 ', 'mov w2, #0x73f ', 'CALL26 strncpy',
+                   '19f21c:', 'CALL26 kfree', 'CALL26 wait_for_completion_timeout')
+    check_sequence(function_body(code, 'oplus_mms_publish_msg_sync'),
+                   '147288:', '<__oplus_mms_publish_msg>', 'cbz w0, 1472dc ',
+                   '147294:', 'CALL26 kfree', 'mov w0, wzr', '1472d8:', 'mov w0, #0xffffffea ')
+    # On duplicate-name rejection the list lock is dropped before file removal.
+    register = function_body(code, '__oplus_chg_ic_register')
+    check_sequence(register, 'e2c00:', 'CALL26 device_create', 'e2c78:', 'CALL26 device_create_file',
+                   'e2d40:', 'CALL26 device_create_file', 'cbz w0, e2e44 ',
+                   'e2d70:', 'CALL26 device_destroy', 'CALL26 ida_free', 'CALL26 kfree',
+                   'e2e4c:', 'CALL26 mutex_lock', 'e2e84:', 'CALL26 strcmp',
+                   'cbnz w0, e2e6c ', 'e2ea4:', 'CALL26 mutex_unlock',
+                   'e2eb4:', 'CALL26 device_remove_file', 'e2f54:', 'CALL26 device_remove_file',
+                   'e2f58:', 'b e2d58 ')
     # The online path reloads the parent after exit. Private storage
     # is released before the outer device's pointer is cleared.
     check_sequence(function_body(code, 'oplus_virtual_rx_probe'),
@@ -1986,6 +2022,8 @@ def trace(driver):
                        'CALL26 oplus_register_voocphy')
     # Each driver's OF table and VOOC operations must refer to the same variant.
     constants = rodata(driver)
+    require(len(constants) > 0xdfd8+36 and 0x1a2ce4 + 4*constants[0xdfd8+36] == 0x1a2f18,
+            'MMS error item 36 jump target')
     require(table.get(('.data', 0x177e0)) == ('.text', 0x2028e0)
             and table.get(('.data', 0x17838)) == ('.rodata', 0x11058)
             and constants.startswith(b'oplus,adsp-voocphy\0', 0x11098)

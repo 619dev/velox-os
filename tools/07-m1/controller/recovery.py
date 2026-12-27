@@ -214,6 +214,12 @@ def stage_kernel(kernel, dest):
                      'sk_free': (0x15ffe9c, 0xce49c0),
                      'skb_queue_tail': (0x16001b4, 0xcef820),
                      'skb_recv_datagram': (0x16001cc, 0xcf6394),
+                     'device_destroy': (0x160dcfc, 0x8a911c),
+                     'device_remove_file': (0x160dedc, 0x8a66bc),
+                     'kobject_del': (0x15fae80, 0xf94b5c),
+                     'sysfs_remove_file_ns': (0x161b9ac, 0x44dab8),
+                     'simple_strtol': (0x15ffd40, 0xfaa428),
+                     'complete_all': (0x15f47d8, 0x1127b8),
                      'device_add': (0x160dc6c, 0x8a7418),
                      'device_bind_driver': (0x160dc9c, 0x8ad84c),
                      'kobject_uevent': (0x1613894, 0xf96670)}
@@ -236,8 +242,23 @@ def stage_kernel(kernel, dest):
             and kernel.startswith(b'unbind\0', 0x14c0b45), 'driver unbind attribute')
     require(struct.unpack_from('<Q', kernel, 0x213b868+80)[0] == 0xffffffc0088b24b8,
             'platform bus remove slot')
+    require(kernel.startswith(b'loading\0', 0x153484b) and
+            struct.unpack_from('<4Q', kernel, 0x213d2d0) ==
+            (0xffffffc00953484b, 0o644, 0xffffffc0088d4dd0, 0xffffffc0088d4e48),
+            'firmware loading attribute or store callback')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Attribute removal and device destruction converge on the same kernfs walk.
+        (0x8a66bc, 0x8a66e0, '4716c75754ffa3902de056e7e52aaa4d26566b4390a72877b76f91e4a4672756'),
+        (0x44dab8, 0x44dadc, '667298be1ac86345d4bb7cee529778637c14cae4715e332faab595a3c9cd319b'),
+        (0x44b454, 0x44b4d0, 'ebb3bfb34be6131e963326c8092c4d361e9c8b832c15d36a305a15f4f5b8f947'),
+        (0x8a911c, 0x8a9170, '91791159d52d5ae72cdb1e9747a0c7764c502fdcb0540d4ab54933157edaaf15'),
+        (0x8a84b0, 0x8a84c4, '67490ec43615a43366e3e140622de8ea48fbaae115569c29f08c0f6318deb0a3'),
+        (0xf94b5c, 0xf94be4, 'cd840d12db69c2d126e5da91ed3206fc94fc68a8ee109797a00f4bbf80bc0bff'),
+        (0x44e7a0, 0x44e7f4, 'c39a1308a19ebaaba9fb9966f7b4ea947581b36ef265060ad12485b1ab39bac9'),
+        (0x44a344, 0x44a37c, '6f2c0a4dad99e31004c68eb612ae23172874f3c5012a96b4c975412dc9a6517f'),
+        (0x8d4e48, 0x8d4ec0, '444d839cba00950a2e397175b9d4563edd896b2e57ac027882fe2048f47bd313'),
+        (0x8d4f94, 0x8d4ffc, 'dfc3eb4e9ce66f171c8e300d8ab6e521d816dfea8ec3b25d423d1c1b51e34fc6'),
         (0xcf348, 0xcf36c, '2e42d697a62c7f2804ab92daa882ff4e472a08140a1acf56a09ae3a1f268edb7'),
         (0xcef4c, 0xcf0ec, '1044df20cde0b26c6e03673c8d5507d137b9d1256b53193aed559927938bceac'),
         (0xce12c, 0xce2d8, '0b79a71766b6cd645c3634771ff8850da0c97b5f6f0071312fe34c2f8ecf897f'),

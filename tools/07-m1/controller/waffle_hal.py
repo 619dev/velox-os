@@ -2840,6 +2840,307 @@ class WaffleHal:
                     candidate_elr=expected if matches else None)
 
     @staticmethod
+    def replay_error36(*, topic, subscriber, read_status=None, payload=None, allocated=False,
+                       copied=False, wait=None, pending=False):
+        """Gauge callback, item 36. Missing topic skips allocation.
+        For the branch reading this publication, a valid synchronous publish
+        returns zero even when the subscriber fails to build its upload.
+        """
+        if (any(type(v) is not bool for v in (topic, subscriber, allocated, copied, pending))
+                or (subscriber and not topic) or subscriber != (read_status is not None)
+                or (subscriber and (type(read_status) is not int or not -2**31 <= read_status <= 0))
+                or (read_status == 0 and (type(payload) is not bytes or len(payload) > 1023))
+                or (read_status != 0 and (payload is not None or allocated))
+                or (copied and not allocated)
+                or (wait is not None and (not copied or type(wait) is not int or not 0 <= wait <= 750))
+                or (pending and wait != 0)):
+            raise ValueError('invalid error topic delivery')
+        # No need to retain the private string in the result.
+        size = len(payload.split(b'\0', 1)[0]) if allocated else None
+        if wait is not None and not size:
+            raise ValueError('empty report cannot reach upload wait')
+        return dict(publish_status=0 if topic else None, free_site=0x147294 if topic else None,
+                    payload_bytes=size, temporary_freed=allocated, copy_created=copied,
+                    timeout=wait == 0, cancel_requested=pending, upload_verified=False)
+
+    @classmethod
+    def _valid_pc_sample(cls, sample):
+        """Optional (dispatch ID, thread identity, aligned instruction address)."""
+        return sample is None or (type(sample) is tuple and len(sample) == 3
+                                  and cls._object_identity(sample[1])
+                                  and all(type(v) is int and 0 < v < 2**32 for v in sample[::2])
+                                  and sample[2] % 4 == 0)
+
+    @classmethod
+    def replay_after_rte(cls, *, first_step, **dispatch):
+        """Correlate a separately observed retired instruction with the
+        exception return. Neither an ELR restore nor a fetch implies retirement.
+        """
+        row = cls.replay_waiter_rte(**dispatch)
+        if not cls._valid_pc_sample(first_step):
+            raise ValueError('invalid retirement sample')
+        return dict(row, retired_matches=row['waiter_pc_matches'] and first_step == dispatch['resumed'])
+
+    @classmethod
+    def replay_close_return(cls, *, backing, route, status, record, allocator_returned):
+        """The b9+81938 call uses the object's +16 handle. Its r0 is replaced
+        immediately on return. A later allocator result cannot fill this gap.
+        """
+        if (not cls._object_identity(backing) or route not in ('local', 'trap', 'missing')
+                or type(allocator_returned) is not bool
+                or (status is not None and (type(status) is not int or not -2**31 <= status < 2**31))
+                or (record is not None and not cls._object_identity(record))
+                or (status is None) != (record is None) or (route == 'missing' and status not in (None, -1))):
+            raise ValueError('invalid backing close return')
+        matched = record == backing and status == 0
+        return dict(close_matches=matched, chain_matches=matched and allocator_returned,
+                    release_verified=False)
+
+    @classmethod
+    def replay_config_iteration(cls, limits, *, results, maximum):
+        """b9+7a67c calls once per entered iteration. A -1 skips the store
+        but still reaches the bound reload. Reject other negative indices.
+        """
+        row = cls.replay_config40_scan(limits)
+        if (type(maximum) is not int or not 0 <= maximum < 2**31 or type(results) is not tuple
+                or len(results) != row['iterations']
+                or any(type(x) is not int or not -1 <= x < 2**31 for x in results)):
+            raise ValueError('invalid configuration loop observations')
+        return dict(row, store_candidates=tuple(x for x in results if 0 <= x <= maximum),
+                    skipped=tuple(i for i, x in enumerate(results, 1) if x == -1 or x > maximum))
+
+    @classmethod
+    def replay_partial_drain(cls, *, created, expected, found, events):
+        """Partial sysfs creation. Only a matching class lookup can initiate
+        the device_del walk here. Model ordinary active references per file.
+        """
+        if (type(created) is not int or not 0 <= created < 11 or not cls._object_identity(expected)
+                or (found is not None and not cls._object_identity(found))
+                or type(events) is not tuple or len(events) > 256):
+            raise ValueError('invalid partial IC registration')
+        active, blocked, drained = set(), set(), set()
+        for event in events:
+            if (type(event) is not tuple or len(event) != 3 or type(event[1]) is not int
+                    or not 0 <= event[1] < created):
+                raise ValueError('invalid IC file event')
+            op, file, reader = event
+            key = (file, reader)
+            if op in ('enter', 'leave'):
+                if not cls._object_identity(reader):
+                    raise ValueError('invalid active reference')
+                if op == 'enter' and file not in blocked and key not in active:
+                    active.add(key)
+                elif op == 'leave' and key in active:
+                    active.remove(key)
+                else:
+                    raise ValueError('invalid IC reference order')
+            elif reader is None and found == expected:
+                if op == 'deactivate' and file not in blocked:
+                    blocked.add(file)
+                elif (op == 'drained' and file in blocked and file not in drained
+                      and not any(f == file for f, _ in active)):
+                    drained.add(file)
+                else:
+                    raise ValueError('invalid IC drain order')
+            else:
+                raise ValueError('unmatched IC removal')
+        return dict(active=len(active), waiting=tuple(sorted(blocked-drained)),
+                    drain_matches=found == expected and len(drained) == created, release_allowed=False)
+
+    @classmethod
+    def replay_resume_context(cls, *, ssr, epoch, probes, **image):
+        """Correlate normalized page samples with one context and probe epoch.
+        No assumption that the selector calls the nearby b1+2acc helper.
+        """
+        row = cls.replay_resume_pages(**image)
+        if (type(ssr) is not int or not 0 <= ssr < 2**32 or type(epoch) is not int
+                or not 0 < epoch < 2**32 or type(probes) is not tuple or len(probes) > 256
+                or any(type(p) is not tuple or len(p) != 3
+                       or any(type(x) is not int or not 0 <= x < 2**32 for x in p) for p in probes)):
+            raise ValueError('invalid translation probes')
+        context = (ssr >> 8) & 127
+        pages = {0xfe102, 0xfe124, 0xfe125, image['target'] >> 12}
+        keys = {(context << 20) | page for page in pages}
+        valid = (len(probes) == len(keys) and {key for _, key, _ in probes} == keys
+                 and all(gen == epoch and raw < 256 for gen, _, raw in probes))
+        return dict(row, context=context, context_matches=row['pages_match'] and valid,
+                    translation_verified=False)
+
+    @classmethod
+    def replay_failure_store(cls, *, state, store_seen, state_after, completion, **foreground):
+        """Only the full '-1' marker and states 0..3. A short prefix has
+        independent parsing effects and provides no abort confirmation.
+        """
+        row = cls.replay_firmware_failure(**foreground)
+        if (type(state) is not int or not 0 <= state <= 3 or type(store_seen) is not bool
+                or type(completion) is not bool or (state_after is not None and
+                    (type(state_after) is not int or not 0 <= state_after <= 3))
+                or (not store_seen and (state_after is not None or completion))
+                or (store_seen and foreground['opened'] != 2)):
+            raise ValueError('invalid loading attribute trace')
+        active = state in (0, 1)
+        observed = row['failure_marker_complete'] and store_seen
+        return dict(row, terminal_skip=observed and not active, abort_matches=observed and active
+                    and state_after == 3 and completion, waiter_exit_verified=False)
+
+    @classmethod
+    def replay_mms_links(cls, events):
+        """Track embedded nodes until unlink, including nested notifications.
+        One record is (link/unlink, subscription identity, sync, delivery ID).
+        """
+        if type(events) is not tuple or not 0 < len(events) <= 256:
+            raise ValueError('invalid subscription history')
+        active, seen = {}, set()
+        for event in events:
+            if (type(event) is not tuple or len(event) != 4 or event[0] not in ('link', 'unlink')
+                    or not cls._object_identity(event[1])
+                    or type(event[2]) is not bool or type(event[3]) is not int or not 0 < event[3] < 2**32):
+                raise ValueError('invalid subscription event')
+            op, key, sync, delivery = event
+            offset = 176 if sync else 160
+            node = (key[0], offset)
+            if op == 'link':
+                if delivery in seen or node in active or any(
+                        k[0] == key[0] and k != key for k, _ in active.values()):
+                    return dict(conflict=offset, drained=False)
+                active[node] = (key, delivery)
+                seen.add(delivery)
+            elif active.get(node) == (key, delivery):
+                del active[node]
+            else:
+                raise ValueError('unmatched unlink')
+        return dict(conflict=None, drained=not active)
+
+    @classmethod
+    def replay_post_jump(cls, *, trace, execution, dispatch_id, **dispatch):
+        """A trace(+32) precedes jumpr. Require an independent first-PC record."""
+        row = cls.replay_trap_dispatch(**dispatch)
+        if (type(dispatch_id) is not int or not 0 < dispatch_id < 2**32
+                or (trace is not None and (type(trace) is not int or not 0 <= trace < 2**32))
+                or not cls._valid_pc_sample(execution)):
+            raise ValueError('invalid post-jump sample')
+        match = row['continuation_matches'] and execution == (dispatch_id, row['selected'], dispatch['saved_pc'])
+        return dict(row, trace_present=trace is not None, execution_matches=match,
+                    waiter_resumed=match and row['waiter_resumed'])
+
+    @classmethod
+    def replay_waiter_rte(cls, *, elr, resumed, **dispatch):
+        """For b4+2a70 only, distinguish entering restore from returning to +64."""
+        row = cls.replay_post_jump(**dispatch)
+        if (dispatch['saved_pc'] != 0xfe002a70 or type(elr) is not int or not 0 < elr < 2**32
+                or elr % 4 or not cls._valid_pc_sample(resumed)):
+            raise ValueError('invalid exception return')
+        return dict(row, waiter_pc_matches=row['waiter_resumed'] and
+                    resumed == (dispatch['dispatch_id'], dispatch['waiter'], elr))
+
+    @classmethod
+    def replay_final_close(cls, *, observed, callback, handle, group_limit, slot_limit, **release):
+        """Correlate the delegated method 81 slot with the destructor and backing close."""
+        if release['site'] != 0xe108:
+            raise ValueError('unexpected close dispatcher')
+        row = cls.replay_method81_return(handle=handle, group_limit=group_limit, slot_limit=slot_limit,
+                                         word=release['tag'], observed=observed, callback=callback)
+        last = cls.replay_allocator_close(**release)
+        return dict(row, chain_matches=row['return_matches'] and row['calls_release']
+                    and row['release_returned'] and last['completed'])
+
+    @classmethod
+    def replay_config_consumers(cls, value119, value40, *, cached119, cached40, writes):
+        """Writes since the initial two cache fills, excluding the fills themselves."""
+        row = cls.replay_config_history(value119, value40, writes=writes)
+        if any(type(v) is not int or not 0 <= v < 2**32 for v in (cached119, cached40)):
+            raise ValueError('invalid configuration cache')
+        return dict(row, slot_matches=row['unchanged119'] and cached119 == value119
+                    and not cls._overlapping_writes(writes, (0xfe007000, 4)),
+                    gate_matches=row['unchanged40'] and cached40 == value40
+                    and not cls._overlapping_writes(writes, (0xf04a9124, 4)))
+
+    @staticmethod
+    def replay_config40_scan(samples):
+        """Initial gate, then one unsigned limit reload after each iteration.
+        A prefix that still permits the next iteration is incomplete.
+        """
+        if (type(samples) is not tuple or not 0 < len(samples) <= 256
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in samples)):
+            raise ValueError('invalid configuration scan')
+        more = samples[0] != 0
+        for index, limit in enumerate(samples[1:], 1):
+            if not more:
+                raise ValueError('limit reload after exit')
+            more = index+1 <= limit
+        return dict(iterations=len(samples)-1, finished=not more,
+                    stable=all(v == samples[0] for v in samples), runtime_verified=False)
+
+    @classmethod
+    def replay_rx_readers(cls, *, created, duplicate, events):
+        """Host observations for file failure or duplicate rejection before IC publication."""
+        if (type(created) is not int or not 0 <= created <= 11 or type(duplicate) is not bool
+                or duplicate != (created == 11) or type(events) is not tuple or len(events) > 256):
+            raise ValueError('invalid RX registration history')
+        live, seen = set(), set()
+        destroyed = False
+        for event in events:
+            if event == 'destroy':
+                if destroyed:
+                    raise ValueError('duplicate destroy')
+                destroyed = True
+                continue
+            if (type(event) is not tuple or len(event) != 3 or event[0] not in ('enter', 'leave')
+                    or type(event[1]) is not int or not 0 <= event[1] < created
+                    or not cls._object_identity(event[2])):
+                raise ValueError('invalid RX reader')
+            key = event[1:]
+            if event[0] == 'enter' and not destroyed and key not in seen:
+                live.add(key)
+                seen.add(key)
+            elif event[0] == 'leave' and key in live:
+                live.remove(key)
+            else:
+                raise ValueError('invalid RX reader order')
+        row = cls.replay_rx_probe_failure('register', readers=len(live))
+        return dict(row, explicit_removals=11 if duplicate else 0, quiet_at_free=destroyed and not live)
+
+    @classmethod
+    def replay_resume_pages(cls, mode, *, mappings, **image):
+        """Injected (VA page, PA page, executable) samples for the unrelocated image."""
+        row = cls.replay_resume_mapping(mode, **image)
+        if (type(mappings) is not tuple or len(mappings) > 256
+                or any(type(m) is not tuple or len(m) != 3 or type(m[2]) is not bool
+                       or any(type(v) is not int or not 0 <= v < 2**32 or v % 4096 for v in m[:2])
+                       for m in mappings)):
+            raise ValueError('invalid resume page')
+        target = image['target']
+        segment = 1 if mode in (1, 2) else 3
+        va, pa = (0xfe100000, 0x9df00000) if segment == 1 else (0xfe523000, 0x9e323000)
+        required = ((0xfe102000, 0x9df02000, True), (0xfe124000, 0x9df24000, False),
+                    (0xfe125000, 0x9df25000, False), (target & ~4095, pa+(target & ~4095)-va, True))
+        def matches(page, physical, code):
+            found = [(p, x) for v, p, x in mappings if v == page]
+            return len(found) == 1 and found[0][0] == physical and (not code or found[0][1])
+        return dict(row, segment=segment, pages_match=row['image_matches'] and all(matches(*m) for m in required))
+
+    @classmethod
+    def replay_firmware_failure(cls, fork, *, opened, written, closed):
+        """Foreground error paths. Descriptors are identified by stack offsets."""
+        if (fork not in ('failed', 'disabled') or type(opened) is not int or not 0 <= opened <= 2
+                or type(closed) is not tuple or len(closed) > 2
+                or any(type(fd) is not int or fd not in (112, 116) for fd in closed)
+                or (opened == 2 and (type(written) is not int or not -1 <= written <= 2))
+                or (opened < 2 and written is not None)):
+            raise ValueError('invalid foreground failure')
+        row = cls.replay_firmware_handler(fork, 0)
+        return dict(row, failure_marker_complete=written == 2,
+                    close_order_matches=closed == (116, 112)[:opened][::-1], retry_verified=False)
+
+    @classmethod
+    def replay_enqueue_exception(cls, attempts, **cleanup):
+        """The frame metadata alone gives no evidence of queue cleanup."""
+        state = cls.replay_new_failure(attempts)
+        if attempts[-1] not in ('handler_threw', 'no_handler'):
+            raise ValueError('no allocation exception')
+        return {**state, **cls.replay_enqueue_abort(**cleanup)}
+
+    @staticmethod
     def replay_mms_notifications(events):
         """One cache item, nested notifications. Publish denotes write unlock.
         Generation numbers are harness labels, absent from the copied word.

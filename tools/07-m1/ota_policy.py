@@ -535,6 +535,9 @@ def remote_current(image):
             'review method 200 process initializer')
     require(struct.unpack_from('<I', retained[10], 0x23238)[0] == 0xffffffff,
             'review cache adjacent to exhaustion hook')
+    # Four modes land in b3. Verify file-backed instructions, not just a VA.
+    require(struct.unpack_from('<4I', header, 52+3*32+8) ==
+            (0xfe523000, 0x9e323000, 0x158a8, 0x16000), 'resume b3 mapping')
     require(struct.unpack_from('<6I', retained[2], 0x1e168) ==
             (0xfe527e00, 0xfe1029c0, 0xfe102720, 0xfe5252d0, 0xfe5280dc, 0xfe5234f4),
             'review resume selector targets')
@@ -892,6 +895,23 @@ def remote_current(image):
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
             (4, 0x2ae0, 0x2b6c, '65a4310e298deaf6022e58d94420f9f210bacec30cf23b52f5c684b9cc82e811'),
             (4, 0x2c40, 0x2cb4, '6d83a893a9922890fefed766d47cfe1151fa60326d30e15bc1f0d9b69c80ba48'),
+            # Trace mask, optional ring store, saved continuations and config caches.
+            (4, 0x1168, 0x11c8, 'a5ac27705d1144ec76c6fab1130c14361ff8a7243567d7ef9d1bd88fe75f37af'),
+            (4, 0x175c, 0x1768, '3e3567bb0b677cf5f46919d1e2ad3153ee71c05d129345e6f07f71df0df1eb8c'),
+            (4, 0x1894, 0x18a0, '45652f40ec84658eeb2d86c3136229466b93f764545835a314100164277579de'),
+            (4, 0x3c28, 0x3c30, '60d2445c953e7d2d1ec70f83312f4e541f028371a4f364064aa08fccfb57c792'),
+            (4, 0x3f18, 0x3f20, 'af0c38afb5115f56b0a62d3096f6cb081e0c1c15787a26c8fad0f044392339f6'),
+            (1, 0x29a8, 0x29b8, 'f338c1fe998d2d020db26f8ab67bd0de4f16b0b0c890cc1197436de10b6b40bf'),
+            (1, 0x2a98, 0x2af0, '6451ed838535f26cceb8af4bfba618b49525944d49f3fcc4574afde89cdb6876'),
+            (1, 0x2f40, 0x2ff8, '8625806d7a4454bea6ffb8c81e2b5322e08e1c1a923bb5b1fa1ce0a5e7ad1bc4'),
+            (1, 0x2eb8, 0x2f18, '3c90e1a09dc3dfa840bd0ef98378f38a207dab4a3bff38c7e6e0cbd2a897ed76'),
+            (9, 0x743e0, 0x74410, 'd2382e88784ee108dbdb6e593a4fbea9ef1e12274116efd5981c274e234b4fc4'),
+            (15, 0x59d8, 0x59e4, 'c126616d82568b80e554d27812d08ec968154adb710f5d2d0ca82de17220bbd5'),
+            (9, 0x7a650, 0x7a6b4, '1ca5e7e973d79c0281d5c78ec4bad0b4783461c43b51f026eb11a6c4281ed0f9'),
+            (9, 0x712c0, 0x712e8, '894cab7eb3bf4433160fd6e93646516943a9bcba175aba0ef379171e2c16d5c9'),
+            (9, 0x7145c, 0x71490, '43c023661a9224e36edcd1f55cd86d03e1e7b28e50509b0c466dfc7100a7267b'),
+            (9, 0x7ead8, 0x7eb00, '41da968b6e9f56ab1745fd8905267e8a403e439773ceeaa9915db7c01e729096'),
+            (9, 0x805f0, 0x80610, 'f7265c6fee8aca44be31b16877f3b0024349e6b56f1ffcd2afae7a0a829fa06d'),
             (1, 0x40f4, 0x4114, '0dd155bab27b8139dcf7a84a04d6ad98204e448511a5b921b461b1f7b7f010a8'),
             # Scheduler priority paths, config setter and slot return.
             (4, 0x2af4, 0x2b68, '26e77d9b50c375d071cf7b17abd3f1f8b8d7a0c931c524984993561bee3a6153'),

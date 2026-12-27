@@ -643,6 +643,7 @@ def check_worker_unwind(data):
     require(len(data) >= cie+0xfcfc and data[cie:cie+17] ==
             bytes.fromhex('1000000000000000017a5200017c1e011b'), 'review worker unwind encoding')
     for offset, size, start, end in ((0x1624, 0x7c, 0x79ee4, 0x7a108),
+                                     (0xf4d4, 0x4c, 0x133bec, 0x133dd0),
                                      (0xf524, 0x44, 0x133dd0, 0x135c0c),
                                      (0xf56c, 0x24, 0x135c0c, 0x135db8),
                                      (0xf68c, 0x2c, 0x135fc0, 0x136014),
@@ -657,7 +658,23 @@ def check_worker_unwind(data):
 
 def inline_tables(data):
     """Resolve only the original stack objects. Helpers may replace the pointers."""
+    require(data[0x11eb5:0x11eb8] == b'-1\0', 'review firmware failure marker')
     for pc, words in {
+        # Normal-return cleanup follows the enqueue call. Both index
+        # helpers are reached from the same enclosing frame.
+        0x136094: (0x9400055e, 0x910023e0, 0x97fe9f58),
+        0x137b8c: (0x94000398,),
+        0x137c44: (0x9400036a,),
+        # Both failed opens take local branches. The exhaustion write
+        # is followed immediately by a vector load, without testing x0.
+        0x13acc4: (0x3100051f, 0x540009e0),
+        0x13ad04: (0x3100051f, 0x54000960),
+        0x13b264: (0xb94077e0, 0xd0fff6a1, 0x913ad421, 0x52800042, 0x9405bef7, 0xf9402ff3),
+        # Close +112 before +116 via fdsan or plain close, preserving errno.
+        0x13b2d4: (0x9405bccb, 0xb94073f3, 0xb9400015),
+        0x13b304: (0x9405bd4f, 0xb9000295, 0xb94077f3),
+        0x13b334: (0x9405bd43, 0x14000003, 0x2a1303e0, 0x9405bd48, 0xb9000295),
+        0x13b3f0: (0x9405bd1c, 0xb9000295, 0xb94077f3),
         # uevent_kernel_recv: EINTR retry, first control type, UID copy,
         # source port and multicast groups. Reject clears the caller buffer.
         0x15eaa4: (0xaa0403f6, 0x2a0303f5, 0xaa0203f3, 0xaa0103f4, 0x2a0003f7),

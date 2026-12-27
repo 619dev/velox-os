@@ -600,6 +600,7 @@ class RootStartupTests(unittest.TestCase):
         cie = 0x42028
         data[cie:cie+17] = bytes.fromhex('1000000000000000017a5200017c1e011b')
         for pos, length, pc, end in ((0x4364c, 0x7c, 0x79ee4, 0x7a108),
+                                     (0x514fc, 0x4c, 0x133bec, 0x133dd0),
                                      (0x5154c, 0x44, 0x133dd0, 0x135c0c),
                                      (0x51594, 0x24, 0x135c0c, 0x135db8),
                                      (0x516b4, 0x2c, 0x135fc0, 0x136014),
@@ -608,8 +609,8 @@ class RootStartupTests(unittest.TestCase):
                                      (0x51cec, 0x34, 0x1389ec, 0x138b84)):
             struct.pack_into('<IIiIB', data, pos, length, pos+4-cie, pc-pos-8, end-pc, 0)
         check_worker_unwind(data)
-        for index in (cie+10, 0x43654, 0x4365c, 0x51550, 0x51558, 0x5155c, 0x5159c, 0x515a4,
-                      0x516c4, 0x51730, 0x51b30, 0x51cfc):
+        for index in (cie+10, 0x43654, 0x4365c, 0x5150c, 0x51550, 0x51558, 0x5155c, 0x5159c, 0x515a4,
+                      0x516c4, 0x51730, 0x51b30, 0x51b34, 0x51cf4, 0x51cfc):
             data[index] ^= 1
             with self.assertRaises(ValueError):
                 check_worker_unwind(data)
