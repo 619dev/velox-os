@@ -2802,6 +2802,314 @@ class WaffleHal:
                     sampled_seconds=seconds, elapsed=delta)
 
     @classmethod
+    def replay_topic_cancel(cls, events, **device):
+        """Cancellation of topic+424 cannot synchronize a direct wait-topic call."""
+        if type(events) is not tuple:
+            raise ValueError('invalid topic work history')
+        pending = running = cancelling = synced = False
+        waits = []
+        for event in events:
+            if type(event) is tuple or event == 'stop':
+                waits.append(event)
+            elif event == 'queue' and not (pending or cancelling):
+                pending, synced = True, False
+            elif event == 'start' and pending and not running:
+                pending, running = False, True
+            elif event == 'exit' and running:
+                running = False
+            elif event == 'cancel' and not cancelling:
+                pending, cancelling, synced = False, True, False
+            elif event == 'sync' and cancelling and not running:
+                cancelling, synced = False, True
+            else:
+                raise ValueError('invalid topic work transition')
+        row = cls.replay_dual_unbind(tuple(waits), **device)
+        return dict(row, work_synced=synced, unbind_ready=synced and row['unbind_ready'])
+
+    @classmethod
+    def replay_saved_entry(cls, *, config, stack72, produced, **context):
+        """Select the source of record+16. Stack+72 needs a successful provider."""
+        if (type(config) is not int or not 0 <= config < 2**32 or type(produced) is not bool
+                or type(stack72) is not int or not 0 <= stack72 < 2**32):
+            raise ValueError('invalid launch record source')
+        row = cls.replay_operation2(flags=-1, **context)
+        from_stack = bool(config & 128)
+        expected = stack72 if from_stack else 0xf012351c
+        matches = bool(expected) and (not from_stack or produced) and row['saved_elr'] == expected
+        return dict(row, from_stack=from_stack, source_matches=matches,
+                    candidate_elr=expected if matches else None)
+
+    @staticmethod
+    def replay_context_return(*, flags, refs, identity, readers):
+        """b3+6300 checks bit 2 and +104 before invalidating the old identity."""
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (flags, refs, identity, readers))
+                or identity >= 2**31):
+            raise ValueError('invalid context return')
+        recycled = bool(flags & 4) and refs == 1
+        return dict(recycled=recycled, refs=0 if recycled else refs,
+                    identity=(identity+128) & 0x7fffffff if recycled else identity,
+                    old_readers_exposed=recycled and readers > 0,
+                    reference_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_reply_stop(events):
+        """One invocation of each P9415 work source, with separate callback and owner loads."""
+        if type(events) is not tuple:
+            raise ValueError('invalid reply history')
+        sources = ('event', 'check_ldo_on', 'check_event')
+        active = {}
+        stopped = detached = False
+        generation = 1
+        delivered = stale = 0
+        for event in events:
+            if event == 'stop' and not stopped:
+                stopped = True
+            elif event == 'replace' and not detached:
+                generation += 1
+            elif event == 'detach' and not detached:
+                detached = True
+            elif type(event) is tuple and len(event) == 2 and event[1] in sources:
+                action, source = event
+                if action == 'queue' and not stopped and source not in active:
+                    active[source] = None
+                elif action == 'load' and source in active and active[source] is None and not detached:
+                    active[source] = generation
+                elif action == 'cancel' and source in active and active[source] is None:
+                    del active[source]
+                elif action == 'return' and active.get(source) is not None:
+                    origin = active.pop(source)
+                    if detached or origin != generation or stopped:
+                        stale += 1
+                    else:
+                        delivered += 1
+                else:
+                    raise ValueError('invalid reply work transition')
+            else:
+                raise ValueError('unknown reply source')
+        return dict(active=tuple(sorted(active)), delivered=delivered, stale=stale,
+                    drained=stopped and detached and not active, device_stop_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_ring_restart(cls, *, epoch, cleared_until, initialized, old_readers, **sample):
+        """Aligned clear progress and completed descriptor count are host observations."""
+        if (any(type(x) is not int for x in (epoch, cleared_until, initialized, old_readers))
+                or not 0 < epoch < 2**32 or not 0xf040d880 <= cleared_until <= 0xf0e9d400
+                or cleared_until % 32 or not 0 <= initialized <= 3 or old_readers < 0
+                or initialized and cleared_until != 0xf0e9d400):
+            raise ValueError('invalid ring restart')
+        row = cls.replay_ring_snapshot(**sample)
+        table, base, capacity, revision = sample['snapshots'][0]
+        descriptors = 0xf040d880 <= table and table + 144 <= cleared_until
+        payload = 0xf040d880 <= base and base + capacity <= cleared_until
+        separate = table + 144 <= base or base + capacity <= table
+        ready = (initialized == 3 and not old_readers and revision == epoch
+                 and descriptors and payload and separate and row['stable'] and not row['directory_conflict'])
+        return dict(row, descriptor_cleared=descriptors, payload_cleared=payload,
+                    restart_ready=ready, candidate_spans=row['candidate_spans'] if ready else ())
+
+    @classmethod
+    def replay_usb_listener(cls, events, *, threaded):
+        """Both normal live callbacks continue. Stop is an independent host fence."""
+        if type(events) is not tuple or type(threaded) is not bool:
+            raise ValueError('invalid listener trace')
+        stopped = False
+        callbacks = 0
+        queue = []
+        for step in events:
+            if step == 'stop' and not stopped:
+                stopped = True
+            elif type(step) is tuple and len(step) in (2, 3):
+                if step[0] == 'add' and not stopped:
+                    callbacks += 1
+                    if not threaded:
+                        if len(step) != 2 or type(step[1]) is not int or not 0 < step[1] < 2**63:
+                            raise ValueError('invalid direct event')
+                        continue
+                elif not threaded or step[0] not in ('pop', 'finish'):
+                    raise ValueError('invalid listener transition')
+                queue.append(step)
+            else:
+                raise ValueError('invalid listener event')
+        row = cls.replay_usb_index(tuple(queue))
+        drained = stopped and not row['indexed'] and not row['ready'] and not row['active']
+        return dict(row, drained=drained, callbacks=callbacks, callback_exit=False,
+                    handoff_ready=drained and not row['resync'], join_verified=False)
+
+    @classmethod
+    def replay_dual_unbind(cls, events, *, common, vooc, allocation, registered):
+        """Model two topic waits including the off-list interval after mutex unlock."""
+        if type(events) is not tuple:
+            raise ValueError('invalid waiter history')
+        states = {}
+        transitions = {'queued': ('match', 'local'), 'local': ('call', 'running'),
+                       'running': ('return', 'returned'), 'returned': ('free', 'done')}
+        stopped = False
+        for step in events:
+            if step == 'stop' and not stopped:
+                stopped = True
+                continue
+            if type(step) is not tuple or len(step) != 2 or step[1] not in ('common', 'vooc'):
+                raise ValueError('invalid waiter event')
+            action, topic = step
+            if action == 'wait' and not stopped and topic not in states:
+                states[topic] = 'queued'
+                continue
+            state = states.get(topic)
+            if state not in transitions or action != transitions[state][0]:
+                raise ValueError('invalid waiter order')
+            states[topic] = transitions[state][1]
+        pending = tuple(k for k, v in states.items() if v != 'done')
+        row = cls.replay_dual_device(common, vooc, allocation=allocation, registered=registered,
+                                     pending_topics=pending)
+        return dict(row, global_waiters=tuple(k for k in pending if states[k] == 'queued'),
+                    unbind_ready=stopped and row['owner_quiescent'])
+
+    @classmethod
+    def replay_operation2(cls, *, source, target, same_object, record, flags, copy_ok):
+        """Separate scheduler continuation +256 from saved ELR +64 on the copy path."""
+        row = cls.replay_context_slot(source, target, same_object=same_object, record=record,
+                                      flags=flags, copy_ok=copy_ok)
+        initialized = row['profile_gate'] and copy_ok and flags not in (0, 4)
+        return dict(row, continuation=0xfe0018c4 if initialized else None,
+                    saved_elr=int.from_bytes(record[16:20], 'little') if initialized and flags & 128 else None,
+                    execution_verified=False)
+
+    @classmethod
+    def replay_notice_consumer(cls, *, lookup_status, mapped, handler_status, **cleanup):
+        """Trap 103 operation 5 may consume an older record. No observed acknowledgement."""
+        row = cls.replay_deferred_cleanup(**cleanup)
+        if any(value is not None and (type(value) is not int or not -2**31 <= value < 2**31)
+               for value in (lookup_status, mapped, handler_status)):
+            raise ValueError('invalid notice result')
+        consumed = row['notice'] is not None
+        if ((lookup_status is not None) != consumed or (mapped is not None) != (lookup_status == 0)
+                or (handler_status is not None) != (mapped is not None and mapped != -1)):
+            raise ValueError('inconsistent notice route')
+        result = 4 if lookup_status else -1 if mapped == -1 else handler_status
+        # At +28348 the next receive is unconditional. A repeated PID is
+        # insufficient to correlate a later method 39/40 call with this item.
+        return dict(row, consumed_pid=row['notice'][1] if consumed else None,
+                    consumer_result=result, unresolved_failure=consumed and result != 0,
+                    retry_verified=False, ack_verified=False)
+
+    @classmethod
+    def replay_successor_publication(cls, *, before, after, **chain):
+        """Require stable +96, matching probe epoch and a published successor."""
+        for snapshot in (before, after):
+            if (type(snapshot) is not tuple or len(snapshot) != 3
+                    or any(type(x) is not int or not 0 < x < 2**32 for x in snapshot[:2])
+                    or type(snapshot[2]) is not bool):
+                raise ValueError('invalid successor publication')
+        row = cls.replay_context_chain(**chain)
+        if row['fallback'] and (before != after or not before[2] or before[0] != row['chosen_context']):
+            raise ValueError('unpublished or replaced successor')
+        return row
+
+    @staticmethod
+    def replay_cep_reset(events):
+        """Inject the origin of each completion, unavailable on the actual wire.
+
+        The shared completion can wake a different sender after a reset.
+        Model the wake separately from host acceptance of a matching token.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid completion history')
+        credits, issued, stale, accepted = deque(), set(), [], []
+        current = dropped = 0
+        waiting = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or not 0 < event[1] < 2**64):
+                raise ValueError('invalid completion event')
+            action, token = event
+            if action == 'reset' and token > current and not waiting:
+                current = token
+                issued.add(token)
+                dropped += len(credits)
+                credits.clear()
+                waiting = True
+            elif action == 'complete' and token in issued:
+                credits.append(token)
+            elif action == 'consume' and token == current and waiting and credits:
+                origin = credits.popleft()
+                if origin == current:
+                    accepted.append(current)
+                    waiting = False
+                else:
+                    stale.append((origin, current))
+            elif action == 'timeout' and token == current and waiting and not credits:
+                waiting = False
+            else:
+                raise ValueError('invalid completion transition')
+        return dict(dropped=dropped, stale_wakes=tuple(stale), accepted=tuple(accepted),
+                    waiting=waiting, credits=len(credits), wire_generation_verified=False, release_allowed=False)
+
+    @staticmethod
+    def directory_overlap(writes):
+        # Synthetic absolute byte ranges after relocation. Include partial
+        # writes to both pointers, selectors, descriptors and copy records.
+        regions = ((0xf03d61c8, 4), (0xf0103600, 4), (0xf03d8f68, 4), (0xf03d8f7c, 2),
+                   (0xf03d99c0, 0x26b3c - 0x269c0))
+        if type(writes) is not tuple:
+            raise ValueError('invalid directory write trace')
+        touched = False
+        for span in writes:
+            if (type(span) is not tuple or len(span) != 2 or any(type(x) is not int for x in span)
+                    or span[0] < 0 or span[1] <= 0 or sum(span) > 2**32):
+                raise ValueError('invalid relocated write')
+            touched |= any(span[0] < base + size and base < sum(span) for base, size in regions)
+        return touched
+
+    @classmethod
+    def replay_ring_snapshot(cls, *, index, snapshots, cursor, length):
+        """Inject descriptor table, payload base, size and revision at load, lock and unlock."""
+        if (type(index) is not int or not 0 <= index < 3 or type(snapshots) is not tuple
+                or len(snapshots) != 3):
+            raise ValueError('invalid ring trace')
+        for row in snapshots:
+            if (type(row) is not tuple or len(row) != 4
+                    or any(type(x) is not int or not 0 < x < 2**32 for x in row)
+                    or row[0] + 3*48 > 2**32 or row[1] + row[2] > 2**32):
+                raise ValueError('invalid ring descriptor')
+        table, base, size, _ = snapshots[0]
+        spans = cls.ring_copy_spans(base, size, cursor, length)
+        locks = tuple(s[0] + index*48 + 16 for s in snapshots[1:])
+        stable = snapshots[0] == snapshots[1] == snapshots[2]
+        # Cursor writes can overlap a directory even if the payload itself
+        # misses it. Quarantine the whole ring, including header and padding.
+        conflict = any(cls.directory_overlap(((t, 3*48), (b, n))) for t, b, n, _ in snapshots)
+        return dict(stable=stable, lock_addresses=locks, descriptor=table + index*48,
+                    directory_conflict=conflict, candidate_spans=spans if stable and not conflict else (),
+                    relocation_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_usb_reads(cls, caller, before, events):
+        """Translate uevent_kernel_recv lengths and callback returns to listener transitions."""
+        if type(events) is not tuple:
+            raise ValueError('invalid USB read history')
+        trace = []
+        for entry in events:
+            if type(entry) is tuple and len(entry) == 3 and entry[0] == 'recv':
+                _, length, callback = entry
+                if type(length) is not int or not -2**31 <= length < 2**31:
+                    raise ValueError('invalid receive result')
+                if 0 < length < 8192:
+                    if type(callback) is not int or not 0 <= callback < 2**32:
+                        raise ValueError('missing USB callback')
+                    trace.append('continue' if callback else 'stop')
+                elif callback is not None:
+                    raise ValueError('unexpected USB callback')
+                else:
+                    trace.append('discard' if length >= 8192 else 'empty')
+            elif type(entry) is tuple and len(entry) == 2:
+                trace.append(entry)
+            else:
+                raise ValueError('invalid USB event')
+        row = cls.replay_usb_scan_wait(caller, before, tuple(trace))
+        return dict(row, callback_exit='stop' in trace, discarded=trace.count('discard'))
+
+    @classmethod
     def replay_dual_device(cls, common, vooc, *, allocation, registered, pending_topics):
         """Host fence for one probe allocation, including callbacks queued before subscribe."""
         if (any(type(key) is not tuple or len(key) != 2 or
@@ -3019,18 +3327,7 @@ class WaffleHal:
         if cleanup_status is not None and (not created or not start_status or type(cleanup_status) is not int
                                            or not -2**31 <= cleanup_status < 2**31):
             raise ValueError('unexpected operation 4 result')
-        # Synthetic absolute byte ranges after relocation. Include partial
-        # writes to both pointers, selectors, descriptors and copy records.
-        regions = ((0xf03d61c8, 4), (0xf0103600, 4), (0xf03d8f68, 4), (0xf03d8f7c, 2),
-                   (0xf03d99c0, 0x26b3c - 0x269c0))
-        if type(writes) is not tuple:
-            raise ValueError('invalid directory write trace')
-        touched = False
-        for span in writes:
-            if (type(span) is not tuple or len(span) != 2 or any(type(x) is not int for x in span)
-                    or span[0] < 0 or span[1] <= 0 or sum(span) > 2**32):
-                raise ValueError('invalid relocated write')
-            touched |= any(span[0] < base + size and base < sum(span) for base, size in regions)
+        touched = cls.directory_overlap(writes)
         stable = generations[0] == generations[1] and not touched
         started = bool(created) and start_status == 0
         return dict(row, entry_candidate=row['entry_candidate'] if stable and started else None,

@@ -592,3 +592,209 @@ class HandoffTests(unittest.TestCase):
     def test_late_reply_after_last_sender_cleared(self):
         row = Hal.replay_cep_generations((('msg', 8), ('timeout', 8), ('clear', 8), ('reply', 8)))
         self.assertEqual((row['stale'], row['waiting'], row['owners']), (1, (), {}))
+
+    def test_waiter_local_list_blocks_unbind_after_global_unlink(self):
+        done = ('detach', 'grace')
+        args = dict(common=done, vooc=done, allocation=(256, 2), registered=(256, 2))
+        trace = (('wait', 'vooc'), ('match', 'vooc'), 'stop')
+        for step in ('call', 'return', 'free'):
+            row = Hal.replay_dual_unbind(trace, **args)
+            self.assertEqual(row['global_waiters'], ())
+            self.assertFalse(row['unbind_ready'])
+            trace += ((step, 'vooc'),)
+        self.assertTrue(Hal.replay_dual_unbind(trace, **args)['unbind_ready'])
+        self.assertFalse(Hal.replay_dual_unbind(trace, **dict(args, registered=(256, 1)))['unbind_ready'])
+
+    def test_waiter_cannot_free_before_callback_or_register_after_stop(self):
+        for trace in ((('wait', 'common'), ('free', 'common')), ('stop', ('wait', 'vooc'))):
+            with self.assertRaises(ValueError):
+                Hal.replay_dual_unbind(trace, common=(), vooc=(), allocation=(1, 1), registered=(1, 1))
+
+    def test_operation2_continuation_and_elr_have_different_sources(self):
+        record = bytes(16) + (0x60000000).to_bytes(4, 'little') + bytes(44)
+        args = dict(source=0, target=1, same_object=False, record=record, flags=-1, copy_ok=True)
+        row = Hal.replay_operation2(**args)
+        self.assertEqual((row['continuation'], row['saved_elr']), (0xfe0018c4, 0x60000000))
+        self.assertFalse(row['execution_verified'])
+        for change in (dict(flags=4), dict(flags=0), dict(copy_ok=False), dict(source=2)):
+            self.assertIsNone(Hal.replay_operation2(**dict(args, **change))['continuation'])
+        self.assertIsNone(Hal.replay_operation2(**dict(args, flags=32))['saved_elr'])
+
+    def test_old_notice_handler_return_is_not_current_cleanup(self):
+        args = dict(pid=7, handle=5, total=1, alternate_count=0, stored_handle=5, linked=True,
+                    permitted=True, state=1, primary=False, counts=(2, 1), auxiliary=False,
+                    priority_pending=False, waiter=True, marked=False, backlog=(6,))
+        for lookup, mapped, result, expected in ((1, None, None, 4), (0, -1, None, -1),
+                                                  (0, 3, 0, 0), (0, 4, 13, 13)):
+            row = Hal.replay_notice_consumer(lookup_status=lookup, mapped=mapped, handler_status=result, **args)
+            self.assertEqual((row['consumed_pid'], row['remaining']), (6, (7,)))
+            self.assertEqual(row['consumer_result'], expected)
+            self.assertFalse(row['current_delivered'] or row['cleanup_verified'] or row['ack_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_notice_consumer(lookup_status=0, mapped=3, handler_status=0, **dict(args, waiter=False))
+
+    def test_successor_replacement_and_same_address_reuse(self):
+        args = dict(events=(('fault', 8), ('register', 3)), queues={}, priority=2, outgoing=1,
+                    primary=(100, 1, 8, 1, 12), successor=(101, 1, 5, 1, 13), back_link=101,
+                    before=(101, 9, True))
+        self.assertEqual(Hal.replay_successor_publication(after=args['before'], **args)['selected'], 5)
+        for after in ((102, 9, True), (101, 10, True), (101, 9, False)):
+            with self.assertRaises(ValueError):
+                Hal.replay_successor_publication(after=after, **args)
+
+    def test_completion_reset_discards_only_existing_credits(self):
+        trace = (('reset', 1), ('timeout', 1), ('complete', 1), ('reset', 2),
+                 ('complete', 1), ('consume', 2))
+        row = Hal.replay_cep_reset(trace)
+        self.assertEqual((row['dropped'], row['stale_wakes'], row['accepted']), (1, ((1, 2),), ()))
+        self.assertTrue(row['waiting'])
+        row = Hal.replay_cep_reset(trace + (('complete', 2), ('consume', 2)))
+        self.assertEqual(row['accepted'], (2,))
+        self.assertFalse(row['wire_generation_verified'])
+
+    def test_invalid_completion_reset(self):
+        for event in (('reset', 2), ('complete', 3), ('consume', 1)):
+            with self.assertRaises(ValueError):
+                Hal.replay_cep_reset((('reset', 1), event))
+
+    def test_ring_table_reload_and_payload_relocation(self):
+        original = (0xf04b1b70, 0xf04b21c0, 1024, 7)
+        args = dict(index=1, cursor=1020, length=8)
+        row = Hal.replay_ring_snapshot(snapshots=(original,)*3, **args)
+        self.assertEqual(row['lock_addresses'], (0xf04b1bb0,)*2)
+        self.assertEqual(row['candidate_spans'], ((0xf04b25bc, 4), (0xf04b21c0, 4)))
+        for changed in ((0xf04b1c00, *original[1:]), (*original[:3], 8),
+                        (original[0], 0xf03d61c8, 1024, 7)):
+            for snapshots in ((original, changed, original), (original, original, changed)):
+                row = Hal.replay_ring_snapshot(snapshots=snapshots, **args)
+                self.assertFalse(row['stable'] or row['candidate_spans'])
+
+    def test_usb_inner_reads_only_callback_zero_exits(self):
+        events = ((20, 'ready'), ('recv', 8192, None), ('recv', 8191, 1), ('recv', 1, 0))
+        row = Hal.replay_usb_reads(0xd9798, 0, events)
+        self.assertEqual((row['state'], row['discarded'], row['budgets']), ('done', 1, (9980,)))
+        self.assertTrue(row['callback_exit'])
+        self.assertEqual(Hal.replay_usb_reads(0xd9798, 0, events[:-1])['state'], 'read')
+
+    def test_nonpositive_read_returns_to_poll_without_new_budget(self):
+        for length in (-1, 0):
+            events = ((9000, 'ready'), ('recv', length, None), (10001, 'expired'))
+            row = Hal.replay_usb_reads(0xda1d8, 1, events)
+            self.assertEqual((row['state'], row['budgets'], row['callback_exit']), ('done', (1000,), False))
+        for event in (('recv', 8192, 0), ('recv', 1, None), ('recv', 0, 1)):
+            with self.assertRaises(ValueError):
+                Hal.replay_usb_reads(0xd9798, 0, ((0, 'ready'), event))
+
+    def test_additional_latch_and_sense_aliases(self):
+        for name in (b'usbin-ocp-latched-irq', b'vbus-efuse-fault-irq', b'usb-in-ocp-rt-status',
+                     b'ibus-shunt-gain-ppm', b'usbin-rsense-nohm', b'usb-in-sense-ratio-ppm'):
+            with self.assertRaises(ValueError):
+                check_input_markers(name, 'test')
+
+    def test_stable_relocation_cannot_alias_directory_through_metadata(self):
+        for table, base in ((0xf03d61c0, 0xf04b1dc0), (0xf04b1b70, 0xf03d61c0)):
+            snapshot = (table, base, 1024, 8)
+            row = Hal.replay_ring_snapshot(index=0, snapshots=(snapshot,)*3, cursor=400, length=4)
+            self.assertTrue(row['stable'] and row['directory_conflict'])
+            self.assertFalse(row['candidate_spans'])
+
+    def test_cancelled_topic_work_does_not_drain_direct_wait(self):
+        done = ('detach', 'grace')
+        args = dict(common=done, vooc=done, allocation=(1234, 1), registered=(1234, 1))
+        trace = ('queue', ('wait', 'common'), ('match', 'common'), 'stop', 'cancel', 'sync')
+        row = Hal.replay_topic_cancel(trace, **args)
+        self.assertTrue(row['work_synced'])
+        self.assertFalse(row['unbind_ready'])
+        trace += (('call', 'common'), ('return', 'common'), ('free', 'common'))
+        self.assertTrue(Hal.replay_topic_cancel(trace, **args)['unbind_ready'])
+        self.assertFalse(Hal.replay_topic_cancel(trace + ('queue',), **args)['unbind_ready'])
+
+    def test_wait_for_inflight_topic_work(self):
+        done = ('detach', 'grace')
+        args = dict(common=done, vooc=done, allocation=(8, 1), registered=(8, 1))
+        trace = ('queue', 'start', 'stop', 'cancel')
+        with self.assertRaises(ValueError):
+            Hal.replay_topic_cancel(trace + ('sync',), **args)
+        self.assertTrue(Hal.replay_topic_cancel(trace + ('exit', 'sync'), **args)['unbind_ready'])
+
+    def test_saved_record_source_depends_on_config_bit_seven(self):
+        args = dict(source=0, target=1, same_object=False, copy_ok=True, stack72=0x60000000)
+        for config, entry in ((0, 0xf012351c), (128, 0x60000000)):
+            record = bytes(16) + entry.to_bytes(4, 'little') + bytes(44)
+            row = Hal.replay_saved_entry(config=config, record=record, produced=True, **args)
+            self.assertEqual(row['candidate_elr'], entry)
+            self.assertFalse(row['execution_verified'])
+            self.assertFalse(Hal.replay_saved_entry(config=config ^ 128, record=record,
+                                                    produced=True, **args)['source_matches'])
+        self.assertIsNone(Hal.replay_saved_entry(config=128, record=record, produced=False,
+                                                 **args)['candidate_elr'])
+
+    def test_old_pid_failure_does_not_infer_retry(self):
+        row = Hal.replay_notice_consumer(pid=9, backlog=(9,), marked=False, waiter=True,
+                                         priority_pending=False, handle=5, total=1, alternate_count=0,
+                                         stored_handle=5, linked=True, permitted=True, state=1,
+                                         primary=False, counts=(2, 1), auxiliary=False,
+                                         lookup_status=0, mapped=8, handler_status=13)
+        self.assertTrue(row['unresolved_failure'])
+        self.assertEqual(row['remaining'], (9,))
+        self.assertFalse(row['retry_verified'] or row['ack_verified'] or row['current_delivered'])
+
+    def test_context_recycle_requires_last_reference_and_permission(self):
+        for flags, refs, accepted in ((4, 1, True), (0, 1, False), (4, 2, False), (4, 0, False)):
+            row = Hal.replay_context_return(flags=flags, refs=refs, identity=0x7fffffff, readers=1)
+            self.assertEqual((row['recycled'], row['old_readers_exposed']), (accepted, accepted))
+            self.assertEqual(row['identity'], 127 if accepted else 0x7fffffff)
+            self.assertFalse(row['release_allowed'])
+
+    def test_reply_producer_stop_after_function_load(self):
+        for source in ('event', 'check_event', 'check_ldo_on'):
+            trace = (('queue', source), ('load', source), 'stop', 'detach')
+            self.assertFalse(Hal.replay_reply_stop(trace)['drained'])
+            row = Hal.replay_reply_stop(trace + (('return', source),))
+            self.assertEqual((row['stale'], row['delivered'], row['drained']), (1, 0, True))
+            self.assertFalse(row['device_stop_verified'])
+            with self.assertRaises(ValueError):
+                Hal.replay_reply_stop(trace + (('cancel', source),))
+
+    def test_reply_callback_replacement_and_new_work_after_stop(self):
+        trace = (('queue', 'event'), ('load', 'event'), 'replace', ('return', 'event'))
+        self.assertEqual(Hal.replay_reply_stop(trace)['stale'], 1)
+        with self.assertRaises(ValueError):
+            Hal.replay_reply_stop(('stop', ('queue', 'event')))
+
+    def test_descriptor_restart_requires_full_clear_and_old_reader_drain(self):
+        snapshot = (0xf04b1b70, 0xf04b1dc0, 1024, 2)
+        args = dict(epoch=2, cleared_until=0xf0e9d400, initialized=3, old_readers=0,
+                    index=0, snapshots=(snapshot,)*3, cursor=0, length=8)
+        self.assertTrue(Hal.replay_ring_restart(**args)['restart_ready'])
+        for change in (dict(epoch=3), dict(old_readers=1), dict(initialized=2),
+                       dict(initialized=0, cleared_until=0xf04b1dc0),
+                       dict(snapshots=((0xf04b1b70, 0xf04b1b80, 1024, 2),)*3)):
+            row = Hal.replay_ring_restart(**dict(args, **change))
+            self.assertFalse(row['restart_ready'] or row['candidate_spans'])
+        with self.assertRaises(ValueError):
+            Hal.replay_ring_restart(**dict(args, cleared_until=0xf04b1dc0))
+
+    def test_live_callback_cannot_end_listener(self):
+        for threaded in (False, True):
+            row = Hal.replay_usb_listener((('add', 8),), threaded=threaded)
+            self.assertFalse(row['callback_exit'] or row['handoff_ready'])
+            with self.assertRaises(ValueError):
+                Hal.replay_usb_listener(('stop', ('add', 9)), threaded=threaded)
+        self.assertTrue(Hal.replay_usb_listener((('add', 8), 'stop'), threaded=False)['handoff_ready'])
+
+    def test_usb_depth_zero_can_hide_dependency_or_active_callback(self):
+        trace = (('add', 1), ('add', 2, 1), ('pop', 1), 'stop')
+        row = Hal.replay_usb_listener(trace, threaded=True)
+        self.assertEqual((row['ready'], row['active'], row['drained']), ((), (1,), False))
+        trace += (('finish', 1),)
+        self.assertFalse(Hal.replay_usb_listener(trace, threaded=True)['handoff_ready'])
+        row = Hal.replay_usb_listener(trace + (('pop', 2), ('finish', 2)), threaded=True)
+        self.assertTrue(row['handoff_ready'])
+        self.assertFalse(row['join_verified'] or row['release_allowed'])
+
+    def test_extra_input_protection_variants(self):
+        for name in (b'usbin-efuse-irq-status', b'vbus-ocp-raw-irq', b'ibus-trip-latched',
+                     b'usb-in-rsns-uohm', b'ibus-sense-scale-ppm', b'usbin-shunt-gain-ppm'):
+            with self.assertRaises(ValueError):
+                check_input_markers(name, 'test')

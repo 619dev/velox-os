@@ -598,6 +598,46 @@ def check_gauge_dispatch(driver, code):
                    '148cf4:', 'add x22, x26, #0x10 ', 'CALL26 __list_add_valid',
                    'CALL26 __rcu_read_unlock', '148f24:', 'blr x8', 'CALL26 __list_del_entry_valid',
                    '148fc4:', 'blr x8', 'CALL26 __list_del_entry_valid')
+    # Registration uses x19 = topic + 0x98. The callback work is at +0x1a8.
+    check_sequence(function_body(code, '__oplus_mms_register'),
+                   '1486e0:', 'mov x19, x22', 'str x21, [x19, #152]!',
+                   'ADD_ABS_LO12_NC .text+0x149180 ', 'str x8, [x19, #296]',
+                   '1488d4:', 'strb w8, [x22, #1405]', 'CALL26 queue_delayed_work_on',
+                   '1488f8:', 'add x2, x19, #0x110 ', 'CALL26 queue_work_on')
+    check_sequence(function_body(code, 'oplus_mms_unregister'),
+                   '148afc:', 'strb w8, [x19, #1406]', '148b10:', 'CALL26 cancel_work_sync')
+    check_sequence(function_body(code, 'p9415_register_msg_callback'),
+                   '234bc8:', 'str x1, [x8, #912]', 'str x2, [x8, #904]')
+    for name, pc in (('event', '232640'), ('check_ldo_on', '2329ec'), ('check_event', '232c54')):
+        check_sequence(function_body(code, 'p9415_' + name + '_work'), pc + ':', 'bl 236d90 ')
+    check_sequence(function_body(code, 'p9415_event_process'),
+                   '236f8c:', 'ldr x8, [x19, #904]', '236f94:', 'ldr x0, [x19, #912]',
+                   '236fb4:', 'blr x8', '23737c:', 'ldr x8, [x19, #904]', 'cbnz x8, 236f94 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_remove'),
+                   '7b5d4:', 'CALL26 disable_irq', 'CALL26 hrtimer_cancel',
+                   '7b6c0:', 'CALL26 destroy_workqueue', 'CALL26 devm_kfree')
+    # Matching happens under the waiter mutex. The local list and its
+    # callback outlive the global unlink on the successful path.
+    waiter = function_body(code, 'oplus_mms_call')
+    check_sequence(waiter, 'ADD_ABS_LO12_NC .data+0x9370 ', 'CALL26 mutex_lock',
+                   'ADD_ABS_LO12_NC .data+0x93a0 ', '147aa0:', 'b.ne 147ad0 ',
+                   'CALL26 mutex_unlock', '147ac0:', 'b 147b48 ',
+                   '147acc:', 'b.eq 147aa4 ', 'CALL26 strcmp', 'CALL26 __list_del_entry_valid',
+                   'CALL26 __list_add_valid', '147b28:', 'b 147ac4 ', 'CALL26 kfree',
+                   '147b48:', 'ldp x8, x1, [x20, #16]', 'blr x8',
+                   'CALL26 __list_del_entry_valid', '147b88:', 'b 147b2c ')
+    check_sequence(function_body(code, 'oplus_mms_wait_topic'), 'CALL26 mutex_unlock',
+                   '147958:', 'ldrb w8, [x0, #1405]', '147964:', 'bl 147a44 ')
+    check_sequence(function_body(code, 'oplus_mms_callback_work'),
+                   '14918c:', 'sub x0, x0, #0x1a8 ', 'bl 147a44 ')
+    # Reply paths target the same completion after cancellation.
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_msg_callback'),
+                   '738ec:', 'CALL26 cancel_delayed_work_sync', '738f4:', 'add x0, x8, #0x308 ',
+                   'CALL26 complete', '73c90:', 'cmp w19, #0xa2 ', 'CALL26 cancel_delayed_work_sync',
+                   '73ca4:', 'b 738f4 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_standard_msg_handler'),
+                   '74b58:', 'cmp w21, #0xa2 ', 'CALL26 cancel_delayed_work_sync',
+                   '74b6c:', 'add x0, x8, #0x308 ', 'CALL26 complete')
     # Probe and remove refer to the same platform device and private allocation.
     check_sequence(function_body(code, 'oplus_dual_chan_probe'),
                    '4bcbc:', 'add x20, x0, #0x10 ', 'mov x21, x0', 'mov w1, #0x440 ',

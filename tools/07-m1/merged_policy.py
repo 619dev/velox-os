@@ -812,6 +812,15 @@ def inline_tables(data):
         (0xda490, 0xda4cc, 'd6b824fe2b8bdf682ade5f5a772584feae96c9f908136832417a3db2e19788a9'),
         (0x13396c, 0x133990, '97613db5204abd0d86d9ff07ae60580e21eb4ac0842d82d4cdd69823f62755e8'),
         (0x133a68, 0x133a80, '034999c480cecae6a898a86d13e66b4bd90b68021466619150db14ca64775640'),
+        # Live listeners return true even after queue handoff. Track depth separately.
+            (0x1360b0, 0x1360c8, '97c87aade1d105cfbb7f2cdcbdfde930205f0da0a26f9c83d5327e4b9755ccd7'),
+            (0x137c20, 0x137c88, 'de55d4078e5ba7b3dbd35461f423d5ebd40a15ae6bfb05109c6d1fec43ad2918'),
+            (0x135c38, 0x135cb0, '2c21d6514a1b44a4af2a3b7af0c739c667c1b9e903962ed3aa981e8b1af44326'),
+        # Both logging tails retain the original discard / repoll result.
+            (0x133810, 0x133848, 'abc1f2617387ad4bda3463fb3cb7748129201c707c39e4004393ed3310c84818'),
+            (0x133848, 0x1338f4, '76216394ba5435519b8475762e30430b9f611bbc03d9ee5065ec63198008015e'),
+            (0x133cc4, 0x133cf4, '15154b61d7087b5c98f7f5cfd7731a23898fc764aa95e6e3b8deab022a3d3505'),
+            (0x133d3c, 0x133dd0, '170953ce4acebac6b974f8b073c9bc4271e4641570f8077916df15ce70bc8ce3'),
         # Cold walk vs bounded follow-up listener and post-listen tests.
             (0xd97c4, 0xd9840, 'f199099d0280c66ba2fc52a5c5afe67bafec1089d0db867d50dd0921b7d001c7'),
             (0xd98c4, 0xd98e8, '9a2877f4e2c7c4c886edaca044c4d5d6e578d7d8a5d420bbe7052eb34408184e'),

@@ -459,6 +459,8 @@ def remote_current(image):
         needle = struct.pack('<I', address)
         require({i: part.count(needle) for i, part in retained.items() if needle in part} == expected,
                 'review process directory aliases')
+    require(struct.unpack_from('<4I', retained[9], 0x22b4c0) ==
+            (39, 0xf0132544, 40, 0xf0132544), 'review exit notification method routes')
     rings = diagnostic_rings(retained[8])
     require(all(start >= 0xf03b3000 + len(retained[10]) and start + size <= 0xf04b45c0
                 for start, size in rings), 'review ring placement relative to process directory')
@@ -764,6 +766,27 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            (9, 0x7e778, 0x7e7c0, 'fdfe0a41a3cccb39091c71de34744d89734df12f0e0b398f572a6458f0f56611'),
+            # Charger record construction, independent method callers and context return.
+            (3, 0x6f80, 0x704c, 'd22dd4267e68a43f4231a1de44b167ae819a66e44d0254c6d2a7c9dd2a36b47b'),
+            (9, 0x77f78, 0x77fb0, '8f772bab48eb58738508eaef18c50e7e8cc8c99387e0b23d6d5951d8cc1b908f'),
+            (9, 0x77ffc, 0x78030, '5bb8bf53c4dec558c5a2062ad4663a96c4e6fd2f081aca9cb8d2702246cfadb4'),
+            (9, 0x780e0, 0x78190, '12e980bba672f3769eb96c8ce4646802ad9df281d4cc8d7cc0c4cd8409add879'),
+            (9, 0x1f51c, 0x1f54c, '4df44523b57ea3a8d90825bef7310a22f088946bfb1fbe1b6d5c2aa555382daa'),
+            (9, 0x2e544, 0x2e5b4, '4846be14f4c8644a4b82a85e3d22e229ffde5b71745ca1af71c7123192f56dc4'),
+            (9, 0x7a45c, 0x7a4e0, 'c99af21d5a039ae122bffd170a7b1653545b83c4b50ad950bed08c64cac93bf5'),
+            (9, 0x7c274, 0x7c2d4, '26fada10a1a07edccc6327288ac19c7f97cf5d67471ff6532b62e0f32bbd1c30'),
+            (9, 0x7c2f8, 0x7c310, '130a6e412b3c287d8313064d11f9016d9f5daa1467cc1660a2473528f2efb70f'),
+            (9, 0x82104, 0x821c0, 'fe3f3dc40e7931e8d29c521b94e292c2b1d259503b6a41a13364c5e27807ea7b'),
+            # Saved ELR vs scheduler continuation, context publication and PID return loop.
+            (3, 0x2b3c, 0x2ba4, '6a85f6e6a0a5d7bf30587932bccf3c723e8587968512d0587be2fec78cc71560'),
+            (3, 0x5c4c, 0x5c60, '770c8465eb89cc6808cd1b668a0c346e5b1e85291e13bc57ae063c55d78a9320'),
+            (3, 0x6064, 0x62cc, 'f13d3177d03e692f8b7b607fa83afcf6e832c3d628b579919edfbd6ce854d888'),
+            (9, 0x28528, 0x28534, '7e17e0760b7f2bf5b91b3b461ffca07499537ed548879c2f08b22ae30d780da8'),
+            (9, 0x7c2d4, 0x7c2f8, '2b18bb232faf90bdba1c71ee229e19545e6a94f177289c306be4b6b6c3341df7'),
+            (9, 0x7e538, 0x7e594, 'febd6526d3359b2a05e496f84f2ce339ad6bc81ebb1cde9da6b32b090d62a42b'),
+            (9, 0x7e674, 0x7e6bc, '5d11859bc1fe4592d346de6169afca6aaf5fd63253a8bc98fe81e84ed30f972b'),
+            (9, 0x81ef0, 0x81f18, '05879b846e39ef8314c5ae1e69392aedf51a91e1fe7f127a473d0b61d17dec3b'),
             # Dispatch trace operands, chained context, notification handoff and ring copies.
             (4, 0x2bec, 0x2c18, '5f6db7d35d2e98264b89c9dfc2e35b36d040cbf588c0c3d1b863131b9ba705a0'),
             (4, 0x2cb4, 0x2ce8, '010b245bd4e00d0439f66a1e27032f9e6e8536c48b8cca3c497484ad0ea220f6'),

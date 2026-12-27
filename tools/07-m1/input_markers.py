@@ -63,7 +63,11 @@ MARKERS = (b'pps_rmos_mohm', b'usbin_current_fault', b'usb_input_ocp', b'vbus_ef
            b'usbin_ocp_latch_sts', b'vbus_efuse_trip_irq', b'usb_in_fault_readback',
            b'ibus_shunt_resistance_uohm', b'usbin_rsns_scale', b'vbus_isense_gain_ppm',
            b'usbin_ocp_irq_latched', b'vbus_trip_status_raw', b'usb_in_efuse_status',
-           b'ibus_shunt_ratio_ppm', b'usbin_rsense_scale', b'usb_in_shunt_uohm')
+           b'ibus_shunt_ratio_ppm', b'usbin_rsense_scale', b'usb_in_shunt_uohm',
+           b'usbin_ocp_latched_irq', b'vbus_efuse_fault_irq', b'usb_in_ocp_rt_status',
+           b'ibus_shunt_gain_ppm', b'usbin_rsense_nohm', b'usb_in_sense_ratio_ppm',
+           b'usbin_efuse_irq_status', b'vbus_ocp_raw_irq', b'ibus_trip_latched',
+           b'usb_in_rsns_uohm', b'ibus_sense_scale_ppm', b'usbin_shunt_gain_ppm')
 
 
 # Collapse separators inside identifiers only. NUL and whitespace still
