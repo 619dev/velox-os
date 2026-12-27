@@ -506,6 +506,32 @@ def check_gpio_directory_name(code, data):
             'GPIO directory name')
 
 
+def check_spmi_profile(segment, tables):
+    """Resolve the static DAL record, independently of a live device lookup."""
+    require(len(segment) >= 0x2572ac and len(tables) >= 0x14ec, 'short SPMI profile')
+    props, pointers = struct.unpack_from('<II', segment, 0x256b78)
+    offset, = struct.unpack_from('<I', segment, 0x2572a8)
+    require((props, pointers, offset) == (0x60256c78, 0x60256b88, 0x46c), 'SPMI property bases')
+    directory = props-0x60000000
+    names, = struct.unpack_from('<I', segment, directory+4)
+    owner, value, devices, index, end = struct.unpack_from('<5I', segment, directory+offset)
+    require((names, owner, value, devices, index, end) ==
+            (0x38, 0x02800189, 3, 0x1280018f, 23, 0xff00ff00)
+            and segment.startswith(b'owner\0', directory+names+(owner & 0xffff))
+            and segment.startswith(b'spmi_devices\0', directory+names+(devices & 0xffff)),
+            'SPMI property values')
+    kind, ptr = struct.unpack_from('<II', segment, pointers-0x60000000+index*8)
+    require((kind, ptr) == (4, 0x602ef4dc)
+            and struct.unpack_from('<4I', tables, ptr-0x602ee000) == (3, 0, 2, 0x602ef480)
+            and all(struct.unpack_from('<I', tables, 0x1480+40*i)[0] == 0xb000000 for i in range(2)),
+            'SPMI initial controllers')
+    for i, (descriptor, first, count) in enumerate(((0x602ef450, 0, 896), (0x602ef46c, 896, 128))):
+        record = 0x1480+40*i
+        require(struct.unpack_from('<I4xI', tables, record+20) == (descriptor, first)
+                and struct.unpack_from('<H', tables, descriptor-0x602ee000)[0] == count,
+                'SPMI primary channel window')
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -993,6 +1019,59 @@ def remote_current(image):
             (9, 0x1dceac, 0x1dced0, '7bad797ba28af1463f58592a2a522c01516d22da631ad31bb9de25dace315552'),
             (9, 0x1e7cf8, 0x1e7d1c, 'e6febeaae46f5d9f3ae856d06b77cdc40891c659b2b557e6a1bac445a34ec0b2'),
             (9, 0x14601c, 0x146028, 'a782fbd0c387d3e3286bb39394334fcf200ff437668fba400f9a25461efc1148'),
+            (9, 0xda00, 0xda30, '73c9b29a4c80ad14bfc66fbf70306dbdc0e4dbca5bdeb64f394adc1f0ee43c70'),
+            (9, 0xdcb4, 0xdce4, 'a41bbf7c20ca8b6204f55d7139916e8c52e9b2f1fdce0496ef774d2a0fe7e724'),
+            (9, 0xdd44, 0xdd7c, '8f1a0b9387fd9e5098b93baa97a4e23437b6eda16db8f27c73f8fb275d1eaf85'),
+            (9, 0xdef0, 0xdf20, 'a1ba74038c5bc9e1bd710105eb1ed77523e23133969086ab25d3c14e3a69aae7'),
+            (17, 0x21ce0, 0x21e14, '8dc97c577fad6d35a1b7aab06601d729251ba3411e7ad9c4a87d7536170d9c82'),
+            (9, 0x2dfe0, 0x2e050, '5a1350b3ca1fbf48ce32a8fd2013b01a07e1092ba12a585aa2f05beaee496852'),
+            (9, 0x146300, 0x1463c4, '55477b901b069585272683d1bda82a97ccdd398f8d1624801a7237c975867c34'),
+            (3, 0x1e28, 0x1e90, '688f2380ca26cb4d05c7fb93ff195aa0bd83d2ca536e66fb9b3f1dcd04df205f'),
+            (9, 0x7e710, 0x7e738, 'e84b9d9cab7e09edfa6d49d17465eef28e67451c153409c7e1b3729c0bc12a2c'),
+            (9, 0x146934, 0x1469f0, 'ada900d91434888a7533ffa9c07290bc59644465515d820cd65fcff7c4379d83'),
+            (9, 0x144b44, 0x144c00, '4e7ff432104c77cfe0c015e674be01f35e5d51be507ece1a67528e30be094e5f'),
+            (9, 0x136934, 0x13696c, '68e626aaba2a8cd01fe348df135f0f1636b96ee4f26b8b2e06f0ccd79bc83800'),
+            (9, 0x1403dc, 0x14040c, '6dcc7dceff92f54eaca75f03b7616a9ee0c97915fe7c71e692681c2f1f3fc6a1'),
+            # Alternate allocation, controller byte forwarding, heap unlock and IRQ base publication.
+            (9, 0xa4168, 0xa4370, 'd776e7f83153d3c0bf2b712a4f1ab25c2f60b56a907ec9fa9382c5fa0120d420'),
+            (9, 0x39ed4, 0x39f90, 'e00ad7ab7ea2bc6e9510795d91a1b5109e1d23368a6c3042354980c5356762cd'),
+            (9, 0xe170, 0xe198, '20e742a6302a882526b7a8251073b2f648e38646ffa8e797fdc5666d858dcb9a'),
+            (9, 0xb494, 0xb4c4, '26138701b9a340e0afb77c7cb19ab29d1d15a12e57aa45b336e030d290f50657'),
+            (9, 0x37dcc, 0x37e6c, '07d40b9aea4c21a0376de5f364dbcc74efaa4f734394bf611f6230c1597e3821'),
+            (9, 0x381c0, 0x381d0, '463f795a4dc5e8cb1fe69d4a1091d977a4fb3b9649a1ec78827f75f1b3578ee2'),
+            (17, 0x21600, 0x216a4, 'd4767715792b00a71ca5892b6850fdd63a86af3f85046ff1f5e38a691ba95103'),
+            (17, 0x215d0, 0x21600, 'dacfd43256ab2a87068e0c6cce0c63ac92fdd33e8daacd18a5fbc2447d69059c'),
+            (17, 0xa8680, 0xa86f0, '61d6f83f2ea09a8761372131da183c7aeadec45526f9f16e08959eb804aaa35f'),
+            (17, 0xac8ec, 0xac910, '93f370072975aad24152eab9db17aabd614e3787df63d65696f29d5caed9d307'),
+            (17, 0x2514b0, 0x2514f0, '8134d724075af0b351d1b0f8c7526c2b3c2fc144ad85581c43ad1983d0913cfd'),
+            (17, 0x186a28, 0x186a58, '5d592b78a96f2a6b74d586949660744c585499f04041bbeb202563a96ebe0322'),
+            (17, 0x186d3c, 0x186d70, 'c28ab0086d6bd1643cb3846bfb9539da43d3b1e91db41de381930d3b7b6e8a8b'),
+            (3, 0x1c0c, 0x1c98, 'ac5c6829bc166ecfbf1a4edae9adb602b33f62850afcdd1b7cd9eef4e183598a'),
+            (3, 0x2150, 0x2180, 'ee5939ce8ce97bafa56679a3a4a0dadc9016a63ea2d6f3bda2a2e8f6b7c00360'),
+            (3, 0x2228, 0x2250, 'a69b74da64aec3386e94ce5e165c912a156bdc7071c892a63d309abbccbc4bf8'),
+            # Item 404 allocators, device properties, copy completion, close RPC and IRQ bank write.
+            (9, 0xa3d64, 0xa3e38, '81ad042f927a66933d5bfa3abc32063e57881293da18da2329998e533c933271'),
+            (9, 0x234e70, 0x234e80, '00ad8bead8c23b2a59f0f157ee03028d7b3674f54766e56e64b6fb40a968f3a0'),
+            (9, 0x234d04, 0x234d14, '7a13735cb14dd06c6a4c5a141de25c7b03e8f8484e69417ead5576e69ca21d0c'),
+            (9, 0xa40e4, 0xa4120, 'a169815467665c41f521fcc6403338cf325b8c275b989bc4c85ef53f79c4d893'),
+            (9, 0xa4894, 0xa4944, 'a14f860d435e8137f515b5c1d8dbddc21dfb373bdd1e5b43cfa0dd6ae2938cfd'),
+            (17, 0xdcd0, 0xdd20, '24ae846620ef3a05f539ec3c7a4e6906e149f994960b51d57d4a317ac5da50f7'),
+            (17, 0xe11c, 0xe184, '657762fe23ac37df5f59b55806a25769343e0226a38f6c8079a24eeacdf1268c'),
+            (17, 0x21cbc, 0x21ce0, '77431840c3c15211bc1399d7b6dae4761e64c565a47534c05d3a7c91cdb878e7'),
+            (17, 0x8df4, 0x8df8, 'c024d73d7c701c86f3a519b3036d8ec402d38dff37dc71b5eed8430f3ad13201'),
+            (15, 0x23d4c, 0x23d54, '18a5ae5da0e346912fca48bfaee7b33d7ef60e3a18e784ebded0fffd5bd4f79a'),
+            (9, 0x150454, 0x1504d4, 'd440a5a6e40e3b6934daf6f39bf8d27ad9533d50a63d7a1a7acada5794ddc58d'),
+            (9, 0x1505cc, 0x1506a8, 'c3fcbbec5d1d597afb55e7ebcc586df6dfd2786643ab8659c592017dfe8e511a'),
+            (9, 0x2db94, 0x2dbd0, '4a0670385f147b1d3a594710906d813fc0d5b8cd885e6391233d75f8cde94ff9'),
+            (9, 0x2dd34, 0x2dd50, 'beb6036c646a313e9083a5936205bc3a0d5b0089bc4b679542d603f1f6d8f8c9'),
+            (9, 0x2dde0, 0x2dee0, 'fce7532152ed6d83ebd769c435f8455cf51bda771923d2debdddae2a9a164e3e'),
+            (9, 0x2e128, 0x2e140, '1e7fa86cd113bcbe83352c3850b0e9270e71d1a65493fa384dbe269b8e7b1a53'),
+            (9, 0xd954, 0xda00, '9db1ceb5b18e4484b8722293dc6e62d4cfad9eff0fb3bedc498cf95dd55add1b'),
+            (9, 0x147fe4, 0x1480c4, 'd4374f8275d03a137e9ad13e697593da5e666bb81cf45d22d5bda90ffeb3da49'),
+            (9, 0x1463f0, 0x146458, 'ff8dd1ff51848230de51f455b65a40609a359e4d1002ac30753d8110a4a7c970'),
+            (9, 0x146100, 0x146300, 'f09a7ca25b7d2d4d3d614a61aa223990df2817c8cbc2e916cc0e90332005aadf'),
+            (3, 0x1fb4, 0x2058, 'eef2f87f2e0bf3fe59db3675fa96bac2da5152684996df88e9ebf5c073992a6f'),
+            (4, 0x36d4, 0x370c, '5999c803b903ebaf49b0afefff72b1b4aeb8ea93148b66a674ec6db1413d99c2'),
             # DAL shared directory, SPMI initialization, alternate teardown, QDI and timer registration.
             (9, 0xa3c80, 0xa3d64, '0a9448812503fdbe571ac5618f1e3d61b50c2960c0246ecb84f4fa086910d595'),
             (9, 0x1ccae0, 0x1ccb68, '315ead57a55467cf45e316c2e0d599c23723c230295903c87c2671d492a7d812'),
@@ -1928,6 +2007,10 @@ def remote_current(image):
             and struct.unpack_from('<I', retained[10], 0x227c0+3*4)[0] == 0xf036cbec,
             'platform directory slot')
     check_gpio_directory_name(retained[9], retained[10])
+    check_spmi_profile(retained[17], retained[18])
+    require(struct.unpack_from('<I', retained[10], 0x231c8)[0] == 0xf01035f8
+            and struct.unpack_from('<3I', retained[8], 20*4) == (0xf04b45c0, 0x478400, 0),
+            'initial method 78 boundaries')
     # Handle 4's first ten registrations include method 78. Selector 5
     # indexes the fourth target after subtracting two at 7d57c.
     require(struct.unpack_from('<II', retained[9], 0x22c310) == (78, 0xf018157c)

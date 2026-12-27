@@ -759,6 +759,27 @@ def check_gauge_dispatch(driver, code):
                    'e3bbc:', 'CALL26 mutex_lock', 'e3bec:', 'CALL26 mutex_unlock')
     require('CALL26 cancel_' not in function_body(code, 'oplus_chg_track_driver_exit'),
             'review tracker cancellation before release')
+    check_sequence(body_at(code, 0xe38c8, 'data_show'), 'e38d4:', 'ldr x0, [x0, #152]',
+                   'e38d8:', 'ldr w1, [x0, #568]', 'CALL26 oplus_chg_ic_debug_get_func_data')
+    check_sequence(body_at(code, 0xe38f0, 'data_store'), 'e38fc:', 'ldr x0, [x0, #152]',
+                   'e3900:', 'ldr w1, [x0, #568]', 'CALL26 oplus_chg_ic_debug_set_func_data')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '19844c:', 'ADR_PREL_PG_HI21 .text+0x1a2334', '198464:', 'CALL26 kthread_create_on_node',
+                   '198474:', 'str x0, [x19, #16]', '19848c:', 'CALL26 wake_up_process')
+    tracker_exit = function_body(code, 'oplus_chg_track_driver_exit')
+    require('[x20, #16]' not in tracker_exit and 'blr ' not in tracker_exit,
+            'review tracker thread access or indirect join in exit')
+    # Direct kthread_stop calls in this image belong to other drivers.
+    for caller, address in (('oplus_comm_driver_probe', '1190c:'),
+                            ('oplus_comm_driver_remove', '12348:'),
+                            ('oplus_chg_reverse_remove', 'acee4:')):
+        check_sequence(function_body(code, caller), address, 'CALL26 kthread_stop')
+    require(len(re.findall(r'R_AARCH64_CALL26\s+kthread_stop\b', code)) == 3, 'review tracker stop callers')
+    selector = body_at(code, 0xe3810, 'func_id_store')
+    require('CALL26 mutex_lock' not in selector, 'review RX selector serialization')
+    check_sequence(selector, 'e3840:', 'ldr x20, [x0, #152]', 'e3870:', 'str w8, [x20, #568]')
+    check_sequence(body_at(code, 0xe391c, 'overwrite_store'), 'e393c:', 'ldr x26, [x0, #152]',
+                   'e394c:', 'ldr w0, [x26, #568]')
     check_sequence(body_at(code, 0xe3810, 'func_id_store'), 'CALL26 kstrtoint',
                    'cbz w0, e386c ', 'e3870:', 'str w8, [x20, #568]')
     check_sequence(function_body(code, 'oplus_chg_ic_overwrite_support'), 'e603c:', 'mov w0, #0x1 ', 'ret')

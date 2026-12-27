@@ -3332,6 +3332,256 @@ class WaffleHal:
                 and type(key[1]) is int and 0 < key[1] < 2**32)
 
     @staticmethod
+    def replay_item404_alternate(*, base, cursor, limit, existing):
+        """a40e4 selects the forward arena. A hit consumes no new header.
+        Reject malformed host views before emulating the unsigned subtraction.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (base, cursor, limit))
+                or cursor > limit or base+limit > 2**32):
+            raise ValueError('invalid forward arena')
+        address = None
+        if existing is not None:
+            if (type(existing) is not tuple or len(existing) != 2
+                    or any(type(v) is not int or not 0 <= v < 2**32 for v in existing)):
+                raise ValueError('invalid forward record')
+            start, length = existing
+            if length == 8192 and base+16 <= start <= base+cursor-length:
+                address = start
+        elif limit-cursor >= 8208:
+            address = base+cursor+16
+            cursor += 8208
+        return dict(address=address, cursor=cursor, reused=existing is not None and address is not None,
+                    payload_verified=False)
+
+    @classmethod
+    def replay_device7_route(cls, *, descriptor, **query):
+        """Only the byte-bus branch of 1ec020 is modeled here."""
+        if type(descriptor) is not bytes or len(descriptor) < 6 or descriptor[1] or descriptor[5] != 7:
+            raise ValueError('expected device 7 SPMI descriptor')
+        slot = descriptor[4]
+        return dict(controller=slot, rejection=18 if slot >= 2 else None,
+                    profile=cls.replay_spmi_profile(slot=slot, **query) if slot < 2 else None)
+
+    @classmethod
+    def replay_glink_unlock(cls, *, heap, callback, lower_return, **reply):
+        """Only e184 selects the traced mode-1 wrapper. A lower return
+        value is discarded. None means no return was observed.
+        """
+        if (type(heap) is not int or not 0 < heap < 2**32-72
+                or type(callback) is not int or not 0 <= callback < 2**32
+                or lower_return is not None and (callback != 0xf0112184
+                    or type(lower_return) is not int or not -2**31 <= lower_return < 2**31)):
+            raise ValueError('invalid heap observation')
+        row = cls.replay_glink_copy_reply(**reply)
+        return dict(row, stale_match=row['address_match'] and reply['pending'] != reply['reply'],
+                    lock_address=heap+72 if callback == 0xf0112184 else None,
+                    wrapper_status=0 if lower_return is not None else None)
+
+    @classmethod
+    def replay_rx_selector_reload(cls, *, captured, current, samples, **access):
+        """data_show and data_store each reload +568. Compare their
+        (selector, epoch) observations with the last insertion.
+        """
+        if (not all(cls._arm64_identity(v) for v in (captured, current))
+                or type(samples) is not tuple or len(samples) != 2
+                or any(type(pair) is not tuple or len(pair) != 2 or type(pair[0]) is not int
+                       or not 0 <= pair[0] < 2**31 or type(pair[1]) is not int
+                       or not 0 < pair[1] < 2**32 for pair in samples)):
+            raise ValueError('invalid RX dispatch')
+        row = cls.replay_rx_selection(**access)
+        same = captured == current and samples[0] == samples[1] == (access['inserted'], access['epochs'][-1])
+        return dict(row, stable_rx130=row['stable_rx130'] and same)
+
+    @classmethod
+    def replay_irq_readback(cls, *, base, read, **registration):
+        """1c78 stores the incoming r1 (base+66560). 2018 always reads
+        word zero at base+66432, even for vectors in later banks.
+        """
+        row = cls.replay_irq_bank(**registration)
+        write = row['expected_write']
+        if (type(base) is not int or not 0 <= base <= 2**32-66564 or base % 4
+                or write and base+66564+4*write[0] > 2**32
+                or read is not None and (not row['write_seen'] or type(read) is not tuple
+                    or len(read) != 2 or any(type(v) is not int or not 0 <= v < 2**32 for v in read))):
+            raise ValueError('invalid interrupt readback')
+        return dict(row, write_address=base+66560+4*write[0] if write else None,
+                    fixed_read_seen=read is not None and read[0] == base+66432,
+                    enable_verified=False)
+
+    @classmethod
+    def replay_fw_warning(cls, *, warned, resumed, **drop):
+        """At reason 3 the first warning reaches BRK. Do not infer
+        execution of the return path from the saturated value alone.
+        """
+        row = cls.replay_fw_put(**drop)
+        if (row['warning_reason'] != 3 or type(warned) is not bool
+                or (resumed is not None if warned else type(resumed) is not bool)):
+            raise ValueError('invalid firmware warning path')
+        return dict(row, warning_pc=None if warned else 0x6c274c,
+                    unlock_candidate=warned or resumed)
+
+    @classmethod
+    def replay_close_request(cls, *, dispatch, request_status, references, **close):
+        """146394 samples +16 before dropping +40. A nonzero dispatch
+        result wins over the request status. Neither proves remote cleanup.
+        """
+        if (any(type(v) is not int or not -2**31 <= v < 2**31 for v in (dispatch, request_status))
+                or type(references) is not int or not 0 < references < 2**32
+                or close['handle'] in (-1, 0)):
+            raise ValueError('invalid remote request')
+        row = cls.replay_apps_close(transport=dispatch or request_status, **close)
+        return dict(row, request_refs_after=references-1, local_free_called=references == 1)
+
+    @classmethod
+    def replay_heap_pointers(cls, *, delta, root, group, **query):
+        """Replay the two relative loads in 7e710 for group zero.
+        A different pointer invalidates the static extent inference.
+        """
+        if any(type(v) is not int or not 0 <= v < 2**32 or v % 4 for v in (delta, root, group)):
+            raise ValueError('invalid configuration pointer')
+        row = cls.replay_heap_config(**query)
+        matches = root == 0xf01035f8 and group == 0xf0101000
+        return dict(row, root_slot=(4030554568+delta) % 2**32,
+                    group_slot=(root+delta) % 2**32 if root else None,
+                    extent_candidate=row['extent_candidate'] and matches)
+
+    @classmethod
+    def replay_item404(cls, *, base, cursor, remaining, existing, **view):
+        """The a4894 allocator branch rounds size up to eight. Reuse
+        checks the recorded length and field +12 before returning an address.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (base, cursor, remaining))
+                or existing is not None and (type(existing) is not tuple or len(existing) != 3
+                    or any(type(v) is not int or not 0 <= v < 2**32 for v in existing))):
+            raise ValueError('invalid shared allocation')
+        offset, size, field = existing if existing is not None else (cursor, 8192, 0)
+        fits = (size == 8192 and field <= 3 and (existing is not None or remaining >= size)
+                and 0 < base+offset <= 2**32-size)
+        allocated = fits and existing is None
+        return dict(address=base+offset if fits else None, reused=fits and not allocated,
+                    cursor=cursor+size if allocated else cursor,
+                    remaining=remaining-size if allocated else remaining,
+                    directory=cls.replay_directory_view(allocation=base+offset, **view) if fits else None,
+                    payload_verified=False)
+
+    @classmethod
+    def replay_spmi_profile(cls, *, slot, controller_generation, **query):
+        """Pinned property index 23 has two 40-byte records. Both start
+        at the same MMIO base. Neither base nor owner distinguishes them.
+        """
+        if (type(slot) is not int or slot not in (0, 1) or type(controller_generation) is not int
+                or not 0 < controller_generation < 2**32):
+            raise ValueError('invalid controller selection')
+        offset, capacity = ((0, 896), (896, 128))[slot]
+        if type(query.get('channels')) is not tuple or len(query['channels']) > capacity:
+            raise ValueError('SPMI channels outside selected window')
+        row = cls.replay_spmi_owner_init(devices=(0x602ef4dc, controller_generation),
+                                        owner_word=3, **query)
+        channel = row['lookup']['channel'] if row['lookup'] is not None else None
+        return dict(row, record=0x602ef480+40*slot, initial_base=0xb000000,
+                    map_index=None if channel is None else offset+channel, capacity=capacity,
+                    two_maps_observed=row['mapping_candidate'] and query['maps'] == (True, True),
+                    runtime_binding_verified=False)
+
+    @classmethod
+    def replay_glink_copy_reply(cls, *, pending, reply, first_size, first_more, tail_size, more, aborted):
+        """36-byte opcode 73 copy. 150484 compares the stack address
+        alone. Generation matching is an extra host observation.
+        """
+        if (not all(cls._object_identity(v) for v in (pending, reply))
+                or type(aborted) is not bool
+                or any(type(n) is not int or not 0 <= n < 2**31 for n in (first_size, first_more, tail_size, more))):
+            raise ValueError('invalid GLINK response')
+        matched = pending[0] == reply[0] and first_size >= 8 and not aborted
+        length = first_size-8
+        success = (matched and length <= 36 and (first_more > 0 or length == 36)
+                   and tail_size == 36-length and more == 0)
+        status = 0 if success else 39 if matched or aborted else None
+        return dict(address_match=matched, status=status, signalled=status is not None,
+                    copy_candidate=success and pending == reply, release_verified=False)
+
+    @classmethod
+    def replay_glink_free_tail(cls, *, heap_callback, returned, **tx):
+        """dcb4 dispatches the optional heap +40 callback. The return
+        observation belongs to this request, not its transport callback.
+        """
+        if heap_callback is not None and not cls._object_identity(heap_callback):
+            raise ValueError('invalid heap callback')
+        if returned is not None and (heap_callback is None or not cls._object_identity(returned)):
+            raise ValueError('invalid heap return')
+        row = cls.replay_glink_binding(**tx)
+        return dict(row, heap_callback_pending=heap_callback != returned,
+                    rejection_reclaimed=row['rejection_reclaimed'] and heap_callback == returned)
+
+    @classmethod
+    def replay_rx_overlap(cls, *, selected_ic, written_ic, **access):
+        """Each attribute recovers the IC from its device at +152."""
+        if not all(cls._arm64_identity(v) for v in (selected_ic, written_ic)):
+            raise ValueError('invalid RX target')
+        row = cls.replay_rx_sysfs(**access)
+        shared = selected_ic[0] == written_ic[0]
+        return dict(row, reused_ic=shared and selected_ic != written_ic,
+                    overlap_possible=shared and not row['same_open_lock'],
+                    stable_rx130=row['stable_rx130'] and selected_ic == written_ic)
+
+    @classmethod
+    def replay_tracker_shutdown(cls, *, stop_site, task, joined_worker, **trace):
+        """Three direct stop calls belong to other drivers. A tracker
+        join requires a separate observation before the final work drain.
+        """
+        if (stop_site is not None and (type(stop_site) is not int or stop_site not in
+                                      (0x1190c, 0x12348, 0xacee4))
+                or not cls._object_identity(trace.get('owner'))
+                or not cls._arm64_identity(task) or task[0] == trace['owner'][0]
+                or joined_worker is not None and not cls._arm64_identity(joined_worker)):
+            raise ValueError('invalid tracker stop')
+        joined = joined_worker == task
+        row = cls.replay_tracker_producers(joined=joined, **trace)
+        return dict(row, tracker_joined=joined, retirement_candidate=row['retirement_candidate']
+                    and joined and trace['barrier'] is not None)
+
+    @classmethod
+    def replay_apps_close(cls, *, site, handle, transport, output):
+        """1463f0 checks the transport before consuming the four-byte reply."""
+        if handle in (-1, 0):
+            if transport is not None or output is not None:
+                raise ValueError('remote reply without a close request')
+            status = None if handle == -1 else 0
+            return dict(cls.replay_apps_handle(site=site, handle=handle, close_status=status),
+                        reply_received=False, status=status)
+        if (type(transport) is not int or not -2**31 <= transport < 2**31
+                or (output is not None if transport else type(output) is not bytes or len(output) != 4)):
+            raise ValueError('invalid remote close reply')
+        result = transport or int.from_bytes(output, 'little', signed=True)
+        return dict(cls.replay_apps_handle(site=site, handle=handle, close_status=result),
+                    reply_received=transport == 0, status=result)
+
+    @classmethod
+    def replay_irq_bank(cls, *, vector, previous, observed):
+        """Registration calls 1fb4 with mode 4. A bank write and
+        a subsequent read at another base do not prove delivery.
+        """
+        if observed is not None and (type(observed) is not tuple or len(observed) != 2
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in observed)):
+            raise ValueError('invalid interrupt observation')
+        row = cls.replay_irq_install(vector=vector, previous=previous)
+        write = (vector >> 5, 1 << (vector & 31)) if row['installed'] else None
+        return dict(row, expected_write=write, write_seen=write is not None and observed == write)
+
+    @classmethod
+    def replay_heap_config(cls, *, epochs, client, copied):
+        """Static values through b10+231c8 and b8+25f8. Epochs refer to
+        host observations of queries 21, 22 and 20 in that order.
+        """
+        if (type(epochs) is not tuple or len(epochs) != 3
+                or any(type(n) is not int or not 0 < n < 2**32 for n in epochs)):
+            raise ValueError('invalid configuration epochs')
+        row = cls.replay_method78(client=client, copied=copied, mode=0, base=0xf04b45c0,
+                                  length=0x478400, page=None)
+        return dict(row, extent_candidate=row['extent_candidate'] and len(set(epochs)) == 1,
+                    live_extent_verified=False)
+
+    @staticmethod
     def replay_apps_handle(*, site, handle, close_status):
         """Four wrappers share the apps_remotectl comparison and reset
         their local slot even when the close helper reports failure.
@@ -3384,7 +3634,7 @@ class WaffleHal:
 
     @staticmethod
     def replay_smb_dispose(*, kind, mode, active, waiters):
-        """186fe8 clears mode for kind 1. 187014 resets the lock even
+        """186fe8 clears mode for kind 1. 8df4 also jumps to 80f0 even
         when trap 45 reports waiters. The caller then frees the storage.
         """
         if (any(type(v) is not int or not 0 <= v < 2**32 for v in (kind, mode, waiters))
@@ -3392,7 +3642,7 @@ class WaffleHal:
             raise ValueError('invalid SMB disposal')
         alternate = kind != 1 and mode == 2
         return dict(helper=0x8df4 if alternate else 0x80f0, storage_free_called=True,
-                    reset_with_users=not alternate and (active or waiters > 0),
+                    reset_helper=0x80f0, reset_with_users=active or waiters > 0,
                     exclusion_verified=False)
 
     @classmethod
@@ -3884,10 +4134,14 @@ class WaffleHal:
                 or (type(valid_links) is not bool if before == 1 else valid_links is not None)):
             raise ValueError('invalid firmware reference drop')
         final = before == 1
-        return dict(final=final, validation_trap=final and not valid_links,
+        invalid = before == 0 or before >= 2**31
+        # 8d388c uses warning reason 3. 6c2688 restores saturation
+        # before the once-only warning branch at 6c2734.
+        return dict(final=final, ref_after=0xc0000000 if invalid else before-1,
+                    warning_reason=3 if invalid else None, validation_trap=final and not valid_links,
                     poisoned=final and valid_links, links_repaired=final and valid_links,
                     cache_removal_candidate=final and valid_links and private == cached,
-                    invalid_reference=before == 0 or before >= 2**31,
+                    invalid_reference=invalid,
                     firmware_release_verified=False, release_allowed=False)
 
     @classmethod

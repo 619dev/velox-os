@@ -6,12 +6,34 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
-from ota_policy import check_gpio_directory_name, check_listener_options
+from ota_policy import check_gpio_directory_name, check_listener_options, check_spmi_profile
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
 
 class PolicyTests(unittest.TestCase):
+    def test_spmi_profile_rejects_property_and_slot_replacement(self):
+        seg, tables = bytearray(0x2572ac), bytearray(0x14ec)
+        struct.pack_into('<II', seg, 0x256b78, 0x60256c78, 0x60256b88)
+        struct.pack_into('<I', seg, 0x2572a8, 0x46c)
+        struct.pack_into('<I', seg, 0x256c7c, 0x38)
+        struct.pack_into('<5I', seg, 0x2570e4, 0x02800189, 3, 0x1280018f, 23, 0xff00ff00)
+        struct.pack_into('<19s', seg, 0x256e39, b'owner\0spmi_devices\0')
+        struct.pack_into('<II', seg, 0x256c40, 4, 0x602ef4dc)
+        struct.pack_into('<4I', tables, 0x14dc, 3, 0, 2, 0x602ef480)
+        for record, prop, start, count in ((0x1480, 0x1450, 0, 896), (0x14a8, 0x146c, 896, 128)):
+            struct.pack_into('<I20x', tables, record, 0xb000000)
+            struct.pack_into('<I4xI', tables, record+20, 0x602ee000+prop, start)
+            struct.pack_into('<H', tables, prop, count)
+        check_spmi_profile(seg, tables)
+        for blob, offsets in ((seg, (0x2572a8, 0x2570e8, 0x256e39, 0x256c44)),
+                              (tables, (0x14dc, 0x14e8, 0x14a8, 0x14c4, 0x146c))):
+            for offset in offsets:
+                blob[offset] ^= 1
+                with self.assertRaises(ValueError):
+                    check_spmi_profile(seg, tables)
+                blob[offset] ^= 1
+
     def test_gpio_directory_is_distinct_from_platform_record(self):
         code = bytes(0x261058)+b'GPIOINTADSP\0'
         data = bytearray(0x4a9bc)
