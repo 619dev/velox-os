@@ -6,12 +6,26 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
-from ota_policy import check_listener_options
+from ota_policy import check_gpio_directory_name, check_listener_options
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
 
 class PolicyTests(unittest.TestCase):
+    def test_gpio_directory_is_distinct_from_platform_record(self):
+        code = bytes(0x261058)+b'GPIOINTADSP\0'
+        data = bytearray(0x4a9bc)
+        struct.pack_into('<III', data, 0x4a9b0, 210, 0, 0xf03fd91c)
+        struct.pack_into('<I', data, 0x4a928, 0xf0365058)
+        check_gpio_directory_name(code, data)
+        for offset in (0x4a9b0, 0x4a9b8, 0x4a928):
+            changed = data.copy()
+            changed[offset] ^= 1
+            with self.assertRaises(ValueError):
+                check_gpio_directory_name(code, changed)
+        with self.assertRaises(ValueError):
+            check_gpio_directory_name(bytes(0x261058)+b'DAL_PLATFORM_INFO\0', data)
+
     def setUp(self):
         self.action = 'on property:sys.boot_completed=1\n    chown system system ' + OLC
         self.odm = record('odm')

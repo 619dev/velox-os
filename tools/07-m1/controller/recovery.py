@@ -249,6 +249,13 @@ def stage_kernel(kernel, dest):
             'firmware loading attribute or store callback')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # kernfs per-open lock, sysfs dispatch and device attribute store.
+        (0x44c1f8, 0x44c3a4, '6e04b82d69e1b3627b3ed3bb499b0e92b331f1f8bed0841a272a8e0118e6d706'),
+        (0x44e250, 0x44e2b8, '8378f605282c35ad0e0eeb45a801c0f10fabcbd4be11d79da6f7a6472dd56e80'),
+        (0x8aaa24, 0x8aaa64, '8cd3f280a114f477745349d62777f76e6a7d27073952f49891f21eac2848f2db'),
+        (0x6c2674, 0x6c26e0, 'ef5131024c131bcab08e93f7db5799f489aa0d7a21d838bf79c3914523ff4110'),
+        # Insertion checks both neighbours and rejects a duplicate node.
+        (0x6db1c0, 0x6db280, '3d324780feca8d0a287ec203224edeb80575b82c4512a5ab52bb7032abeac986'),
         # Unlink validation failures report and trap before the caller resumes.
         (0x6db284, 0x6db354, 'f663b7bcb2dcbc34243efe6308334471acb9f0fea5d6039ccafcddb9bb8fe2e3'),
         # Last reference, unlink validation and both private object release callers.

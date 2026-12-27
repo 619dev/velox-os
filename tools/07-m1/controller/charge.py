@@ -753,6 +753,12 @@ def check_gauge_dispatch(driver, code):
                    '1a1d9c:', 'ldr x24, [x8]', '.bss+0xc0c0', 'cbz x24,', 'add x0, x24, x8',
                    'CALL26 mutex_lock', 'ldr w8, [x24, x28]', '1a1e54:', 'CALL26 mutex_unlock')
     # The IC and MMS modules both define overwrite_store. Bind the IC instance.
+    check_sequence(body_at(code, 0xe391c, 'overwrite_store'),
+                   'e3958:', 'add x0, x26, #0x260 ', 'CALL26 mutex_lock', 'CALL26 mutex_unlock',
+                   'e3b9c:', 'ldr w8, [x26, #568]', 'e3bb4:', 'add x0, x26, #0x260 ',
+                   'e3bbc:', 'CALL26 mutex_lock', 'e3bec:', 'CALL26 mutex_unlock')
+    require('CALL26 cancel_' not in function_body(code, 'oplus_chg_track_driver_exit'),
+            'review tracker cancellation before release')
     check_sequence(body_at(code, 0xe3810, 'func_id_store'), 'CALL26 kstrtoint',
                    'cbz w0, e386c ', 'e3870:', 'str w8, [x20, #568]')
     check_sequence(function_body(code, 'oplus_chg_ic_overwrite_support'), 'e603c:', 'mov w0, #0x1 ', 'ret')
@@ -802,7 +808,7 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 chg_exception_report', 'CALL26 mutex_unlock', 'add x0, x21, #0x828 ',
                    'str wzr, [x21, #2056]', 'CALL26 __wake_up', 'mov w1, #0x2ee ',
                    'CALL26 wait_for_completion_timeout', 'cbz w0, 19f2e0 ', 'ldr x8, [x21, #2128]',
-                   'tbz w8, #0, 19f2f0 ', 'CALL26 cancel_delayed_work_sync',
+                   'tbz w8, #0, 19f2f0 ', '19f2e8:', 'add x0, x21, #0x850 ', 'CALL26 cancel_delayed_work_sync',
                    '19f390:', 'add x0, x21, #0x90 ', 'CALL26 mutex_unlock')
     check_sequence(function_body(code, 'oplus_chg_wls_event_changed_handler_work'),
                    '87ff4:', 'str xzr, [sp]', '8819c:', 'CALL26 oplus_chg_wls_rx_get_rx_mode',
@@ -875,13 +881,15 @@ def check_gauge_dispatch(driver, code):
                    '225c84:', 'ldr w8, [x22, #636]', 'and w4, w8, #0xfffffff7', 'str w4, [x22, #636]')
     check_sequence(function_body(code, 'oplus_chg_track_thread'),
                    '1a23f4:', 'ldr x1, [x19, #2112]', '1a23f8:', 'mov w8, #0x3 ', 'add x2, x19, #0x850 ',
-                   'str w8, [x19, #2312]', 'CALL26 queue_delayed_work_on',
+                   'str w8, [x19, #2312]', '1a240c:', 'CALL26 queue_delayed_work_on',
+                   '1a2414:', 'CALL26 mutex_unlock', '1a2418:', 'CALL26 kthread_should_stop',
                    '1a24bc:', 'strb wzr, [x19, #40]')
     check_sequence(function_body(code, 'oplus_chg_track_upload_info_dwork'),
                    '1991ac:', 'ldur x0, [x19, #-8]', '1991b0:', 'CALL26 fb_kevent_send_to_user',
                    'mov w20, w0',
                    'cbz w20, 1991e8 ', 'ldr w8, [x19, #184]', 'cmp w8, #0x1 ',
-                   'b.lt 1991f0 ', 'mov w3, #0x7d ', 'CALL26 queue_delayed_work_on',
+                   'b.lt 1991f0 ', '1991d0:', 'ldur x1, [x19, #-16]', 'mov x2, x19',
+                   'mov w3, #0x7d ', '1991e0:', 'CALL26 queue_delayed_work_on',
                    'b 1991f0 ', '1991e8:', 'sub x0, x19, #0x48 ', 'CALL26 complete',
                    '199208:', 'ldr w8, [x19, #184]', 'sub w8, w8, #0x1 ', 'str w8, [x19, #184]')
     # A matching live list can transfer work beyond the sysfs callback.
@@ -906,7 +914,7 @@ def check_gauge_dispatch(driver, code):
                    '87310:', '<oplus_chg_wls_rx_set_rx_mode>')
     check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
                    '19f2bc:', 'cbz w0, 19f2e0 ', '19f2e0:', 'ldr x8, [x21, #2128]',
-                   'tbz w8, #0, 19f2f0 ', 'CALL26 cancel_delayed_work_sync', '19f2f0:', 'ldr w8, [x20]')
+                   'tbz w8, #0, 19f2f0 ', '19f2e8:', 'add x0, x21, #0x850 ', 'CALL26 cancel_delayed_work_sync', '19f2f0:', 'ldr w8, [x20]')
     check_sequence(function_body(code, 'oplus_chg_wls_epp_force_to_bpp_loop_check'),
                    '77524:', 'str wzr, [sp, #4]', '77584:', '<oplus_chg_wls_rx_get_rx_mode>',
                    'cmp w8, #0x1e ', 'b.cc 77550 ', 'ldr w8, [sp, #4]', 'sub w8, w8, #0x5 ',

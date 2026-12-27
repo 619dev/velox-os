@@ -496,6 +496,16 @@ def trace_symbol_index(image, name):
         slot = buckets+index
 
 
+def check_gpio_directory_name(code, data):
+    """Resolve the initial +4, +8, +12 configuration chain used at 10ea38."""
+    require(len(data) >= 0x4a9bc, 'short GPIO config')
+    count, _, config = struct.unpack_from('<III', data, 0x4a9b0)
+    require(count == 210 and config == 0xf03fd91c, 'GPIO directory config')
+    name = struct.unpack_from('<I', data, config-0xf03b3000+12)[0]
+    require(name == 0xf0365058 and code.startswith(b'GPIOINTADSP\0', name-0xf0104000),
+            'GPIO directory name')
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -973,6 +983,52 @@ def remote_current(image):
             (9, 0xf88, 0x102c, '03877a94afc44cdc78225d51dbcdbdd70ccc82dac579c0878b3328e7ea9254a8'),
             (9, 0x1a55c, 0x1a5ec, 'bfd4104781106fa68979d757bdea06363e8108836fddd27531274cf8b9a971c2'),
             (9, 0x197a4, 0x19834, '3882d120a21018678f29c71966cecb89247fc310496901406305872145b44288'),
+            (9, 0x72a80, 0x72b20, '4ffc8cebb9c808d36a024077e02dc6c2c5c8718ecec8d84f74a923f8126dec07'),
+            (9, 0x742c8, 0x74348, '8306047cb7d0a9e9c1e5ee9831c4e83e147ad633ecb5c6ef971890dc2240b73a'),
+            (9, 0x7d57c, 0x7d618, '88245d96d8ee63be363247be98852d00b7c70000d29d79b3a8811fd5884287eb'),
+            (9, 0x22c264, 0x22c280, '13f96160c2c732c8e09f76a0ebbbfa9f42e543c9e55027c48af70ff0eca96670'),
+            (9, 0x22c310, 0x22c360, 'f0c63114c38382980e60844811c9adb31dedbf73e68749431e1bcfc59bc74d20'),
+            (9, 0x1363cc, 0x1363f0, '6022adf573ea3bc943d518d1de0cb30403bbd9ef495c04720b8bc98d18819e56'),
+            (9, 0x147ea4, 0x147ec8, 'c709c71271ee319a78a4f85ed47c3f29ee28acab7d0f00717d8c9aee261d7df6'),
+            (9, 0x1dceac, 0x1dced0, '7bad797ba28af1463f58592a2a522c01516d22da631ad31bb9de25dace315552'),
+            (9, 0x1e7cf8, 0x1e7d1c, 'e6febeaae46f5d9f3ae856d06b77cdc40891c659b2b557e6a1bac445a34ec0b2'),
+            (9, 0x14601c, 0x146028, 'a782fbd0c387d3e3286bb39394334fcf200ff437668fba400f9a25461efc1148'),
+            # DAL shared directory, SPMI initialization, alternate teardown, QDI and timer registration.
+            (9, 0xa3c80, 0xa3d64, '0a9448812503fdbe571ac5618f1e3d61b50c2960c0246ecb84f4fa086910d595'),
+            (9, 0x1ccae0, 0x1ccb68, '315ead57a55467cf45e316c2e0d599c23723c230295903c87c2671d492a7d812'),
+            (17, 0x20fc4, 0x21120, '4933bc0ea8ab65118c285472b0422b0d619086bab450043706a6c276a87f8b39'),
+            (17, 0x21460, 0x21488, 'f51ecb80af2fd396211f2be33f639edc1eaf377ba6c1762f5b0fe66de7e3d6da'),
+            (17, 0x186d70, 0x186da8, '9c42a4566bc423a906b530e9665ddaf636395b3759d4b083ee718fecd56b758e'),
+            (17, 0x186fbc, 0x187038, '72ad64eee25ac9c79d20a7417ccadf05ad99eee5fb490a4a4c8419e714974f52'),
+            (9, 0x1503d8, 0x15040c, '21c1a2b9c92847c10229d11506246a0475f02aeac76b152e989aa900094eccc5'),
+            (9, 0x14f288, 0x14f344, 'c0a6c20fd6539d8b46bd1d9d4680d329f558f47a07997bda99358e36bd5b3817'),
+            (9, 0x14f3cc, 0x14f44c, '93b6dc3ed55b52dfd4e788173ab96fcf247e9cbdfffdef6adfae953f11e7a5f1'),
+            (9, 0xd7d0, 0xd950, '6f2eb19a2f9c4fa9dbad997de174aaa8fd432245d3045bf4eba17571c003215a'),
+            (9, 0x146048, 0x146060, '9e37f11b6e75c0502c7317c3150f3c2542f62c48badd51087453dd86719b271b'),
+            (9, 0x1463c4, 0x1463fc, '36e8607e90342dfc6f1ba6da3101e48b6ee58c213e1fe97806ce2e6e2cfc6ac3'),
+            (9, 0x147ec8, 0x147ef0, 'aa338a8d6beb17daeaaa9d630f5f1b0820a8b6dd393de8d942605e7465dab639'),
+            (9, 0x147fe4, 0x148000, '9988d1ece52c5e9d818182da499a1ddf4efefa9ba68e8aa90858c94809ceb03f'),
+            (3, 0x149d8, 0x14a34, 'e5d2952c018325e1947efa7889c9364180da82bf5b5f856b68743e936a5a2637'),
+            (3, 0x2534, 0x258c, '7cf7b08f57af6761299a672706b2987f507bca39a7d3e9ceb44177a83b0dfb75'),
+            # Platform lookup, SPMI owner reload, QDI copy slot, timer gate and heap sources.
+            (9, 0x10ac34, 0x10ac3c, 'b364ee3a8156dbad4e6b38c4a38175abf612343c261f6aa05a947bc083c6c601'),
+            (9, 0x10aca4, 0x10acd4, '9c654b629c1b6865c36c8a080f201da53186a6aef8fedd5424ed6f4368653587'),
+            (9, 0x10ad58, 0x10adc0, 'aa1c4b081edf32f508255b2e069a34254daa212ad7ea1f3a8205c6f7c8374e4d'),
+            (9, 0x86608, 0x86618, '25836434554ae0241eacf5b1a46b6e9d7772fe8588d69f4223f72b14872b0629'),
+            (9, 0x10dfd0, 0x10e040, '2242cc4f0ec988e04ef55d20da3397ad96aa32c4f1d124d50917e0503419aa2a'),
+            (17, 0x216a4, 0x216dc, '41b3ccc851c1bca3d9ebafeb134b945f9daf21c4af5739aa5fb30ad9eab66092'),
+            (17, 0x340c, 0x3464, '8c675562f76549b663eea9deaacd2814a636dc36f63b18a7314362e8445f75c4'),
+            (9, 0x33a7c, 0x33b94, '48cba721df9e2c49f6d8d51ac1172f9b801a22662d1c8f71cb848e1168298a0c'),
+            (9, 0xa0ac, 0xa0cc, '7a4e838259a751c10a6ec5cd9839d313b032e7ac45ab707b49f9edf73c5f62b2'),
+            (9, 0x33c14, 0x33c2c, '2294913c1279baea032c4851d4153c332aeef425de4319b5e23cbea55d5ffca8'),
+            (9, 0x19834, 0x19838, '5cc6226776c5988f99ccee68fdc81a5ee15a9b9898a7a3db464042d1481cfb24'),
+            (9, 0xdf20, 0xdf30, 'af37ad414eda18b7f53471823eb568f761e625e366d46444bae88578e6f1afde'),
+            (9, 0xd77c, 0xd7d0, 'c71f3894bea06246686a692279318b4f62356de14faf49b309118cd0c3a875ab'),
+            (9, 0x146028, 0x146048, '8a4ed17f626f00be6d7885925fcf37d02cc14e1bc84e8ec57aed4601b5a71897'),
+            (9, 0x147e24, 0x147ea0, 'db521e3ea51e111131427ed6a93eff1c4aaeacdb3c650547b0aaf08c51b214ea'),
+            (4, 0x5fb0, 0x5fd8, 'fa4d02866a0abd4a08dfd3fcc37ea08142065757a4f2f38a7bdb584be590e927'),
+            (4, 0x6808, 0x6830, 'ce3f849f5cb28457a71146c141828eda745d85a962f5fd976625c0d5bbcb8f9f'),
+            (9, 0x89788, 0x89880, '2da3063c460edaf7aedcfc3a3b0b18d8ac81020c810742c855d1121f290fde27'),
             (9, 0x150a3c, 0x150aa8, 'b3f7306a7e45fba47857890c9efdb341d548b14fffdf1892afac0e33f06faf96'),
             (9, 0x14a190, 0x14a24c, 'b23e2efdeb185ffa4a21b5a24fd543764e10a51822e93a5926cc16d9e53e629f'),
             (9, 0x14a914, 0x14a940, 'd9c85dac0f34c379e68cf291d87b70f2864850104692d0c7fd53dcea44d486d3'),
@@ -1871,6 +1927,16 @@ def remote_current(image):
     require(struct.unpack_from('<2I', retained[10], 0x227e0) == (8, 0xf03d57c0)
             and struct.unpack_from('<I', retained[10], 0x227c0+3*4)[0] == 0xf036cbec,
             'platform directory slot')
+    check_gpio_directory_name(retained[9], retained[10])
+    # Handle 4's first ten registrations include method 78. Selector 5
+    # indexes the fourth target after subtracting two at 7d57c.
+    require(struct.unpack_from('<II', retained[9], 0x22c310) == (78, 0xf018157c)
+            and struct.unpack_from('<I', retained[9], 0x22c264+3*4)[0] == 0xf01815b4,
+            'method 78 selector 5')
+    require(retained[17].startswith(b'DALDEVICEID_SPMI_DEVICE\0', 1613063483-0x60000000)
+            and retained[17].startswith(b'spmi_devices\0owner\0', 0x25b7ac),
+            'SPMI owner properties')
+    require(retained[9].startswith(b'apps_remotectl\0', 0x275938), 'apps resolver name')
     require(retained[9].startswith(b'remotectl\0remotectl1\0', 0x277e56)
             and struct.unpack_from('<I', retained[10], 0x57d5c)[0] == 0xf0254a3c,
             'resolver service registration')
