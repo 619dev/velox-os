@@ -6,12 +6,56 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
+from ota_policy import check_timer_dispatch, check_type26, check_xbl_sense
 from ota_policy import check_config_aliases, check_gpio_directory_name, check_listener_options, check_spmi_profile
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
 
 class PolicyTests(unittest.TestCase):
+    def test_xbl_sense_checks_both_profiles(self):
+        image = bytearray(237568)
+        for start, size, strings, charger, trim in (
+                (0xcb18, 0x7697, 0x68b8, 0x46bc, 0x4974),
+                (0x141b0, 0x13cac, 0x1236c, 0xdf64, 0xe21c)):
+            struct.pack_into('>4I', image, start, 0xd00dfeed, size, 56, strings)
+            keys = (b'ext-rsns-adc-scale', b'ext-rsns-installed', b'apply-rsns-trim', b'rsns-trim-value')
+            for index, pos in enumerate((charger, charger+16, trim, trim+16)):
+                offset = start+strings+32*index
+                image[offset:offset+len(keys[index])] = keys[index]
+                struct.pack_into('>4I', image, start+pos-12, 3, 4, 32*index, 0)
+        check_xbl_sense(image)
+        for pos in (0xcb18+0x46cc, 0x141b0+0xe22c, 0x141b0+0x1236c, 0xcb18+0x4974-4):
+            image[pos] ^= 1
+            with self.assertRaises(ValueError):
+                check_xbl_sense(image)
+            image[pos] ^= 1
+
+    def test_type26_limits_and_second_list(self):
+        record = bytearray(struct.pack('<HH149I', 596, 26, *([1, 2]*72+[0, 0, 0, 0, 1])))
+        check_type26(record)
+        for pos in (0, 2, 4, 4+144*4, 4+146*4):
+            record[pos] ^= 1
+            with self.assertRaises(ValueError):
+                check_type26(record)
+            record[pos] ^= 1
+
+    def test_timer_and_irq_dispatch_slots(self):
+        server, traps, table = bytearray(0x25be48), bytearray(0x200e8), bytearray(0x5078)
+        server[0x25be3c:] = b'/dev/timers\0'
+        slots = [(traps, 0x200e4, 0xfe525088), (table, 0x5074, 0xfe532058)]
+        slots += [(server, 0x25bca4+4*i, target) for i, target in
+                  ((10, 0xf010acf0), (16, 0xf0118dfc), (27, 0xf010ad44))]
+        slots += [(traps, base+31*4, 0xfe532009) for base in (0x1fa20, 0x1fc20, 0x1fe20)]
+        for buf, off, word in slots:
+            struct.pack_into('<I', buf, off, word)
+        check_timer_dispatch(server, traps, table)
+        for buf, off, _ in slots:
+            buf[off] ^= 1
+            with self.assertRaises(ValueError):
+                check_timer_dispatch(server, traps, table)
+            buf[off] ^= 1
+
     def test_cached_config_targets_are_distinct_from_heap_words(self):
         first, third = bytearray(0x2604), bytearray(0x25f7c)
         struct.pack_into('<III', first, 0x25f8, 0xf0101000, 0, 0xf03d8f60)

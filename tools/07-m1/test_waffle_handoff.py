@@ -7,6 +7,42 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_platform_expansion_and_partial_publication(self):
+        def check(source, observed, prior=0, status=0):
+            return Hal.replay_platform_publication(source=source, observed=observed,
+                    prior_id=prior, allocation_status=status)['fields_match']
+        raw = bytes((3, 4, 1, 2, 7, 1, 8, 15))
+        image = struct.pack('<32x3I8x3I', 4, 0x10002, 7, 1, 8, 15)
+        self.assertTrue(check(raw, image))
+        self.assertTrue(check(bytes((5, 9, 1, 2, 7, 0, 1, 8, 15)), image, 4))
+        self.assertFalse(check(raw, image, 6))
+        self.assertFalse(check(raw, image, status=1))
+        for end in range(len(image)):
+            self.assertFalse(check(raw, image[:end]))
+        self.assertFalse(check(raw, image[:-4]+bytes(4)))
+        with self.assertRaises(ValueError):
+            check(raw[:-1], image)
+
+    def test_profiling_poll_is_not_input_protection(self):
+        for pending in (-1, 0, 1, 12):
+            for enabled in (-1, 0, 1, 12):
+                row = Hal.replay_profiling_irq(vector_table=0xfe125a20, pending=pending, enabled=enabled)
+                self.assertEqual(row['exit_candidate'], (pending, enabled) == (0, 1))
+                self.assertFalse(row['independent_ocp'] or row['delivery_verified'])
+        self.assertFalse(Hal.replay_profiling_irq(vector_table=0xfe125e20, pending=0, enabled=1)['valid'])
+
+    def test_late_reply_cannot_unlink_reused_slot(self):
+        queue = ((12, 3), (16, 1))
+        def receive(channel=2, request=3, status=0):
+            return Hal.replay_endpoint_reply(reply_channel=(7, channel), current_channel=(7, 2),
+                    open_status=status, pending=queue, active=queue[0], reply=(12, request))
+        self.assertEqual(receive()['remaining'], queue[1:])
+        for row in (receive(1), receive(request=2), receive(1, 2)):
+            self.assertTrue(row['address_alias'])
+            self.assertFalse(row['accepted'])
+            self.assertEqual(row['remaining'], queue)
+        self.assertEqual(receive(status=13)['remaining'], queue)
+
     def test_forwarded_handle_needs_unique_topic_and_grace(self):
         def forward(handles, key, events=('detach', 'grace')):
             return Hal.replay_dual_return(handles, topic='vooc', forwarded=key, events=events)
@@ -1727,6 +1763,92 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(wait(0, 1)['drain_verified'])
         with self.assertRaises(ValueError):
             wait(37, 1)
+
+    def test_profile_zero_is_not_a_missing_property(self):
+        def load(status=0, option=0, epoch=1):
+            return Hal.replay_fcc_profile(published=(32, 1), parsed=(32, 1), consumed=(32, epoch),
+                    lookup_status=status, option=option, read_status=0, sample=4)
+        self.assertEqual(load()['candidate'], 50)
+        self.assertTrue(load()['profile_matches'])
+        self.assertFalse(load(option=3)['profile_matches'])
+        for row in (load(None), load(512), load(epoch=2)):
+            self.assertIsNone(row['candidate'])
+            self.assertFalse(row['live_selection_verified'])
+        with self.assertRaises(ValueError):
+            load(option=None)
+
+    def test_identity_reads_leave_bus_and_sid_distinct(self):
+        def observe(revision, subtype, bus=0):
+            return Hal.replay_device7_identity_bytes(descriptor=bytes((0, bus, 0, 0, 0, 7))+bytes(15),
+                    reads=(revision, subtype))
+        for subtype in (50, 71):
+            self.assertTrue(observe(1, subtype)['route_candidate'])
+            self.assertEqual(observe(1, subtype, 2)['bus'], 2)
+            self.assertFalse(observe(1, subtype, 2)['route_candidate'])
+        for values in ((None, 71), (1, None), (1, 7)):
+            self.assertFalse(observe(*values)['route_candidate'])
+
+    def test_cancel_after_address_reuse_checks_both_branches(self):
+        old, new, other = (8, 1), (8, 2), (12, 1)
+        def cancel(active, queue, wait=37, same=True):
+            return Hal.replay_slot_cancel(active=active, queue=queue, request=old,
+                    wait_status=wait, same_context=same)
+        self.assertIsNone(cancel(new, ())['current'])
+        self.assertTrue(cancel(new, ())['stale_cancel'])
+        queue = ((new, 0), (other, 1))
+        self.assertEqual(cancel(None, queue)['remaining'], ((other, 1),))
+        self.assertTrue(cancel(None, queue)['stale_cancel'])
+        self.assertEqual(cancel(new, (), same=False)['current'], new)
+        self.assertEqual(cancel(None, queue, 0)['remaining'], queue)
+        self.assertFalse(cancel(old, ((other, 2),))['stale_cancel'])
+
+    def test_post_close_link_before_send(self):
+        def send(trap=0, endpoint=0, closed=True, status=None, linked=True):
+            return Hal.replay_glink_after_close(trap_result=trap, endpoint=endpoint, closed=closed,
+                    send_status=status, linked=linked)
+        for code in (0, 13, 53):
+            self.assertEqual(send(code)['status'], -2147482267)
+            self.assertTrue(send(code)['unlink_on_error'])
+            self.assertFalse(send(code)['release_verified'])
+        self.assertTrue(send(closed=False)['waiting'])
+        self.assertTrue(send(endpoint=3, status=0)['transport_called'])
+        self.assertFalse(send(linked=False)['unlink_on_error'])
+        with self.assertRaises(ValueError):
+            send(status=0)
+
+    def test_irq_output_word_requires_a_dispatch_and_bit(self):
+        def query(value, table=0xfe125a20):
+            return Hal.replay_irq_wrapper(vector_table=table, trap_result=value)
+        self.assertEqual(query(0)['candidate'], 0)
+        self.assertEqual(query(1)['candidate'], 1)
+        self.assertIsNone(query(1, 0xfe125e20)['candidate'])
+        self.assertEqual(query(-1)['wrapper_status'], 0)
+        self.assertIsNone(query(-1)['candidate'])
+        self.assertEqual(query(12)['wrapper_status'], 12)
+        self.assertIsNone(query(12)['output'])
+
+    def test_warning_policy_gates_continuation(self):
+        def policy(count=1, limit=0, panic=False, mask=0, prior=0):
+            return Hal.replay_warning_policy(panic_on_warn=panic, count=count, limit=limit,
+                    tainted=prior, panic_mask=mask)
+        self.assertTrue(policy()['return_candidate'])
+        self.assertEqual(policy(panic=True)['count'], 1)
+        self.assertEqual(policy(limit=2)['reason'], 'warn_limit')
+        self.assertEqual(policy(limit=3)['tainted'], 512)
+        self.assertEqual(policy(mask=512)['reason'], 'panic_on_taint')
+        self.assertFalse(policy(mask=1, prior=1)['return_candidate'])
+        self.assertEqual(policy(count=0xffffffff)['count'], 0)
+
+    def test_timer_copyout_failure_masks_service_result(self):
+        def call(inputs, outputs, status=None, arm=True):
+            return Hal.replay_timer_calls(inputs=inputs, outputs=outputs, register_status=status, arm_input=arm)
+        self.assertFalse(call((False,), ())['register_called'])
+        self.assertEqual(call((True, False), ())['status'], 6)
+        self.assertEqual(call((True, True), (True, False), 0)['status'], 6)
+        self.assertEqual(call((True, True), (True, True), 17)['status'], 17)
+        self.assertFalse(call((True, True), (False,), 0, False)['arm_called'])
+        with self.assertRaises(ValueError):
+            call((True, True), (False, True), 0)
 
     def test_fcc_step_override_does_not_repair_failed_input(self):
         def select(value, option, status=0):

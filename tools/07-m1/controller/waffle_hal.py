@@ -3359,6 +3359,183 @@ class WaffleHal:
                     cleanup_method=283, drain_verified=False)
 
     @staticmethod
+    def replay_platform_publication(*, source, prior_id, allocation_status, observed):
+        """Compare the versioned XBL fields with a DSP directory snapshot.
+        Bytes 44..51 can come from independent lookups. Never infer them
+        from the source or use a matching layout as proof of provenance.
+        """
+        if (type(source) is not bytes or not source or source[0] < 3
+                or type(prior_id) is not int or not 0 <= prior_id < 2**32
+                or type(allocation_status) is not int or not 0 <= allocation_status < 2**32
+                or type(observed) is not bytes):
+            raise ValueError('invalid platform observation')
+        count_offset = 5 if source[0] == 3 else 6
+        if len(source) <= count_offset or len(source) < count_offset+1+2*source[count_offset]:
+            raise ValueError('truncated platform options')
+        count = source[count_offset]
+        size = 56+8*count
+        fields = (prior_id or source[1], source[2] << 16 | source[3], source[4])
+        pairs = source[count_offset+1:count_offset+1+2*count]
+        matches = (allocation_status == 0 and len(observed) >= size
+                   and struct.unpack_from('<3I', observed, 32) == fields
+                   and struct.unpack_from('<I', observed, 52)[0] == count
+                   and struct.unpack_from(f'<{2*count}I', observed, 56) == tuple(pairs))
+        return dict(size=size, fields_match=matches, live_source_verified=False)
+
+    @classmethod
+    def replay_profiling_irq(cls, *, vector_table, pending, enabled):
+        """cf4c4/cf4fc poll vector 167. The two reads are sequential."""
+        bits = tuple(cls.replay_irq_wrapper(vector_table=vector_table,
+                     trap_result=v)['candidate'] for v in (pending, enabled))
+        return dict(valid=None not in bits, exit_candidate=bits == (0, 1),
+                    independent_ocp=False, delivery_verified=False)
+
+    @classmethod
+    def replay_endpoint_reply(cls, *, reply_channel, current_channel, open_status, pending, active, reply):
+        """Model a late reply across endpoint reconstruction and 144de8.
+        Identity pairs include synthetic host generations. Firmware call
+        sites select the current slot, without such a generation argument.
+        """
+        if (not all(cls._object_identity(v) for v in (reply_channel, current_channel, active, reply))
+                or type(open_status) is not int or not -2**31 <= open_status < 2**31
+                or type(pending) is not tuple or not all(cls._object_identity(v) for v in pending)
+                or len({v[0] for v in pending}) != len(pending)):
+            raise ValueError('invalid endpoint handoff')
+        same_address = reply_channel[0] == current_channel[0] and active[0] == reply[0]
+        stale = reply_channel != current_channel or active != reply
+        # A host guard must not unlink a newer node on an address match.
+        accept = open_status == 0 and not stale and active in pending
+        return dict(address_alias=same_address and stale, accepted=accept,
+                    remaining=tuple(x for x in pending if not accept or x != active),
+                    firmware_correlation_verified=False)
+
+    @classmethod
+    def replay_fcc_profile(cls, *, published, parsed, consumed, lookup_status, option, **sample):
+        """b29c4 publishes a 160-byte object before b2eb8 parses +46.
+        None for lookup_status means the read preceded parse completion.
+        """
+        if (not all(cls._object_identity(v) and v[0] <= 2**32-160
+                    for v in (published, parsed, consumed))
+                or lookup_status is not None and (type(lookup_status) is not int
+                    or not -2**31 <= lookup_status < 2**31)
+                or lookup_status == 0 and option is None):
+            raise ValueError('invalid FCC configuration')
+        row = cls.replay_fcc_step(option=option, **sample)
+        matches = published == parsed == consumed and lookup_status == 0
+        return dict(row, profile_matches=matches and option == 0,
+                    candidate=row['candidate'] if matches else None, live_selection_verified=False)
+
+    @staticmethod
+    def replay_device7_identity_bytes(*, descriptor, reads):
+        """1f8d20 passes object +20 and +0 as single-byte destinations.
+        Preserve only successful observations; failures leave unknowns.
+        """
+        if (type(descriptor) is not bytes or len(descriptor) < 21
+                or type(reads) is not tuple or len(reads) != 2
+                or any(v is not None and (type(v) is not int or not 0 <= v < 256) for v in reads)):
+            raise ValueError('invalid descriptor reads')
+        revision, subtype = reads
+        return dict(revision=revision, subtype=subtype, bus=descriptor[1], controller=descriptor[4],
+                    sid=descriptor[5], recognized=subtype in (50, 71),
+                    route_candidate=None not in reads and subtype in (50, 71)
+                    and descriptor[1] == 0 and descriptor[4:6] == bytes((0, 7)),
+                    live_binding_verified=False)
+
+    @classmethod
+    def replay_slot_cancel(cls, *, active, queue, request, wait_status, same_context):
+        """On result 37, 144c3c clears a matching slot. Only the other
+        branch can unlink a still queued request at 144c44.
+        """
+        if (not cls._object_identity(request) or type(wait_status) is not int
+                or not -2**31 <= wait_status < 2**31 or type(same_context) is not bool):
+            raise ValueError('invalid cancellation')
+        cancel = wait_status == 37 and same_context
+        slot = cls.replay_request_slot(queue=(), previous=active, same_context=same_context,
+                                       cancelled=request if cancel else None)
+        cleared = active is not None and slot['current'] is None
+        # Validate even a queue we will leave untouched.
+        cls._check_request_queue(queue)
+        remaining = tuple(entry for entry in queue
+                          if not cancel or cleared or entry[0][0] != request[0])
+        stale = slot['stale_clear'] or (remaining != queue and all(k != request for k, _ in queue))
+        return dict(current=slot['current'], remaining=remaining, stale_cancel=stale,
+                    reply_correlated=False)
+
+    @staticmethod
+    def replay_glink_after_close(*, trap_result, endpoint, closed, send_status, linked):
+        """After trap 31 returns, 9e8c does not test its result. The
+        stack node is linked before the separate +128/+144 send locks.
+        """
+        if (type(trap_result) is not int or not -2**31 <= trap_result < 2**32
+                or type(endpoint) is not int or not 0 <= endpoint < 2**32
+                or type(closed) is not bool or type(linked) is not bool
+                or (endpoint and (type(send_status) is not int or not -2**31 <= send_status < 2**31))
+                or (not endpoint and send_status is not None)):
+            raise ValueError('invalid GLINK endpoint snapshot')
+        # A nonzero endpoint wins over the +125 flag at 14edbc.
+        status = send_status if endpoint else -2147482267 if closed else None
+        return dict(status=status, transport_called=bool(endpoint),
+                    unlink_on_error=linked and status not in (None, 0),
+                    waiting=status is None or status == 0, release_verified=False)
+
+    @staticmethod
+    def replay_irq_wrapper(*, trap_result, vector_table):
+        """12eec compares a signed result against one. An output store
+        alone does not establish a valid sample.
+        """
+        if (type(trap_result) is not int or not -2**31 <= trap_result < 2**31
+                or type(vector_table) is not int or vector_table not in
+                (0xfe125a20, 0xfe125c20, 0xfe125e20)):
+            raise ValueError('invalid interrupt wrapper')
+        dispatched = vector_table != 0xfe125e20
+        return dict(dispatched=dispatched, wrapper_status=0 if trap_result <= 1 else trap_result,
+                    output=trap_result if trap_result <= 1 else None,
+                    candidate=trap_result if dispatched and trap_result in (0, 1) else None,
+                    enable_verified=False)
+
+    @staticmethod
+    def replay_warning_policy(*, panic_on_warn, limit, count, tainted, panic_mask):
+        """Pinned warning with taint index 9. The limit comparison is
+        unsigned and uses the incremented 32-bit counter.
+        """
+        if (type(panic_on_warn) is not bool
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in (limit, count))
+                or any(type(n) is not int or not 0 <= n < 2**64 for n in (tainted, panic_mask))):
+            raise ValueError('invalid warning policy')
+        after = count if panic_on_warn else (count+1) & 0xffffffff
+        reason = None
+        if panic_on_warn:
+            reason = 'panic_on_warn'
+        elif after > ((limit-1) & 0xffffffff):
+            reason = 'warn_limit'
+        else:
+            tainted |= 1 << 9
+            if tainted & panic_mask:
+                reason = 'panic_on_taint'
+        return dict(count=after, tainted=tainted, reason=reason,
+                    return_candidate=reason is None, actual_return_verified=False)
+
+    @staticmethod
+    def replay_timer_calls(*, inputs, outputs, register_status, arm_input):
+        """266 uses two input transfers and up to two ordered copy-outs.
+        The 272 arm request separately checks its own input transfer.
+        """
+        if (type(inputs) is not tuple or len(inputs) not in (1, 2)
+                or type(outputs) is not tuple or len(outputs) > 2
+                or any(type(v) is not bool for v in inputs+outputs+(arm_input,))
+                or len(inputs) != 1+int(inputs[0])):
+            raise ValueError('invalid timer transfers')
+        entered = all(inputs)
+        if entered:
+            if (not outputs or len(outputs) != 1 + int(outputs[0])
+                    or type(register_status) is not int or not -2**31 <= register_status < 2**31):
+                raise ValueError('invalid registration copy-out')
+        elif outputs or register_status is not None:
+            raise ValueError('registration skipped after input failure')
+        return dict(register_called=entered, status=register_status if entered and all(outputs) else 6,
+                    arm_called=arm_input, signal_verified=False)
+
+    @staticmethod
     def replay_fcc_step(*, read_status, sample, option):
         """1f8afc uses the output byte before checking the read status.
         b20 identifies this field as the FCC step, not input shunt gain.
@@ -3395,6 +3572,17 @@ class WaffleHal:
                     if ready else None, runtime_binding_verified=False)
 
     @classmethod
+    def _check_request_queue(cls, queue):
+        if type(queue) is not tuple:
+            raise ValueError('invalid request queue')
+        seen = set()
+        for entry in queue:
+            if (type(entry) is not tuple or len(entry) != 2 or not cls._object_identity(entry[0])
+                    or entry[0][0] in seen or type(entry[1]) is not int or not -2**31 <= entry[1] < 2**31):
+                raise ValueError('invalid request list')
+            seen.add(entry[0][0])
+
+    @classmethod
     def replay_request_slot(cls, *, queue, previous, cancelled, same_context):
         """144d58 selects the first strict signed minimum below INT_MAX.
         On wait result 37, 144c3c compares addresses, not generations.
@@ -3402,12 +3590,9 @@ class WaffleHal:
         if (type(queue) is not tuple or type(same_context) is not bool
                 or any(v is not None and not cls._object_identity(v) for v in (previous, cancelled))):
             raise ValueError('invalid request slot')
-        selected, minimum, seen = None, 2**31-1, set()
+        cls._check_request_queue(queue)
+        selected, minimum = None, 2**31-1
         for entry in queue:
-            if (type(entry) is not tuple or len(entry) != 2 or not cls._object_identity(entry[0])
-                    or entry[0][0] in seen or type(entry[1]) is not int or not -2**31 <= entry[1] < 2**31):
-                raise ValueError('invalid request list')
-            seen.add(entry[0][0])
             if entry[1] < minimum:
                 selected, minimum = entry
         slot = selected if selected is not None else previous

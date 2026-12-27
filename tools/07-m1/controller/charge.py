@@ -484,6 +484,11 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_chg_dual_chan_track_work'),
                    'sub x24, x19, #0x318 ', '4d4ac:', 'mov x0, x24', 'bl 4ba08 ')
     callbacks = pointer_table(command('readelf', '-Wr', str(driver)))
+    # The store callback is at +24 in the attribute removed at e3328.
+    require(callbacks.get(('.data', 0x70d8+24)) == ('.text', 0xe3810), 'RX selector attribute')
+    check_sequence(body_at(code, 0xe3250, 'devm_oplus_chg_ic_release'),
+                   'e3320:', 'ADD_ABS_LO12_NC .data+0x70d8', 'e3328:', 'CALL26 device_remove_file',
+                   'e3414:', 'CALL26 device_destroy', 'e346c:', 'CALL26 kfree')
     require([callbacks.get(('.data', off)) for off in (0x37a0, 0x37a8)] ==
             [('.text', 0x4bca0), ('.text', 0x4c4ec)], 'dual channel driver slots')
     check_sequence(function_body(code, 'oplus_dual_chan_init'),
@@ -771,12 +776,23 @@ def check_gauge_dispatch(driver, code):
     tracker_exit = function_body(code, 'oplus_chg_track_driver_exit')
     require('[x20, #16]' not in tracker_exit and 'blr ' not in tracker_exit,
             'review tracker thread access or indirect join in exit')
+    require(all(token not in body for body in (tracker_exit, monitor_remove)
+                for token in ('wait_for_completion', 'kthread_park', 'kthread_stop', 'kthread_flush')),
+            'review tracker task waiting mechanism')
+    require(len(re.findall(r'R_AARCH64_\w+\s+kthread_stop\b', code)) == 3,
+            'review indirect kthread_stop references')
     # Direct kthread_stop calls in this image belong to other drivers.
     for caller, address in (('oplus_comm_driver_probe', '1190c:'),
                             ('oplus_comm_driver_remove', '12348:'),
                             ('oplus_chg_reverse_remove', 'acee4:')):
         check_sequence(function_body(code, caller), address, 'CALL26 kthread_stop')
     require(len(re.findall(r'R_AARCH64_CALL26\s+kthread_stop\b', code)) == 3, 'review tracker stop callers')
+    # The only put_device calls resolve to MMS paths, not the RX selector.
+    require(not re.search(r'R_AARCH64_\w+\s+get_device\b', code)
+            and re.findall(r'([a-f0-9]+): R_AARCH64_\w+\s+put_device\b', code) ==
+            ['148418', '1487ac'], 'review external IC device references')
+    require(not re.search(r'R_AARCH64_(?!CALL26)\w+\s+(?:wait_for_completion\w*|kthread_\w+)\b', code),
+            'review indirect tracker wait or task imports')
     selector = body_at(code, 0xe3810, 'func_id_store')
     parse = selector[selector.index('e3840:'):selector.index('e3870:')]
     require(re.findall(r'CALL26 (\w+)', parse) == ['kstrtoint'] and 'blr ' not in parse,

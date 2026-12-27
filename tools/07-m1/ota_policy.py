@@ -83,6 +83,42 @@ def partition_image(stream, manifest, base, partition, size):
     return image, info[2].hex()
 
 
+def check_xbl_sense(image):
+    # Both embedded trees describe external sensing. Zero-valued options
+    # cannot distinguish an unused profile from a physical board decision.
+    require(len(image) == 237568, 'XBL configuration length')
+    for start, size, strings, charger, trim in (
+            (0xcb18, 0x7697, 0x68b8, 0x46bc, 0x4974),
+            (0x141b0, 0x13cac, 0x1236c, 0xdf64, 0xe21c)):
+        tree = image[start:start+size]
+        require(struct.unpack_from('>4I', tree) == (0xd00dfeed, size, 56, strings),
+                'XBL configuration header')
+        for pos, key in ((charger, b'ext-rsns-adc-scale'), (charger+16, b'ext-rsns-installed'),
+                         (trim, b'apply-rsns-trim'), (trim+16, b'rsns-trim-value')):
+            tag, length, name, value = struct.unpack_from('>4I', tree, pos-12)
+            require((tag, length, value) == (3, 4, 0) and tree.startswith(key+b'\0', strings+name),
+                    'XBL sense field ' + key.decode())
+
+
+def check_platform_publisher(image):
+    # The embedded AArch64 ELF maps file 0xb8f70 to 0x148ab000.
+    # The ADRP/ADD at 5c834/5c83c therefore addresses 0x148b010a.
+    require(len(image) == 1118208 and image.startswith(b'\x7fELF\x02', 0x31f70)
+            and image.startswith(b'DAL_PLATFORM_INFO\0', 0xbe07a), 'XBL platform record')
+    for index, mapping in ((2, (0x1000, 0x14825000, 0x14825000, 0x86000)),
+                           (4, (0x87000, 0x148ab000, 0x148ab000, 0x12000))):
+        require(struct.unpack_from('<4Q', image, 0x31f70+64+56*index+8) == mapping,
+                'XBL platform mapping')
+    # Versioned source, allocator, then fixed payload, count and expanded pairs.
+    for start, end, expected in (
+            (0x5c600, 0x5c7d0, 'ac6d940fac3f7c06048f13a1d3c72732331fc7fff5f8ceea53a5bd973631c491'),
+            (0x5c7f8, 0x5c88c, '0e2d17b6e413d39e66b610f4593df7fbfa3d582cfa6ae61d61f4c57763f02b14'),
+            (0x5cc04, 0x5cc10, '60a7ee80af0cdd6800251829b2d883366a0f001f1d6fdd0a52c2f1db0116b06d'),
+            (0x5dfd8, 0x5e09c, '041c8d699a6e380e0e95b20859460d0d134ef13e8aa2f1b22bfbb83498f97264'),
+    ):
+        require(hashlib.sha256(image[start:end]).hexdigest() == expected, 'XBL platform publication')
+
+
 def adsp_platform(container):
     """Read only reviewed FDT properties in the pinned ADSP configuration container."""
     require(hashlib.sha256(container).hexdigest() ==
@@ -106,6 +142,8 @@ def adsp_platform(container):
                                (0x660c, b'src-max-current-ma', 1000),
                                (0x6838, b'mitigation-current-ma', 500)):
         require(field(offset, key, 4) == struct.pack('>I', value), 'USB policy current')
+    # Option zero retains the register-derived step if this profile loads.
+    require(field(0x60e8, b'fcc-step-size', 1) == bytes(1), 'review ADSP FCC step override')
     # These are AICL, timing and voltage settings. None provides a shunt calibration.
     require(field(0x5bd8, b'dam-aicl-cfg', 1) == b'\x01' and
             field(0x691c, b'vbus-rampdown-wait-ms', 16) == struct.pack('>4I', 20, 0, 0, 0) and
@@ -131,6 +169,33 @@ def check_startup_segment(header):
             and all(base + filesz <= addr <= base + memsz - 4
                     for addr in (0x60324688, 0x60324698, 0x6032b2f4, 0x6032b2f8)),
             'ADSP startup storage')
+
+
+def check_timer_dispatch(server, traps, kernel_table):
+    """Resolve byte selectors after the high-byte check in b9+14d74."""
+    require(len(server) >= 0x25be48 and server.startswith(b'/dev/timers\0', 0x25be3c),
+            'timer service name')
+    for method, target in ((266, 0x6cf0), (272, 0x14dfc), (283, 0x6d44)):
+        slot = 0x25bca4 + (method & 255)*4
+        require(struct.unpack_from('<I', server, slot)[0] == 0xf0104000+target, 'timer dispatch slot')
+    require(len(kernel_table) >= 0x5078 and len(traps) >= 0x200e8
+            and struct.unpack_from('<I', kernel_table, 0x5060+5*4)[0] == 0xfe532058
+            and struct.unpack_from('<I', traps, 0x200c8+7*4)[0] == 0xfe525088,
+            'close or IRQ operation table')
+    for offset in (0x1fa20, 0x1fc20, 0x1fe20):
+        require(struct.unpack_from('<I', traps, offset+31*4)[0] == 0xfe532009,
+                'GLINK close trap vector')
+
+
+def check_type26(record):
+    """71340 walks pairs until a zero low word. 71350 then checks the
+    following low word for a second, unadjusted list.
+    """
+    require(len(record) == 600 and struct.unpack_from('<HH', record) == (596, 26),
+            'configuration type 26 header')
+    words = struct.unpack_from('<149I', record, 4)
+    require(all(words[0:144:2]) and words[144] == words[146] == 0,
+            'configuration type 26 terminators')
 
 
 def check_config_aliases(directory, config):
@@ -574,6 +639,15 @@ def remote_current(image):
     read_entry(0x17020, 'image', 2, 0)
     header = read_entry(0x1d7a0, 'adsp.b00', 3632, 1876)
     platform = read_entry(0x1e5e0, 'adsp_dtb.b01', 6307, 56884)
+    # The second DSP also looks up the record and copies from +32 and +56.
+    cdsp_header = read_entry(0x1e6a0, 'cdsp.b00', 6313, 564)
+    cdsp = read_entry(0x1e7e0, 'cdsp.b05', 6331, 2217220)
+    require(struct.unpack_from('<III', cdsp_header, 52+5*32+8)[::2] == (0xf0000000, len(cdsp))
+            and cdsp.startswith(b'DAL_PLATFORM_INFO\0', 0x1eb520)
+            and hashlib.sha256(cdsp[0xed444:0xed4bc]).hexdigest() ==
+            '39826abe36e1ebc29cf5c94abbaca421637ef73ec395a06fbd8cd4615083d97c',
+            'CDSP platform reader')
+    del cdsp
     require(hashlib.sha256(header).hexdigest() == 'ad68869d134c39e25ee0293ea15ad3c9b7ce05523fce23741c1dce595f28238c',
             'ADSP program headers')
     # The two memory-only segments have no FAT entry. Hash in program header order.
@@ -675,6 +749,15 @@ def remote_current(image):
             'review local method 3 registration')
     process = charger_process(retained[8], retained[10])
     check_config_aliases(retained[8], retained[10])
+    check_type26(retained[10][0x26510:0x26768])
+    require(retained[9].startswith(b'Waiting for profiling ISR (Pend: %d) (En: %d) (VID: %d)\0'
+                                  b'Profile ISR complete\0', 0x24cf0f)
+            and retained[9].startswith(b'SystemTimer\0WakeUpTimer\0', 0x21af40),
+            'profiling IRQ or SMB timer labels')
+    require(struct.unpack_from('<I', retained[18], 1613714216-0x602ee000)[0] == 0x6028404e
+            and retained[17].startswith(b'/sw/core/pmic/battman/platform_cfg\0', 0x28404e),
+            'FCC platform path table')
+    check_timer_dispatch(retained[9], retained[2], retained[1])
     require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
             'charger entry does not match b17')
     require(struct.unpack_from('<II', retained[9], 0x22c330) == (2, 0xf0181270)
@@ -1065,6 +1148,72 @@ def remote_current(image):
             (17, 0x1fbca4, 0x1fbcc0, 'c7c2fbd0d749f2a15fb4861a6202120a96310b7684cbf1d123ae9de1e8b3e0fd'),
             (17, 0x1ebe30, 0x1ebef0, '654c03c93fe57961e0e2d6941870e2a9cfcf2d9a35ba0fa32b82cfcfe02b39d1'),
             (9, 0x1505d4, 0x150614, 'e87be5eee0597096d81917778b72fdd9df03f6c2a8f8d7b65efd021ed48357a7'),
+            # Tree slot, timer binding, profiling ISR, VMA and request lifecycle.
+            (17, 0xb262c, 0xb266c, 'ab4aa72abb93dee2b1e270bedc6e40b6b8f1d9632720366c8bd2738d6ce6ba95'),
+            (17, 0x17cb40, 0x17cbc0, '17e693682a8c316861a43246849a902696bc2803fd14155bbc38ebc7270e1ab3'),
+            (17, 0x1f6980, 0x1f69cc, '879e945b49d96df2ed2d4dfae3a84616ea57313d37ad7d7908d9ef24b1f256d0'),
+            (9, 0xfeee8, 0xfef54, '0e5c04eb5caabffa4c06869cd083f57f41e9ace55d19203a79d824b2d122c2c7'),
+            (9, 0xcf4b0, 0xcf530, 'f9e7137ccc883e07a4c0e8f5ef6c0da8498563ab18f1af274c031f07903d00e0'),
+            (9, 0x1aa24, 0x1aa54, 'b65fa8d64ae789ec9ec70207638746a4da0b45f09080e320cc77ad233909cbd2'),
+            (9, 0x764b0, 0x764c0, '55797dfdd874884efd987c9756cc1deab169dd863845365affd293a9dcdd0680'),
+            (9, 0x14e594, 0x14e608, '7f29cc826d8be7a1e61aeac6accac2f8fb655e23eed0edc2efd8851a44b1d93f'),
+            (9, 0x14ea20, 0x14ea4c, '3d0826b20dbaa44de7eaa6c8984c722c75c04a12352e825578a4b2faa0cf5e86'),
+            (9, 0x150780, 0x1507ac, 'bc58117287878dde5dd22b8de7ce31f89803e4e642709a66a87483dcb3fcc5ae'),
+            (9, 0x144e30, 0x144e78, '244336c103de1da20964bdbb0373b95313b4039034c8e0d561f67bbcecdfa8cd'),
+            (9, 0x146474, 0x1464ac, 'd999c3126bfa03d2b39e9967c01a29dec8ed9d33985dac49f40c97675779e633'),
+            (9, 0x1466b4, 0x1466ec, '064e760308e71917739db8599d8a556b0e9f4347f64ee18b668fa561b70a9b68'),
+            (17, 0xeb44, 0xec34, '1e7f594b3e3b7e2c644cdb331f2ee35f6e74c43865693e60c046efbdfb428ad2'),
+            (17, 0x17cae0, 0x17cb40, '6d5cecd20d5a5885cfa06cc47eacdaad9303277e3b34cfe3b25c5699c9bf3d58'),
+            (9, 0x27670, 0x27730, 'dec3e8fd506e09e955f5d5bec32edbe91e8b324b3677149a655d11986e35b6a6'),
+            (9, 0x14e780, 0x14e794, '5c4b0e708b82b68768d5fff349a48b2133a56ba026a64719c6105cdd4cfa05df'),
+            (9, 0x2d1d0, 0x2d1ec, '9c3931b2d7a284667e33bc5a9446d94cf7c2dc8a8754142697806748a497167a'),
+            (9, 0x146874, 0x1468b4, 'a0a42f4449724fb3271efd70256550d7e760d6912252198cbc8fc01b46221276'),
+            (9, 0x1469a0, 0x1469d4, 'c0d7e44a6536aeb782cf8cba590b2fe7414073bb5d998f48c1afdfd6d08705b4'),
+            (17, 0x1f7f24, 0x1f7f54, '013682dbe66dc4b4bfa93d3314393e47e602f229a450ad4cb56185370bdbb02e'),
+            (17, 0x1ec998, 0x1eca78, 'be84dec8a1d59b6be4f76dc479d1c4ed3ce6daebbd3f2c3e9f0f187f75109f1c'),
+            (9, 0x150850, 0x150890, '883cb491034f0e2ca46abeaf2e6ceeb0bdd13f593b3d6f1c35336f78e9c1d1ee'),
+            (9, 0x14e628, 0x14e700, '0d429f983373ec63b89e11ddafbc4343864cb5db76a8baf3c019e06cf4d9b012'),
+            (9, 0x88348, 0x883cc, '933fed649246c8f1f304754c52787c60bd53aa57817211edd3fc3b25e4584352'),
+            (9, 0x2d1ac, 0x2d1d0, '1901f63958c89fee505d14f3d351ca14e3ad85cce9a91856e89e20e604cb0661'),
+            (9, 0x29f40, 0x29f90, 'f5c88571754720958e17983665699553e3d48275153e6a44ef390ee31f860edc'),
+            (9, 0xfef54, 0xfef68, '119921ace4b8b9db64433d020a3ab3f47a7e03f45fa68c7fd81c7fc40ecd6bca'),
+            # Platform options, timer service, channel close and IRQ wrappers.
+            (17, 0xb29bc, 0xb29e0, '1fc7a245a7c8409e6df77b3ab71faabb0b4b68de9f8d9c933cd22d98e8d89199'),
+            (17, 0xb2ad8, 0xb2b40, '5de195d858e30e55ef5095d0da6091d97d49dafc53ffafd281da1d67307ef676'),
+            (17, 0xb2e58, 0xb2ed4, '64304a0da1da7c3e52905ca82c806e87e19190c16beed4f6bf033710de2c3d93'),
+            (17, 0xb13b0, 0xb13fc, 'bc053e19eb8ea9090da77fe51c23872d5251e26c6d4a0519fb95dc2702f22ba3'),
+            (17, 0xb1570, 0xb15ac, 'f06b6066f8df84a425fada1114187998c1ce14fd2d66662125ae72bd1d9cb9b2'),
+            (17, 0xb16c8, 0xb16dc, '08f075078933871d0284a8bd19997c0e863fc4a4a6aa9a7d7edc0aaceef7b61d'),
+            (17, 0x17cd78, 0x17cd8c, '3fd2758a27dbfc66748c59de923783893a2d6e759dacc9b2f7036a1c6319b09c'),
+            (17, 0x1f8d4c, 0x1f8e90, 'e0a5ac47736f129cd4d110c320970ec1ffb54634540bbe94e17603c7d43a7b37'),
+            (17, 0x283ced, 0x283cfb, 'b95251bb97ee7969b9690e41cba1b5c944e67e5c3d11f0fc4a1dc566f6943cb7'),
+            (9, 0x71324, 0x71374, '68219f34c3e756d02ad2fc73c05ba8bf45ad238101d669b97eb364af7d4e4371'),
+            (9, 0x711fc, 0x712bc, '0f3931e9496681990334c50d8257784fe3556bc4f14e0a13a7d3fc22a9507e4f'),
+            (9, 0x14ed54, 0x14ee98, '8b4b659b64e1807ec39251380c4334c447e477ce99b587707e0c71fcf3769053'),
+            (9, 0x14f044, 0x14f09c, '6a60be0bb57b031b00874211584d34e818846180bfc1f6b429ac71fad222760e'),
+            (2, 0x200d8, 0x200f8, '3b7aaf5ec6a9fda9fe3039419da8b4bb665bb538da9752814652f9ccb159f847'),
+            (17, 0x25200, 0x25240, '8b800cb8f2ce779427be6c18da6b93eeb7ba999bad72f250e4baa2acfba2f16b'),
+            (17, 0x25bb36, 0x25bb42, 'd2019d653b6a42c26860271a54c362a12482cefd2b8f61790465199f6e26a9b1'),
+            (17, 0x64b4, 0x64e0, 'c8ef468028b44ebcd6118aefc6405cf3efd222dac67843b50c35784c1191e81a'),
+            (17, 0x1f7e30, 0x1f7e68, '3ff60cd2ca03cbb9bfe099b8ccf5c79a70b70a65ffee13409bf8601225f2ad69'),
+            (17, 0x1f7470, 0x1f74bc, '738729eb12a9946a5e239891064db768481d9d3c3d763e69d589e6a858c5c180'),
+            (17, 0x1f8e90, 0x1f8fb8, '59686dfc7e8eeb4ef44fa44c626ddb7bafd854e9ba9889bd987c4711609b4d19'),
+            (9, 0x101438, 0x101464, '81458442e48a1a42abf4abe7ab9bb0af963ccb22d2c59d94e2d4cf9a41638743'),
+            (9, 0x14d68, 0x14e34, '1785b99772f2f7c4e1bec4d4bacedc303fddecbecd1717669ef31d261f6d4043'),
+            (9, 0x6cf0, 0x6d08, '47117daba8477c8c956522d83ed0f862731d45d4441efd10ebd003dd4857c959'),
+            (9, 0x101624, 0x1016d8, '3620db5e9658bfab22aefad0028b1cdb10dfba47673eec6a23ee42d275dd81b2'),
+            (9, 0x185d4, 0x186bc, '68a980efe030bcae84908aaa16d7fbf45e0cb7f6d057f84e35d10cb77c8cd56f'),
+            (9, 0x12ed4, 0x12f00, 'c8ef468028b44ebcd6118aefc6405cf3efd222dac67843b50c35784c1191e81a'),
+            (9, 0x1a7d8, 0x1a800, 'd0f0152725d1357f0fcc5d07ede445456c747cb7463fb6bf883b2a37010a9dc0'),
+            (9, 0x10eea4, 0x10eeec, '10903a23de5f167dc0e5dac7ad7ada3e64eded220bfbbc93cea91d4d5f51f896'),
+            (9, 0x9e88, 0x9f04, '3b910fb6de77c3b713450d32b9d11f0958a307d42d2934d28fe2dd1576a771a7'),
+            (9, 0x1505cc, 0x1505d4, '2d3fd88048beb94c5466475e4d38f86eb06c5ba4d5f186b309b7237c8e7e85fa'),
+            (3, 0xf008, 0xf070, 'daf98778092baea68e9d3c54796f8b64859270d042a8d5272161347e9c958a3e'),
+            (3, 0xe9ac, 0xeba0, 'd5647ae9ba8ad53f29ab5404374602792b15e3fc1ce850bd84edc24b8c271f39'),
+            (10, 0x26510, 0x26768, 'da65d7707b3dd9c5a18e8ae33065d7af9bb6bb3a578f991acc90dcf8d31d96ef'),
+            (17, 0x17cc28, 0x17cd78, '93d9f90a78b8f82dc43637aecc15c10506a61377377eb0e38622e36fa273d84e'),
+            (9, 0x14ee98, 0x14f044, '2a0df2348eb0f74101ca55a58dd2c8be2d1253ecb515f7e884bd4ffae1d1d532'),
+            (9, 0x714a0, 0x714c4, '56e3088ea8366a536c6a9f7162ceef00b04f0cdb9691b25c013657bf42a4ee60'),
             # IRQ selectors, request ordering, directory initialization and device 7 setup.
             (3, 0x1c88, 0x1cb4, '367dfad6812fca4d49f995e10e03244b313964be8914deab5eec7f8f436b98bf'),
             (3, 0x2088, 0x2100, 'e50b89da8b85888341e8e202292ef1c7d6bd0a71370d94c701b0dfab1b6ba6da'),
@@ -3818,6 +3967,8 @@ def read_odm(stream, staged):
     manifest = stream.read(size)
     require(selected(manifest, {3: 0}).get(3, 4096) == 4096, 'block size')
     base = 24+size+signatures
+    check_platform_publisher(partition_image(stream, manifest, base, b'xbl', 1118208)[0])
+    check_xbl_sense(partition_image(stream, manifest, base, b'xbl_config', 237568)[0])
     modem, digest = partition_image(stream, manifest, base, b'modem', 316043264)
     remote = dict(remote_current(modem), partition_sha256=digest)
     del modem

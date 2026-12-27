@@ -263,6 +263,10 @@ def stage_kernel(kernel, dest):
         (0x44e250, 0x44e2b8, '8378f605282c35ad0e0eeb45a801c0f10fabcbd4be11d79da6f7a6472dd56e80'),
         (0x8aaa24, 0x8aaa64, '8cd3f280a114f477745349d62777f76e6a7d27073952f49891f21eac2848f2db'),
         (0x23c4c, 0x23d34, 'f5787d517b15f4e4629741eb0cf37af129a64acd52578c0862d0ddff7ebda776'),
+        (0xfb7cbc, 0xfb7f80, '7a6563857367fc92c14acdf8b0208f88b1715db519506f1a9824aa61a623aabc'),
+        (0x1538b41, 0x1538b60, '48f380b37a8dbe983084524416caf5f13f0f8d324bff6ca0bdbffbc0b1f091e3'),
+        (0x153071d, 0x1530751, 'd6119e6c7fd2bfbbfde221a03ea1a827b9380166a793be3d03e42baca710ddb8'),
+        (0x1548e25, 0x1548e43, '3c8e27f2a5f1c47f7c15c354d0264e3a55dd287856a8eec525a50b17b6fbaf38'),
         (0xf8b780, 0xf8b9ac, 'bb07c0605f9d24bbd42d26f1a1addac457c6f320846d63c8dd6c709f12ea3b68'),
         (0x6c26e0, 0x6c2794, 'adea5ee9fa39923d367f355c303ba0e03062c928a4a297cacaea5c95439e435d'),
         (0x6c2674, 0x6c26e0, 'ef5131024c131bcab08e93f7db5799f489aa0d7a21d838bf79c3914523ff4110'),
@@ -537,6 +541,17 @@ def stage_kernel(kernel, dest):
     ):
         require(hashlib.sha256(kernel[start:end]).hexdigest() == digest, f'kernel lifecycle at {start:x}')
     base = 0xffffffc008000000
+    # Static defaults and registration only. Both sysctl values can change.
+    for entry, name, offset, data, handler in (
+            (0x202f8a8, b'panic_on_warn', 0x14e5684, 0x200ac0c, 0xb75c0),
+            (0x202b838, b'warn_limit', 0x150eab2, 0x200ac10, 0xb7558)):
+        require(kernel.startswith(name+b'\0', offset)
+                and struct.unpack_from('<QQIIQQ', kernel, entry) ==
+                (base+offset, base+data, 4, 0o644, 0, base+handler)
+                and kernel[data:data+4] == bytes(4), 'warning sysctl source')
+    require(kernel.startswith(b'panic_on_taint\0', 0x1fd08e5)
+            and struct.unpack_from('<3Q', kernel, 0x1fd9dd0) ==
+            (base+0x1fd08e5, base+0x1c1db48, 1), 'early taint option')
     require(struct.unpack_from('<Q', kernel, 0x217e168+80)[0] == base+0xc124e0
             and kernel.startswith(b'rpmsg\0', 0x1581466)
             and struct.unpack_from('<Q', kernel, 0x217e168)[0] == base+0x1581466, 'RPMsg bus remove')
