@@ -397,6 +397,31 @@ def diagnostic_rings(directory):
     return tuple((base + sum(sizes[:i]), size) for i, size in enumerate(sizes))
 
 
+def root_clear_target(header, directory, startup):
+    """Decode only the pinned b7 extended relative call packet, without executing it."""
+    require(len(header) == 1876 and len(startup) == 240 and len(directory) >= 0x4604,
+            'short root startup metadata')
+    bases = []
+    for index, expected in ((7, (0xf0100000, 0x9e400000)), (9, (0xf0104000, 0x9e404000))):
+        base, physical = struct.unpack_from('<II', header, 52+index*32+8)
+        require((base, physical) == expected, 'root segment bases')
+        bases.append(base)
+    data = struct.unpack_from('<4I', header, 52+10*32+8)
+    require(data == (0xf03b3000, 0x9e6b3000, 0x5a844, 0xaeb000)
+            and data[0]+data[2] <= 0xf040d880 < 0xf0e9d400 <= data[0]+data[3],
+            'root clear outside b10 zero-fill tail')
+    entry, = struct.unpack_from('<I', directory, 0x4600)
+    require(directory.startswith(b'root_process\0', 0x45dc) and entry == bases[0]+8
+            and startup[0xec:] == directory[0x4600:0x4604], 'root process entry')
+    prefix, call, reload = struct.unpack_from('<III', startup, 0x60)
+    require((prefix, call & ~0x7e, reload) == (0x6008, 0x5a004000, 0x91ddc000),
+            'root clear call packet')
+    displacement = ((prefix & 0x3fff) << 6) | ((call >> 1) & 63)
+    target = bases[0] + 0x60 + displacement
+    require(target == bases[1]+0x7c274, 'root clear target')
+    return target
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -435,6 +460,8 @@ def remote_current(image):
             continue
         cluster = {0: 3632, 17: 3989, 18: 4177}.get(index, word(entry+26))
         part = read_entry(entry, f'adsp.b{index:02d}', cluster, size)
+        if index == 7:
+            root_clear_target(header, retained[2], part)
         digest.update(part)
         check_gauge_literals(part)
         check_gauge_extenders(index, part)
@@ -780,6 +807,33 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            # Trap 28 fast lookup, method 46 descriptor/error route and boot relocation.
+            (4, 0x4544, 0x45cc, '2cb3719108dc6dab163de70450879c09d2747c4a5683d337c0a4130ec90a8a62'),
+            (3, 0x3f60, 0x3fdc, 'ac120666b2b6b5eaeaa3cc62f1e85244568de6c3ba16f336101b6ad890781591'),
+            (9, 0x77830, 0x77870, '93a3437e4b0ba8a96eb499394d06141231c2ec0a8f8683bd80263e7fea97ad39'),
+            (9, 0x77924, 0x77938, '8ae695d1b215870138d28de13c480938d8f9785ba982e5f507a8a5370735c8a1'),
+            (9, 0x77a94, 0x77aa4, '16e14907ed656fbf49b5e74d03b8c424f334938b7ba2e9cc6f203e1b516fb79e'),
+            (9, 0x1955e8, 0x1955ec, 'b7558570272b6b3a05c9ba5f755a0125e36efdfde3670b07dfa36bd6c3c9532a'),
+            (9, 0x815b8, 0x815c0, '58656e2f80b2044dc46ba3f25ab8e5034deff5b115f78c98ee2d5ff3dc94a8e2'),
+            (9, 0x89c60, 0x89d0c, 'b2c7b42d6ff6ebf5acccbe989e35e07b744cf55a031a8914e7817448945dc843'),
+            (9, 0x782b4, 0x78304, '6f1808f808dbe47e3bbe5990bf809db2616b954d36d7bcef489ecabd54ca4abe'),
+            (9, 0x7a544, 0x7a5b0, '9f6adcfb1624a69d47163472352f87e6b6ba39b611a741d2716cc5f6b9b5ade8'),
+            (1, 0x158, 0x18c, '4a88eb7af58b702e0a35add0158c37b1f70cb07b09b905209bf3c5b990c24eac'),
+            (1, 0x9e4, 0x9f8, '5eb0b3b1c53b09de36807b34de05f18baba958f4e47166cf58be5109bfe274bb'),
+            (1, 0x2958, 0x296c, '728b53cf403c17c7c48bb3335df1b0aefad44192a38b516c01cf75086024dae1'),
+            (1, 0x3124, 0x314c, 'c3c6553a74d715e97880b131d469f43dcf5a0d8a6702f6a73bea886ed3f63f51'),
+            # Root caller, descriptor mapping, client lookup, common lock and release.
+            (2, 0x45dc, 0x4604, '202a72ae65029af59a51d1a12d9656c2726a3eda7e7f7b32bbfd77187e2f06e2'),
+            (9, 0x77798, 0x77830, '87506c7aaddb7bec757265648fa2e24b3760c2f5091ba4bd15c878f41086df29'),
+            (9, 0x815e0, 0x815e4, '3416afff46f708222eb1496d7bd0b13b275af2a2189a50a51ac2042f3872f257'),
+            (9, 0x89d74, 0x89dc0, '2069af9554d19b132921a6e449e3286509876e2927e5ce39cb5010a3edaff625'),
+            (9, 0x28798, 0x28840, 'a686106bb903d7572ce33bd3049783601a3047a49c9ca1f9d210bcf281dd9d9e'),
+            (15, 0x56b8, 0x56d8, '10cad5c8b306e94b7d3ec1a2dabdf486a2b07012f64118f43ebfd887247ca5de'),
+            (9, 0x7c9a4, 0x7c9e0, 'c6c9c40d5cb3262d8c9cb9cd6d294218c338127022a598328ae9da8c1c655594'),
+            (3, 0x6d30, 0x6dbc, '5cc19f2421cf8b5154dde799c62c0863f62823608ed5f535f07765aa58f4fbd2'),
+            (3, 0x6f10, 0x6f44, '2efddead437180825ad7dafec0e27a9bd239c7c54834f1507395decdc697c5cc'),
+            (3, 0x725c, 0x7270, '4326686dfcf7b8058bdf177ed831c25eba9c1dcb11abb99a033f217573aef184'),
+            (4, 0xdbc, 0xe00, 'd60284ab53f67165b5c5cb871fc8116546af58a8e52b387148be518112eff97b'),
             # Launch configuration, method 46 dispatch and free-list publication.
             (9, 0x776e0, 0x77798, '59ffbea7bb9f766e5f456d0de36e78639c026173379eb27b593e90304afa9f06'),
             (9, 0x77b7c, 0x77bc0, '9e63fa7cba8a73b594b04727cf105f2d41d702e5c049cebdc95d5429ab9f4d27'),
@@ -2792,7 +2846,7 @@ def remote_current(image):
                 independent_protection_verified=False, sample_source_verified=False)
 
 
-def scan_blocks(image, *, monitor_blocks=()):
+def scan_blocks(image, *, monitor_blocks=(), charger_range=()):
     # Separate raw and single-block LZ4 views. Neither reconstructs split strings.
     terms = (b'input_current_now', b'usb_in_imon', b'rsense', b'current_shunt', b'ibus_adc',
              b'bus_shunt', b'iin_monitor', b'input_sense_resistor', b'ibus_rsns',
@@ -2815,6 +2869,11 @@ def scan_blocks(image, *, monitor_blocks=()):
         require(b'rwmmio' not in text, 'review MMIO subscriber')
         if b'ocp_log\0' in text:
             log_blocks.append(start//4096)
+        if start//4096 not in charger_range:
+            require(not any(symbol in text for symbol in (
+                b'oplus_mms_put', b'oplus_mms_get_by_name', b'oplus_mms_wait_topic',
+                b'oplus_mms_subscribe', b'oplus_chg_wls_rx_register_msg_callback')),
+                'review cross-module MMS or RX registration')
         check_input_markers(text, 'DLKM', monitor_block=start//4096 in monitor_blocks)
         for name, hits in helpers.items():
             if name.encode() in text:
@@ -2918,7 +2977,8 @@ def module_matches(stream, manifest, base, staged):
             b'depends=pmic_glink\0' in debug and b'pmic_glink_write\0' in debug,
             'review QTI battery debug transport')
     monitor = pmic_monitor(image)
-    scans = dict(system_dlkm=scan_blocks(system), vendor_dlkm=scan_blocks(image, monitor_blocks=(0xaee, 0x10e1)))
+    scans = dict(system_dlkm=scan_blocks(system), vendor_dlkm=scan_blocks(
+        image, monitor_blocks=(0xaee, 0x10e1), charger_range=range(*ranges['oplus_chg_v2.ko'][:2])))
     require(scans['vendor_dlkm']['ocp_name_blocks'] == [0x10e1, 0x29bc] and
             not scans['system_dlkm']['ocp_name_blocks'], 'review OCP cell users')
     start, stop, _ = ranges['oplus_chg_v2.ko']
@@ -3040,7 +3100,7 @@ def read_odm(stream, staged):
         stream, manifest, base, b'system', {0, 0x13e00000, 0x15c00000, 0x15200000, 0x15400000}))
     service['merged_policy']['selection']['loader']['fatal'] = fatal_dispatch(read_chunks(
         stream, manifest, base, b'system', {0, 0x31e00000, 0x28e00000, 0x29c00000, 0x2a800000,
-                                           0x2e200000, 0x34600000, 0x2dc00000}))
+                                           0x2e200000, 0x34600000, 0x2dc00000, 0x2e400000}))
     return found, module_matches(stream, manifest, base, staged), service, remote
 
 

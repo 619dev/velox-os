@@ -530,3 +530,23 @@ class PolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hal.review_odm(self.odm)
             obj[key] = original
+
+
+class RootStartupTests(unittest.TestCase):
+    def test_relative_packet_requires_consistent_root_entry_and_segments(self):
+        from ota_policy import root_clear_target
+        header, directory, packet = bytearray(1876), bytearray(0x4604), bytearray(240)
+        for i, virtual, physical in ((7, 0xf0100000, 0x9e400000), (9, 0xf0104000, 0x9e404000)):
+            struct.pack_into('<II', header, 52+32*i+8, virtual, physical)
+        struct.pack_into('<4I', header, 52+10*32+8, 0xf03b3000, 0x9e6b3000, 0x5a844, 0xaeb000)
+        directory[0x45dc:0x45e9] = b'root_process\0'
+        struct.pack_into('<I', directory, 0x4600, 0xf0100008)
+        packet[0xec:] = directory[0x4600:]
+        struct.pack_into('<III', packet, 0x60, 0x6008, 0x5a004028, 0x91ddc000)
+        self.assertEqual(root_clear_target(header, directory, packet), 0xf0180274)
+        for blob, index in ((header, 52+32*9+8), (header, 52+32*10+20), (directory, 0x4600), (packet, 0xec),
+                            (packet, 0x60), (packet, 0x64), (packet, 0x68)):
+            blob[index] ^= 4
+            with self.assertRaises(ValueError):
+                root_clear_target(header, directory, packet)
+            blob[index] ^= 4

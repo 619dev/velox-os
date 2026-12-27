@@ -194,7 +194,9 @@ def drivers(src, dest, headers):
             require(b'nvmem_add_cell_lookups' not in raw and b'nvmem_del_cell_lookups' not in raw, 'review dynamic cell registration')
             check_input_markers(raw, driver)
             # Name references only. A callback received by pointer can lack a symbol.
-            for symbol in (b'oplus_mms_unsubscribe', b'oplus_dual_chan_err_report'):
+            for symbol in (b'oplus_mms_unsubscribe', b'oplus_dual_chan_err_report',
+                           b'oplus_mms_put', b'oplus_mms_get_by_name', b'oplus_mms_wait_topic',
+                           b'oplus_mms_subscribe', b'oplus_chg_wls_rx_register_msg_callback'):
                 require((symbol in raw) == (driver == 'oplus_chg_v2'),
                         f'review {symbol.decode()} reference in {driver}')
             require(b'rwmmio' not in raw, 'review MMIO subscriber ' + driver)

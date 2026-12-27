@@ -275,7 +275,31 @@ def mapping_digests(odm, child, read):
     return result
 
 
+def check_worker_tls(data):
+    # Pinned libc++ uses padded PLT entries. Match GOT relocations by address.
+    require(hashlib.sha256(data).hexdigest() ==
+            'dd327fb7c8d4abcb0fbb5bb839a946d365102af120466b956637e3559f4353e8',
+            'review worker runtime')
+    for offset, got, symbol in (
+            (0x339d0, 0x113750, b'_ZSt9terminatev'),
+            (0x34900, 0x113c60, b'pthread_key_create'),
+            (0x34888, 0x113c38, b'_ZNSt3__115__thread_structD1Ev'),
+            (0x33b38, 0x1137c8, b'_ZdlPvm')):
+        address, info, addend = struct.unpack_from('<QQq', data, offset)
+        name, = struct.unpack_from('<I', data, 0x3f8 + (info >> 32)*24)
+        require((address, info & 0xffffffff, addend) == (got, 1026, 0)
+                and data.startswith(symbol+b'\0', 0x14020+name), 'review worker TLS linkage')
+    # Text file offset is virtual address minus 0x4000.
+    for pc, target in ((0xafd90, 0x106ab0), (0xaff28, 0xaff58), (0xaff6c, 0x1079e0),
+                       (0xb02ec, 0x107968), (0xb0304, 0x106c18)):
+        word, = struct.unpack_from('<I', data, pc-0x4000)
+        require(word & 0x7c000000 == 0x14000000 and pc+4*(word & 0x3ffffff) == target,
+                'review worker destructor branch')
+
+
 def fatal_dispatch(chunks):
+    check_worker_tls(ext4_file(chunks, [('system', 4096), ('lib64', 4096),
+                                       ('libc++.so', 24576)], 1109112))
     data = ext4_file(chunks, [('system', 4096), ('lib64', 4096), ('libbase.so', 24576)], 234856)
     digest = hashlib.sha256(data).hexdigest()
     require(digest == 'bd2626b21562ca16d44290f1bbc6e55feb43955d6a32e5935fbb1e56cbe29e4b',
@@ -708,6 +732,10 @@ def inline_tables(data):
     require({0x2b19c8, 0x2b19d0} <= slots and
             struct.unpack_from('<QQ', data, 0x2b19c8) == (0x13712c, 0x137304),
             'coldboot start and join callbacks')
+    # Inline and heap listener destructor slots resolve to return and sized delete.
+    require({0x2b17c8, 0x2b17d0} <= slots and
+            struct.unpack_from('<QQ', data, 0x2b17c8) == (0x7a108, 0x7a10c),
+            'listener destructor slots')
     # Direct B and BL to the pinned notify, wait, join and detach PLT entries.
     targets = {0x2aad80, 0x2aba20, 0x2ab9d0, 0x2aad90, 0x2ab870}
     calls = {}
@@ -728,6 +756,10 @@ def inline_tables(data):
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
+        # Borrowed queue and handler addresses, TLS transfer and handler iteration.
+        (0x135260, 0x1352c8, '4514479fdfb0d495ffd6cf6e3deabe3534a54ee36deeafbf6397e052da1a815d'),
+        (0x135c0c, 0x135c94, 'c6f48e81ae6bbc9ebe6a21835b710eac41b9608cae3bda127f4aa29569a4efcf'),
+        (0x136014, 0x136060, '696129525515d43e724454f2f750c839a3b31fe3cb8c89c7b3f2fbe4d0b48f10'),
         # Path prefix, ancestor scan, signed dependency and queued key.
         (0x137654, 0x1376bc, '8895a45a73f9d019d679084c9ebb29775abb67a61a254ba76d5f04c8d45bd107'),
         (0x1376bc, 0x137734, '5da38be3d177cab2667470245be3304cfd8eefef95d23b7b28fc81472efc6cd9'),

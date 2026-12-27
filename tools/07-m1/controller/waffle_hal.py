@@ -2840,15 +2840,120 @@ class WaffleHal:
                     candidate_elr=expected if matches else None)
 
     @classmethod
+    def replay_descriptor_route(cls, primary, secondary, maps, **launch):
+        """Map attempts contain (fd, result address). Only the first open feeds ELF."""
+        if (any(type(fd) is not int or not -2**31 <= fd < 2**31 for fd in (primary, secondary))
+                or type(maps) is not tuple or len(maps) > 2 or (primary <= 0 and maps)):
+            raise ValueError('invalid descriptor route')
+        failed = False
+        for attempt in maps:
+            if (failed or type(attempt) is not tuple or len(attempt) != 2
+                    or any(type(x) is not int for x in attempt) or attempt[0] != primary
+                    or not -1 <= attempt[1] < 0xffffffff):
+                raise ValueError('unexpected ELF map')
+            failed = attempt[1] == -1
+        row = dict(method12=primary <= 0, close_candidate=primary if failed else None,
+                   map_failed=failed, candidate_elr=None)
+        if maps and not failed:
+            image = cls.replay_launch_image(fd=primary, **launch)
+            if len(maps) == (2 if image['mapped_dynamic'] else 1):
+                row.update(image)
+        return row
+
+    @staticmethod
+    def replay_handle_read(handle, before, after, *, same_object, permitted, pinned):
+        """Injected snapshots are (address, epoch, handle, live, group, link96).
+        Neither the lookup lock nor GLINK's distinct local lock pins the result.
+        """
+        if (type(handle) is not int or not 0 < handle < 2**32
+                or any(type(v) is not bool for v in (same_object, permitted, pinned))):
+            raise ValueError('invalid reader')
+        for record in (before, after):
+            if record is not None and (type(record) is not tuple or len(record) != 6
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in record)
+                    or not record[0] or not record[1]):
+                raise ValueError('invalid handle snapshot')
+        found = before is not None and before[2] == handle and before[3] != 0
+        stable = found and pinned and before == after
+        result = -1 if not found else None
+        if stable:
+            result = before[4] if same_object or permitted else -13
+        return dict(slot=(handle-1) & 127, operation10=result, lock_gap=True,
+                    glink_link=before[5] if stable else None, pin_verified=False)
+
+    @classmethod
+    def replay_rx_withdrawal(cls, selected, invoked, *, online, override, pin, raw, **work):
+        """Child identity includes the probe generation. GPIO fallback is not a sample."""
+        for key in (selected, invoked):
+            if (type(key) is not tuple or len(key) != 2
+                    or any(type(v) is not int or not 0 < v < 2**64 for v in key)):
+                raise ValueError('invalid RX child')
+        if ((pin is not None and type(pin) is not int) or type(raw) is not int
+                or not -2**31 <= raw < 2**31
+                or any(type(x) is not bool for x in (online, override))):
+            raise ValueError('invalid RX dispatch')
+        valid = pin is not None and 0 <= pin < 512
+        level = raw if valid else 0
+        row = cls.replay_connection_samples(samples=((0, level),), **work)
+        withdrawn = selected == invoked and online and not override and row['withdrawn']
+        return dict(row, withdrawn=withdrawn, sample_fault=not valid or row['sample_fault'],
+                    drained=valid and withdrawn and row['drained'])
+
+    @classmethod
+    def replay_usb_tls(cls, events, **owner):
+        """Require per-worker TLS installation, loop return, destruction and join in order."""
+        if type(events) is not tuple or len(events) > 256:
+            raise ValueError('invalid worker history')
+        phases, history = {}, []
+        for event in events:
+            if (type(event) is tuple and len(event) >= 2
+                    and event[0] in ('wait', 'wake', 'pop', 'finish')
+                    and (type(event[1]) is not int or event[1] not in phases)):
+                raise ValueError('missing TLS setup result')
+            if type(event) is tuple and len(event) == 2 and event[0] in (
+                    'tls_set', 'tls_fail', 'tls_destroy', 'exit', 'join', 'cancel_request'):
+                action, tid = event
+                if type(tid) is not int or tid not in owner['workers']:
+                    raise ValueError('unknown worker')
+                state = phases.get(tid)
+                if action in ('tls_set', 'tls_fail') and state is None:
+                    phases[tid] = action
+                    continue
+                if action == 'cancel_request':
+                    continue
+                if action == 'tls_destroy' and state == 'returned':
+                    phases[tid] = 'clean'
+                    continue
+                if action in ('tls_set', 'tls_fail', 'tls_destroy'):
+                    raise ValueError('invalid TLS sequence')
+                if action == 'exit' and state == 'tls_set':
+                    phases[tid] = 'returned'
+                if action == 'join':
+                    phases[tid] = 'joined' if state == 'clean' else 'unconfirmed'
+            history.append(event)
+        row = cls.replay_usb_owner(tuple(history), **owner)
+        pending = tuple(t for t in owner['workers'] if phases.get(t) != 'joined')
+        ready = row['owner_retirable'] and not pending
+        return dict(row, tls_pending=pending, owner_retirable=ready, handoff_ready=ready)
+
+    @classmethod
     def replay_lookup_release(cls, events, **device):
         """Separate inline return from the topic counter and embedded device puts."""
         if type(events) is not tuple:
             raise ValueError('invalid lookup history')
         retained, subscriptions = {}, {}
+        forwarded = {}
         waits = []
         for event in events:
-            if type(event) is tuple and len(event) == 3:
-                action, name, owner = event
+            if type(event) is tuple and len(event) in (3, 4):
+                action, name, owner = event[:3]
+                # Optional source and recipient (module ID, load generation).
+                route = event[3:]
+                if route and (action not in ('forward', 'indirect_put')
+                        or type(route[0]) is not tuple or len(route[0]) != 2
+                        or any(type(k) is not tuple or len(k) != 2 or
+                               any(type(v) is not int or v <= 0 for v in k) for k in route[0])):
+                    raise ValueError('invalid transfer endpoints')
                 if (name not in ('common', 'vooc') or type(owner) is not tuple or len(owner) != 2
                         or any(type(x) is not int or not 0 < x < 2**64 for x in owner)):
                     raise ValueError('invalid topic reference')
@@ -2860,7 +2965,15 @@ class WaffleHal:
                     subscriptions[name] = owner
                 elif action == 'unsubscribe' and subscriptions.get(name) == owner:
                     del subscriptions[name]
-                elif action == 'drop_count' and retained.get(name) == (owner, 'returned'):
+                elif action == 'forward' and retained.get(name) == (owner, 'returned'):
+                    if name in forwarded:
+                        raise ValueError('duplicate private topic transfer')
+                    forwarded[name] = (owner, route)
+                elif action == 'indirect_put' and forwarded.get(name) == (owner, route):
+                    del forwarded[name]
+                    del retained[name]
+                elif (action == 'drop_count' and retained.get(name) == (owner, 'returned')
+                      and name not in forwarded):
                     retained[name] = (owner, 'count_dropped')
                 elif action == 'put_device' and retained.get(name) == (owner, 'count_dropped'):
                     del retained[name]
@@ -2876,8 +2989,44 @@ class WaffleHal:
                 waits.append(event)
         row = cls.replay_topic_cancel(tuple(waits), **device)
         return dict(row, held_topics=tuple(sorted(retained)), device_put_verified=False,
+                    forwarded_topics=tuple(sorted(forwarded)),
                     held_subscriptions=tuple(sorted(subscriptions)),
                     unbind_ready=row['unbind_ready'] and not retained and not subscriptions)
+
+    @classmethod
+    def replay_launch_image(cls, image, *, config_objects, **context):
+        """Inspect an injected ELF32 file, bounding each observed mapping to one page."""
+        if (type(image) is not bytes or len(image) < 52 or image[:7] != b'\x7fELF\x01\x01\x01'
+                or struct.unpack_from('<HH', image, 40) != (52, 32)
+                or type(config_objects) is not tuple or len(config_objects) != 4
+                or any(type(key) is not tuple or len(key) != 2 or
+                       any(type(v) is not int or not 0 < v < 2**32 for v in key)
+                       for key in config_objects)):
+            raise ValueError('invalid launch image or configuration observations')
+        kind, = struct.unpack_from('<H', image, 16)
+        entry, offset = struct.unpack_from('<II', image, 24)
+        count, = struct.unpack_from('<H', image, 44)
+        if count and (offset < 52 or offset + count * 32 > min(len(image), 4096)):
+            raise ValueError('program headers outside initial mapping')
+        tags = None
+        for i in range(count):
+            start = offset + 32*i
+            segment, base = struct.unpack_from('<II', image, start)
+            if segment != 2:
+                continue
+            size, = struct.unpack_from('<I', image, start+16)
+            if (tags is not None or size % 8 or base + size > len(image)):
+                raise ValueError('ambiguous or truncated dynamic segment')
+            tags = tuple(struct.unpack_from('<I', image, pos)[0]
+                         for pos in range(base, base + min(size, 4096), 8))
+        row = cls.replay_launch_route(elf_type=kind, dynamic_tags=tags, **context)
+        same = len(set(config_objects)) == 1
+        matches = same and (row['provider'] != 'elf' or not row['from_stack']
+                            or entry == context['value'])
+        return dict(row, same_configuration=same, elf_entry=entry, mapped_dynamic=tags is not None,
+                    provider_matched=matches and row['provider_matched'],
+                    source_matches=matches and row['source_matches'],
+                    candidate_elr=row['candidate_elr'] if matches else None)
 
     @classmethod
     def replay_launch_route(cls, *, samples, fd, elf_type, dynamic_tags, **context):
@@ -2961,6 +3110,24 @@ class WaffleHal:
                     reuse_ready=before['reuse_ready'] and after['reuse_ready']
                     and observed == before['identity'])
 
+    @classmethod
+    def replay_free_list(cls, events, *, allocator_lock, recycler_lock, **context):
+        """Separate free-list visibility from external readers of the old identity."""
+        if (type(events) is not tuple or any(type(x) is not int or not 0 <= x < 2**32
+                                            for x in (allocator_lock, recycler_lock))
+                or any(events.count(x) != 1 for x in ('publish', 'cleanup', 'unlock', 'allocate'))):
+            raise ValueError('invalid list trace')
+        publish, cleanup, unlock, allocate = (events.index(x) for x in
+                                              ('publish', 'cleanup', 'unlock', 'allocate'))
+        if not publish < cleanup or allocate < publish:
+            raise ValueError('invalid list ordering')
+        row = cls.replay_error_recycle(tuple(e for e in events if e not in
+                                       ('cleanup', 'unlock', 'allocate')), **context)
+        same = allocator_lock == recycler_lock == 0xfe011164
+        protected = same and cleanup < unlock < allocate
+        return dict(row, common_lock=same, cleanup_protected=protected,
+                    reuse_ready=protected and row['reuse_ready'])
+
     @staticmethod
     def replay_context_return(*, flags, refs, identity, readers):
         """b3+6300 checks bit 2 and +104 before invalidating the old identity."""
@@ -3018,6 +3185,30 @@ class WaffleHal:
                     device_stop_verified=False, release_allowed=False)
 
     @classmethod
+    def replay_connection_samples(cls, initial, samples, *, registration, events):
+        """GPIO stability terminates the observed retry loop, independent of wait status."""
+        if (type(initial) is not bool or type(samples) is not tuple
+                or type(registration) is not tuple or len(registration) != 2 or
+                any(type(x) is not int or not 0 <= x < 2**64 for x in registration)):
+            raise ValueError('invalid connection sample history')
+        previous, stable, fault = initial, False, False
+        for sample in samples:
+            if (stable or type(sample) is not tuple or len(sample) != 2
+                    or type(sample[0]) is not int or sample[0] < 0
+                    or type(sample[1]) is not int or not -2**31 <= sample[1] < 2**31):
+                raise ValueError('invalid GPIO resample')
+            raw = sample[1]
+            fault |= raw not in (0, 1)
+            current = raw != 0
+            stable, previous = current == previous, current
+        if type(events) is not tuple or events.count('connect') != 1:
+            raise ValueError('missing connection work')
+        row = cls.replay_connection_stop(events)
+        withdrawn = registration == (0, 0)
+        return dict(row, stable=stable, sampled_level=previous, sample_fault=fault,
+                    withdrawn=withdrawn, drained=row['drained'] and withdrawn and stable and not fault)
+
+    @classmethod
     def replay_connection_stop(cls, events):
         """An admitted connection check can rearm LDO after the IC goes offline."""
         if type(events) is not tuple:
@@ -3040,6 +3231,20 @@ class WaffleHal:
         row = cls.replay_reply_stop(tuple(replies))
         return dict(row, connecting=running, online=not offline,
                     drained=stopped and offline and not running and row['drained'])
+
+    @classmethod
+    def replay_root_restart(cls, events, *, root_entry, call_pc, target, **sample):
+        """Translate observed execution addresses by a single page-aligned slide."""
+        if any(type(v) is not int or not 0 <= v < 2**32 for v in (root_entry, call_pc, target)):
+            raise ValueError('invalid root addresses')
+        slide = root_entry - 0xf0100008
+        consistent = (root_entry >= 8 and slide % 4096 == 0 and call_pc == 0xf0100060 + slide
+                      and target == 0xf0180274 + slide)
+        row = cls.replay_warm_target(events, target=target-slide if consistent else 0, **sample)
+        # A matching code displacement does not relocate the absolute ring addresses.
+        ready = row['restart_ready'] and slide == 0
+        return dict(row, slide=slide, consistent_mapping=consistent, relocation_verified=False,
+                    restart_ready=ready, candidate_spans=row['candidate_spans'] if ready else ())
 
     @classmethod
     def replay_warm_target(cls, events, *, target, observed_epoch, **sample):
@@ -3079,6 +3284,25 @@ class WaffleHal:
                  and descriptors and payload and separate and row['stable'] and not row['directory_conflict'])
         return dict(row, descriptor_cleared=descriptors, payload_cleared=payload,
                     restart_ready=ready, candidate_spans=row['candidate_spans'] if ready else ())
+
+    @classmethod
+    def replay_usb_owner(cls, events, *, workers, frame, stack, captures):
+        """Worker capture tuples contain thread ID, borrowed queue and handler vector."""
+        if (type(events) is not tuple or type(captures) is not tuple or type(workers) is not tuple
+                or any(type(tid) is not int for tid in workers)
+                or any(type(x) is not int or not 0 < x < 2**64 or x % 16 for x in (frame, stack))
+                or frame <= 0xf0 or stack + 0x68 >= frame - 0xf0
+                or any(type(c) is not tuple or len(c) != 3 or
+                       any(type(x) is not int or x <= 0 for x in c) for c in captures)):
+            raise ValueError('invalid USB owner')
+        match = (len(captures) == len(workers) and set(captures) ==
+                 {(tid, frame - 0xf0, stack + 0x68) for tid in workers})
+        # Listener destruction at +32/+40 is independent of thread retirement.
+        history = tuple(e for e in events if e != 'destroy_listener')
+        row = cls.replay_usb_workers(history, workers=workers)
+        return dict(row, capture_matches=match,
+                    owner_retirable=match and row['handoff_ready'],
+                    handoff_ready=match and row['handoff_ready'])
 
     @classmethod
     def replay_usb_workers(cls, events, *, workers):
@@ -3255,6 +3479,32 @@ class WaffleHal:
         return dict(client=client, asid=asid, exit_code=code,
                     arguments=(client, code, asid, method), retry_id=None,
                     request_identity_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_client_mapping(cls, method, client, arg3, arg4, *, group, special, before, after):
+        """Host snapshots contain (object, generation, group +1988, client +16)."""
+        row = cls.replay_process_method(method, client, arg3, arg4)
+        if (type(special) is not int or not 0 <= special < 2**31
+                or (method == 39 and group is not None)
+                or (method == 40 and (type(group) is not int or not -2**31 <= group < 2**31))):
+            raise ValueError('invalid client mapping')
+        for records in (before, after):
+            if (type(records) is not tuple or any(type(r) is not tuple or len(r) != 4
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in r)
+                    or not r[0] or not r[1] for r in records)):
+                raise ValueError('invalid process list')
+        if group is None:
+            mapped = client
+        elif group == special:
+            mapped = 3
+        else:
+            hits = [r[3] for r in before if r[2] == group]
+            mapped = hits[0] if group >= 0 and len(hits) == 1 else None
+        owners = [r for r in after if r[3] == mapped]
+        stable = (mapped not in (None, 3, 0xffffffff) and len(owners) == 1
+                  and before == after and (group is None or owners[0][2] == group))
+        return dict(row, mapped=mapped, stable_owner=owners[0][:2] if stable else None,
+                    same_client=stable and client == mapped)
 
     @staticmethod
     def replay_notice_retries(attempts):

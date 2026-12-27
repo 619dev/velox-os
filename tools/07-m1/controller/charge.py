@@ -626,6 +626,35 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 __list_add_valid', '147b28:', 'b 147ac4 ', 'CALL26 kfree',
                    '147b48:', 'ldp x8, x1, [x20, #16]', 'blr x8',
                    'CALL26 __list_del_entry_valid', '147b88:', 'b 147b2c ')
+    require(not any(sym == 'oplus_mms_put' or (sym == '.text' and off == 0x1483f8)
+                    for sym, off in callbacks.values()), 'review MMS put function pointers')
+    check_sequence(function_body(code, 'oplus_chg_vr_register_msg_callback'),
+                   '131a70:', 'mov x21, x2', 'mov x22, x1', 'add x24, x24, #0x30 ',
+                   '131abc:', 'mov w2, #0x7c ', 'CALL26 oplus_chg_ic_func_check_support_by_table',
+                   '131af4:', 'ldr x0, [x8, x24]', 'mov w1, #0x7c ',
+                   'CALL26 oplus_chg_ic_debug_get_func', 'mov x1, x22', 'mov x2, x21',
+                   '131b18:', 'ldr x0, [x9, x24]', '131b34:', 'blr x8')
+    check_sequence(function_body(code, 'p9415_connect_work'), '2327c0:', 'cbz x8, 232784 ',
+                   '2327d4:', 'b.cs 2327f4 ', 'CALL26 gpiod_get_raw_value',
+                   'cset w27, ne', '2328d0:', 'mov w1, #0x13 ', 'CALL26 oplus_chg_ic_virq_trigger',
+                   '2328f0:', 'mov w1, #0x7 ', 'CALL26 oplus_chg_ic_virq_trigger')
+    # The four direct RX registration sites pass a non-null function, not a withdrawal.
+    registrations = re.findall(r'^\s*([0-9a-f]+): R_AARCH64_(?:CALL|JUMP)26\s+'
+                               r'oplus_chg_wls_rx_register_msg_callback$', code, re.M)
+    require(registrations == ['72518', '77194', '78c60', '79dec'], 'review RX registration callers')
+    for site in registrations:
+        start = int(site, 16) - 12
+        window = re.search(rf'^\s*{start:x}:.*?^\s*{site}: R_AARCH64_CALL26', code, re.M | re.S)
+        require(window, 'missing RX registration window')
+        check_sequence(' '.join(window[0].split()), 'ADD_ABS_LO12_NC .text+0x73124 ',
+                       'mov x1, x19', 'ldr x0, [x8, #16]')
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_register_msg_callback'),
+                   '1348d4:', 'mov w1, #0x7c ', 'CALL26 oplus_chg_ic_debug_get_func',
+                   'mov x1, x20', 'mov x2, x19', '134910:', 'blr x8')
+    check_sequence(function_body(code, 'p9415_connect_work'),
+                   '232790:', 'mov w27, wzr', '232798:', 'b.eq 232840 ',
+                   '2327b4:', 'str wzr, [x23]', 'CALL26 wait_for_completion_timeout',
+                   '2327e8:', 'cmp w27, w25, uxtb', 'b.ne 23279c ', '23283c:', 'b 232790 ')
     # The subscriber count is distinct from the initial lookup and device ref.
     for topic, offset in (('common', 8), ('vooc', 40)):
         callback = function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic')
@@ -1370,6 +1399,11 @@ def check_dc_consumers(data, code, probe, rx):
     check_rx106_binding(data, code)
     # Both selectors use byte offsets in instruction units. The physical
     # selector name is shared by several independent chip implementations.
+    require(jump(data, 0x8e20, 2, 124, 0xe42b8) == 0xe52cc and
+            jump(data, 0xc658, 1, 124, 0x12e43c) == 0x12e52c and
+            jump(data, 0x19e58, 1, 124, 0x232400) == 0x2324a0, 'RX callback dispatch')
+    check_sequence(function_body(code, 'oplus_chg_ic_debug_get_func'),
+                   'e52d0:', 'ldr x8, [x8, #280]', 'e52fc:', 'blr x8')
     require(jump(data, 0xc658, 1, 106, 0x12e43c) == 0x12e64c
             and jump(data, 0x19e58, 1, 106, 0x232400) == 0x23259c,
             'virtual and P9415 RX current selectors')
