@@ -626,6 +626,40 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 __list_add_valid', '147b28:', 'b 147ac4 ', 'CALL26 kfree',
                    '147b48:', 'ldp x8, x1, [x20, #16]', 'blr x8',
                    'CALL26 __list_del_entry_valid', '147b88:', 'b 147b2c ')
+    # The subscriber count is distinct from the initial lookup and device ref.
+    for topic, offset in (('common', 8), ('vooc', 40)):
+        callback = function_body(code, f'oplus_dual_chan_subscribe_{topic}_topic')
+        check_sequence(callback, f'str x0, [x1, #{offset}]', 'CALL26 oplus_mms_subscribe')
+        require('put_device' not in callback and 'oplus_mms_put' not in callback,
+                'review dual channel topic transfer')
+    check_sequence(function_body(code, 'oplus_mms_subscribe'), '147df8:', 'CALL26 _raw_spin_unlock',
+                   '147e8c:', 'add x8, x19, #0x580 ', '147e98:', 'add w9, w9, #0x1 ')
+    unsub = function_body(code, 'oplus_mms_unsubscribe')
+    check_sequence(unsub, '147f00:', 'add x8, x20, #0x580 ', 'mov w9, #0xffffffff ',
+                   'CALL26 synchronize_rcu', 'CALL26 kfree', '147f70:', 'sub w10, w10, w9')
+    require('put_device' not in unsub, 'review unsubscribe device reference')
+    first = function_body(code, 'oplus_mms_wait_topic')
+    check_sequence(first, '147854:', 'CALL26 class_find_device', '14785c:', 'ldr x0, [x0, #152]',
+                   '147890:', 'blr x21', '147898:', 'b 147980 ', '14789c:', 'add x8, x0, #0x580 ',
+                   '1478a8:', 'add w9, w9, #0x1 ', '1478b4:', 'cbnz x0, 147874 ')
+    require('put_device' not in first and 'oplus_mms_put' not in first,
+            'review direct wait reference release')
+    connect = function_body(code, 'p9415_connect_work')
+    check_sequence(connect, '2326c0:', 'ldrb w9, [x8, #224]', 'tbz w9, #0, 2326f8 ',
+                   '2327b0:', 'mov w1, #0xd ', 'CALL26 wait_for_completion_timeout',
+                   'CALL26 gpiod_get_raw_value', '2327ec:', 'b.ne 23279c ',
+                   '23285c:', 'tbz w25, #0, 2328cc ', '23287c:', 'CALL26 cancel_delayed_work_sync')
+    require(connect.count('#224]') == 1, 'review P9415 connection online checks')
+    # A topic found at first lookup can invoke the subscriber inline.
+    check_sequence(function_body(code, 'oplus_mms_wait_topic'),
+                   '147834:', 'mov x20, x2', 'mov x21, x1', 'CALL26 class_find_device',
+                   '147874:', 'mov x1, x20', '147890:', 'blr x21', 'mov w0, wzr')
+    check_sequence(function_body(code, 'p9415_init'), '232d88:', 'add x2, x8, #0x1e8 ',
+                   'CALL26 queue_delayed_work_on', '232dac:', 'add x2, x8, #0x160 ',
+                   'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'p9415_connect_work'), '23287c:',
+                   'CALL26 cancel_delayed_work_sync', '232890:', 'add x2, x19, #0x88 ',
+                   '23289c:', 'CALL26 queue_delayed_work_on')
     check_sequence(function_body(code, 'oplus_mms_wait_topic'), 'CALL26 mutex_unlock',
                    '147958:', 'ldrb w8, [x0, #1405]', '147964:', 'bl 147a44 ')
     check_sequence(function_body(code, 'oplus_mms_callback_work'),

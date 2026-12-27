@@ -708,6 +708,23 @@ def inline_tables(data):
     require({0x2b19c8, 0x2b19d0} <= slots and
             struct.unpack_from('<QQ', data, 0x2b19c8) == (0x13712c, 0x137304),
             'coldboot start and join callbacks')
+    # Direct B and BL to the pinned notify, wait, join and detach PLT entries.
+    targets = {0x2aad80, 0x2aba20, 0x2ab9d0, 0x2aad90, 0x2ab870}
+    calls = {}
+    for pc in range(0x134000, 0x139000, 4):
+        word, = struct.unpack_from('<I', data, pc)
+        if word & 0x7c000000 == 0x14000000:
+            target = pc + 4 * ((word & 0x1ffffff) - (word & 0x2000000))
+            if target in targets:
+                calls[pc] = target
+    require(calls == {0x137c84: 0x2aad80, 0x137cf8: 0x2ab9d0, 0x1383c8: 0x2aad80},
+            'review listener worker notification or termination')
+    # Callback iteration, outer worker back-edge, and empty-queue wait loop.
+    for pc, word in ((0x135c90, 0x54ffff41),
+                     (0x135db4, 0x17ffffa1),
+                     (0x137cf8, 0x9405cf36),
+                     (0x137d00, 0xb4ffff88)):
+        require(struct.unpack_from('<I', data, pc)[0] == word, 'uevent worker loop')
     # Socket setup for the device listener. The passcred return is not tested.
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (

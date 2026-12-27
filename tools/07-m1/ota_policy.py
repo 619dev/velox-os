@@ -453,6 +453,20 @@ def remote_current(image):
             struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
             'ADSP writable load segment')
     check_startup_ranges(retained[10])
+    # Also inventory Hexagon immext upper bits, including packet parse variants.
+    # Register-relative and multi-instruction address construction remain open.
+    for address in (0xf0180274, 0xf01802f4):
+        high = (address >> 20) << 16 | ((address >> 6) & 0x3fff)
+        for bits in range(4):
+            prefix = struct.pack('<I', high | bits << 14)
+            require(all(prefix not in part for part in retained.values()),
+                    'review QDI clear and rebuild extended addresses')
+    require(retained[9].startswith(b'PROCESS_KILL: asid %d client handle 0x%x exitcode 0x%x ', 0x22b446)
+            and retained[9].startswith(b'PROCESS_EXIT: client handle 0x%x exitcode 0x%x ', 0x22b47f),
+            'review process method argument identity')
+    # Literal addresses only. A computed warm entry remains possible.
+    require(all(struct.pack('<I', address) not in part for part in retained.values()
+                for address in (0xf0180274, 0xf01802f4)), 'review QDI restart entry references')
     # Count little-endian literals in the retained segments only. Computed
     # destinations and relocation offsets are outside this inventory.
     for address, expected in ((0xf03d61c8, {}), (0xf01035f8, {10: 1}), (0xf03d8f60, {8: 1})):
@@ -766,6 +780,23 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            # Launch configuration, method 46 dispatch and free-list publication.
+            (9, 0x776e0, 0x77798, '59ffbea7bb9f766e5f456d0de36e78639c026173379eb27b593e90304afa9f06'),
+            (9, 0x77b7c, 0x77bc0, '9e63fa7cba8a73b594b04727cf105f2d41d702e5c049cebdc95d5429ab9f4d27'),
+            (9, 0x77f18, 0x77f78, 'c840d2313743bd9900fd8c6da4b98594123db4c7dcde3eccfdca926ce6ab3d31'),
+            (9, 0x78044, 0x78080, 'c348788fa74d95bf32952474fe584cd9f017e1bbad7751d5bff08bbfaed9f5dd'),
+            (9, 0x7c758, 0x7c7e0, '25d198a97430da19e8bce9b5f1cc09d284132c6dcb9a83ade54a5a247be00eb7'),
+            (9, 0x7d50c, 0x7d528, 'b00cc31ee1d505eaeebc9dbc45779fc91fbc396f22c266b997afa770bc99441a'),
+            (3, 0x5818, 0x5830, '97de321405d5555e2f05ab51c8fcfafb52fc509f8da42a8d8e12f952cbbf9c20'),
+            (3, 0x6034, 0x6064, '1b57d65b61d5eff65ae92a7ebe226fb1c10fcf9ae83a6970449f72080f71a275'),
+            # Launch output providers, predecessor of clear, context recycle gate.
+            (9, 0x7a258, 0x7a45c, '5a94367d8d805970976cdba634a60083dea2863b31ffc6eea53bbaa9ce142b4c'),
+            (9, 0x79fd8, 0x7a158, 'f7f971f08a06ac4513972748eb146698b761bd021fc4d220560e8bdbc79d9c87'),
+            (9, 0x79290, 0x792c8, '2503739d0ae452f39946846b21abfdb0beae7d85b574ff9235376bec494545bb'),
+            (9, 0x79390, 0x794b8, '1b28339c78ce6094c38c60ef6150c5c9493680a31c8ff6853e332ed1b598b961'),
+            (9, 0x79c64, 0x79c80, '4d1abca000cd350325fed1242ee7a8e3cb1a9deff710b700b0afa18a63666e0b'),
+            (9, 0x7c254, 0x7c274, '7b9c73575b105a0f153fe268727e6aadae60741994d19b34b08c76164df30d9c'),
+            (3, 0x62cc, 0x6350, '24d03455d38336bbbec46dd0490706268d805897f021354ed35dcdb15d735ae6'),
             (9, 0x7e778, 0x7e7c0, 'fdfe0a41a3cccb39091c71de34744d89734df12f0e0b398f572a6458f0f56611'),
             # Charger record construction, independent method callers and context return.
             (3, 0x6f80, 0x704c, 'd22dd4267e68a43f4231a1de44b167ae819a66e44d0254c6d2a7c9dd2a36b47b'),

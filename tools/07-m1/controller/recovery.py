@@ -113,6 +113,10 @@ def board_sense_names(blob):
              rb'r[-_]?sample|sense[-_]?gain|oc[-_]?alert|oc[-_]?flag|'
              rb'oc[-_]?feedback|oc[-_]?readback|oc[-_]?latched|r[-_]?sense[-_]?value|'
              rb'current[-_]?sense|sense[-_]?ratio|r[-_]?meas|oc[-_]?int|oc[-_]?mon)')
+    # Include comparator and mirror calibration names even without an OCP label.
+    feedback = rb'(?:oc[-_]?(?:cmp|comp|sense)|current[-_]?mirror|r[-_]?ilim|sense[-_]?ppm|[um]ohms?)'
+    feedback += rb'|(?:safety[-_]?cut|oc[-_]?(?:pin|warn|raw)|sense[-_]?amp|imon[-_]?ratio|mirror[-_]?gain)'
+    fault = b'(?:' + fault + b'|' + feedback + b')'
     nearby = re.compile(port + rb'.{0,18}' + fault + b'|' + fault + rb'.{0,18}' + port, re.I)
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'
                          rb'(?:usb|vbus|ibus|iin|usbin|input|wired)[-_]?(?:ocp|ovp|over[-_]?current|fuse|protect|cutoff|resist|sample|ilim|r[-_]?det|cali|det[-_]?r|adc|rsh)|'

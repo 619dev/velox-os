@@ -2839,6 +2839,128 @@ class WaffleHal:
         return dict(row, from_stack=from_stack, source_matches=matches,
                     candidate_elr=expected if matches else None)
 
+    @classmethod
+    def replay_lookup_release(cls, events, **device):
+        """Separate inline return from the topic counter and embedded device puts."""
+        if type(events) is not tuple:
+            raise ValueError('invalid lookup history')
+        retained, subscriptions = {}, {}
+        waits = []
+        for event in events:
+            if type(event) is tuple and len(event) == 3:
+                action, name, owner = event
+                if (name not in ('common', 'vooc') or type(owner) is not tuple or len(owner) != 2
+                        or any(type(x) is not int or not 0 < x < 2**64 for x in owner)):
+                    raise ValueError('invalid topic reference')
+                if action == 'inline' and name not in retained:
+                    retained[name] = (owner, 'running')
+                    waits.append((action, name))
+                elif (action == 'subscribe' and retained.get(name) == (owner, 'running')
+                      and name not in subscriptions):
+                    subscriptions[name] = owner
+                elif action == 'unsubscribe' and subscriptions.get(name) == owner:
+                    del subscriptions[name]
+                elif action == 'drop_count' and retained.get(name) == (owner, 'returned'):
+                    retained[name] = (owner, 'count_dropped')
+                elif action == 'put_device' and retained.get(name) == (owner, 'count_dropped'):
+                    del retained[name]
+                else:
+                    raise ValueError('invalid reference return')
+            else:
+                if type(event) is tuple and len(event) == 2:
+                    action, name = event
+                    if action == 'inline':
+                        raise ValueError('missing topic owner')
+                    if action == 'return' and name in retained:
+                        retained[name] = (retained[name][0], 'returned')
+                waits.append(event)
+        row = cls.replay_topic_cancel(tuple(waits), **device)
+        return dict(row, held_topics=tuple(sorted(retained)), device_put_verified=False,
+                    held_subscriptions=tuple(sorted(subscriptions)),
+                    unbind_ready=row['unbind_ready'] and not retained and not subscriptions)
+
+    @classmethod
+    def replay_launch_route(cls, *, samples, fd, elf_type, dynamic_tags, **context):
+        """Inject decoded ELF metadata. None means no dynamic table, () a missing terminator."""
+        if (type(samples) is not tuple or len(samples) != 4
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in samples)
+                or type(fd) is not int or not -2**31 <= fd < 2**31
+                or type(elf_type) is not int or not 0 <= elf_type < 2**16
+                or dynamic_tags is not None and (type(dynamic_tags) is not tuple or
+                    any(type(x) is not int or not 0 <= x < 2**32 for x in dynamic_tags))):
+            raise ValueError('invalid launch metadata')
+        stable = len({x & 128 for x in samples}) == 1
+        provider = 'unknown'
+        if fd > 0:
+            if elf_type != 2:
+                provider = 'loader'
+            elif dynamic_tags is None:
+                provider = 'elf'
+            else:
+                for tag in dynamic_tags:
+                    if tag in (0, 1):
+                        provider = 'loader' if tag else 'elf'
+                        break
+        row = cls.replay_entry_provider(config=samples[-1], provider=provider, **context)
+        return dict(row, provider=provider, bit_stable=stable,
+                    provider_matched=stable and row['provider_matched'],
+                    source_matches=stable and row['source_matches'],
+                    candidate_elr=row['candidate_elr'] if stable else None)
+
+    @classmethod
+    def replay_entry_provider(cls, *, provider, value, success, **context):
+        """Compare a host-observed provider output with both saved copies."""
+        if (provider not in ('elf', 'loader', 'unknown') or type(value) is not int
+                or not 0 <= value < 2**32 or type(success) is not bool):
+            raise ValueError('invalid entry evidence')
+        produced = success and provider != 'unknown' and value == context['stack72']
+        row = cls.replay_saved_entry(produced=produced, **context)
+        return dict(row, provider_matched=row['from_stack'] and produced and row['source_matches'],
+                    runtime_provider_verified=False)
+
+    @classmethod
+    def replay_context_readers(cls, events, *, identity, **context):
+        """Injected references belong to one identity, even across free-list reuse."""
+        if type(events) is not tuple:
+            raise ValueError('invalid context history')
+        active = set()
+        seen = set()
+        revoked = False
+        for event in events:
+            if event == 'revoke' and not revoked:
+                revoked = True
+                continue
+            if (type(event) is not tuple or len(event) != 3 or type(event[1]) is not int
+                    or event[1] != identity or type(event[2]) is not int or event[2] <= 0):
+                raise ValueError('invalid reader token')
+            action, _, token = event
+            if action == 'get' and not revoked and token not in seen:
+                active.add(token)
+                seen.add(token)
+            elif action == 'put' and token in active:
+                active.remove(token)
+            else:
+                raise ValueError('invalid reader transition')
+        row = cls.replay_context_return(identity=identity, readers=len(active), **context)
+        return dict(row, outstanding=tuple(sorted(active)),
+                    reuse_ready=revoked and not active and row['recycled'])
+
+    @classmethod
+    def replay_error_recycle(cls, events, *, status, observed, **context):
+        """An old reader present at free-list publication cannot be repaired retroactively."""
+        if (type(status) is not int or not -2**31 <= status < 2**31 or status == 0
+                or type(events) is not tuple or events.count('publish') != 1
+                or type(observed) is not int or not 0 <= observed < 2**31):
+            raise ValueError('invalid error recycle')
+        i = events.index('publish')
+        before = cls.replay_context_readers(events[:i], **context)
+        if not before['recycled']:
+            raise ValueError('context not eligible for publication')
+        after = cls.replay_context_readers(events[:i] + events[i+1:], **context)
+        return dict(after, exposed_at_publish=before['old_readers_exposed'],
+                    reuse_ready=before['reuse_ready'] and after['reuse_ready']
+                    and observed == before['identity'])
+
     @staticmethod
     def replay_context_return(*, flags, refs, identity, readers):
         """b3+6300 checks bit 2 and +104 before invalidating the old identity."""
@@ -2853,32 +2975,35 @@ class WaffleHal:
 
     @staticmethod
     def replay_reply_stop(events):
-        """One invocation of each P9415 work source, with separate callback and owner loads."""
+        """A running work item can have another invocation pending on system_wq."""
         if type(events) is not tuple:
             raise ValueError('invalid reply history')
         sources = ('event', 'check_ldo_on', 'check_event')
-        active = {}
-        stopped = detached = False
+        pending, running = {}, {}
+        stopped = set()
+        detached = False
         generation = 1
         delivered = stale = 0
         for event in events:
-            if event == 'stop' and not stopped:
-                stopped = True
+            if event == 'stop' and len(stopped) < len(sources):
+                stopped.update(sources)
             elif event == 'replace' and not detached:
                 generation += 1
             elif event == 'detach' and not detached:
                 detached = True
             elif type(event) is tuple and len(event) == 2 and event[1] in sources:
                 action, source = event
-                if action == 'queue' and not stopped and source not in active:
-                    active[source] = None
-                elif action == 'load' and source in active and active[source] is None and not detached:
-                    active[source] = generation
-                elif action == 'cancel' and source in active and active[source] is None:
-                    del active[source]
-                elif action == 'return' and active.get(source) is not None:
-                    origin = active.pop(source)
-                    if detached or origin != generation or stopped:
+                if action == 'stop' and source not in stopped:
+                    stopped.add(source)
+                elif action == 'queue' and source not in stopped and source not in pending:
+                    pending[source] = running.get(source, generation)
+                elif action == 'load' and source in pending and source not in running and not detached:
+                    running[source] = pending.pop(source)
+                elif action == 'cancel' and source in pending:
+                    del pending[source]
+                elif action == 'return' and source in running:
+                    origin = running.pop(source)
+                    if detached or origin != generation or source in stopped:
                         stale += 1
                     else:
                         delivered += 1
@@ -2886,9 +3011,56 @@ class WaffleHal:
                     raise ValueError('invalid reply work transition')
             else:
                 raise ValueError('unknown reply source')
-        return dict(active=tuple(sorted(active)), delivered=delivered, stale=stale,
-                    drained=stopped and detached and not active, device_stop_verified=False,
-                    release_allowed=False)
+        active = tuple(sorted(pending.keys() | running.keys()))
+        return dict(active=active, pending=tuple(sorted(pending)), running=tuple(sorted(running)),
+                    delivered=delivered, stale=stale, open_sources=tuple(sorted(set(sources)-stopped)),
+                    drained=len(stopped) == len(sources) and detached and not active,
+                    device_stop_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_connection_stop(cls, events):
+        """An admitted connection check can rearm LDO after the IC goes offline."""
+        if type(events) is not tuple:
+            raise ValueError('invalid connection trace')
+        stopped = offline = running = False
+        replies = []
+        for event in events:
+            if event == 'connect' and not (running or stopped or offline):
+                running = True
+            elif event == 'stop_connect' and not stopped:
+                stopped = True
+            elif event == 'offline' and not offline:
+                offline = True
+            elif event == 'connect_return' and running:
+                running = False
+            elif event == 'rearm_ldo' and running:
+                replies.append(('queue', 'check_ldo_on'))
+            else:
+                replies.append(event)
+        row = cls.replay_reply_stop(tuple(replies))
+        return dict(row, connecting=running, online=not offline,
+                    drained=stopped and offline and not running and row['drained'])
+
+    @classmethod
+    def replay_warm_target(cls, events, *, target, observed_epoch, **sample):
+        """A computed branch is host evidence only for the observed epoch."""
+        if any(type(x) is not int or not 0 <= x < 2**32 for x in (target, observed_epoch)):
+            raise ValueError('invalid restart target')
+        row = cls.replay_warm_restart(events, **sample)
+        matched = target == 0xf0180274 and observed_epoch == sample['epoch']
+        return dict(row, entry_matched=matched, restart_ready=matched and row['restart_ready'],
+                    candidate_spans=row['candidate_spans'] if matched else ())
+
+    @classmethod
+    def replay_warm_restart(cls, events, **sample):
+        """Do not infer the warm entry or pre-clear quiescence from a final snapshot."""
+        stages = ('stop', 'drain', 'clear_entry', 'clear_done', 'rebuild')
+        if type(events) is not tuple or events != stages[:len(events)]:
+            raise ValueError('invalid warm restart ordering')
+        row = cls.replay_ring_restart(**sample)
+        ready = events == stages and row['restart_ready']
+        return dict(row, warm_entry_verified=False, restart_ready=ready,
+                    candidate_spans=row['candidate_spans'] if ready else ())
 
     @classmethod
     def replay_ring_restart(cls, *, epoch, cleared_until, initialized, old_readers, **sample):
@@ -2909,18 +3081,90 @@ class WaffleHal:
                     restart_ready=ready, candidate_spans=row['candidate_spans'] if ready else ())
 
     @classmethod
+    def replay_usb_workers(cls, events, *, workers):
+        """Bounded traces keep actual FIFO/dependency handling in replay_usb_listener.
+
+        A wake selects one waiter. Its next observation can still be an empty
+        queue. Exit and join are host observations, never implied by stop.
+        """
+        if (type(events) is not tuple or len(events) > 256 or type(workers) is not tuple
+                or not workers or any(type(w) is not int or w <= 0 for w in workers)
+                or len(set(workers)) != len(workers)):
+            raise ValueError('invalid worker trace')
+        states = dict.fromkeys(workers, 'awake')
+        history = []
+        row = cls.replay_usb_listener((), threaded=True)
+        empty_wakes = 0
+        for event in events:
+            if event == 'stop' or (type(event) is tuple and event and event[0] in ('enter', 'add', 'return')):
+                history.append(event)
+            elif (type(event) is tuple and len(event) in (2, 3)
+                  and type(event[1]) is int and event[1] in states):
+                action, worker = event[:2]
+                state = states[worker]
+                if len(event) == 3:
+                    key = event[2]
+                    if type(key) is not int:
+                        raise ValueError('invalid worker key')
+                    if action == 'pop' and state == 'awake':
+                        states[worker] = key
+                    elif action == 'finish' and state == key:
+                        states[worker] = 'awake'
+                    else:
+                        raise ValueError('invalid handler ownership')
+                    history.append((action, key))
+                elif action == 'wait' and state == 'awake' and not row['ready']:
+                    states[worker] = 'waiting'
+                    continue
+                elif action == 'wake' and state == 'waiting':
+                    states[worker] = 'awake'
+                    empty_wakes += int(not row['ready'])
+                    continue
+                elif action == 'exit' and state == 'awake' and row['handoff_ready']:
+                    states[worker] = 'exited'
+                    continue
+                elif action == 'join' and state == 'exited':
+                    states[worker] = 'joined'
+                    continue
+                else:
+                    raise ValueError('invalid wake or exit')
+            else:
+                raise ValueError('invalid worker event')
+            row = cls.replay_usb_listener(tuple(history), threaded=True)
+        pending = tuple(w for w in workers if states[w] != 'joined')
+        return dict(row, waiting=tuple(w for w in workers if states[w] == 'waiting'),
+                    empty_wakes=empty_wakes, pending_workers=pending,
+                    handoff_ready=row['handoff_ready'] and not pending)
+
+    @classmethod
     def replay_usb_listener(cls, events, *, threaded):
         """Both normal live callbacks continue. Stop is an independent host fence."""
         if type(events) is not tuple or type(threaded) is not bool:
             raise ValueError('invalid listener trace')
         stopped = False
         callbacks = 0
+        inflight = set()
         queue = []
         for step in events:
             if step == 'stop' and not stopped:
                 stopped = True
             elif type(step) is tuple and len(step) in (2, 3):
-                if step[0] == 'add' and not stopped:
+                if step[0] in ('enter', 'return'):
+                    key = step[1]
+                    if type(key) is not int or not 0 < key < 2**63:
+                        raise ValueError('invalid listener key')
+                    if step[0] == 'enter' and len(step) == 2 and not stopped and key not in inflight:
+                        inflight.add(key)
+                        callbacks += 1
+                    elif step[0] == 'return' and key in inflight and (threaded or len(step) == 2):
+                        inflight.remove(key)
+                        if threaded:
+                            queue.append(('add',) + step[1:])
+                    else:
+                        raise ValueError('invalid listener callback')
+                    continue
+                if (step[0] == 'add' and not stopped and type(step[1]) is int
+                        and step[1] not in inflight):
                     callbacks += 1
                     if not threaded:
                         if len(step) != 2 or type(step[1]) is not int or not 0 < step[1] < 2**63:
@@ -2932,8 +3176,10 @@ class WaffleHal:
             else:
                 raise ValueError('invalid listener event')
         row = cls.replay_usb_index(tuple(queue))
-        drained = stopped and not row['indexed'] and not row['ready'] and not row['active']
-        return dict(row, drained=drained, callbacks=callbacks, callback_exit=False,
+        drained = (stopped and not inflight and not row['indexed'] and not row['ready']
+                   and not row['active'] and not row['blocked'])
+        return dict(row, drained=drained, callbacks=callbacks, inflight=tuple(sorted(inflight)),
+                    callback_exit=False,
                     handoff_ready=drained and not row['resync'], join_verified=False)
 
     @classmethod
@@ -2942,7 +3188,8 @@ class WaffleHal:
         if type(events) is not tuple:
             raise ValueError('invalid waiter history')
         states = {}
-        transitions = {'queued': ('match', 'local'), 'local': ('call', 'running'),
+        transitions = {'lookup': ('inline', 'inline'), 'inline': ('return', 'done'),
+                       'queued': ('match', 'local'), 'local': ('call', 'running'),
                        'running': ('return', 'returned'), 'returned': ('free', 'done')}
         stopped = False
         for step in events:
@@ -2952,10 +3199,14 @@ class WaffleHal:
             if type(step) is not tuple or len(step) != 2 or step[1] not in ('common', 'vooc'):
                 raise ValueError('invalid waiter event')
             action, topic = step
-            if action == 'wait' and not stopped and topic not in states:
-                states[topic] = 'queued'
+            if action in ('wait', 'lookup') and not stopped and topic not in states:
+                states[topic] = 'queued' if action == 'wait' else 'lookup'
                 continue
             state = states.get(topic)
+            # A pre-stop lookup may miss and publish its wait record after stop.
+            if state == 'lookup' and action in ('miss', 'alloc_failed'):
+                states[topic] = 'queued' if action == 'miss' else 'done'
+                continue
             if state not in transitions or action != transitions[state][0]:
                 raise ValueError('invalid waiter order')
             states[topic] = transitions[state][1]
@@ -2963,6 +3214,7 @@ class WaffleHal:
         row = cls.replay_dual_device(common, vooc, allocation=allocation, registered=registered,
                                      pending_topics=pending)
         return dict(row, global_waiters=tuple(k for k in pending if states[k] == 'queued'),
+                    direct_waiters=tuple(k for k in pending if states[k] in ('lookup', 'inline')),
                     unbind_ready=stopped and row['owner_quiescent'])
 
     @classmethod
@@ -2992,6 +3244,48 @@ class WaffleHal:
         return dict(row, consumed_pid=row['notice'][1] if consumed else None,
                     consumer_result=result, unresolved_failure=consumed and result != 0,
                     retry_verified=False, ack_verified=False)
+
+    @staticmethod
+    def replay_process_method(method, client, arg3, arg4):
+        """b9+2e544 normalizes QDI arguments for +2836c. Internal method 40 bypasses it."""
+        if (type(method) is not int or method not in (39, 40)
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in (client, arg3, arg4))):
+            raise ValueError('invalid process method')
+        asid, code = (-1, arg3) if method == 39 else (arg3, arg4)
+        return dict(client=client, asid=asid, exit_code=code,
+                    arguments=(client, code, asid, method), retry_id=None,
+                    request_identity_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_notice_retries(attempts):
+        """Only host correlation can pair method 39/40 results with earlier failures.
+
+        Each item contains method, PID, injected notice ID (or None), and status.
+        A successful retry still does not establish a device acknowledgement.
+        """
+        if type(attempts) is not tuple:
+            raise ValueError('invalid notice history')
+        failed = set()
+        untracked = paired = 0
+        for item in attempts:
+            if type(item) is not tuple or len(item) != 4:
+                raise ValueError('invalid attempt')
+            method, pid, token, status = item
+            if (type(method) is not int or method not in (39, 40)
+                    or type(pid) is not int or not 0 <= pid < 2**31
+                    or token is not None and (type(token) is not int or not 0 < token < 2**64)
+                    or type(status) is not int or not -2**31 <= status < 2**31):
+                raise ValueError('invalid notice fields')
+            key = method, pid, token
+            if token is None:
+                untracked += int(status != 0)
+            elif status:
+                failed.add(key)
+            elif key in failed:
+                failed.remove(key)
+                paired += 1
+        return dict(unresolved=len(failed)+untracked, paired=paired, retry_verified=False,
+                    ack_verified=False, release_allowed=False)
 
     @classmethod
     def replay_successor_publication(cls, *, before, after, **chain):
@@ -4066,6 +4360,7 @@ class WaffleHal:
             failed = True
         return dict(erased=tuple(erased), discarded=discarded, drained=drain and not active,
                     indexed=tuple(sorted(nodes.items())), ready=tuple(queue), wakes=tuple(wakes),
+                    blocked=tuple((key, tuple(items)) for key, items in sorted(blocked.items())),
                     active=tuple(sorted(active)), resync=failed, device_generation_verified=False,
                     release_allowed=False)
 
