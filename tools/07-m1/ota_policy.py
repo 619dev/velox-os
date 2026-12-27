@@ -531,6 +531,19 @@ def remote_current(image):
             struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
             'ADSP writable load segment')
     check_startup_ranges(retained[10])
+    require(struct.unpack_from('<II', retained[9], 0x22c7f0) == (200, 0xf0181a1c),
+            'review method 200 process initializer')
+    require(struct.unpack_from('<I', retained[10], 0x23238)[0] == 0xffffffff,
+            'review cache adjacent to exhaustion hook')
+    require(struct.unpack_from('<6I', retained[2], 0x1e168) ==
+            (0xfe527e00, 0xfe1029c0, 0xfe102720, 0xfe5252d0, 0xfe5280dc, 0xfe5234f4),
+            'review resume selector targets')
+    # These single-packet forward calls save all 256 entries. A snapshot
+    # does not prove a read following the separate restore of slot 255.
+    for target, sites in ((0x1a48, (0x1770, 0x17c8)), (0x26d0, (0x211c, 0x22d0, 0x23cc, 0x24ec))):
+        for pc in sites:
+            require(struct.unpack_from('<I', retained[1], pc)[0] == 0x5a00c000 | ((target-pc) >> 1),
+                    'review TLB snapshot caller')
     require(struct.unpack_from('<I', retained[10], 0x2323c)[0] == 0xf0181688
             and retained[9].startswith(b'QDI handle table exhausted -- all %d handles in use\n\0',
                                        0x22c2d8), 'review default QDI exhaustion hook')
@@ -863,6 +876,29 @@ def remote_current(image):
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
             (4, 0x2ae0, 0x2b6c, '65a4310e298deaf6022e58d94420f9f210bacec30cf23b52f5c684b9cc82e811'),
             (4, 0x2c40, 0x2cb4, '6d83a893a9922890fefed766d47cfe1151fa60326d30e15bc1f0d9b69c80ba48'),
+            # Adjacent cache CAS, trap 28 result, method 200 copy and process list publication.
+            (9, 0xe110, 0xe124, 'd487c12a4c6c63fb44a1d23771f70790cf4713bbb618022b58f72b7edfbbd9c7'),
+            (9, 0xee5c, 0xee74, '9a190107b706f339f284aafaf39c78a045fa9045d49841ee6c76bafd660d92a7'),
+            (9, 0xeef0, 0xef10, 'cf04ee25afecb77ce76fcee5f413c7b21802992b3637cda9747a396604bd2aa2'),
+            (9, 0x77b10, 0x77b64, '33b2186922f604abf2afb8d698de6789c34c4122bb69a1d7ed9f0a20f2f3d963'),
+            (9, 0x7da1c, 0x7da94, '04221b2bab9f195bac2fd244ce463e1a2cebad342b879c34d54fa0be9ab4398a'),
+            (9, 0x7dbe0, 0x7dc34, '0aaf45288bfc7908a290832bd82e22dc4e60bd3be1c414fbd71b062913e0cbf9'),
+            (9, 0x7c930, 0x7c974, 'f4a13e22c096061bad4353493b9091aacd5ccefc7d81c335372e992e82e6db45'),
+            (15, 0x5a20, 0x5a8c, 'c88b5a1d2474c51278a75ff624a00d8238b668754b7dec6362894821ba057906'),
+            # Allocator handoff, callback list removal, snapshot clear and resume continuation.
+            (9, 0xd77c, 0xd7e0, '6260611dceb1b914f1c0671a974ab74d63395ccee0e386132639d031a485f2dd'),
+            (9, 0xdcb4, 0xdccc, 'e8e969d00ae95d6ab047bdd1464ec9fc16f20e8ba09d663c1f40411b7cf87f6d'),
+            (9, 0x2a26c, 0x2a2c4, '9121a0691ceafc222d5029ee9c7b775b27321e297b0f56a2d3b5fda0fb99c0bb'),
+            (1, 0xb40, 0xb6c, 'e84e616c748b4818e984e57a0a8b7220e9df6cb139ae7ef5948b872f7efb6205'),
+            (1, 0x7c4, 0x7d0, 'b4ff170abd8d31ad2a5199069ecd5599f334430843336135e9023e10b40418bd'),
+            (3, 0x19f8, 0x1a28, '8ff1507e96564450360c0c67aa5ba81fd79402f8c2644ccbfe8e0431ad1f6b21'),
+            (1, 0x2df4, 0x2e40, 'c9d2ad33f978d2edbbb8747b21e52a5e73153dc85317a30ff18ab7ee8be3d840'),
+            # Directory scan, callback selection, list insertion and resume vector.
+            (9, 0x234b0, 0x234f0, '6e5b47f73035fafd4990528f6e164b939399ff1c2a4968811ac2a004fd10f007'),
+            (9, 0x2a1b0, 0x2a1f0, '190725ef4e5bfba104abe483659e29d6017463a9b67f0e0ddab1ed154b328963'),
+            (9, 0x2a2d8, 0x2a320, '05eb0aaf24fe7d873fbec08bd40043578cb645b654cf81c62df3d2bcde292429'),
+            (9, 0x2aa2c, 0x2aa90, '5a44888e6d55824e23ac3175f7b876a5f799bc8fabeb3a6e2882055fcca9355b'),
+            (1, 0x2a84, 0x2a98, 'c46f9775930f64b8314593583b6ad1f324c4020eac89f4490f8b8faaa147a369'),
             # Exhaustion handler, source forwarding, startup object and indexed TLB read.
             (9, 0x7d688, 0x7d6a0, '0b00e2bc32e40819710d93542316046a70ed3e8e49aeaded1d0642f9c8b199e9'),
             (9, 0xd510, 0xd520, '0cddd9042de836beb320020580dc50c847d0a42907c188de718153f9745f9b62'),

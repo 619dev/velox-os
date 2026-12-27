@@ -2840,6 +2840,41 @@ class WaffleHal:
                     candidate_elr=expected if matches else None)
 
     @classmethod
+    def replay_sync_subscribers(cls, message, *, topic_present, changed, subscribers, returns):
+        """A synchronous subscriber borrows its own node while the publisher
+        retains message ownership. Track explicit disposal by branch and epoch.
+        """
+        if (not cls._object_identity(message) or type(topic_present) is not bool
+                or type(changed) is not bool or (changed and not topic_present)
+                or type(subscribers) is not tuple or len(subscribers) > 256
+                or type(returns) is not tuple or len(returns) > 256):
+            raise ValueError('invalid synchronous publication')
+        # For the 0x103c0 caller only. A missing topic leaves the message
+        # with the caller. Suppression frees internally at 0x147254.
+        site = 0x103dc if not topic_present else (0x147294 if changed else 0x147254)
+        if subscribers and not changed:
+            raise ValueError('dispatch without notification')
+        seen = set()
+        delivered = []
+        for record in subscribers:
+            if (type(record) is not tuple or len(record) != 4
+                    or not all(cls._object_identity(k) for k in record[:2])
+                    or type(record[2]) is not int or type(record[3]) is not bool
+                    or record[0][0] in seen):
+                raise ValueError('invalid subscriber snapshot')
+            selected, invoked, node, returned = record
+            seen.add(selected[0])
+            if selected == invoked and node == selected[0]+176 and returned:
+                delivered.append(selected)
+        for release in returns:
+            if (type(release) is not tuple or len(release) != 2
+                    or type(release[0]) is not int or not cls._object_identity(release[1])):
+                raise ValueError('invalid message return')
+        return dict(expected_free=site, delivered=tuple(delivered),
+                    accounted=returns == ((site, message),) and len(delivered) == len(subscribers),
+                    subscription_lifetime_verified=False)
+
+    @classmethod
     def replay_item_notifications(cls, topic, item, events):
         """Host generation tags follow each message, not just the most recent item.
         A false queue result may leave a worker pending. Only delivery consumes it.
@@ -2848,6 +2883,8 @@ class WaffleHal:
             raise ValueError('invalid notification history')
         updates, routes, pending, delivered = [], {}, {}, []
         published, reading = set(), set()
+        outstanding, reclaimed = set(), set()
+        sync = None
         for event in events:
             if (type(event) is not tuple or len(event) < 2 or type(event[1]) is not int
                     or event[1] <= 0):
@@ -2857,6 +2894,20 @@ class WaffleHal:
                 updates.append(event)
                 if action == 'publish':
                     published.add(generation)
+            elif action == 'enter_sync' and len(event) == 2 and generation in published and generation not in routes:
+                # A direct callback runs while this topic's +104 mutex is held.
+                if sync is not None:
+                    raise ValueError('same-topic recursive mutex acquisition')
+                sync = generation
+                routes[generation] = 'direct'
+            elif action == 'leave_sync' and len(event) == 2 and generation == sync:
+                sync = None
+                updates.append(('read', generation))
+                delivered.append(generation)
+            elif action == 'return_unlinked' and len(event) == 2 and generation in outstanding:
+                # Only a separately observed return can account for this orphan.
+                outstanding.remove(generation)
+                reclaimed.add(generation)
             elif (action == 'notify' and len(event) == 7 and generation in published
                   and generation not in routes):
                 changed, direct, linked, queued, priority = event[2:]
@@ -2871,12 +2922,15 @@ class WaffleHal:
                 if not changed:
                     routes[generation] = 'suppressed'
                 elif direct:
+                    if sync is not None:
+                        raise ValueError('same-topic recursive mutex acquisition')
                     routes[generation] = 'direct'
                     updates.append(('read', generation))
                     delivered.append(generation)
                 elif not linked:
                     # Either list validation failure still reaches queue_delayed_work_on.
                     routes[generation] = 'unlinked'
+                    outstanding.add(generation)
                 else:
                     routes[generation] = 'queued' if queued else 'queue_unconfirmed'
                     pending[generation] = priority
@@ -2899,12 +2953,33 @@ class WaffleHal:
             else:
                 raise ValueError('unmatched notification')
         row = cls.replay_item_publication(topic, item, tuple(updates))
-        return dict(row, routes=routes, in_callback=tuple(reading), pending=tuple(sorted(pending, key=pending.get)),
+        return dict(row, routes=routes, in_callback=tuple(reading), sync_owner=sync,
+                    unaccounted=tuple(sorted(outstanding)), returned=tuple(sorted(reclaimed)),
+                    pending=tuple(sorted(pending, key=pending.get)),
                     accepted=tuple(g for g, read in zip(delivered, row['reads']) if read[3]),
                     generation_verified=False)
 
+    @staticmethod
+    def _overlapping_writes(writes, *fields):
+        """Injected (destination, byte count) records between samples.
+        Treat partial and transient overwrites as changes even after restoration.
+        """
+        if type(writes) is not tuple or len(writes) > 256:
+            raise ValueError('invalid write history')
+        touched = False
+        for span in writes:
+            if (type(span) is not tuple or len(span) != 2
+                    or any(type(v) is not int or not 0 < v < 2**32 for v in span)
+                    or sum(span) > 2**32):
+                raise ValueError('invalid write extent')
+            start, size = span
+            touched |= any(start < address + length and address < start + size
+                           for address, length in fields)
+        return touched
+
     @classmethod
-    def replay_publish80(cls, *, namespace, local, fallback, wrapper, release=None):
+    def replay_publish80(cls, *, namespace, local, fallback, wrapper, release=None,
+                         hook_samples=None, writes=()):
         """Method 80 attempts in the client-3 path. Each attempt observes retain
         status, slot (None on exhaustion), and the reference tag before rollback.
         The exhaustion hook and the final destructor are separate observations.
@@ -2942,9 +3017,107 @@ class WaffleHal:
         # A last put at b9+8945c does not itself call the wrapper destructor.
         provider, address, epoch, fd = wrapper
         matched = release == (address, epoch, destructors[provider], fd, 0, True)
-        return dict(handle=handle, attempts=attempts, last_put=last,
-                    default_hook_results=(-1,) * exhausted,
+        # Both the table image and the branch target must agree on every
+        # exhaustion. An unknown hook result cannot establish a valid slot.
+        if hook_samples is not None and (type(hook_samples) is not tuple
+                or len(hook_samples) != exhausted
+                or any(type(pair) is not tuple or len(pair) != 2
+                       or any(type(x) is not int or not 0 <= x < 2**32 for x in pair)
+                       for pair in hook_samples)):
+            raise ValueError('invalid exhaustion observations')
+        overwritten = cls._overlapping_writes(writes, (0xf03d623c, 4))
+        stable = not exhausted or (not overwritten
+                                   and hook_samples == ((0xf0181688, 0xf0181688),)*exhausted)
+        return dict(handle=handle if stable else None, attempts=attempts, last_put=last,
+                    hook_matches=stable, default_hook_results=(-1,) * exhausted,
                     cleanup_observed=matched, backing_close_verified=False)
+
+    @classmethod
+    def replay_removed_wrapper(cls, *, site, expected, compared, removed, tag, destructor,
+                               completed=()):
+        """Two dispatchers tail-call ef70. A retry can remove a different
+        object, even if the reused address is unchanged. Keys include epochs.
+        """
+        if (type(site) is not int or site not in (0xd598, 0xe108)
+                or not all(cls._object_identity(k) for k in (expected, compared, removed))
+                or type(destructor) is not int or destructor not in (0x81618, 0x81930)):
+            raise ValueError('invalid wrapper removal')
+        last = cls.replay_dal_put(tag)['release_slot'] == 8
+        matched = last and compared == removed == expected
+        order = ('backing_closed', 'allocator_returned', 'destructor_returned')
+        if (type(completed) is not tuple or len(completed) > len(order)
+                or any(type(e) is not tuple or len(e) != 2 or e[0] != order[i]
+                       or not cls._object_identity(e[1]) for i, e in enumerate(completed))):
+            raise ValueError('invalid destructor trace')
+        return dict(slot_reloaded=compared != removed, last_put=last,
+                    destructor_target=destructor if matched else None,
+                    completed=matched and completed == tuple((op, expected) for op in order),
+                    backing_close_verified=False)
+
+    @classmethod
+    def replay_process_source(cls, identifier, chain, *, trap_result, generation, packet,
+                              dispatch, published, **directory):
+        """b9+77b2c passes sp+148 as argument r5. The 36-byte copy to +32
+        carries the sp+168 result at offset 20. Bind it to one publication.
+        """
+        if (type(trap_result) is not int or not -2**31 <= trap_result < 2**31
+                or type(generation) is not int or not 0 < generation < 2**32
+                or type(packet) is not bytes or len(packet) > 36
+                or type(dispatch) is not int or not 0 <= dispatch < 2**32
+                or not cls._object_identity(published)):
+            raise ValueError('invalid process source record')
+        row = cls.replay_directory_call(identifier, chain, **directory)
+        copied = int.from_bytes(packet[20:24], 'little') if len(packet) == 36 else None
+        match = (trap_result > 0 and copied == trap_result and dispatch == 0xf0181a1c
+                 and published == directory['current'] and row['source'] == (copied, generation))
+        return dict(row, source=row['source'] if match else None, copied52=copied,
+                    publication_matches=match, dispatch_verified=False)
+
+    @classmethod
+    def replay_directory_call(cls, identifier, chain, *, selector, current, heads, pinned):
+        """At b9+2a254 the code pointer is read before the node reload at
+        +2a25c. The post-call scan matches function and argument, not epoch.
+        Each head sample is (node address, epoch, function, argument).
+        """
+        row = cls.replay_dispatch_source(identifier, chain, selector=selector, current=current)
+        if (not row['via_attach'] or type(pinned) is not bool
+                or type(heads) is not tuple or len(heads) != 3
+                or any(type(h) is not tuple or len(h) != 4 or not cls._object_identity(h[:2])
+                       or type(h[2]) is not int or not 0 < h[2] < 2**32
+                       or type(h[3]) is not int or not 0 <= h[3] < 2**32 for h in heads)):
+            raise ValueError('invalid directory observations')
+        same_pair = heads[1][2:] == heads[2][2:]
+        stable = row['source'] is not None and pinned and len(set(heads)) == 1
+        return dict(row, same_pair=same_pair, callback_stable=stable,
+                    source=row['source'] if stable else None)
+
+    @classmethod
+    def replay_dispatch_source(cls, identifier, chain, *, selector, current):
+        """Records contain (+16 id, object key, +52 handle key). The first
+        lookup stops on a match. The callback directory scan continues.
+        """
+        if (type(identifier) is not int or not 0 <= identifier < 2**32
+                or type(chain) is not tuple or len(chain) > 256
+                or type(selector) is not int or selector not in (0, 1, 2)
+                or not cls._object_identity(current)):
+            raise ValueError('invalid source lookup')
+        matches, seen = [], set()
+        for record in chain:
+            if (type(record) is not tuple or len(record) != 3 or type(record[0]) is not int
+                    or not 0 <= record[0] < 2**32 or not cls._object_identity(record[1])
+                    or not cls._object_identity(record[2]) or record[1][0] in seen):
+                raise ValueError('invalid or cyclic source chain')
+            seen.add(record[1][0])
+            if record[0] == identifier:
+                matches.append(record)
+        # Selector zero asks for the id-3 directory, initially a static
+        # default, which a matching chain node can override.
+        directory = identifier if selector else 3
+        ambiguous = len(matches) > 1 or sum(r[0] == directory for r in chain) > 1
+        stable = not ambiguous and len(matches) == 1 and matches[0][1] == current
+        return dict(source=matches[0][2] if stable else None, ambiguous=ambiguous,
+                    via_attach=selector != 0, directory_id=directory,
+                    reference_verified=False)
 
     @classmethod
     def replay_attach_call(cls, site, *, source, current, status, saved_owner=None,
@@ -3021,31 +3194,96 @@ class WaffleHal:
                     remaining=0 if result == 0 else budget-int(again),
                     online_consistent=complete and result == 0 and observed_online)
 
+    @classmethod
+    def replay_rx_irq_release(cls, child, *, irq, events):
+        """One virtual IRQ registration. Copying its node under RCU and
+        executing it after unlock are different lifetime intervals.
+        """
+        if (not cls._object_identity(child) or type(irq) is not int or irq not in (0, 7, 15, 19, 20)
+                or type(events) is not tuple or len(events) > 512):
+            raise ValueError('invalid virtual IRQ trace')
+        readers, pending = set(), set()
+        detached = grace = freed = unsafe = False
+        for event in events:
+            if event == 'unlink' and not detached:
+                detached = True
+            elif event == 'grace' and detached and not grace and not readers:
+                grace = True
+            elif event == 'free' and grace and not freed:
+                unsafe |= bool(pending)
+                freed = True
+            elif type(event) is tuple and len(event) == 3:
+                action, token, owner = event
+                if type(token) is not int or token <= 0 or not cls._object_identity(owner):
+                    raise ValueError('invalid IRQ reader')
+                unsafe |= owner != child
+                if action == 'copy' and not detached and token not in readers | pending:
+                    readers.add(token)
+                elif action == 'unlock' and token in readers:
+                    readers.remove(token)
+                    pending.add(token)
+                elif action == 'return' and token in pending:
+                    pending.remove(token)
+                else:
+                    raise ValueError('invalid IRQ callback order')
+            else:
+                raise ValueError('invalid IRQ release order')
+        return dict(grace=grace, pending=len(readers)+len(pending), unsafe=unsafe,
+                    drained=freed and not unsafe and not pending, device_verified=False)
+
+    @classmethod
+    def replay_rx_exit(cls, parent_online, children, *, count, borrowed, released):
+        """Each child records lookup and invocation keys, exit status and
+        observed online byte. A virtual success may hide failed child exits.
+        """
+        if (type(parent_online) is not int or not 0 <= parent_online <= 255
+                or type(count) is not int or not 0 <= count <= 256
+                or type(children) is not tuple or len(children) > count
+                or any(type(n) is not int for n in (borrowed, released))
+                or not 0 <= released <= borrowed):
+            raise ValueError('invalid virtual exit')
+        failures = []
+        for slot, child in enumerate(children):
+            if (type(child) is not tuple or len(child) != 4
+                    or not all(cls._object_identity(k) for k in child[:2])
+                    or type(child[2]) is not int or not -4095 <= child[2] <= 0
+                    or type(child[3]) is not int or not 0 <= child[3] <= 255):
+                raise ValueError('invalid child exit')
+            if child[0] != child[1] or child[2] or child[3]:
+                failures.append(slot)
+        if parent_online != 1 and children:
+            raise ValueError('child exit skipped')
+        return dict(parent_result=0, cleared=parent_online == 1,
+                    inconsistent_children=tuple(failures), readers=borrowed-released,
+                    exit_consistent=0 < len(children) == count and not failures and borrowed == released,
+                    irq_drain_verified=False)
+
     @staticmethod
-    def _thread_identity(key):
+    def _object_identity(key):
         return (type(key) is tuple and len(key) == 2
                 and all(type(x) is int and 0 < x < 2**32 for x in key))
 
     @classmethod
     def _root_context_matches(cls, root, restored, current, restore_pc, entry):
-        if (not cls._thread_identity(root)
-                or any(k is not None and not cls._thread_identity(k) for k in (restored, current))
+        if (not cls._object_identity(root)
+                or any(k is not None and not cls._object_identity(k) for k in (restored, current))
                 or any(type(x) is not int or not 0 <= x < 2**32 for x in (restore_pc, entry))):
             raise ValueError('invalid dispatch context')
         return current == restored == root and restore_pc == 0xfe0018c4 and entry == 0xf0100008
 
     @classmethod
     def replay_resume_dispatch(cls, root, *, saved_thread, loaded_thread, hardware_thread,
-                               assigned_thread, **context):
+                               assigned_thread, selector, argument, **context):
         """The b3 resume branch passes a saved object in r1 with r0 zero.
         It does not choose another ready-queue head at the branch itself.
         """
-        if not all(cls._thread_identity(key) for key in (saved_thread, loaded_thread)):
+        if (type(selector) is not int or not 0 <= selector < 2**32
+                or not all(cls._object_identity(key) for key in (argument, saved_thread, loaded_thread))):
             raise ValueError('invalid resume object')
         if any(type(x) is not int or not 0 <= x <= 255 for x in (hardware_thread, assigned_thread)):
             raise ValueError('invalid thread assignment')
         matches = cls._root_context_matches(root, **context)
-        stable = (root == saved_thread == loaded_thread
+        stable = (selector == 0 and root == argument == saved_thread == loaded_thread
                   and assigned_thread == hardware_thread != 255)
         return dict(saved_matches=stable, context_matches=stable and matches,
                     first_execution_verified=False)
@@ -3064,7 +3302,7 @@ class WaffleHal:
                     or not fifo or len(fifo) > 256):
                 raise ValueError('invalid ready queue')
             for key in fifo:
-                if not cls._thread_identity(key) or key[0] in seen:
+                if not cls._object_identity(key) or key[0] in seen:
                     raise ValueError('ambiguous ready identity')
                 seen.add(key[0])
         ready = queues.copy()
@@ -3206,7 +3444,7 @@ class WaffleHal:
 
     @classmethod
     def replay_translation_restore(cls, events, *, saved, restored, last,
-                                   last_steps=None, readback=None, **restart):
+                                   last_steps=None, readback=None, read_site=None, snapshot_clear=None, **restart):
         """Compare raw entries, without attributing an undecoded write to live hardware.
         Each observation contains (snapshot base, epoch, bytes).
         """
@@ -3229,21 +3467,42 @@ class WaffleHal:
                 or any(type(v) is not int for v in readback[:2])
                 or type(readback[2]) is not bytes or len(readback[2]) != 8):
             raise ValueError('invalid indexed translation read')
-        ordered = last_steps == expected and readback == (255, restart['epoch'], last[2])
+        # The six known calls to snapshot loops can also return matching
+        # bytes. They cannot substitute for an indexed post-apply observation.
+        if read_site is not None and (type(read_site) is not int or read_site not in
+                (0x1770, 0x17c8, 0x211c, 0x22d0, 0x23cc, 0x24ec, 0x2f34)):
+            raise ValueError('unknown translation reader')
+        # b3+1a08 can clear the entire 2048-byte source. A subsequent
+        # snapshot of those zeros is not an independent translation read.
+        if snapshot_clear is not None and (type(snapshot_clear) is not int
+                or last_steps is None or not 0 <= snapshot_clear <= len(last_steps)):
+            raise ValueError('invalid snapshot clear point')
+        ordered = (last_steps == expected and read_site == 0x2f34
+                   and (snapshot_clear is None or snapshot_clear == len(expected))
+                   and readback == (255, restart['epoch'], last[2]))
         ready = match and ordered and row['restart_ready']
         return dict(row, snapshot_matches=match, last_confirmed=ordered and match, restart_ready=ready,
                     candidate_spans=row['candidate_spans'] if ready else ())
 
     @classmethod
-    def replay_worker_exception(cls, site, status, allocations, releases, *, workers, shutdown):
+    def replay_worker_exception(cls, site, status, allocations, releases, *, workers, shutdown,
+                                destroy_after=None):
         """A failed create transfers nothing. Older joinable objects survive separately."""
         failure = cls.replay_create_failure(site, status, allocations, releases)
         if type(workers) is not tuple or type(shutdown) is not tuple or (not workers and shutdown):
             raise ValueError('invalid prior workers')
         pending = (cls.replay_usb_workers(shutdown, workers=workers)['pending_workers']
                    if workers else ())
-        return dict(failure, joinable=pending, terminate_on_destruction=bool(pending),
-                    resources_drained=not pending and failure['cleanup_confirmed'],
+        # The owner destroys shared synchronization objects before the
+        # reverse thread-destructor loop. A later join cannot repair that gap.
+        if destroy_after is not None and (type(destroy_after) is not int
+                or not 0 <= destroy_after <= len(shutdown)):
+            raise ValueError('invalid owner destruction point')
+        at_destroy = (cls.replay_usb_workers(shutdown[:destroy_after], workers=workers)['pending_workers']
+                      if workers and destroy_after is not None else ())
+        return dict(failure, joinable=pending, pending_at_destruction=at_destroy,
+                    terminate_on_destruction=bool(pending or at_destroy),
+                    resources_drained=not pending and not at_destroy and failure['cleanup_confirmed'],
                     termination_observed=False)
 
     @staticmethod
@@ -3347,7 +3606,8 @@ class WaffleHal:
                     and min(expected) >= 0, device_release_verified=False)
 
     @classmethod
-    def replay_reader_profile(cls, handle, before, after, *, profiles, pin_window, mask_reads, same_object=False):
+    def replay_reader_profile(cls, handle, before, after, *, profiles, pin_window, mask_reads,
+                              same_object=False, writes=()):
         """Three (caller profile, target profile, revision) observations bracket lookup and use."""
         masks = (0x7f, 0x7e, 0, 0, 0x68, 0, 0)
         if (type(profiles) is not tuple or len(profiles) != 3
@@ -3361,11 +3621,14 @@ class WaffleHal:
         if (type(mask_reads) is not tuple or len(mask_reads) != 3
                 or any(type(x) is not int or not 0 <= x < 2**32 for x in mask_reads)):
             raise ValueError('invalid permission samples')
-        stable = len(set(profiles)) == 1 and mask_reads == (masks[caller],)*3
+        base = 0xfe010f18
+        overwritten = cls._overlapping_writes(writes, (base + 64*caller + 40, 4),
+                                               (base + 64*target + 60, 1))
+        stable = not overwritten and len(set(profiles)) == 1 and mask_reads == (masks[caller],)*3
         row = cls.replay_handle_read(handle, before, after, same_object=same_object,
                                      permitted=bool(masks[caller] & (1 << target)),
                                      pinned=stable and all(pin_window))
-        return dict(row, profile_stable=stable, mask=masks[caller],
+        return dict(row, profile_stable=stable, mask=masks[caller], overwritten=overwritten,
                     attachment_ready=row['glink_link'] not in (None, 0) and pin_window[0])
 
     @classmethod
@@ -3909,6 +4172,29 @@ class WaffleHal:
                  and descriptors and payload and separate and row['stable'] and not row['directory_conflict'])
         return dict(row, descriptor_cleared=descriptors, payload_cleared=payload,
                     restart_ready=ready, candidate_spans=row['candidate_spans'] if ready else ())
+
+    @classmethod
+    def replay_usb_handle_move(cls, events, *, initial, moved, cleared, waits, **owner):
+        """Check transfer to a new thread vector. Rows are (slot, handle,
+        epoch). The old slot must be cleared before its destructor runs.
+        A poll or callback return is not a wait on a particular thread.
+        """
+        row = cls.replay_usb_owner(events, **owner)
+        workers = owner['workers']
+        if (any(type(a) is not tuple or len(a) > 256 for a in (initial, moved, waits))
+                or type(cleared) is not tuple or any(type(v) is not int for v in cleared)
+                or len(initial) != len(workers)
+                or any(type(k) is not tuple or len(k) != 3
+                       or any(type(n) is not int or not 0 < n < 2**64 for n in k)
+                       or k[0] % 8 for k in initial + moved + waits)):
+            raise ValueError('invalid thread vector')
+        slots = {k[0] for k in initial + moved}
+        exact = (len(slots) == 2*len(workers) and tuple(k[1] for k in initial) == workers
+                 and cleared == tuple(k[0] for k in initial)
+                 and tuple(k[1:] for k in initial) == tuple(k[1:] for k in moved)
+                 and len(waits) == len(moved) and set(waits) == set(moved))
+        ready = exact and row['owner_retirable']
+        return dict(row, handles_accounted=exact, owner_retirable=ready, handoff_ready=ready)
 
     @classmethod
     def replay_usb_owner(cls, events, *, workers, frame, stack, captures):

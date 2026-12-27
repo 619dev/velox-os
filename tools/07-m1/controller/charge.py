@@ -641,9 +641,25 @@ def check_gauge_dispatch(driver, code):
                    '1471f0:', 'CALL26 mutex_unlock',
                    '147220:', 'add x2, x19, #0x120 ', 'CALL26 queue_delayed_work_on',
                    '147234:', 'mov w0, #0x1 ', '147254:', 'CALL26 kfree', 'mov w0, wzr')
+    check_sequence(function_body(code, 'oplus_set_flash_mode'),
+                   '103ac:', '<oplus_mms_alloc_msg>', '103b8:', 'ldr x0, [x20, #48]',
+                   '103c0:', '<oplus_mms_publish_msg_sync>', 'tbz w0, #31, 103f4 ',
+                   '103dc:', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148c90:', 'ldrb w23, [x1, #36]', '148cc0:', 'ldr x8, [x26, #48]',
+                   'cbz w23, 148cf4 ', 'add x22, x26, #0x20 ', '148cf4:', 'add x22, x26, #0x10 ',
+                   'CALL26 __rcu_read_unlock', 'cbz w23, 148f44 ', '148ef0:', 'ldr x8, [x20, #16]',
+                   'sub x0, x20, #0xb0 ', 'mov w3, #0x1 ', '148f24:', 'blr x8',
+                   '148f90:', 'ldr x8, [x20, #32]', 'sub x0, x20, #0xa0 ', 'mov w3, wzr', '148fc4:', 'blr x8')
+    check_sequence(function_body(code, 'oplus_mms_publish_msg'),
+                   '14706c:', '<__oplus_mms_publish_msg>', '147070:', 'mov w0, wzr', 'b 1470b4 ')
+    check_sequence(function_body(code, 'oplus_mms_publish_msg_sync'),
+                   '147284:', 'strb w8, [x1, #36]', '<__oplus_mms_publish_msg>',
+                   'cbz w0, 1472dc ', '147294:', 'CALL26 kfree')
     check_sequence(function_body(code, 'oplus_mms_msg_work'),
                    '1490cc:', 'CALL26 __rcu_read_unlock', '1490d8:', '<oplus_mms_notify_caller>',
-                   '1490e4:', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid')
+                   '1490e4:', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid',
+                   '149110:', 'CALL26 mutex_unlock', 'CALL26 synchronize_rcu', '14911c:', 'CALL26 kfree')
     check_sequence(function_body(code, 'oplus_chg_vr_init'),
                    '12e734:', 'tbnz w0, #31, 12e8e8 ', 'str w0, [x19, #16]',
                    'CALL26 devm_kmalloc', '12e754:', 'str x0, [x19, #24]', 'cbz x0, 12e924 ',
@@ -676,7 +692,25 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_chg_vr_get_func'),
                    '12e418:', 'cmp w1, #0x2 ', 'ldrb w8, [x0, #224]', 'tbnz w8, #0, 12e448 ')
     check_sequence(function_body(code, 'oplus_chg_vr_exit'),
-                   '12f17c:', 'strb wzr, [x0, #224]', '12f360:', 'CALL26 devm_kfree')
+                   '12f16c:', 'ldrb w8, [x0, #224]', 'cmp w8, #0x1 ', 'b.ne 12f3a0 ',
+                   '12f17c:', 'strb wzr, [x0, #224]', '12f1e4:', 'mov w1, wzr',
+                   '<oplus_chg_ic_debug_get_func>', 'ldr x9, [x19, #24]', '12f214:', 'blr x8',
+                   'tbnz w4, #31, 12f1b8 ', '12f238:', 'b 12f1c4 ',
+                   '12f324:', '<oplus_chg_ic_virq_release>', '12f360:', 'CALL26 devm_kfree',
+                   '12f388:', 'CALL26 devm_kfree', '12f3a0:', 'mov w0, wzr')
+    # RCU protects the list traversal. A queued pointer survives the read section.
+    check_sequence(function_body(code, 'oplus_chg_ic_virq_trigger'),
+                   'e1674:', 'CALL26 __rcu_read_lock', 'e16d4:', 'str x23, [x20, w25, sxtw #3]',
+                   'e173c:', 'CALL26 __rcu_read_unlock', 'b e179c ', 'e1768:', 'ldp x1, x9, [x8, #16]',
+                   'e1788:', 'blr x9', 'e17a4:', 'ldr x8, [x20, x28]', 'cbnz x8, e1768 ')
+    check_sequence(function_body(code, 'oplus_chg_ic_virq_release'),
+                   'e1408:', 'CALL26 mutex_lock', 'b.eq e1498 ', 'e1434:', 'CALL26 synchronize_rcu',
+                   'e1440:', 'CALL26 devm_kfree', 'e1450:', 'ldr x8, [x22, #16]', 'cmp x8, x20',
+                   'e1468:', 'CALL26 __list_del_entry_valid', 'tbz w0, #0, e1430 ',
+                   'str x9, [x8]', 'b e1430 ', 'e149c:', 'CALL26 mutex_unlock', 'mov w0, wzr')
+    check_sequence(function_body(code, 'p9415_exit'),
+                   '232dcc:', 'ldrb w8, [x0, #224]', 'cmp w8, #0x1 ', 'b.ne 232ddc ',
+                   'strb wzr, [x0, #224]', 'mov w0, wzr', 'ret')
     # The private topic cache can reach another callback via item +24.
     check_sequence(function_body(code, 'oplus_mms_get_item_data'),
                    '146b54:', 'ldr x8, [x8, #120]', '146b64:', 'tbnz w3, #0, 146b74 ',
@@ -1478,6 +1512,22 @@ def check_dc_consumers(data, code, probe, rx):
                    'b 1bd9a8 ', '1bd9a8:', 'ldr w10, [x1, #16]', 'str w10, [x9, x8, lsl #2]',
                    'b 1bd584 ')
     check_rx106_binding(data, code)
+    # Exit (0) returns the preloaded debug wrapper. Init (1) branches to
+    # another wrapper. Both query the selected IC before invoking the result.
+    for table, width, base, exit_pc, init_pc in (
+            (0x8e20, 2, 0xe42b8, 0xe5308, 0xe42b8),
+            (0xc658, 1, 0x12e43c, 0x12e474, 0x12e43c),
+            (0x19e58, 1, 0x232400, 0x232438, 0x232400)):
+        require(tuple(jump(data, table, width, i, base) for i in (0, 1)) == (exit_pc, init_pc),
+                'review RX lifecycle dispatch')
+    check_sequence(function_body(code, 'oplus_chg_ic_debug_get_func'),
+                   'e42ac:', 'ADR_PREL_PG_HI21 .text+0xeae64', 'br x11',
+                   'e42b8:', 'ADR_PREL_PG_HI21 .text+0xeaef0', 'e5308:', 'ret')
+    for op, arg, lookup, invoke in (('exit', 'mov w1, wzr', 'eaea0:', 'eaec8:'),
+                                    ('init', 'mov w1, #0x1 ', 'eaf2c:', 'eaf54:')):
+        check_sequence(function_body(code, 'ic_auto_debug_oplus_ic_func_' + op),
+                       'ldr x8, [x0, #280]', arg, lookup, 'blr x8', 'cbz x0, ',
+                       'mov x0, x19', invoke, 'blr x8', 'mov w0, #0xfffffdf4')
     # Both selectors use byte offsets in instruction units. The physical
     # selector name is shared by several independent chip implementations.
     require(jump(data, 0x8e20, 2, 124, 0xe42b8) == 0xe52cc and

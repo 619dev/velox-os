@@ -1436,10 +1436,18 @@ class HandoffTests(unittest.TestCase):
                     root_entry=0xf0100008, call_pc=0xf0100060, target=0xf0180274,
                     epoch=2, observed_epoch=2, cleared_until=0xf0e9d400, initialized=3,
                     old_readers=0, index=0, snapshots=(sample,)*3, cursor=0, length=8,
-                    readback=(255, 2, data[-8:]),
+                    read_site=0x2f34, readback=(255, 2, data[-8:]),
                     last_steps=('clear255', 'isync', 'load255', 'apply255', 'readback255'),
                     saved=(base, 2, data), restored=(base, 2, data[:-8]), last=(base+2040, 2, data[-8:]))
         self.assertTrue(Hal.replay_translation_restore(trace, **args)['restart_ready'])
+        for point in range(6):
+            row = Hal.replay_translation_restore(trace, snapshot_clear=point, **args)
+            self.assertEqual(row['restart_ready'], point == 5)
+        with self.assertRaises(ValueError):
+            Hal.replay_translation_restore(trace, snapshot_clear=6, **args)
+        for pc in (0x1770, 0x17c8, 0x211c, 0x22d0, 0x23cc, 0x24ec, None):
+            row = Hal.replay_translation_restore(trace, **dict(args, read_site=pc))
+            self.assertFalse(row['last_confirmed'] or row['restart_ready'])
         for change in (dict(readback=None), dict(readback=(254, 2, data[-8:])),
                        dict(readback=(255, 1, data[-8:])), dict(readback=(255, 2, bytes(8))),
                        dict(last_steps=None), dict(last_steps=args['last_steps'][:-1]),
@@ -1541,6 +1549,206 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(result=-5, queued=True)
 
+    def test_synchronous_message_disposal_tracks_one_owner(self):
+        msg, sub = (64, 2), (512, 5)
+        def replay(present=True, changed=True, nodes=(), returns=()):
+            return Hal.replay_sync_subscribers(msg, topic_present=present, changed=changed,
+                                               subscribers=nodes, returns=returns)
+        for present, changed, pc in ((False, False, 0x103dc), (True, False, 0x147254),
+                                     (True, True, 0x147294)):
+            expected = (pc, msg)
+            self.assertTrue(replay(present, changed, returns=(expected,))['accounted'])
+            for wrong in ((), (expected, expected), ((pc, (64, 3)),), ((pc+4, msg),)):
+                self.assertFalse(replay(present, changed, returns=wrong)['accounted'])
+        free = ((0x147294, msg),)
+        self.assertTrue(replay(nodes=((sub, sub, 688, True),), returns=free)['accounted'])
+        for record in ((sub, (512, 6), 688, True), (sub, sub, 672, True), (sub, sub, 688, False)):
+            self.assertFalse(replay(nodes=(record,), returns=free)['accounted'])
+
+    def test_post_rcu_irq_snapshot_must_finish_before_release(self):
+        key = (40, 8)
+        def replay(*events, irq=19):
+            return Hal.replay_rx_irq_release(key, irq=irq, events=events)
+        copy, unlock, done = ((op, 1, key) for op in ('copy', 'unlock', 'return'))
+        start = (copy, 'unlink', unlock, 'grace')
+        self.assertEqual(replay(*start)['pending'], 1)
+        for irq in (0, 7, 15, 19, 20):
+            self.assertTrue(replay(*start, done, 'free', irq=irq)['drained'])
+            late = replay(*start, 'free', done, irq=irq)
+            self.assertTrue(late['unsafe'])
+            self.assertFalse(late['drained'])
+        self.assertTrue(replay(*start, ('return', 1, (40, 9)), 'free')['unsafe'])
+        for bad in ((copy, 'unlink', 'grace'), ('unlink', copy), ('free',), (*start, done, done)):
+            with self.assertRaises(ValueError):
+                replay(*bad)
+
+    def test_method200_packet_binds_trap_result_to_published_object(self):
+        obj, handle = (32, 4), (47, 6)
+        payload = bytearray(36)
+        payload[16:20] = (17).to_bytes(4, 'little')
+        payload[20:24] = handle[0].to_bytes(4, 'little')
+        opts = dict(trap_result=47, generation=6, packet=bytes(payload), dispatch=0xf0181a1c,
+                    published=obj, selector=2, current=obj, pinned=True, heads=((256, 3, 516, 128),)*3)
+        def replay(**change):
+            return Hal.replay_process_source(7, ((7, obj, handle),), **dict(opts, **change))
+        self.assertEqual(replay()['source'], handle)
+        self.assertFalse(replay()['dispatch_verified'])
+        for change in (dict(trap_result=-1), dict(trap_result=17), dict(packet=bytes(payload[:24])),
+                       dict(generation=7), dict(dispatch=0), dict(published=(32, 5)), dict(pinned=False)):
+            self.assertIsNone(replay(**change)['source'])
+
+    def test_callback_directory_reloads_node_before_and_after_call(self):
+        key, node = (20, 1), (256, 3, 516, 128)
+        def replay(heads, pinned=True):
+            return Hal.replay_directory_call(7, ((7, key, (47, 2)),), current=key,
+                                             selector=1, heads=heads, pinned=pinned)
+        self.assertTrue(replay((node,)*3)['callback_stable'])
+        self.assertIsNone(replay((node,)*3, False)['source'])
+        reused = (256, 4, *node[2:])
+        for history in ((node, reused, node), (node, node, reused), (reused, node, node)):
+            row = replay(history)
+            self.assertTrue(row['same_pair'])
+            self.assertIsNone(row['source'])
+
+    def test_allocator_handoff_alone_cannot_confirm_destruction(self):
+        key = (32, 7)
+        def replay(*events):
+            return Hal.replay_removed_wrapper(site=0xe108, expected=key, compared=key, removed=key,
+                tag=0x510000, destructor=0x81930, completed=events)
+        steps = tuple((op, key) for op in ('backing_closed', 'allocator_returned', 'destructor_returned'))
+        self.assertTrue(replay(*steps)['completed'])
+        for i in range(3):
+            self.assertFalse(replay(*steps[:i])['completed'])
+        self.assertFalse(replay(*steps[:2], (steps[2][0], (32, 8)))['completed'])
+        with self.assertRaises(ValueError):
+            replay(*reversed(steps))
+
+    def test_waits_follow_transferred_thread_slots(self):
+        args = dict(workers=(11, 12), frame=0x12e0, stack=0x1000,
+                    captures=((11, 0x11f0, 0x1068), (12, 0x11f0, 0x1068)),
+                    initial=((64, 11, 2), (72, 12, 3)), cleared=(64, 72),
+                    moved=((128, 11, 2), (136, 12, 3)))
+        args['waits'] = args['moved'][::-1]
+        events = ('stop', ('exit', 11), ('join', 11), ('exit', 12), ('join', 12))
+        def replay(trace=events, **change):
+            return Hal.replay_usb_handle_move(trace, **dict(args, **change))
+        self.assertTrue(replay()['owner_retirable'])
+        for change in (dict(cleared=(64,)), dict(waits=args['initial']), dict(waits=()),
+                       dict(waits=((128, 11, 1), (136, 12, 3))), dict(moved=args['initial'])):
+            self.assertFalse(replay(**change)['handoff_ready'])
+        self.assertFalse(replay(events[:-1])['owner_retirable'])
+
+    def test_unlinked_message_requires_separate_return(self):
+        events = (('begin', 1), ('finish', 1, (0x1e934,)*2, 0, True, 8), ('publish', 1),
+                  ('notify', 1, True, False, False, True, 0))
+        def replay(*extra):
+            return Hal.replay_item_notifications('common', 16, events + extra)
+        self.assertEqual(replay()['unaccounted'], (1,))
+        put = ('return_unlinked', 1)
+        self.assertEqual(replay(put)['returned'], (1,))
+        self.assertEqual(replay(put)['unaccounted'], ())
+        for invalid in ((put, put), (('return_unlinked', 2),), (put, ('deliver', 1))):
+            with self.assertRaises(ValueError):
+                replay(*invalid)
+
+    def test_direct_topic_reentry_requires_mutex_release(self):
+        def refresh(n):
+            return (('begin', n), ('finish', n, (0x1e934,)*2, 0, True, n), ('publish', n))
+        active = refresh(1) + (('enter_sync', 1),) + refresh(2)
+        def replay(*extra):
+            return Hal.replay_item_notifications('common', 16, active + extra)
+        self.assertEqual(replay()['sync_owner'], 1)
+        notify = ('notify', 2, True, True, None, None, None)
+        for nested in (notify, ('enter_sync', 2), ('leave_sync', 2)):
+            with self.assertRaises(ValueError):
+                replay(nested)
+        self.assertEqual(replay(('leave_sync', 1), notify)['accepted'], (2,))
+        self.assertEqual(replay(('notify', 2, False, True, None, None, None))['sync_owner'], 1)
+
+    def test_replaced_exhaustion_target_cannot_confirm_fallback(self):
+        def run(samples):
+            return Hal.replay_publish80(namespace=2, local=(0, None, 0x510001),
+                fallback=(0, 4, None), wrapper=(b'/sim/', 6, 7, 8), hook_samples=samples)
+        hook = 0xf0181688
+        self.assertEqual(run(((hook, hook),))['handle'], 4)
+        for sample in (None, ((hook, 0),), ((1, 1),), ((0, hook),)):
+            self.assertIsNone(run(sample)['handle'])
+        with self.assertRaises(ValueError):
+            run(())
+
+    def test_transient_bulk_writes_between_equal_samples(self):
+        obj = (512, 4, 129, 1, 23, 99)
+        def read(*writes):
+            return Hal.replay_reader_profile(129, obj, obj, profiles=((4, 3, 2),)*3,
+                pin_window=(True,)*3, mask_reads=(0x68,)*3, writes=writes)
+        mask = 0xfe010f18 + 4*64 + 40
+        self.assertEqual(read((mask-4, 4), (mask+4, 32))['operation10'], 23)
+        for span in ((mask-8, 9), (mask+3, 16), (0xfe010f18, 448), (0xfe010f18+3*64+60, 1)):
+            self.assertFalse(read(span)['attachment_ready'])
+            self.assertIsNone(read(span)['operation10'])
+        with self.assertRaises(ValueError):
+            read((0xffffffff, 2))
+        args = dict(namespace=2, local=(0, None, 0x510001), fallback=(0, 4, None),
+                    wrapper=(b'/sim/', 6, 7, 8), hook_samples=((0xf0181688,)*2,))
+        self.assertIsNone(Hal.replay_publish80(**args, writes=((0xf03d6238, 8),))['handle'])
+        self.assertEqual(Hal.replay_publish80(**args, writes=((0xf03d6238, 4),))['handle'], 4)
+
+    def test_removed_wrapper_must_match_after_atomic_retry(self):
+        key, newer = (32, 7), (32, 8)
+        for site in (0xd598, 0xe108):
+            def run(removed, tag=0x510000):
+                return Hal.replay_removed_wrapper(site=site, expected=key, compared=key,
+                    removed=removed, tag=tag, destructor=0x81618)
+            self.assertEqual(run(key)['destructor_target'], 0x81618)
+            self.assertIsNone(run(key, 0x510001)['destructor_target'])
+            self.assertTrue(run(newer)['slot_reloaded'])
+            self.assertIsNone(run(newer)['destructor_target'])
+            self.assertFalse(run(key)['backing_close_verified'])
+
+    def test_callback_directory_rejects_split_identity(self):
+        key, handle = (20, 1), (47, 2)
+        node = (7, key, handle)
+        def run(chain, selector=2, current=key):
+            return Hal.replay_dispatch_source(7, chain, selector=selector, current=current)
+        self.assertEqual(run((node,))['source'], handle)
+        self.assertEqual(run((node,), 0)['directory_id'], 3)
+        self.assertFalse(run((node,), 0)['via_attach'])
+        self.assertIsNone(run((node, (3, (28, 1), handle), (3, (32, 1), handle)), 0)['source'])
+        self.assertIsNone(run((node,), current=(20, 2))['source'])
+        self.assertIsNone(run((node, (7, (28, 1), handle)))['source'])
+        self.assertIsNone(run(())['source'])
+        with self.assertRaises(ValueError):
+            run((node, node))
+
+    def test_virtual_exit_success_is_not_child_drain(self):
+        key = (32, 1)
+        good = (key, key, 0, 0)
+        def run(*children, online=1, released=1):
+            return Hal.replay_rx_exit(online, children, count=2, borrowed=1, released=released)
+        self.assertTrue(run(good, good)['exit_consistent'])
+        for child in ((key, key, -524, 0), (key, key, 0, 1), (key, (32, 2), 0, 0)):
+            row = run(good, child)
+            self.assertEqual(row['parent_result'], 0)
+            self.assertEqual(row['inconsistent_children'], (1,))
+            self.assertFalse(row['exit_consistent'] or row['irq_drain_verified'])
+        self.assertFalse(run(good)['exit_consistent'])
+        self.assertFalse(run(good, good, released=0)['exit_consistent'])
+        self.assertFalse(run(online=3)['cleared'])
+        with self.assertRaises(ValueError):
+            run(good, online=0)
+
+    def test_late_join_cannot_fix_early_owner_destruction(self):
+        tls, capture = (32, 4, 8), (40, 4, 24)
+        def run(at):
+            return Hal.replay_worker_exception(0x1352c0, 11, (tls, capture),
+                (('destroy_tls', *tls), ('tls', *tls), ('capture', *capture)),
+                workers=(1,), shutdown=('stop', ('exit', 1), ('join', 1)), destroy_after=at)
+        self.assertTrue(run(3)['resources_drained'])
+        self.assertEqual(run(2)['pending_at_destruction'], (1,))
+        self.assertFalse(run(2)['resources_drained'])
+        with self.assertRaises(ValueError):
+            run(4)
+
     def test_failed_publication_needs_distinct_destructor_confirmation(self):
         def run(local, fallback=None, release=None):
             return Hal.replay_publish80(namespace=2, local=local, fallback=fallback,
@@ -1591,13 +1799,15 @@ class HandoffTests(unittest.TestCase):
 
     def test_saved_resume_pointer_requires_same_thread_and_epoch(self):
         root = (1024, 2)
-        args = dict(saved_thread=root, loaded_thread=root, hardware_thread=1, assigned_thread=1,
+        args = dict(selector=0, argument=root, saved_thread=root, loaded_thread=root,
+                    hardware_thread=1, assigned_thread=1,
                     restored=root, current=root, restore_pc=0xfe0018c4, entry=0xf0100008)
         def run(**change):
             return Hal.replay_resume_dispatch(root, **dict(args, **change))
         self.assertTrue(run()['context_matches'])
         self.assertFalse(run()['first_execution_verified'])
-        for change in (dict(loaded_thread=(1024, 3)), dict(saved_thread=(512, 2)),
+        for change in (dict(selector=1), dict(selector=6), dict(argument=(1024, 3)),
+                       dict(loaded_thread=(1024, 3)), dict(saved_thread=(512, 2)),
                        dict(assigned_thread=2), dict(assigned_thread=255, hardware_thread=255)):
             self.assertFalse(run(**change)['context_matches'])
 

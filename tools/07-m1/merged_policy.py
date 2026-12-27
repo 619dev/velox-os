@@ -604,7 +604,8 @@ def check_worker_unwind(data):
     cie = 0x42028
     require(len(data) >= cie+0xf594 and data[cie:cie+17] ==
             bytes.fromhex('1000000000000000017a5200017c1e011b'), 'review worker unwind encoding')
-    for offset, size, start, end in ((0xf524, 0x44, 0x133dd0, 0x135c0c),
+    for offset, size, start, end in ((0x1624, 0x7c, 0x79ee4, 0x7a108),
+                                     (0xf524, 0x44, 0x133dd0, 0x135c0c),
                                      (0xf56c, 0x24, 0x135c0c, 0x135db8)):
         pos = cie + offset
         length, link, delta, span, augmentation = struct.unpack_from('<IIiIB', data, pos)
@@ -761,7 +762,7 @@ def inline_tables(data):
     # Direct B and BL to the pinned notify, wait, join and detach PLT entries.
     targets = {0x2aad80, 0x2aba20, 0x2ab9d0, 0x2aad90, 0x2ab870}
     calls = {}
-    for pc in range(0x134000, 0x139000, 4):
+    for pc in range(0x133dd0, 0x139000, 4):
         word, = struct.unpack_from('<I', data, pc)
         if word & 0x7c000000 == 0x14000000:
             target = pc + 4 * ((word & 0x1ffffff) - (word & 0x2000000))
@@ -770,6 +771,15 @@ def inline_tables(data):
     require(calls == {0x137c84: 0x2aad80, 0x137cf8: 0x2ab9d0, 0x1383c8: 0x2aad80},
             'review listener worker notification or termination')
     check_worker_unwind(data)
+    # pthread_create receives x19 (existing slot) or x25 (new allocation).
+    # The intervening listener call polls and invokes a handler via vtable +48.
+    for pc, word in ((0x1352b0, 0xaa1303e0), (0x135360, 0xaa1903e0),
+                     (0x135448, 0x91002333), (0x13526c, 0xaa1503f4),
+                     (0x1354a4, 0x97fff9d2), (0x133ca4, 0x9405da7b),
+                     (0x133cbc, 0x9405da75), (0x133d20, 0xf9401908), (0x133d24, 0xd63f0100)):
+        require(struct.unpack_from('<I', data, pc)[0] == word, 'review worker slot transfer or poll')
+    require(struct.unpack_from('<I', data, 0x79fd0)[0] == 0x1402e780,
+            'review listener tail dispatch')
     for pc, word in ((0x135420, 0xf800851f), (0x135434, 0x9405d65b),
                      (0x1355bc, 0x9405d5f9), (0x135bf0, 0x9405d428)):
         require(struct.unpack_from('<I', data, pc)[0] == word, 'review thread ownership on exit')
