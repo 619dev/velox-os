@@ -120,6 +120,7 @@ def board_sense_names(blob):
     feedback += rb'|(?:oc[-_]?(?:sense[-_]?en|irq[-_]?raw|comparator)|cs[-_]?ratio|sense[-_]?trim|imon[-_]?scale)'
     feedback += rb'|(?:oc[-_]?(?:status|latch|trip|notify)|shunt[-_]?gain|cs[-_]?trim|isns[-_]?scale)'
     feedback += rb'|(?:oc[-_]?(?:shutdown|cutoff|feedback|report)|cs[-_]?offset|isns[-_]?gain|imon[-_]?cal)'
+    feedback += rb'|(?:oc[-_]?(?:sticky|clear|assert|level)|isns[-_]?trim|imon[-_]?offset|shunt[-_]?cal)'
     fault = b'(?:' + fault + b'|' + feedback + b')'
     nearby = re.compile(port + rb'.{0,18}' + fault + b'|' + fault + rb'.{0,18}' + port, re.I)
     pattern = re.compile(rb'shunt|r[-_]?sense|r[-_]?sns|sense[-_]?(?:res|r[-_])|'

@@ -628,6 +628,35 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 __list_del_entry_valid', '147b88:', 'b 147b2c ')
     require(not any(sym == 'oplus_mms_put' or (sym == '.text' and off == 0x1483f8)
                     for sym, off in callbacks.values()), 'review MMS put function pointers')
+    # The direct branch takes +104 around notify. The queued branch uses
+    # +56 for list management and overwrites the enqueue result.
+    check_sequence(function_body(code, '__oplus_mms_publish_msg'),
+                   '147118:', 'CALL26 oplus_mms_item_update', 'tbz w0, #0, 147250 ',
+                   'ldrb w8, [x20, #36]', 'b.ne 14714c ', 'add x0, x19, #0x68 ',
+                   'CALL26 mutex_lock', '14713c:', '<oplus_mms_notify_caller>',
+                   'CALL26 mutex_unlock', '14714c:', 'add x0, x19, #0x38 ',
+                   'CALL26 mutex_lock', '14719c:', 'CALL26 __list_add_valid',
+                   'tbz w0, #0, 1471e8 ', '1471d4:', 'CALL26 __list_add_valid',
+                   'tbz w0, #0, 1471e8 ', '1471e8:', 'CALL26 synchronize_rcu',
+                   '1471f0:', 'CALL26 mutex_unlock',
+                   '147220:', 'add x2, x19, #0x120 ', 'CALL26 queue_delayed_work_on',
+                   '147234:', 'mov w0, #0x1 ', '147254:', 'CALL26 kfree', 'mov w0, wzr')
+    check_sequence(function_body(code, 'oplus_mms_msg_work'),
+                   '1490cc:', 'CALL26 __rcu_read_unlock', '1490d8:', '<oplus_mms_notify_caller>',
+                   '1490e4:', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid')
+    check_sequence(function_body(code, 'oplus_chg_vr_init'),
+                   '12e734:', 'tbnz w0, #31, 12e8e8 ', 'str w0, [x19, #16]',
+                   'CALL26 devm_kmalloc', '12e754:', 'str x0, [x19, #24]', 'cbz x0, 12e924 ',
+                   '12e8f4:', 'b.lt 12ebc4 ', '12e934:', 'mov w0, #0xfffffff4 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   '86b80:', 'blr x8', 'cmn w0, #0xb ', 'b.ne 86cb0 ',
+                   'LDST32_ABS_LO12_NC .data+0x4900', 'subs w8, w8, #0x1 ', 'b.ge 86c90 ',
+                   '86c94:', 'str w8, [x20]', 'mov x2, x19', 'mov w3, #0x19 ',
+                   'CALL26 queue_delayed_work_on', 'b 86d38 ')
+    check_sequence(function_body(code, 'oplus_chg_vr_init'),
+                   '12ee80:', 'blr x8', 'tbnz w0, #31, 12eec0 ',
+                   '<oplus_chg_ic_set_parent>', 'b.lt 12ee44 ', 'mov w8, #0x1 ',
+                   'strb w8, [x20, #224]', '12ef34:', 'blr x8', 'b 12eee8 ')
     # Update and publication use different locks. The caller subsequently
     # copies +96 under the read lock without testing the update result.
     check_sequence(function_body(code, 'oplus_mms_item_update'),

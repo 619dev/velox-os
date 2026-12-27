@@ -531,6 +531,9 @@ def remote_current(image):
             struct.unpack_from('<II', header, 52+18*32+24) == (0x8000006, 0x1000),
             'ADSP writable load segment')
     check_startup_ranges(retained[10])
+    require(struct.unpack_from('<I', retained[10], 0x2323c)[0] == 0xf0181688
+            and retained[9].startswith(b'QDI handle table exhausted -- all %d handles in use\n\0',
+                                       0x22c2d8), 'review default QDI exhaustion hook')
     # Also inventory Hexagon immext upper bits, including packet parse variants.
     # Register-relative and multi-instruction address construction remain open.
     for address in (0xf0180274, 0xf01802f4):
@@ -858,6 +861,30 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            (4, 0x2ae0, 0x2b6c, '65a4310e298deaf6022e58d94420f9f210bacec30cf23b52f5c684b9cc82e811'),
+            (4, 0x2c40, 0x2cb4, '6d83a893a9922890fefed766d47cfe1151fa60326d30e15bc1f0d9b69c80ba48'),
+            # Exhaustion handler, source forwarding, startup object and indexed TLB read.
+            (9, 0x7d688, 0x7d6a0, '0b00e2bc32e40819710d93542316046a70ed3e8e49aeaded1d0642f9c8b199e9'),
+            (9, 0xd510, 0xd520, '0cddd9042de836beb320020580dc50c847d0a42907c188de718153f9745f9b62'),
+            (9, 0x2a244, 0x2a26c, 'd0019e54b52cfb3ad862c62c27d3ed16ab2da6d41f778f410e3ae506f7479ac6'),
+            (9, 0x7fdd0, 0x7fe10, 'aca95da4aedd62bc8a9a22200b1610b2cf68d499a6087aa1e397f227acad7e19'),
+            (9, 0x7feac, 0x7fee0, '09c953ea6aa82bcc0d3050f2f6babec0ca0c3b025c7b216bcf702fe257d7b5df'),
+            (3, 0x4e00, 0x4e40, 'eb152d2e54b51d6c5b9c5a8b938f1e91cbf1fe454798d497be30863798b05909'),
+            (3, 0x4f50, 0x4f98, 'c85805ff4c80712b9635dc1a31bb3aed1165509e657ecb3892ba066c20d324cd'),
+            (3, 0x4bb8, 0x4bf0, '2360b672ba6797843339412351e8946e2cafe3f020e3e27866ee087230e32cbf'),
+            (3, 0x4c70, 0x4c8c, '406f11fa0ac7bd1de7273bfd552837e2d0b3415a99dba5d9f5913fd1c1b9101f'),
+            (1, 0x2f30, 0x2f40, '53d76ea4587b1b2365703b385e519a2f005883178ca735df5e8aec84bd0bdfc4'),
+            # Attach arguments, file publication and rollback, ready queue and last TLB slot.
+            (9, 0x7fd40, 0x7fd88, '404a4a09f2c2698a5c07eb92b5e603f7957684d1fc54f79b37d926848f9d50de'),
+            (9, 0x7ff10, 0x7ff70, 'f73cb2d125ded6f531fd914a2524033db6e97ccaf370ebd5736519c98745c1cc'),
+            (3, 0x45e8, 0x4600, '73c5c633afc16b18f1b8c2c8483f224e1d2ea37a032c3a70e0228106b33d4f07'),
+            (3, 0x46e0, 0x46ec, '9a16755a52eb4f63a4a8ee777d823339ee7e5a246fbc21d4b99f3416067e8773'),
+            (9, 0xd38c, 0xd3b8, '4950a380d826e4c292e6dcd8f452c203809c9760d2312a7288ee36c55c0a2d79'),
+            (9, 0x89950, 0x89984, '76881a1e016c79ff57aefc408f59303346f9f2a7e6ce74f32ff6f486ddd0aff3'),
+            (4, 0x2738, 0x27c8, '2120e3ddafd09be54db65ac4e7077fa32a1f31ba87e11df8ca696093bfd42c5e'),
+            (4, 0x29c4, 0x29fc, 'c2ee5b127438922e03e848b096440cd55153e00b62894c181c1d0f6e79c17091'),
+            (1, 0xf44, 0xf74, 'e269c7a574d547a91d27e214ad890d24b3e95868da29b0033567b4130054347a'),
+            (1, 0x2f18, 0x2f30, '2a5b62333d3d5f7befde46beb456b8e205a69d5ffce0398c66f1bf815df24ed4'),
             # Root directory consumers, context publication and saved translations.
             (3, 0x7274, 0x7380, 'ce46bb6c594d793f5497c68619dd3cbd6db80e47a18f59c54c6beaf28e06f491'),
             (1, 0x700, 0x70c, 'a6ac22ccc094418e547428b14474d01895740ef5bc3634f7ea8d142ff07d0d36'),
@@ -1441,6 +1468,12 @@ def remote_current(image):
             and retained[9].startswith(b'/ramfs/\0', 0x22dc90)
             and struct.unpack_from('<II', retained[9], 0x22c348) == (150, 0xf0181270),
             'method 150 file provider registration')
+    require(struct.unpack_from('<I', retained[1], 0x4d54+25*4)[0] == 0xfe5275e8
+            and struct.unpack_from('<II', retained[9], 0x22c3c0+(80-3)*4) ==
+            (0xf011138c, 0xf0111570), 'review attach source or file handle operations')
+    # Same raw word at both restore sites. This does not establish a live translation.
+    require(all(struct.unpack_from('<I', retained[1], pc)[0] == 0x6c02c000
+                for pc in (0xaa4, 0xf68, 0xf90, 0x2f1c)), 'review saved TLB operations')
     require(struct.unpack_from('<I', retained[1], 0x4d54 + 26*4)[0] == 0xfe527600,
             'thread attach operation 27')
     require(struct.unpack_from('<II', retained[9], 0x22c350) == (151, 0xf0181270),
@@ -1523,6 +1556,7 @@ def remote_current(image):
         require(struct.unpack_from('<I', retained[2], base+32*4)[0] == 0xfe002f91 and
                 struct.unpack_from('<I', retained[2], base+17*4)[0] == 0xfe0030bd,
                 'contended lock wait and wake')
+        require(struct.unpack_from('<I', retained[2], 0x1e700+4*163)[0] == 1, 'root priority default')
         require(struct.unpack_from('<I', retained[2], base+26*4)[0] == 0xfe5378cc,
                 'trap 26 dispatch')
         require(struct.unpack_from('<I', retained[2], base+103*4)[0] == 0xfe527221 and

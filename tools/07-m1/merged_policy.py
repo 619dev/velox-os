@@ -281,6 +281,8 @@ def check_worker_tls(data):
             'dd327fb7c8d4abcb0fbb5bb839a946d365102af120466b956637e3559f4353e8',
             'review worker runtime')
     for offset, got, symbol in (
+            (0x33988, 0x113738, b'__cxa_throw'),
+            (0x345d0, 0x113b50, b'_ZNSt3__112system_errorC1ENS_10error_codeEPKc'),
             (0x339d0, 0x113750, b'_ZSt9terminatev'),
             (0x34900, 0x113c60, b'pthread_key_create'),
             (0x34888, 0x113c38, b'_ZNSt3__115__thread_structD1Ev'),
@@ -289,8 +291,15 @@ def check_worker_tls(data):
         name, = struct.unpack_from('<I', data, 0x3f8 + (info >> 32)*24)
         require((address, info & 0xffffffff, addend) == (got, 1026, 0)
                 and data.startswith(symbol+b'\0', 0x14020+name), 'review worker TLS linkage')
+    # A nonempty thread object branches to terminate, including after thread exit
+    # if its handle has not been cleared by join or detach.
+    require(struct.unpack_from('<3I', data, 0xafd78-0x4000) ==
+            (0xf9400008, 0xb5000048, 0xd65f03c0), 'review joinable thread destructor')
+    require(struct.unpack_from('<4I', data, 0x106ab0-0x4000) ==
+            (0xb0000070, 0xf943aa11, 0x911d4210, 0xd61f0220), 'review terminate GOT slot')
     # Text file offset is virtual address minus 0x4000.
-    for pc, target in ((0xafd90, 0x106ab0), (0xaff28, 0xaff58), (0xaff6c, 0x1079e0),
+    for pc, target in ((0xace8c, 0x1076b0), (0xacea4, 0x106a68),
+                       (0xafd90, 0x106ab0), (0xaff28, 0xaff58), (0xaff6c, 0x1079e0),
                        (0xb02ec, 0x107968), (0xb0304, 0x106c18)):
         word, = struct.unpack_from('<I', data, pc-0x4000)
         require(word & 0x7c000000 == 0x14000000 and pc+4*(word & 0x3ffffff) == target,
@@ -590,6 +599,19 @@ def post_load_dispatch(data):
     return dict(inline_tables=inline_tables(data), selected_calls=sites, release_call=0x12c048, targets_verified=False)
 
 
+def check_worker_unwind(data):
+    """Pinned init uses one zR CIE and pcrel signed 32-bit function ranges."""
+    cie = 0x42028
+    require(len(data) >= cie+0xf594 and data[cie:cie+17] ==
+            bytes.fromhex('1000000000000000017a5200017c1e011b'), 'review worker unwind encoding')
+    for offset, size, start, end in ((0xf524, 0x44, 0x133dd0, 0x135c0c),
+                                     (0xf56c, 0x24, 0x135c0c, 0x135db8)):
+        pos = cie + offset
+        length, link, delta, span, augmentation = struct.unpack_from('<IIiIB', data, pos)
+        require((length, pos+4-link, pos+8+delta, span, augmentation) ==
+                (size, cie, start, end-start, 0), 'review worker unwind or local cleanup')
+
+
 def inline_tables(data):
     """Resolve only the original stack objects. Helpers may replace the pointers."""
     for pc, words in {
@@ -747,6 +769,10 @@ def inline_tables(data):
                 calls[pc] = target
     require(calls == {0x137c84: 0x2aad80, 0x137cf8: 0x2ab9d0, 0x1383c8: 0x2aad80},
             'review listener worker notification or termination')
+    check_worker_unwind(data)
+    for pc, word in ((0x135420, 0xf800851f), (0x135434, 0x9405d65b),
+                     (0x1355bc, 0x9405d5f9), (0x135bf0, 0x9405d428)):
+        require(struct.unpack_from('<I', data, pc)[0] == word, 'review thread ownership on exit')
     # Callback iteration, outer worker back-edge, and empty-queue wait loop.
     for pc, word in ((0x135c28, 0xf9400261), (0x135c2c, 0xf900027f),
                      (0x135c34, 0x9405d44b), (0x135c38, 0x6f00e400),

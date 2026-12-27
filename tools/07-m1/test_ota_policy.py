@@ -586,3 +586,20 @@ class RootStartupTests(unittest.TestCase):
             struct.pack_into('<I', bad, pos, value)
             with self.assertRaises(ValueError):
                 check_root_mappings(header, bad, 0, 46)
+
+    def test_init_worker_fdes_bind_the_same_no_lsda_cie(self):
+        from merged_policy import check_worker_unwind
+        data = bytearray(0x515bc)
+        cie = 0x42028
+        data[cie:cie+17] = bytes.fromhex('1000000000000000017a5200017c1e011b')
+        for pos, length, pc, end in ((0x5154c, 0x44, 0x133dd0, 0x135c0c),
+                                     (0x51594, 0x24, 0x135c0c, 0x135db8)):
+            struct.pack_into('<IIiIB', data, pos, length, pos+4-cie, pc-pos-8, end-pc, 0)
+        check_worker_unwind(data)
+        for index in (cie+10, 0x51550, 0x51558, 0x5155c, 0x5159c, 0x515a4):
+            data[index] ^= 1
+            with self.assertRaises(ValueError):
+                check_worker_unwind(data)
+            data[index] ^= 1
+        with self.assertRaises(ValueError):
+            check_worker_unwind(data[:0x51594])
