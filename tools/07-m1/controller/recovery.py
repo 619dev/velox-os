@@ -541,6 +541,16 @@ def stage_kernel(kernel, dest):
     ):
         require(hashlib.sha256(kernel[start:end]).hexdigest() == digest, f'kernel lifecycle at {start:x}')
     base = 0xffffffc008000000
+    require(kernel.startswith(b',\0', 0x15059f7) and kernel.startswith(b'nousertaint\0', 0x1530753)
+            and hashlib.sha256(kernel[0x1c1db48:0x1c1dc30]).hexdigest() ==
+            'f2830337446a65025033431d0a40f29879c238a97a0f347857e781dec524739f',
+            'early panic_on_taint parse and mask')
+    # Conversion callbacks and the two panic_on_warn integer bounds.
+    require(struct.unpack_from('<2Q', kernel, 0x202f8a8+48) == (base+0x101be98, base+0x101be9c)
+            and struct.unpack_from('<2I', kernel, 0x101be98) == (0, 1)
+            and hashlib.sha256(kernel[0xb7558:0xb76e8]).hexdigest() ==
+            '63b033591673b63e51e6fef7ea6b6053be401966d8be215952ab105f881e1967',
+            'warning runtime conversion and bounds')
     # Static defaults and registration only. Both sysctl values can change.
     for entry, name, offset, data, handler in (
             (0x202f8a8, b'panic_on_warn', 0x14e5684, 0x200ac0c, 0xb75c0),

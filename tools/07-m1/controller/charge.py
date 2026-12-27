@@ -787,6 +787,29 @@ def check_gauge_dispatch(driver, code):
                             ('oplus_chg_reverse_remove', 'acee4:')):
         check_sequence(function_body(code, caller), address, 'CALL26 kthread_stop')
     require(len(re.findall(r'R_AARCH64_CALL26\s+kthread_stop\b', code)) == 3, 'review tracker stop callers')
+    # Release unlinks the IC under the list lock only after device teardown.
+    check_sequence(function_body(code, 'devm_oplus_chg_ic_release'),
+                   'e3414:', 'CALL26 device_destroy', 'e3428:', 'CALL26 ida_free',
+                   'e3434:', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid',
+                   'e3464:', 'CALL26 mutex_unlock', 'e346c:', 'CALL26 kfree')
+    check_sequence(function_body(code, 'ic_register_callback_work'),
+                   'e3594: R_AARCH64_ADD_ABS_LO12_NC .data+0x7098', 'CALL26 mutex_lock',
+                   'e35c4:', 'strb w8, [x19, #152]', 'CALL26 __list_del_entry_valid',
+                   'e35f8:', 'CALL26 mutex_unlock', 'ldp x8, x1, [x19, #136]',
+                   'mov x0, xzr', 'mov w2, #0x1 ', 'e3620:', 'blr x8', 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
+                   '19f298:', 'add x0, x21, #0x828 ', 'str wzr, [x21, #2056]',
+                   'CALL26 __wake_up', '19f2b0:', 'add x0, x21, #0x808 ',
+                   'mov w1, #0x2ee ', 'CALL26 wait_for_completion_timeout')
+    # +168 from the list link is +152 from the timeout work. The
+    # publisher claims the registration before dropping the list lock.
+    check_sequence(function_body(code, 'oplus_chg_ic_call'),
+                   'e3674: R_AARCH64_ADD_ABS_LO12_NC .data+0x7098',
+                   'e3684:', 'CALL26 mutex_lock', 'mov w25, #0x1 ', 'CALL26 strcmp',
+                   'e36c4:', 'strb w25, [x20, #168]', 'CALL26 __list_del_entry_valid',
+                   'e3714:', 'CALL26 mutex_unlock', 'e374c:', 'add x0, x20, #0x10 ',
+                   'CALL26 cancel_delayed_work_sync', 'ldp x8, x1, [x20, #152]',
+                   'mov x0, x19', 'mov w2, wzr', 'e3778:', 'blr x8')
     # The only put_device calls resolve to MMS paths, not the RX selector.
     require(not re.search(r'R_AARCH64_\w+\s+get_device\b', code)
             and re.findall(r'([a-f0-9]+): R_AARCH64_\w+\s+put_device\b', code) ==

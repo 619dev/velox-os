@@ -19,13 +19,21 @@ class PolicyTests(unittest.TestCase):
                 (0xcb18, 0x7697, 0x68b8, 0x46bc, 0x4974),
                 (0x141b0, 0x13cac, 0x1236c, 0xdf64, 0xe21c)):
             struct.pack_into('>4I', image, start, 0xd00dfeed, size, 56, strings)
+            image[start+0x290:start+0x2a4] = struct.pack('>I12sI', 1, b'OEMDevices', 2)
+            for pos, name, key, value in ((0x25c, 128, b'PlatformInfo', bytes.fromhex('05080100000000')),
+                                          (charger-16, 160, b'ibat-via-ext-sense', b'\0')):
+                offset = start+strings+name
+                image[offset:offset+len(key)] = key
+                struct.pack_into('>3I', image, start+pos-12, 3, len(value), name)
+                image[start+pos:start+pos+len(value)] = value
             keys = (b'ext-rsns-adc-scale', b'ext-rsns-installed', b'apply-rsns-trim', b'rsns-trim-value')
             for index, pos in enumerate((charger, charger+16, trim, trim+16)):
                 offset = start+strings+32*index
                 image[offset:offset+len(keys[index])] = keys[index]
                 struct.pack_into('>4I', image, start+pos-12, 3, 4, 32*index, 0)
         check_xbl_sense(image)
-        for pos in (0xcb18+0x46cc, 0x141b0+0xe22c, 0x141b0+0x1236c, 0xcb18+0x4974-4):
+        for pos in (0xcb18+0x46ac, 0x141b0+0xdf54, 0xcb18+0x2a3, 0x141b0+0x25c,
+                    0xcb18+0x46cc, 0x141b0+0xe22c, 0x141b0+0x1236c, 0xcb18+0x4974-4):
             image[pos] ^= 1
             with self.assertRaises(ValueError):
                 check_xbl_sense(image)

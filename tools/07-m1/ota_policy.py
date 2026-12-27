@@ -93,6 +93,14 @@ def check_xbl_sense(image):
         tree = image[start:start+size]
         require(struct.unpack_from('>4I', tree) == (0xd00dfeed, size, 56, strings),
                 'XBL configuration header')
+        # Both sources match the embedded fallback. OEMDevices has no children.
+        require(tree.startswith(struct.pack('>I', 1)+b'OEMDevices\0\0'+struct.pack('>I', 2), 0x290),
+                'XBL OEM devices')
+        for pos, key, expected in ((0x25c, b'PlatformInfo', bytes.fromhex('05080100000000')),
+                                   (charger-16, b'ibat-via-ext-sense', b'\0')):
+            tag, length, name = struct.unpack_from('>3I', tree, pos-12)
+            require((tag, length) == (3, len(expected)) and tree.startswith(key+b'\0', strings+name)
+                    and tree.startswith(expected, pos), 'XBL source field ' + key.decode())
         for pos, key in ((charger, b'ext-rsns-adc-scale'), (charger+16, b'ext-rsns-installed'),
                          (trim, b'apply-rsns-trim'), (trim+16, b'rsns-trim-value')):
             tag, length, name, value = struct.unpack_from('>4I', tree, pos-12)
@@ -109,8 +117,58 @@ def check_platform_publisher(image):
                            (4, (0x87000, 0x148ab000, 0x148ab000, 0x12000))):
         require(struct.unpack_from('<4Q', image, 0x31f70+64+56*index+8) == mapping,
                 'XBL platform mapping')
+    require(image.startswith(b'/soc/PlatformInfo\0PlatformInfo\0', 0xbe04b)
+            and image.startswith(bytes.fromhex('05080100000000'), 0xcf6f0)
+            and struct.unpack_from('<4Q', image, 0x31f70+64+56*5+8) ==
+            (0x99000, 0x148c0000, 0x148c0000, 0x30000), 'XBL platform fallback')
+    for pos, name in ((0xbaaad, b'apply-rsns-trim'), (0xbaabd, b'rsns-trim-value'),
+                      (0xbb030, b'ext-rsns-adc-scale'), (0xbb043, b'ext-rsns-installed')):
+        require(image.startswith(name+b'\0', pos), 'XBL sense consumer')
+    # Platform method +104. Selector 6 returns the 200-byte charger profile.
+    require(struct.unpack_from('<Q', image, 0xbe0a8+104)[0] == 0x1484ee2c
+            and image.startswith(b'/soc/OEMInfo/OEMDevices\0ADC\0PMICGpio\0SOCGpio\0', 0xc3623)
+            and 0x40bb0 + 4*struct.unpack_from('<H', image, 0xba9bc+6*2)[0] == 0x40c48
+            and image.startswith(b'OEMVariant\0', 0xc3693)
+            and struct.unpack_from('<H', image, 0xba9bc)[0] == 0
+            and image.startswith(b'ibat-via-ext-sense\0', 0xbb01d), 'XBL OEM and IBAT dispatch')
     # Versioned source, allocator, then fixed payload, count and expanded pairs.
     for start, end, expected in (
+            (0x4135c, 0x41390, 'ec424bb661c5bee7d3b50448b3ecf067cc6fcd535280f74fd3c33b22ff57af2d'),
+            (0x41cf4, 0x41d38, '2f8325756c2f98f84a80ace520f8cb0fd8f9f103287d2c141d3e32b833c1db2d'),
+            (0x422f8, 0x42338, 'bd917b18a0e0a501761432e1527cd2e5263532f1eae6b6e38ff0c509df918536'),
+            (0x423f8, 0x42404, 'f4b56002feec755508d0ec855417ae0d0bb5e67bfce5498fd4ffb798f6dc8936'),
+            (0x42434, 0x42440, 'e1225c4fec963df5904933ecffe124b612670e97e46c9f2dc9490ed95ce717a2'),
+            (0x5dafc, 0x5db04, '91762f1cca13218a5ca7bb94c32f09bd589a2a51703bd4836c973196e2542e8e'),
+            (0x5da7c, 0x5da90, '8ea9d34a1e1ad08e74b79deb10cd79564ccf8e032a8ea30c7b8857b8411d667c'),
+            (0x5ce14, 0x5ce50, '133eb6801530789b6c9760740907356e55d917991ec2bb0dd6b296bca6ff5af8'),
+            (0x5c7d0, 0x5c7d8, '3a583ce20eee6e5c93ff15f4026b319c0818b2a6b9615d48000969b0877d8a82'),
+            (0x5cd9c, 0x5cda4, 'ce27951293b4b1a5c7af79efe764961731dbd89c77ffd6977929966714bd4879'),
+            (0x94c6c, 0x94c94, 'f9a4aef46900d315119e646e66e19469085391274d831391d1e3cb0e62d9f1a8'),
+            (0x5c448, 0x5c4c0, '4747a701886ca4fb6b07c74429f16f603942652971bbd6e69eaf74fb598d2fac'),
+            (0x40bb0, 0x40be8, 'd953f4e7a6d3bfb14b5d0fac2a8c573a0a618dc7fc13417a8f486b4d25408153'),
+            (0x414c4, 0x414cc, 'd00dcd0e7674ee8fcd2837c083cfd6ee31f77e22d996304754f005393af3d7f1'),
+            (0x42bd4, 0x42bf0, '3ae093479bc8a9348b24e4152b6a512992c6091d61d35da573b4ecf812f57407'),
+            (0x436fc, 0x438d4, 'a5e95e0e2b0a1273228d375edea9a96d435d63b7c40b2199070d4126249df597'),
+            (0x73068, 0x73080, 'f234f2eb738ce6b67c66b5a865e2a3951871cc81c4391e1cd609007e31d2c438'),
+            (0x730d0, 0x73120, '8c91b85eec7291dcaeeee566b84438cf31aff04d35f8e95a05a20db7ca04bd2f'),
+            (0x73198, 0x731b4, '40e3ac45935a97d3826683c276127972fb010cb3cef1481aad40fcf20b831217'),
+            (0x94c54, 0x94c5c, 'fc7e563d707011fc98dbdf8438a1874ffdde7884496fcd231404114ca9366757'),
+            (0x5cc1c, 0x5cc94, 'ed3b9981dcf976af2c7d89a79cc9885a76960ef19670d59268a19fcb9332048a'),
+            (0x9438c, 0x944f8, '0573e13cc1413cbfb90d29a3c4e77bdd2148d49015b326326f808e0a13556f22'),
+            (0x94598, 0x94654, 'b11984d089127f69c759865447569a17020e4aa6c2382cea5dc6e1fdda6e3e87'),
+            (0x948a0, 0x948f4, '00987d457e782962c1fa67da7e4f4ce73868bbf3d0a13f0b1668458074cb0397'),
+            (0x94a90, 0x94ab8, '89293daca360cfee6d679e379f8eee5e19927421472db47e9e670c2861369467'),
+            (0x94c34, 0x94c54, 'f563372687c6a0370283644158180c425528003373c1d0dfa55ae3f62189db7f'),
+            (0x94c94, 0x94c9c, '14531775bd779282c7de27cf745a06739db9a48c36d9a9e57be302716d7de814'),
+            (0x40b84, 0x40bb0, 'c213742b4475525c8d4f03812e473161af3cc65c1be69de9f41092a8b3cc5bff'),
+            (0x40c48, 0x40c8c, '39814e9062391f91006b7f4c6923d0d94c8cbd7e312f14797ddb7d1f34f859f4'),
+            (0x417e0, 0x417fc, '7ad67f629d7377db4a652714729af7758aa569a4c9bf29c4ee6cfbd4569468e6'),
+            (0x41cd8, 0x41cf4, '51cb0764b05438933643a0c930eb0795027559cc74887dec9b7853556ab604ad'),
+            (0x41d90, 0x41d9c, 'e7bdc2ff167478a5ee0e0693e199ce7d27898e7a992b020ec2628257bd78ba64'),
+            (0x42338, 0x42374, '5439235e19f0ceee6a67be8130bf1a05f6f4d29b6f7290b4e88681e0a5b4db2e'),
+            (0x426f0, 0x4275c, 'e145050924d2dd1423dc6d5060a0474d5cff0882e245041d14ab71245b95ba28'),
+            (0x435b4, 0x435bc, '1438c84c2595e57d2db75f87fb9cafa38f074dd3da86770d319c90bdcc83b11d'),
+            (0x73120, 0x73198, '96efd41dcbd7671cf4647c88adc3547f6d188ce0d4024a4366b305bbc6873e30'),
             (0x5c600, 0x5c7d0, 'ac6d940fac3f7c06048f13a1d3c72732331fc7fff5f8ceea53a5bd973631c491'),
             (0x5c7f8, 0x5c88c, '0e2d17b6e413d39e66b610f4593df7fbfa3d582cfa6ae61d61f4c57763f02b14'),
             (0x5cc04, 0x5cc10, '60a7ee80af0cdd6800251829b2d883366a0f001f1d6fdd0a52c2f1db0116b06d'),
@@ -757,6 +815,18 @@ def remote_current(image):
     require(struct.unpack_from('<I', retained[18], 1613714216-0x602ee000)[0] == 0x6028404e
             and retained[17].startswith(b'/sw/core/pmic/battman/platform_cfg\0', 0x28404e),
             'FCC platform path table')
+    # Trap 30 slots for commit, remove and query, in that order.
+    require(all(struct.unpack_from('<I', retained[2], base+30*4)[0] == 0xfe537595
+                for base in (0x1fa20, 0x1fc20, 0x1fe20))
+            and struct.unpack_from('<3I', retained[1], 0x51bc) ==
+            (0xfe5375e4, 0xfe53765c, 0xfe537684), 'mapping trap dispatch')
+    # Trap 31 operation 0, timer notification type 1 and the SPMI DAL name.
+    require(struct.unpack_from('<I', retained[1], 0x5060)[0] == 0xfe532028
+            and struct.unpack_from('<I', retained[9], 0x25b6dc)[0] == 0xf011635c
+            and struct.unpack_from('<I', retained[18], 1613713812-0x602ee000)[0] == 0x6025653b
+            and retained[9].startswith(b'timer_irq_%d\0ISR registration failed!\0', 0x25b73c)
+            and retained[17].startswith(b'DALDEVICEID_SPMI_DEVICE\0', 0x25653b),
+            'endpoint, expiry and bus dispatch')
     check_timer_dispatch(retained[9], retained[2], retained[1])
     require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
             'charger entry does not match b17')
@@ -1148,6 +1218,34 @@ def remote_current(image):
             (17, 0x1fbca4, 0x1fbcc0, 'c7c2fbd0d749f2a15fb4861a6202120a96310b7684cbf1d123ae9de1e8b3e0fd'),
             (17, 0x1ebe30, 0x1ebef0, '654c03c93fe57961e0e2d6941870e2a9cfcf2d9a35ba0fa32b82cfcfe02b39d1'),
             (9, 0x1505d4, 0x150614, 'e87be5eee0597096d81917778b72fdd9df03f6c2a8f8d7b65efd021ed48357a7'),
+            # Endpoint reuse, timer signal, mapping rollback and SPMI dispatch.
+            (3, 0xd8b0, 0xdc20, 'c998dffe8c898198322c816d25f3e428074c8494da54231bf543b702914635fe'),
+            (9, 0x13b98, 0x13cac, '1ddf12b1cf55c289d05de787ca115492dc1b6c7725d13d493521d36f93616964'),
+            (9, 0x10830, 0x10880, '5b26c376cf2c7a1e1143e374d5046ec5ccfda8c40e4051db7c634c710429483d'),
+            (9, 0x108a0, 0x108b0, '98f191c45230f7aaa01942a4a58458e13734d8ae1c755c0d1ade96f8217fdd31'),
+            (9, 0x122d0, 0x12368, 'cb07b14aa83252800f4e1b79777d6e10d2c1b7440554a4a55fb20a5c019c0c9b'),
+            (9, 0x206e8, 0x20750, '48135ee5727d65db360a19b33d8b603aa25e253ea3ab36eef1574ddb6aac9544'),
+            (9, 0x29f90, 0x2a06c, '9b95554f284dd81974c720fb0322cb6bdf0c52f887c52fb77df2246383db1f1d'),
+            (9, 0x21e70, 0x21f40, '9aae29c646898cb2a6b79f04e7e3bddb0f6e88dcf835e46a2ae208f0937f7d53'),
+            (17, 0xa7950, 0xa7984, 'abc65577bc76d9519347d5eda09bf1c467075a5eafc8a18202ca4fa0aeca55b8'),
+            (17, 0xb924, 0xb93c, 'c931f5e35d3d2e6d490f3b8937f39c3c039b426e51b38ad586b79425511f596e'),
+            (17, 0xb9f8, 0xba30, 'c6e418a3e8ebb459539c9464159a499bd9d8d8a109dae3a2d5a261001dcf88cb'),
+            (17, 0x1ecb90, 0x1ecbe0, '03c556cbd2a0c87622416d07ad956450183dc11251dd8b2cb7c395929e2ed4ac'),
+            (17, 0xa8450, 0xa8570, '4741434a506cb093735fa67c7ccf957b876275d2c57b74b6d025c31b904c921e'),
+            (17, 0xa86f0, 0xa8750, '8f464cf013ca891c532f1ad6ffbe47883a632c36368f42700d27fb3556ffb25c'),
+            (17, 0x17ca50, 0x17cae0, 'e8b8ff7a6103ef49b1c5ceb10de261aec215ea8adbc5a3213d1c3504e16e0235'),
+            (9, 0x13b80, 0x13b98, '49c540e3dec9e552b29850c14451fd70d16845d190418a0cbdb03fe9e9280a64'),
+            (9, 0x13ce4, 0x13cf4, 'e2449480ed9e618a8dffa8ecc6c29860f57ce902347c3112b6954de9a649de48'),
+            (17, 0x17cdec, 0x17ce40, '9967f57fe27d99facbaedf07f71cdccb7b5ba4e317cdd8cc1951f627fae80d77'),
+            # Trap 30 rollback, timer record origin, FCC locals and bus status.
+            (3, 0x14594, 0x146f0, 'ec748b06848cab3213f663889739859679af9a77824cd9be8281e3f0c052e552'),
+            (3, 0x148ac, 0x148c8, '82e7b535631101ccf7573535facba7b0767208af682792dda6f91d75b2fd885f'),
+            (3, 0xbca4, 0xbd90, 'cd6eda5d827321e9aa9c8fdb1305697f0c63cbd7d1b87755a2c894a62f3e51fb'),
+            (9, 0xffd68, 0xffea4, 'a216bf33799b6d9abd95b3e34f7f4a39691c348ffcf8b6effa368ba51edeb251'),
+            (9, 0x12098, 0x12124, '8e41bbe8ce630078373bd72e2e071b8fa227f36c94964bbcaa5d3c7c68839eba'),
+            (9, 0x121c0, 0x122d0, 'c9ed97e8e17dc6330028a9596442abddff4e23f57a5ae2c9c4bd045406d45825'),
+            (17, 0xea60, 0xeb44, 'e277d37155c21a90a2532d08fad78325e9adcf1c10116168c06b85220e3762a2'),
+            (17, 0x22240, 0x22334, '1612678736db7cf39a71cbc2698493d01986cb740c774b25b5afa542c9720fc6'),
             # Tree slot, timer binding, profiling ISR, VMA and request lifecycle.
             (17, 0xb262c, 0xb266c, 'ab4aa72abb93dee2b1e270bedc6e40b6b8f1d9632720366c8bd2738d6ce6ba95'),
             (17, 0x17cb40, 0x17cbc0, '17e693682a8c316861a43246849a902696bc2803fd14155bbc38ebc7270e1ab3'),

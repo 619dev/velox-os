@@ -7,6 +7,142 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_trim_marker_attempt_survives_inner_failure(self):
+        def run(selector, raw, trim, writes, enabled=True, marker=False):
+            return Hal.replay_xbl_trim(enabled=enabled, marker=marker, selector=selector,
+                    raw=raw, trim=trim, writes=writes)
+        for enabled, marker in ((False, False), (True, True)):
+            self.assertFalse(run(None, None, 0, (), enabled, marker)['marker_attempted'])
+        for row in (run(3, None, 0, (0,)), run(1, bytes(2), 1, (0,))):
+            self.assertEqual(row['inner_status'], 2)
+            self.assertTrue(row['marker_attempted'])
+            self.assertFalse(row['calibration_verified'])
+        self.assertEqual(run(0, bytes(2), 0, (0, 0, 0))['pair'], bytes(2))
+        row = run(6, b'\xfd\xff', 50, (1, 2, 4))
+        self.assertEqual((row['index'], row['pair']), (2, b'\xfc\xff'))
+        self.assertEqual((row['inner_status'], row['combined_status']), (3, 7))
+        with self.assertRaises(ValueError):
+            run(3, None, 0, ())
+
+    def test_ibat_gate_is_independent_of_installed_word(self):
+        def replay(gate, scale, installed, statuses=()):
+            return Hal.replay_external_ibat(gate=gate, cached_gate=1, previous=(0, 0, 0x109, 0),
+                    reads=(bytes(4), bytes(4), scale, installed.to_bytes(4, 'big')), statuses=statuses)
+        self.assertTrue(replay(b'\0', bytes(4), 0)['matches_pinned'])
+        self.assertFalse(replay(b'\0', bytes(4), 1)['enabled'])
+        row = replay(b'\1', bytes.fromhex('00000124'), 0, (1, 2, 4))
+        self.assertEqual(row['scale_bytes'], (36, 36))
+        self.assertEqual(row['combined_status'], 7)
+        stale = replay(None, None, 0, (0, 0, 0))
+        self.assertEqual(stale['scale_bytes'], (9, 9))
+        self.assertFalse(stale['matches_pinned'] or stale['independent_input_feedback'])
+        with self.assertRaises(ValueError):
+            replay(b'\1', bytes(4), 1, (1,))
+
+    def test_timer_copy_rejects_diversion_and_address_reuse(self):
+        def copy(address=8, generation=2, flags=1 << 18):
+            raw = struct.pack('<24xII4xI', address, 1, flags)
+            return Hal.replay_smb_copy(record=raw, captured=(8, generation), owner=(8, 2),
+                    register_status=0, arm_status=0, wait_status=0, signal=1)
+        self.assertTrue(copy()['expiry_candidate'])
+        self.assertFalse(copy(generation=1)['expiry_candidate'])
+        self.assertFalse(copy(address=12)['expiry_candidate'])
+        self.assertFalse(copy(flags=7 << 16)['direct_signal'])
+        self.assertFalse(copy(flags=0)['expiry_candidate'])
+
+    def test_cleanup_success_can_hide_missing_removals(self):
+        replay = Hal.replay_type26_cleanup
+        row = replay(prefix=6, steps=((4, None, None), (0, 4, 36), (0, 1, 0)))
+        self.assertEqual((row['helper_status'], row['unconfirmed']), (0, 5))
+        self.assertEqual(replay(prefix=1, steps=((0, 4, None),))['helper_status'], 4)
+        self.assertFalse(replay(prefix=0, steps=())['rollback_verified'])
+        for steps in (((0, 0, 0),), ((0, 2, 0),), ((4, None, 0),), ()):
+            with self.assertRaises(ValueError):
+                replay(prefix=1, steps=steps)
+
+    def test_reissued_channel_does_not_refresh_the_old_waiter(self):
+        def wake(generation=2, priority=17, check=True, mask=True):
+            return Hal.replay_glink_waiter(waiter_channel=(11, generation), current_channel=(11, 2),
+                    flags_match=False, check_owner=check, owner_match=True, mask_match=mask, priority=priority)
+        self.assertTrue(wake()['current_candidate'])
+        self.assertEqual(wake(1)['handle'], 11)
+        self.assertFalse(wake(1)['current_candidate'])
+        self.assertFalse(wake(priority=255)['enqueue_candidate'])
+        for row in (wake(check=False), wake(mask=False)):
+            self.assertEqual((row['status'], row['handle']), (13, -1))
+            self.assertFalse(row['resumed_verified'])
+
+    def test_rx_timeout_and_publish_have_one_claim(self):
+        replay = Hal.replay_rx_claim
+        self.assertEqual(replay(first='timeout', timeout_running=True, cancel_returned=False)['callback_flag'], 1)
+        for running in (True, False):
+            row = replay(first='publish', timeout_running=running, cancel_returned=False)
+            self.assertIsNone(row['callback_flag'])
+            self.assertEqual(row['timeout_skips'], running)
+            row = replay(first='publish', timeout_running=running, cancel_returned=True)
+            self.assertEqual(row['callback_flag'], 0)
+            self.assertFalse(row['device_reference_verified'])
+
+    def test_smb_signal_needs_current_owner_and_type_one(self):
+        def expiry(dispatch=(7, 2), notification=1, mask=1, wait=0):
+            return Hal.replay_smb_expiry(dispatch=dispatch, owner=(7, 2), notification=notification,
+                    mask=mask, register_status=0, arm_status=0, wait_status=wait,
+                    signal=None if wait == 37 else 1)
+        self.assertTrue(expiry()['expiry_candidate'])
+        for row in (expiry((7, 1)), expiry(notification=0), expiry(mask=2), expiry(wait=37)):
+            self.assertFalse(row['expiry_candidate'] or row['wake_verified'])
+
+    def test_sense_stale_zero_does_not_match_a_successful_parse(self):
+        zeros = (bytes(4),)*4
+        def read(values, previous=(0, 0, 0, 0)):
+            return Hal.replay_xbl_sense(previous=previous, reads=values)
+        self.assertTrue(read(zeros)['matches_pinned'])
+        for i in range(4):
+            failure = zeros[:i]+(None,)+zeros[i+1:]
+            self.assertFalse(read(failure)['matches_pinned'])
+            self.assertEqual(read(failure, (9,)*4)['stored'][i], 9)
+        self.assertEqual(read((bytes.fromhex('01020304'),)+zeros[1:])['stored'][0], 0x1020304)
+        with self.assertRaises(ValueError):
+            read((b'1',)*4)
+
+    def test_second_tree_success_cannot_repair_failed_slot_zero(self):
+        def register(status, previous=(12, 1), consumed_tree=(12, 2)):
+            return Hal.replay_fcc_registration(previous=previous, requested=(12, 2),
+                    first_status=status, second_status=0, consumed_tree=consumed_tree,
+                    published=(90, 1), consumed=(90, 1),
+                    parsed=(90, 1), lookup_status=0, option=0, read_status=0, sample=4)
+        for status in (-1000, -9, -3):
+            self.assertEqual(register(status)['reported'], 0)
+            self.assertEqual(register(status)['slot'], (12, 1))
+            self.assertIsNone(register(status)['candidate'])
+            self.assertIsNone(register(status, None)['slot'])
+        self.assertEqual(register(0)['candidate'], 50)
+        self.assertIsNone(register(0, consumed_tree=(12, 1))['candidate'])
+
+    def test_device7_partial_mask_requires_successful_read(self):
+        def merge(mask, prior):
+            return Hal.replay_device7_mask(mask=mask, prior=prior, value=0x51)['transfer_byte']
+        self.assertIsNone(merge(2, None))
+        self.assertEqual(merge(2, 0xff), 0xfd)
+        self.assertEqual(merge(0, 0xaa), 0xaa)
+        self.assertEqual(merge(255, None), 0x51)
+        with self.assertRaises(ValueError):
+            merge(255, 0)
+
+    def test_type26_returns_original_error_after_cleanup(self):
+        def commit(results, cleanup=None):
+            return Hal.replay_type26_commit(virtual=0, physical=0x100, alignment=0x10,
+                    size=21, results=results, cleanup=cleanup)
+        self.assertEqual(commit((0, 0, 0))['committed_prefix'], 21)
+        for i, prefix in enumerate((0, 16, 20)):
+            row = commit((0,)*i+(7,), 4)
+            self.assertEqual(row['cleanup_requested'], prefix)
+            self.assertEqual(row['status'], 7)
+            self.assertFalse(row['mapping_verified'])
+        for results in ((0,), (1, 0), (0, 0, 0, 0)):
+            with self.assertRaises(ValueError):
+                commit(results)
+
     def test_platform_expansion_and_partial_publication(self):
         def check(source, observed, prior=0, status=0):
             return Hal.replay_platform_publication(source=source, observed=observed,

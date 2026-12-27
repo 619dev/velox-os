@@ -3359,6 +3359,232 @@ class WaffleHal:
                     cleanup_method=283, drain_verified=False)
 
     @staticmethod
+    def replay_xbl_trim(*, enabled, marker, selector, raw, trim, writes):
+        """Replay after successful device selection and marker read.
+        The inner helper forces bits 31:16 high before a 32-bit product.
+        Writes are ordered observations only, including the final marker.
+        """
+        if (type(enabled) is not bool or type(marker) is not bool
+                or type(trim) is not int or not 0 <= trim < 2**32
+                or type(writes) is not tuple
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in writes)
+                or selector is not None and (type(selector) is not int or not 0 <= selector <= 255)
+                or raw is not None and (type(raw) is not bytes or len(raw) != 2)):
+            raise ValueError('invalid trim observation')
+        attempt = enabled and not marker
+        if attempt != (selector is not None):
+            raise ValueError('unexpected trim selector')
+        index = selector & 3 if attempt else None
+        if (raw is not None) != (attempt and index != 3):
+            raise ValueError('unexpected trim pair')
+        pair = None
+        if raw is not None:
+            product = ((int.from_bytes(raw, 'little')-65536) * (100+trim)) & 0xffffffff
+            if ((product-100) & 0xffffffff) >= 0xff9bff39:
+                signed = product if product < 2**31 else product-2**32
+                # SDIV truncates toward zero. Preserve only the stored halfword.
+                quotient = abs(signed)//100 * (-1 if signed < 0 else 1)
+                pair = (quotient & 0xffff).to_bytes(2, 'little')
+        if len(writes) != (3 if pair is not None else int(attempt)):
+            raise ValueError('unexpected trim write results')
+        status = 0 if not attempt else 2 if pair is None else writes[0] | writes[1]
+        return dict(index=index, pair=pair, inner_status=status,
+                    marker_attempted=attempt, combined_status=status | writes[-1] if attempt else 0,
+                    calibration_verified=False)
+
+    @classmethod
+    def replay_external_ibat(cls, *, gate, cached_gate, previous, reads, statuses):
+        """XBL 4270c gates on byte +176, independently of +184.
+        Model only arguments and observed results, never register access.
+        """
+        row = cls.replay_xbl_sense(previous=previous, reads=reads)
+        if (type(cached_gate) is not int or not 0 <= cached_gate <= 255
+                or gate is not None and (type(gate) is not bytes or len(gate) != 1)
+                or type(statuses) is not tuple
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in statuses)):
+            raise ValueError('invalid IBAT configuration')
+        enabled = cached_gate if gate is None else gate[0]
+        if len(statuses) != (3 if enabled else 0):
+            raise ValueError('unexpected IBAT operation count')
+        # 73148 truncates the scale for both 73120 calls. A failed first
+        # operation does not prevent the remaining two calls at 42738/4274c.
+        byte = row['stored'][2] & 255
+        return dict(row, enabled=bool(enabled), scale_bytes=(byte, byte) if enabled else (),
+                    combined_status=statuses[0] | statuses[1] | statuses[2] if enabled else 0,
+                    matches_pinned=gate == b'\0' and row['matches_pinned'],
+                    independent_input_feedback=False)
+
+    @classmethod
+    def replay_smb_copy(cls, *, record, captured, owner, **wait):
+        """122d0 copies a 40-byte record before the lock release. The
+        host supplies the generation separately from the copied address.
+        """
+        if type(record) is not bytes or len(record) != 40 or not cls._object_identity(captured):
+            raise ValueError('invalid timer copy')
+        address, mask = struct.unpack_from('<II', record, 24)
+        flags, = struct.unpack_from('<I', record, 36)
+        kind = (flags >> 18) & 7
+        direct = ((flags >> 16) & 3) != 3 and kind == 1
+        row = cls.replay_smb_expiry(dispatch=captured, owner=owner, notification=kind,
+                                    mask=mask, **wait)
+        return dict(row, direct_signal=direct,
+                    expiry_candidate=direct and address == captured[0] and row['expiry_candidate'])
+
+    @staticmethod
+    def replay_type26_cleanup(*, prefix, steps):
+        """21ed0 skips one unit on query failure. A failed remove can
+        also advance the cursor without making the helper fail.
+        """
+        if type(prefix) is not int or not 0 <= prefix < 2**32 or type(steps) is not tuple:
+            raise ValueError('invalid cleanup span')
+        cursor = removed = status = 0
+        for step in steps:
+            if (cursor == prefix or status or type(step) is not tuple or len(step) != 3
+                    or any(v is not None and (type(v) is not int or not -2**31 <= v < 2**31)
+                           for v in step)):
+                raise ValueError('invalid mapping cleanup step')
+            query, span, result = step
+            if query is None:
+                raise ValueError('missing mapping query')
+            if query:
+                if span is not None or result is not None:
+                    raise ValueError('remove after failed query')
+                cursor += 1
+            elif span is None or span <= 0:
+                raise ValueError('missing mapping progress')
+            elif span > prefix-cursor:
+                if result is not None:
+                    raise ValueError('remove beyond prefix')
+                status = 4
+            else:
+                if result is None:
+                    raise ValueError('missing remove result')
+                cursor += span
+                if result == 0:
+                    removed += span
+        if not status and cursor != prefix:
+            raise ValueError('incomplete mapping cleanup')
+        return dict(helper_status=status, removed_candidate=removed,
+                    unconfirmed=prefix-removed, rollback_verified=False)
+
+    @classmethod
+    def replay_glink_waiter(cls, *, waiter_channel, current_channel, flags_match,
+                            check_owner, owner_match, mask_match, priority):
+        """First waiter at dac4. An index may be reissued to an old
+        waiter even when the host knows the channel generation changed.
+        """
+        if (not all(cls._object_identity(v) for v in (waiter_channel, current_channel))
+                or not all(type(v) is bool for v in (flags_match, check_owner, owner_match, mask_match))
+                or type(priority) is not int or not 0 <= priority <= 255):
+            raise ValueError('invalid GLINK waiter')
+        allowed = owner_match and mask_match if check_owner else flags_match
+        queued = priority != 255
+        return dict(status=0 if allowed else 13, handle=current_channel[0] if allowed else -1,
+                    enqueue_candidate=queued,
+                    current_candidate=queued and allowed and waiter_channel == current_channel,
+                    resumed_verified=False)
+
+    @staticmethod
+    def replay_rx_claim(*, first, timeout_running, cancel_returned):
+        """The list link and delayed work refer to the same claim byte.
+        A publisher waits outside the list lock before calling the client.
+        """
+        if (first not in ('publish', 'timeout') or type(timeout_running) is not bool
+                or type(cancel_returned) is not bool
+                or first == 'timeout' and (cancel_returned or not timeout_running)):
+            raise ValueError('invalid registration race')
+        publisher = first == 'publish'
+        return dict(cancel_called=publisher, timeout_skips=publisher and timeout_running,
+                    callback_flag=(0 if cancel_returned else None) if publisher else 1,
+                    device_reference_verified=False)
+
+    @classmethod
+    def replay_smb_expiry(cls, *, dispatch, owner, notification, mask, **wait):
+        """12350 selects the signal helper for notification type one.
+        The worker also gets bit 2 at startup, independent of timer expiry.
+        """
+        if (not all(cls._object_identity(key) for key in (dispatch, owner))
+                or type(notification) is not int or not 0 <= notification <= 7
+                or type(mask) is not int or not 0 <= mask < 2**32):
+            raise ValueError('invalid expiry observation')
+        row = cls.replay_smb_wait(**wait)
+        candidate = (notification == 1 and mask == 1 and dispatch == owner
+                     and row['requests_ok'] and row['signal_helper'] and wait['wait_status'] == 0)
+        return dict(row, expiry_candidate=candidate, wake_verified=False)
+
+    @staticmethod
+    def replay_xbl_sense(*, previous, reads):
+        """422f8 stores only on success. In order: trim enable, trim
+        value, external ADC scale and installed flag. None denotes failure.
+        """
+        if (type(previous) is not tuple or type(reads) is not tuple
+                or len(previous) != 4 or len(reads) != 4
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in previous)
+                or any(v is not None and (type(v) is not bytes or len(v) != 4) for v in reads)):
+            raise ValueError('invalid XBL sense snapshot')
+        stored = tuple(old if raw is None else int.from_bytes(raw, 'big')
+                       for old, raw in zip(previous, reads))
+        return dict(stored=stored, failed=tuple(i for i, v in enumerate(reads) if v is None),
+                    matches_pinned=reads == (bytes(4),)*4, shunt_verified=False)
+
+    @classmethod
+    def replay_fcc_registration(cls, *, previous, requested, consumed_tree, first_status, second_status,
+                                **profile):
+        """17cb30 publishes only after validation. ec24 reports the second
+        registration even if eb8c left the old first slot in place.
+        """
+        if (not cls._object_identity(requested)
+                or any(v is not None and not cls._object_identity(v) for v in (previous, consumed_tree))
+                or any(type(v) is not int or not -2**31 <= v < 2**31
+                       for v in (first_status, second_status))):
+            raise ValueError('invalid FCC tree registration')
+        slot = previous if first_status else requested
+        row = cls.replay_fcc_profile(**profile)
+        fresh = first_status == second_status == 0 and consumed_tree == requested
+        return dict(slot=slot, reported=second_status,
+                    candidate=row['candidate'] if fresh else None,
+                    live_selection_verified=False)
+
+    @staticmethod
+    def replay_device7_mask(*, mask, value, prior):
+        """a8450 prepares a one-byte DAL transfer. No bus access."""
+        if (any(type(v) is not int or not 0 <= v <= 255 for v in (mask, value))
+                or prior is not None and (type(prior) is not int or not 0 <= prior <= 255)
+                or mask == 255 and prior is not None):
+            raise ValueError('invalid masked transfer')
+        result = value if mask == 255 else None
+        if prior is not None:
+            result = (prior & ~mask) | (value & mask)
+        return dict(read_required=mask != 255, transfer_byte=result, hardware_feedback=False)
+
+    @staticmethod
+    def replay_type26_commit(*, virtual, physical, size, alignment, results, cleanup=None):
+        """Replay the 29fcc chunk loop with an observed alignment word.
+        2a064 requests cleanup of the committed prefix on the first error.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32
+                for v in (virtual, physical, size, alignment))
+                or max(virtual, physical)+size > 2**32 or type(results) is not tuple
+                or any(type(v) is not int or not -2**31 <= v < 2**31 for v in results)
+                or cleanup is not None and (type(cleanup) is not int or not -2**31 <= cleanup < 2**31)):
+            raise ValueError('invalid mapping replay')
+        done, status = 0, 0
+        for result in results:
+            if status or done == size:
+                raise ValueError('mapping already stopped')
+            bits = (virtual+done) | (physical+done) | alignment
+            trailing = (bits & -bits).bit_length()-1 if bits else 32
+            exponent = min(trailing, (size-done).bit_length()-1) & ~1
+            status = result
+            if not status:
+                done += 1 << exponent
+        if not status and (done != size or cleanup is not None):
+            raise ValueError('inconsistent mapping completion')
+        return dict(status=status, committed_prefix=done,
+                    cleanup_requested=done if status else None,
+                    cleanup_status=cleanup, mapping_verified=False)
+
+    @staticmethod
     def replay_platform_publication(*, source, prior_id, allocation_status, observed):
         """Compare the versioned XBL fields with a DSP directory snapshot.
         Bytes 44..51 can come from independent lookups. Never infer them
