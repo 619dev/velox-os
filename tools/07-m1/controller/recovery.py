@@ -251,6 +251,12 @@ def stage_kernel(kernel, dest):
     for start, end, digest in (
         # Shared firmware wait and fallback wait, including timeout cleanup.
         (0x8d3d68, 0x8d3d8c, '9bc649f3a2815749ce131f1cdc532fdb98c0252c5b081c487bc1d4dd7e3d3930'),
+        (0x8d3c9c, 0x8d3d28, '50e9797bda529988922d6814ca3e3cbadbd7f97e8cb29686437c1041cce60e3f'),
+        (0x8d3dc4, 0x8d3dd4, '9791409fa1ba05d6e82c98945f8da27f637250dc8f622538106f9d7742bf7b8b'),
+        (0x8d4038, 0x8d410c, 'b337fa24b78e01f664c8ffe403a598971831b00f2bc00d748164a3d5652afc68'),
+        (0x8d43a4, 0x8d43f4, '1eafe636eed1bcc66df775fa4de0561057525acc99e9aab10efae6041f159fe5'),
+        (0x8d43f8, 0x8d4578, '16432cd5ff5da226e484e99168add9d51105800e3b10aa55564d25505d54bc64'),
+        (0x8d4578, 0x8d45d0, '2d38a63f968c48cdbab43e332f17129ad931cc4da1aa2bea0154c71cd8faa29d'),
         (0x8d3ab4, 0x8d3b38, '5d14dbb14d3400ec6dc8ab38f410d81be05e6d97e1c16afa6e7476d6db5ba1b7'),
         (0x8d4b64, 0x8d4bac, '0a65955a79684c836bc7dbcffe630fd5f2de501ac414cc0c9aab865e2244a9eb'),
         (0x8d4c3c, 0x8d4cd4, '03eb3e1bf7d8640663cbd3138f74b4aea6db583797c2e26cfa709362473d1734'),

@@ -908,6 +908,22 @@ def remote_current(image):
             (3, 0x3430, 0x3458, 'aea94c3c1bd43a909b3e29f3d4d4e2d87d6d3b7a345b8f9058f5eedea3399bfc'),
             (9, 0x743b8, 0x743f0, '5f64a3b7f4c42175b1a1521ff318f9d006caf75f141994b206c2c3e9ca9ea00b'),
             (9, 0x74410, 0x74470, '45d759255e6837eebfb4b859164d3f64cc0d31a6582026b21388dcdfa1ff3db6'),
+            (4, 0x1150, 0x1168, 'ede384ffd4fd3c12a17a666161b80a31062834fa9a11627d5dc983a39daaa5d1'),
+            (4, 0x17fc, 0x1824, '4cbcad0dd419a48acc9264e0d0cce512c83267fb0f229baea1306be40fe2b3a9'),
+            (4, 0x2f30, 0x2f90, 'bfc3d4aeb87978a79df4a0b805ebb385b6b12677e9b2ad7cdfcbf53abe968a6f'),
+            (9, 0x861dc, 0x861ec, 'b980f082ab55b78dee182b8145e8b451530a6b3d838b999ce8260a96cea84f84'),
+            (9, 0x74328, 0x74358, 'd65d40532573dfc9154d798aaf2f471472ead7ce433f4fdd923ed873aead0250'),
+            (9, 0x7c2ec, 0x7c2f8, 'c743f0ddd31fb4dfbcacea8cc739de732d82ff2b4b40e6a1c7af195065341141'),
+            (9, 0x7dff8, 0x7e0ac, '6d2a78d7911aca94209425c6ab5cb5c0fcd108a8b4b7dddb0f76693b43c1e39b'),
+            (9, 0x26748, 0x26790, '2494b9cd47f285261247f2a86c215b4dd318cee0c5bb1c965597c6c16bf12191'),
+            (9, 0x26340, 0x26380, '232dc2af49bba0664a490eaccbaca76b113a227b307b6a0aac1e944d00f1cbad'),
+            (9, 0x7ec10, 0x7ecc4, 'e8fbd9c9c54668d1bee845172378d4707aa1853717059a24ae5fad7eca8dccf8'),
+            (17, 0x848fc, 0x849e8, '191082336b7fe576feb9f59a20d9161382c6a8b0c1561b8fe15426ad37ad27c5'),
+            (4, 0x6c80, 0x6d10, '27f78a53b14d5dc4a96a2ea7c609ef9dc0703716c21bfbfa9971bc3157bedf7b'),
+            (3, 0x9f80, 0xa048, 'ea5c7dd93c450ccc78c82c64796c7d3c7c45e64e5d30d3f1e689e2d3463c2672'),
+            (9, 0x7c310, 0x7c478, '15abfc8300276a21e7e23defe241c0810d7ef37aa6d13dbf771aa02da5707b42'),
+            (9, 0x7e150, 0x7e15c, 'b1b33823bd00bfab253ce5ae68abaf5d9d56aa17ed311051b526604ea70ac27f'),
+            (15, 0x23818, 0x238c0, 'a6437903ee9ac09cae1cafd63cdef4af821a164fb8860698032d0d7f5e1287d0'),
             (4, 0x16bc, 0x16f4, '7983a13bd962bedf8d6599f43848f4d3c2b40a13a100a6caf0a0a04f3243eff6'),
             (4, 0x6884, 0x68a0, '825076a0370d048211d42f7f3c3b1ea8ff4c84fdb41a44ac9331f1d8d5a3ea2c'),
             (15, 0x5cdc, 0x5d08, '4ba918087cb5b327c396761b4e57b3228261a2178b31b9d1760a757772640b5a'),
@@ -1679,6 +1695,21 @@ def remote_current(image):
             'direct USB table load offsets')
     vectors = (0xfe125c20, 0xfe125a20, 0xfe125e20)
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
+    for n, vector in enumerate(vectors):
+        pair = struct.unpack_from('<II', retained[2], vector-0xfe106000+95*4)
+        expected = (0xfe001150, 0xfe52cf80) if n < 2 else (0xfe0013bc,)*2
+        require(pair == expected, 'trace marker vector changed')
+    require(struct.unpack_from('<I', retained[18], 0x72cc)[0] == 0x60283452 and
+            all(retained[17].startswith(value+b'\0', offset) for offset, value in (
+                (0x283452, b'IIN_SMB_SMB_'), (0x2559a1, b'IIN_SMB_SMB_A'),
+                (0x2559ed, b'IIN_SMB_SMB_B'),
+                (0x2cc023, b'Info: %s: smb139x_get_iin_current_pmiv010x: isns: %d mA, status:%d'))),
+            'SMB139x current channel names or log units changed')
+    for entry, name, target in ((0x1ef0cc, b'qurt_trace_get_marker', 0xf018a1dc),
+                                (0x1f2c9c, b'qurt_trace_changed', 0xf018a1e4)):
+        index, address, size = struct.unpack_from('<III', retained[9], entry)
+        require((address, size) == (target, 8) and retained[9].startswith(name+b'\0', 0x1f2ffc+index),
+                'trace trap wrapper changed')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
         require(struct.unpack_from('<I', retained[2], base+67*4)[0] == 0xfe005075,

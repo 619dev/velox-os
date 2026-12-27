@@ -94,6 +94,20 @@ class Profiles(unittest.TestCase):
         checked(lib.fdt_setprop(self.tree.buf, node, b'functions', data, len(data)))
         self.assertRaisesRegex(ValueError, 'current function group', check_wireless_rx, self.tree)
 
+    def test_rx_mode_group_missing_or_ambiguous(self):
+        path, = self.tree.resolve('/soc/oplus,virtual_rx', 'oplus,rx_ic_func_group', 1)
+        node = self.tree.node(path)
+        functions = self.tree.cells(node, 'functions')
+        for values in ([x for x in functions if x != 112], functions + [113]):
+            data = struct.pack('>' + 'I'*len(values), *values)
+            checked(lib.fdt_setprop(self.tree.buf, node, b'functions', data, len(data)))
+            self.assertRaisesRegex(ValueError, 'mode selection', check_wireless_rx, self.tree)
+
+    def test_p9415_changed_mode_policy(self):
+        path, = self.tree.resolve('/soc/oplus,virtual_rx', 'oplus,rx_ic', 1)
+        checked(lib.fdt_delprop(self.tree.buf, self.tree.node(path), b'oplus,support_epp_11w'))
+        self.assertRaisesRegex(ValueError, 'receiver binding', check_wireless_rx, self.tree)
+
     def test_p9415_wrong_address(self):
         path, = self.tree.resolve('/soc/oplus,virtual_rx', 'oplus,rx_ic', 1)
         checked(lib.fdt_setprop(self.tree.buf, self.tree.node(path), b'reg', struct.pack('>I', 0x3c), 4))
@@ -280,6 +294,18 @@ class Profiles(unittest.TestCase):
         target = self.tree.node('/soc/oplus,ufcs_virtual_cp')
         checked(lib.fdt_setprop(self.tree.buf, owner, b'oplus,vphy_ic', self.tree.prop(target, 'phandle'), 4))
         self.assertRaisesRegex(ValueError, 'VOOC PHY provider changed', wired_paths, self.tree)
+
+    def test_local_phy_selector(self):
+        node = self.tree.node('/soc/oplus,adsp-voocphy')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'oplus,use_vooc_phy', b'', 0))
+        self.assertRaisesRegex(ValueError, 'local VOOC PHY selector', simulate, self.tree, self.spec)
+
+    def test_input_trip_or_shunt_requires_review(self):
+        for key in (b'board,ibus-shunt-uohm', b'board,usbin-trip-irq', b'board,iin_rsns_ppm'):
+            with self.subTest(key=key):
+                self.tree.buf.raw = self.buf
+                checked(lib.fdt_setprop(self.tree.buf, self.tree.node(LOCAL_ADC), key, struct.pack('>I', 1), 4))
+                self.assertRaisesRegex(ValueError, 'input measurement property', simulate, self.tree, self.spec)
 
     def test_slave_pump_enabled(self):
         node = self.tree.node('/soc/oplus,adsp-voocphy')

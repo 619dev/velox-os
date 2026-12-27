@@ -47,10 +47,11 @@ def check_wireless_rx(t):
         enabled(t, path)
     require(t.strings(t.node(virtual), 'compatible') == ['oplus,virtual_rx']
             and t.cells(t.node(virtual), 'oplus,rx_ic_index') == [0]
-            and t.cells(t.node(group), 'functions').count(106) == 1,
-            'wireless RX output current function group')
+            and all(t.cells(t.node(group), 'functions').count(i) == 1 for i in (106, 112, 113)),
+            'wireless RX output current function group or mode selection')
     require(rx == '/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@98c000/oplus,p9415@3b'
             and t.strings(t.node(rx), 'compatible') == ['oplus,rx-p9415']
+            and t.prop(t.node(rx), 'oplus,support_epp_11w') == b''
             and t.cells(t.node(rx), 'reg') == [0x3b]
             and t.cells(t.node(rx), 'oplus,ic_index') == [0],
             'wireless P9415 receiver binding')
@@ -132,6 +133,7 @@ def current_channels(t):
 
 INPUT_MEASUREMENT = re.compile(
     r'(?:iin|usbin|vbus|usb)[-_]?(?:imon|sns|sense|adc|gain|offset|calib|resistor)|'
+    r'(?:usbin|vbus|ibus|iin)[-_]?(?:trip[-_]?(?:irq|status)|shunt[-_]?(?:gain|uohm)|rsns[-_]?ppm)|'
     r'(?:sample|sense)[-_]?r(?:[-_]|$)|(?:micro|milli)[-_]?ohm', re.I)
 
 
@@ -444,6 +446,7 @@ def simulate(t, spec):
         names = t.strings(node, 'compatible')
         require('vph_pwr_voltage_sub' not in t.strings(node, 'io-channel-names'),
                 'review device_info voltage source')
+        require(t.prop(node, 'oplus,use_vooc_phy') is None, 'review local VOOC PHY selector')
         require(not any('8547' in name.lower() for name in names) and
                 t.prop(node, 'oplus,use_slave_cp') is None, 'review secondary pump binding')
         require('oplus,virtual_dpdm_switch' not in names, 'review virtual DPDM binding')

@@ -396,8 +396,8 @@ def execution_trace(code):
 
 def aicl_trace(driver, code):
     strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
-    for offset, name in [('88299', 'oplus,usb_aicl_enhance'), ('286e2', 'CHG_FULL_VOTER'),
-                         ('9184f', 'USB_ENHANCE_VOTER')]:
+    for offset, name in [('caf50', 'oplus,support_epp_11w'), ('88299', 'oplus,usb_aicl_enhance'),
+                         ('286e2', 'CHG_FULL_VOTER'), ('9184f', 'USB_ENHANCE_VOTER')]:
         require(re.search(r'\[\s*' + offset + r'\]\s+' + name + r'\s*$', strings, re.M), name)
     check_sequence(function_body(code, 'oplus_chg_parse_custom_dt'), 'mov x20, x0 ', 'mov w24, #0x16b5 ',
                    'add x23, x20, x24 ', 'ADD_ABS_LO12_NC .rodata.str1.1+0x88299 ', 'mov x0, x19 ',
@@ -692,12 +692,90 @@ def check_gauge_dispatch(driver, code):
                    'add x8, x19, #0x25 ', 'b.ne 148df8 ', '148df8:', 'str x8, [x22, #96]')
     check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
                    '198984:', '.text+0x199188', '19898c:', 'str x8, [x19, #2152]')
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   '146b64:', 'tbnz w3, #0, 146b74 ', 'ldrb w8, [x0, #1412]', 'cmp w8, #0x1 ',
+                   'b.ne 146b7c ', 'mov w2, wzr', 'CALL26 oplus_mms_item_update')
+    check_sequence(function_body(code, '__oplus_mms_publish_msg'),
+                   '147100:', 'cbz w8, 147120 ', 'ldr w8, [x20, #32]', 'cbnz w8, 147120 ',
+                   '147114:', 'mov w2, #0x1 ', 'CALL26 oplus_mms_item_update')
+    for name, pc in [('batt_bal', 'a79c4'), ('sub_gauge', '156ee4'), ('gauge', '157ad4')]:
+        check_sequence(function_body(code, 'oplus_mms_' + name + '_update'),
+                       pc + ':', 'mov w2, #0x1 ', 'CALL26 oplus_mms_item_update')
+    check_sequence(function_body(code, 'oplus_monitor_probe'),
+                   '188018:', 'CALL26 oplus_chg_track_driver_init', 'tbnz w0, #31, 1883c0 ')
+    monitor_remove = function_body(code, 'oplus_monitor_remove')
+    check_sequence(monitor_remove, '18866c:', 'CALL26 oplus_mms_unsubscribe', 'mov x0, x19',
+                   'CALL26 oplus_chg_track_driver_exit', '188680:', 'str xzr, [x20, #168]',
+                   'CALL26 devm_kfree')
+    require('kthread_stop' not in monitor_remove and 'cancel_delayed_work_sync' not in monitor_remove,
+            'review outer tracker shutdown')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '196214:', 'mov w2, #0x800 ', 'str x19, [x20, #216]', 'str x20, [x19, #8]',
+                   'CALL26 kmalloc_trace', 'str x0, [x19, #2120]', 'cbz x0, 196808 ',
+                   '19684c:', 'ldr x0, [x19, #2120]', 'CALL26 kfree', 'CALL26 devm_kfree',
+                   '19844c:', '.text+0x1a2334', 'mov x1, x19', 'CALL26 kthread_create_on_node',
+                   'b.cc 198488 ', 'str x0, [x19, #16]', 'b 198a50 ', '198488:', 'mov x21, x0',
+                   'CALL26 wake_up_process', 'str x21, [x19, #16]', '198920:', 'tbnz w21, #31, 198a50 ',
+                   '<oplus_chg_track_prechg_r_mutual_notify_reg>', 'tbnz w0, #31, 198a38 ',
+                   'CALL26 alloc_workqueue', 'str x0, [x19, #2112]', 'str x21, [x19, #2128]',
+                   '198a4c:', 'CALL26 oplus_mms_unsubscribe', '198a50:', 'CALL26 __kfifo_free',
+                   'CALL26 __kfifo_free', 'b 19684c ')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_exit'),
+                   '199484:', 'ldr x20, [x0, #216]', '1994d4:', 'ldr x0, [x20, #2120]')
+    check_sequence(function_body(code, 'p9415_connect_work'),
+                   '2326b8:', 'sub x26, x0, #0x1d8 ', 'mov x19, x0', '232840:', 'sub x20, x19, #0x1a5 ',
+                   'tbz w25, #0, 2328cc ', '2328d0:', 'mov w1, #0x13 ', 'strb wzr, [x20]',
+                   'CALL26 oplus_chg_ic_virq_trigger', 'sub x8, x19, #0x1a4 ', 'str xzr, [x8]',
+                   'mov w1, #0x7 ', '2328fc:', 'CALL26 oplus_chg_ic_virq_trigger')
+    check_sequence(function_body(code, 'oplus_chg_vr_init'),
+                   '12e750:', 'CALL26 devm_kmalloc', 'str x0, [x19, #24]', 'cbz x0, 12e924 ',
+                   '12e784:', 'CALL26 of_get_oplus_chg_ic', 'ldr x8, [x19, #24]', 'str x0, [x8, x24]')
+    check_sequence(function_body(code, 'sc8547d_driver_probe'),
+                   '21db38:', 'b.ne 21dbd8 ', 'CALL26 oplus_voocphy_chip_is_null',
+                   'tbz w0, #0, 21dc48 ', 'mov w1, #0x7 ', 'CALL26 i2c_smbus_read_byte_data',
+                   'tbnz w0, #31, 21e0d4 ', '.data+0x191e8', 'str x8, [x21, #16]',
+                   'CALL26 oplus_register_voocphy')
+    for name, first, reload, call, result in (
+            ('interrupt_handler', '1f1b84', '1f1c30', '1f1c54', 'w8'),
+            ('int_disable_chg', '1f1edc', '1f1f58', '1f1f7c', 'w2')):
+        check_sequence(function_body(code, 'oplus_voocphy_' + name),
+                       first + ':', 'ldr x8, [x8, #144]', reload + ':', 'ldr x8, [x19, #16]',
+                       'ldr x8, [x8, #144]', call + ':', 'blr x8', f'and {result}, w0, #0xff',
+                       f'str {result}, [x19, #2672]')
+    tracker_exit = function_body(code, 'oplus_chg_track_driver_exit')
+    check_sequence(tracker_exit, 'CALL26 oplus_mms_unsubscribe', 'CALL26 oplus_mms_unsubscribe',
+                   '1994d4:', 'ldr x0, [x20, #2120]', 'CALL26 kfree', '1994fc:', 'CALL26 devm_kfree')
+    require(not any(x in tracker_exit for x in ('kthread_stop', 'cancel_delayed_work', 'flush_work')),
+            'review tracker stop and drain')
     check_sequence(function_body(code, 'oplus_chg_track_thread'),
-                   '1a23f8:', 'mov w8, #0x3 ', 'add x2, x19, #0x850 ',
+                   '1a2368:', 'CALL26 kthread_should_stop', '1a240c:', 'CALL26 queue_delayed_work_on',
+                   'CALL26 kthread_should_stop', '1a2428:', 'ldrb w8, [x19, #40]',
+                   'CALL26 prepare_to_wait_event', 'cbnz x0, 1a2874 ', 'CALL26 schedule',
+                   'CALL26 prepare_to_wait_event', 'ldrb w8, [x19, #40]', 'b.ne 1a2460 ',
+                   'CALL26 finish_wait', '1a287c:', 'CALL26 mutex_unlock', 'b 1a2374 ')
+    check_sequence(function_body(code, 'wireless_fw_update'),
+                   '1ca228:', 'CALL26 firmware_request_nowarn', 'cbz w0, 1ca264 ',
+                   'ldr x9, [sp, #8]', 'cbz x9, 1ca2b0 ', 'ldr x8, [x9, #8]', 'cbz x8, 1ca2b0 ',
+                   'ldr x3, [x9]', 'cbz x3, 1ca2b0 ', 'lsr x9, x3, #14', 'cbnz x9, 1ca304 ',
+                   'CALL26 release_firmware', '1ca304:', 'ldrh w9, [x8, #150]', 'ldrh w8, [x8, #148]',
+                   '<wireless_fw_check_for_update>', '<wireless_fw_send_firmware>',
+                   'mov w1, #0x7d ', 'CALL26 wait_for_completion_timeout', 'cbz w0, 1ca418 ',
+                   '1ca420:', 'mov w21, #0xffffff92', 'b 1ca2c4 ')
+    check_sequence(function_body(code, 'sc8547_get_cp_error_type'),
+                   '224f70:', '<sc8547_voocphy_check_cp_int_status>', 'tbz w0, #0, 224fbc ',
+                   'ldr w4, [x19]', 'cmp w4, #0x1 ', 'b.lt 224fbc ')
+    check_sequence(function_body(code, 'sc8547_voocphy_check_cp_int_status'),
+                   '225bc8:', 'ldr x22, [x0, #64]', 'ldr w4, [x22, #636]', 'tbnz w4, #7, 225c18 ',
+                   'ldrsb w8, [x0, #3102]', 'tbnz w8, #31, 225c18 ', 'and w4, w8, #0xffffff7f',
+                   '225c4c:', 'str w4, [x22, #636]', 'ldrb w9, [x0, #3102]', 'tbz w9, #3, 225c94 ',
+                   '225c84:', 'ldr w8, [x22, #636]', 'and w4, w8, #0xfffffff7', 'str w4, [x22, #636]')
+    check_sequence(function_body(code, 'oplus_chg_track_thread'),
+                   '1a23f4:', 'ldr x1, [x19, #2112]', '1a23f8:', 'mov w8, #0x3 ', 'add x2, x19, #0x850 ',
                    'str w8, [x19, #2312]', 'CALL26 queue_delayed_work_on',
                    '1a24bc:', 'strb wzr, [x19, #40]')
     check_sequence(function_body(code, 'oplus_chg_track_upload_info_dwork'),
-                   '1991b0:', 'CALL26 fb_kevent_send_to_user', 'mov w20, w0',
+                   '1991ac:', 'ldur x0, [x19, #-8]', '1991b0:', 'CALL26 fb_kevent_send_to_user',
+                   'mov w20, w0',
                    'cbz w20, 1991e8 ', 'ldr w8, [x19, #184]', 'cmp w8, #0x1 ',
                    'b.lt 1991f0 ', 'mov w3, #0x7d ', 'CALL26 queue_delayed_work_on',
                    'b 1991f0 ', '1991e8:', 'sub x0, x19, #0x48 ', 'CALL26 complete',
@@ -1703,6 +1781,29 @@ def check_dc_consumers(data, code, probe, rx):
         check_sequence(function_body(code, 'ic_auto_debug_oplus_ic_func_' + op),
                        'ldr x8, [x0, #280]', arg, lookup, 'blr x8', 'cbz x0, ',
                        'mov x0, x19', invoke, 'blr x8', 'mov w0, #0xfffffdf4')
+    for table, base, body, cases in (
+            (0xc658, 0x12e43c, function_body(code, 'oplus_chg_vr_get_func'),
+             ((0x12e658, 0x13088c), (0x12e634, 0x130a00))),
+            (0x19e58, 0x232400, body_at(code, 0x2323cc, 'oplus_chg_get_func'),
+             ((0x2325a8, 0x233a84), (0x232584, 0x233e04)))):
+        for method, (case, target) in enumerate(cases, 112):
+            require(jump(data, table, 1, method, base) == case, 'RX mode selector')
+            selector_entry(body, case, target)
+    check_sequence(function_body(code, 'oplus_chg_vr_get_rx_mode'),
+                   '130904:', 'mov w2, #0x70 ', '<oplus_chg_ic_func_check_support_by_table>',
+                   '130938:', 'ldr x8, [x22, #24]', 'mov w1, #0x70 ', '<oplus_chg_ic_debug_get_func>',
+                   'ldr x9, [x22, #24]', 'ldr x0, [x9, x23]', '130978:', 'blr x8')
+    check_sequence(function_body(code, 'p9415_driver_probe'),
+                   '231718:', '.rodata.str1.1+0xcaf50', 'CALL26 of_find_property', 'cset w8, ne',
+                   '23174c:', 'strb w8, [x19, #76]')
+    check_sequence(function_body(code, 'p9415_get_rx_mode'),
+                   '233abc:', 'ldr w8, [x19, #68]', 'cmp w8, #0x31 ', 'b.eq 233b24 ',
+                   'cmp w8, #0x4 ', 'b.eq 233b58 ', 'cbnz w8, 233c40 ', 'mov w1, #0x88 ',
+                   '<p9415_read_data>', '233b24:', 'ldr w8, [x19, #72]', 'cbz w8, 233bb4 ',
+                   'mov w1, #0x84 ', '<p9415_read_data>', 'ldrb w9, [x19, #76]', 'tbnz w9, #0, 233d10 ',
+                   '233c44:', 'str w3, [x1]', '233d18:', 'cmp w8, #0x15 ', 'b.ls 233d30 ',
+                   'mov w8, #0x16 ', 'str w8, [x19, #72]', 'cmp w8, #0x14 ', 'b.cc 233d44 ',
+                   'mov w8, #0x14 ', 'str w8, [x19, #72]', 'mov w8, #0xa ', 'str w8, [x19, #72]')
     # Both selectors use byte offsets in instruction units. The physical
     # selector name is shared by several independent chip implementations.
     require(jump(data, 0x8e20, 2, 124, 0xe42b8) == 0xe52cc and
@@ -2065,10 +2166,15 @@ def trace(driver):
                    'add x3, sp, #0x8 ', 'mov w1, #0x6 ', 'mov w2, #0xa ',
                    'CALL26 i2c_smbus_read_i2c_block_data', 'mov w20, w0 ',
                    'CALL26 mutex_unlock', 'tbnz w20, #31, 224490 ',
-                   'ldrb w8, [sp, #8]', 'ldrb w9, [sp, #11]', 'ldrb w0, [sp, #17]',
+                   'ldrb w8, [sp, #8]', 'ldrb w9, [sp, #11]', 'ldrb w10, [sp, #15]',
+                   'ldrb w0, [sp, #17]', 'strb w8, [x19, #3096]', 'add x9, x19, #0xc1e ',
+                   'ldr w8, [x19, #3096]', '224438:', 'str w8, [x9]',
                    'b 2244a0 ', '224490:', 'mov w0, #0xff ')
     direct, address, indirect = extract_edges(disassembly)
     table = pointer_table(command('readelf', '-Wr', str(driver)))
+    require(table.get(('.data', 0x106d8)) == ('.text', 0x188590)
+            and table.get(('.data', 0x191e8 + 144)) == ('.text', 0x224390),
+            'monitor removal or SC8547D interrupt callback changed')
     item = 0x95f8 + 19*128
     require(struct.unpack_from('<IB', driver.read_bytes(), int(data_section[1], 16) + item) == (20, 1)
             and table.get(('.data', item + 24)) == ('.text', 0x159f24),

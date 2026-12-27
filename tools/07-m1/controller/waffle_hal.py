@@ -2440,6 +2440,21 @@ class WaffleHal:
         return dict(cached=cached, complete=result == 10,
                     input_protection_verified=False, release_allowed=False)
 
+    @classmethod
+    def replay_cp_status(cls, *, result, data, previous, pending):
+        """SC8547 second implementation. +3102 mirrors byte 0, not byte 9.
+        Limit the simulated software clear to bits 7 and 3 on the report path.
+        """
+        if (type(previous) is not int or not 0 <= previous <= 255
+                or type(pending) is not int or not 0 <= pending < 2**32):
+            raise ValueError('invalid CP cache')
+        block = cls.replay_sc8547_block(result, data)
+        mirror = previous if result < 0 else (data[0] if data else 0)
+        flags = (pending | mirror) & 0x88
+        return dict(block, mirror=mirror, mirror_updated=result >= 0, flags=flags,
+                    pending_after=pending & ~flags, mirror_after=mirror,
+                    independent_trip_verified=False)
+
     @staticmethod
     def replay_diag_commit(used, length, threshold):
         """Accepted b17 record, after the bounds and trailer checks."""
@@ -3089,7 +3104,9 @@ class WaffleHal:
 
     @classmethod
     def replay_context_probe(cls, *, probe, decode_result, **context):
-        """Follow b4+5b94 miss and +5bbc decode failure separately."""
+        """Follow b4+5b94 miss and +5bbc injected decode failure separately.
+        The pinned +6ce0 clears r0 on normal return. See replay_tlb_entry.
+        """
         if type(probe) is not int or not 0 <= probe < 2**32:
             raise ValueError('invalid probe')
         miss = probe > 255
@@ -3142,6 +3159,340 @@ class WaffleHal:
         return dict(row, assignment_status=0 if assigned else -2,
                     buffer_matches=assigned and data and private == request and state_at_lock == 2,
                     consumer_verified=False)
+
+    @classmethod
+    def replay_refresh_source(cls, message, *, pc, output, borrowed=False):
+        """A reached item_update call for a string item with a mirrored slot.
+        The call sites identify the third argument. Item selection is separate.
+        """
+        sources = {0x146b78: 'read', 0x147118: 'publish', 0xa79cc: 'balance',
+                   0x156eec: 'sub_gauge', 0x157adc: 'gauge'}
+        if type(pc) is not int or pc not in sources or type(borrowed) is not bool:
+            raise ValueError('unknown refresh call')
+        notify = pc != 0x146b78
+        events = (('read', 96),) if borrowed else ()
+        events += (('refresh', output, notify, True), 'release')
+        if borrowed:
+            events += ('copy',)
+        row = cls.replay_string_borrow(message, previous_slot=True, events=events)
+        return dict(row, source=sources[pc], mirror_updated=notify)
+
+    @classmethod
+    def replay_producer_drain(cls, owner, *, path, events):
+        """Ordered host observations for tracker or RX work. Start with a
+        live producer. A worker can enqueue another run before returning.
+        """
+        if (not cls._object_identity(owner) or path not in ('tracker', 'rx')
+                or type(events) is not tuple or len(events) > 256):
+            raise ValueError('invalid drain history')
+        pending = running = stopped = requested = released = False
+        unsafe = False
+        for pair in events:
+            if type(pair) is not tuple or len(pair) != 2 or not cls._object_identity(pair[1]):
+                raise ValueError('invalid producer observation')
+            op, key = pair
+            if key != owner:
+                raise ValueError('wrong work generation')
+            if op == 'stop_request' and not requested and not stopped:
+                requested = True
+            elif op == 'stop_confirmed' and not stopped:
+                stopped = True
+            elif op == 'queue' and not stopped and not pending:
+                pending = True
+            elif op == 'start' and pending and not running:
+                pending, running = False, True
+            elif op == 'retry' and running and not pending and path == 'tracker':
+                pending = True
+            elif op == 'cancel_pending' and pending:
+                pending = False
+            elif op == 'finish' and running:
+                running = False
+            elif op == 'release' and not released:
+                released = True
+                unsafe = not stopped or pending or running
+            else:
+                raise ValueError('invalid work transition')
+        return dict(offset=2128 if path == 'tracker' else 4880, pending=pending, running=running,
+                    stopped=stopped, drain_matches=stopped and not pending and not running and not unsafe,
+                    premature_release=unsafe, release_allowed=False)
+
+    @staticmethod
+    def replay_ring_reader(*, token, htid, size, cursor, tags, before, after):
+        """b3+9f80 examines slot byte +6. Only the host supplies epochs."""
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (token, htid, size, cursor, before, after))
+                or htid > 7 or not 16 <= size <= 1 << 29 or size % 16 or cursor >= size or cursor % 16
+                or type(tags) is not bytes or len(tags) > 32):
+            raise ValueError('invalid scheduler snapshot')
+        offset = token & ((1 << 29)-1)
+        valid = token >> 29 == htid and offset < size and not offset % 16
+        span = (cursor-offset if cursor >= offset else size-offset) if valid else 0
+        count = min(span, 512)//16
+        if len(tags) != count:
+            raise ValueError('unexpected ring window')
+        hit = any(tag in (0, 1, 9) for tag in tags)
+        # 9fdc/9ff8 set r3 to -4 only when another window is needed.
+        repeat = valid and not hit and (cursor < offset or span > 512)
+        next_token = ((htid << 29) | ((offset+count*16) % size)) if repeat else None
+        return dict(valid=valid, hit=hit, count=count, rewind=4 if repeat else 0, next_token=next_token,
+                    result=next_token if repeat else int(not valid or hit),
+                    same_epoch=valid and before == after, execution_verified=False)
+
+    @classmethod
+    def replay_scheduled_target(cls, *, selected, published, saved, jumped, **slow):
+        """b4+2af8 captures +256 before the timer helper and event 0."""
+        if (not cls._object_identity(selected) or not cls._object_identity(published)
+                or any(type(pc) is not int or not 0 < pc < 2**32 or pc % 4 for pc in (saved, jumped))):
+            raise ValueError('invalid continuation')
+        row = cls.replay_slow_schedule(selected=selected, **slow)
+        return dict(row, target_matches=row['same_thread'] and published == selected and saved == jumped,
+                    execution_verified=False)
+
+    @classmethod
+    def replay_directory_zero(cls, *, allocation, bound, split, entries, second):
+        """b9+7c348 aligns the directory. Later fills use separate allocations.
+        Reject truncated extents rather than deriving a non-overlap from wrap.
+        """
+        if (type(split) is not bool or type(bound) is not int or not 0 <= bound < 2**32
+                or type(entries) is not int or entries <= 0 or type(allocation) is not int
+                or allocation <= 0 or type(second) is not int or second <= 0):
+            raise ValueError('invalid configuration extent')
+        start = (allocation+7) & ~7
+        count = bound + (2 if split else 1)
+        if 16*count+7 >= 2**32 or allocation + 16*count+7 > 2**32:
+            raise ValueError('directory size overflow')
+        spans = ((start, 16*count), (second, 4*entries))
+        hits = tuple(base for base in (0xfe007000, 0xf04a9124)
+                     if cls._overlapping_writes(spans, (base, 4)))
+        return dict(directory=start, spans=spans, hits=hits, writer_verified=False)
+
+    @staticmethod
+    def replay_p9415_mode(*, cached_mode, cached_power, reads):
+        """Physical getter 112 on the checked EPP 11W branch. Each read is
+        (register, byte or negative error), after any bus-level retries.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (cached_mode, cached_power))
+                or type(reads) is not tuple or len(reads) > 2):
+            raise ValueError('invalid P9415 mode state')
+        remaining = deque(reads)
+
+        def read(reg):
+            pair = remaining.popleft() if remaining else None
+            if (type(pair) is not tuple or len(pair) != 2 or type(pair[0]) is not int or pair[0] != reg
+                    or type(pair[1]) is not int or not -2**31 <= pair[1] <= 255):
+                raise ValueError('unexpected P9415 read')
+            return pair[1]
+
+        mode, power, status = cached_mode, cached_power, 0
+        if not mode:
+            raw = read(0x88)
+            status = min(0, raw)
+            mode = raw if raw in (4, 49) else 0
+        if mode == 49 and not power:
+            raw = read(0x84)
+            status = min(0, raw)
+            if not status:
+                power = 22 if raw >= 22 else 20 if raw >= 20 else 10
+        if remaining:
+            raise ValueError('unconsumed mode read')
+        output = 1 if mode == 4 else 0
+        if mode == 49:
+            output = {20: 2, 22: 3, 30: 3}.get(power, 4)
+        return dict(status=status, output=None if status else output, mode=mode, power=power,
+                    bus_reads=len(reads), hardware_verified=False)
+
+    @classmethod
+    def replay_tlb_entry(cls, *, low, high, probe, **context):
+        """b4+6ce0 returns zero. Decode the field consumed at +5bf0."""
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (low, high))
+                or type(probe) is not int or not 0 <= probe <= 255):
+            raise ValueError('invalid TLB read')
+        row = cls.replay_context_probe(probe=probe, decode_result=0, **context)
+        flags = ((high >> 12) & 0xc0000) | ((low >> 16) & 0xff00)
+        return dict(row, flags=flags, range_call=(((flags >> 8) & 15) | 2) == 7)
+
+    @classmethod
+    def replay_firmware_consumer(cls, *, path, received, **assignment):
+        """Alternative consumers after assignment, with identity supplied by
+        the harness. A matching buffer grants no permission to transmit it.
+        """
+        if path not in ('async', 'wireless') or (received is not None and not cls._object_identity(received)):
+            raise ValueError('invalid firmware consumer')
+        row = cls.replay_firmware_assignment(**assignment)
+        expected = assignment['request'] if row['assignment_status'] == 0 else None
+        matched = expected == received
+        eligible = path == 'wireless' and matched and row['buffer_matches'] and assignment['length'] >= 16384
+        return dict(row, argument_matches=matched, null_callback=path == 'async' and received is None,
+                    version_check_candidate=eligible, transfer_allowed=False)
+
+    @classmethod
+    def replay_tracker_teardown(cls, *, tracker, monitor_slot, buffer, worker_buffer, worker_exit,
+                                route, events):
+        """Compare the monitor's +216 owner and +2120 buffer at teardown.
+        A wake or a published task pointer is not a thread exit observation.
+        """
+        if (route not in ('remove', 'registration_error', 'create_error')
+                or not all(cls._object_identity(x) for x in (tracker, monitor_slot, buffer))
+                or any(x is not None and not cls._object_identity(x) for x in (worker_buffer, worker_exit))
+                or (route == 'create_error' and (events or worker_buffer is not None or worker_exit is not None))):
+            raise ValueError('invalid tracker teardown')
+        row = cls.replay_producer_drain(tracker, path='tracker', events=events)
+        created = route != 'create_error'
+        exited = not created or (worker_exit == tracker and row['stopped'])
+        ownership = tracker == monitor_slot and worker_buffer in (None, buffer)
+        return dict(row, thread_started=created, exit_matches=exited, ownership_matches=ownership,
+                    buffer_bytes=2048, free_pc=0x1994d8 if route == 'remove' else 0x196850,
+                    retirement_matches=ownership and exited and (not created or row['drain_matches']))
+
+    @classmethod
+    def replay_trace_traps(cls, *, vector, marker_base, saved_pc, **scan):
+        """Keep the address-derived marker and the supplied reader token separate.
+        Only vectors 0 and 1 have both direct entries. ELR is loaded from +64.
+        """
+        if (type(vector) is not int or vector not in (0, 1, 2)
+                or any(type(x) is not int or not 0 < x < 2**32 or x % 4 for x in (saved_pc, marker_base))):
+            raise ValueError('invalid trace dispatch')
+        if vector == 2:
+            if scan:
+                raise ValueError('no direct trace reader')
+            return dict(direct=False, execution_verified=False)
+        row = cls.replay_ring_reader(**scan)
+        htid = scan['htid']
+        marker = (marker_base + (htid << 3) + (htid << 29)) & 0xffffffff
+        return dict(row, direct=True, marker=marker, marker_matches=marker == scan['token'],
+                    return_pc=saved_pc-row['rewind'], resumed=False)
+
+    @classmethod
+    def replay_directory_heap(cls, *, config24, config25, config26, config27, config30, bound,
+                              allocation, before, after):
+        """First directory allocation, assuming stable configuration reads.
+        Heap callbacks at +36/+40 can see different descriptor generations.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in
+                (config24, config25, config26, config27, config30, bound, allocation))
+                or not all(cls._object_identity(x) for x in (before, after))):
+            raise ValueError('invalid heap observation')
+        split = config30 != 0
+        alternate = split and config27 != 0
+        start, size = (config25, config27) if alternate else (config24, config26)
+        request = 16*(bound + (2 if split else 1))+7
+        if request >= 2**32 or allocation + request > 2**32:
+            raise ValueError('directory allocation overflow')
+        inside = (start > 0 and start+size <= 2**32 and start <= allocation
+                  and allocation+request <= start+size)
+        return dict(heap_slot=0xf03d6254 if alternate else 0xf03d6258, request=request,
+                    fallback=split and not alternate, init_candidate=start > 0 and size > 30,
+                    same_heap=before == after, inside=inside, allocation_failed=not allocation,
+                    allocation_verified=False)
+
+    @classmethod
+    def replay_rx_disconnect(cls, *, table, child, reloaded_table, reloaded_child, phase, **sample):
+        """Host sample taken during IRQ 19, after the +68 clear or during IRQ 7.
+        VIRQ dispatch can queue work, so the sample phase must be explicit.
+        """
+        if (phase not in ('irq19', 'cleared', 'irq7')
+                or not all(cls._object_identity(x) for x in (table, child, reloaded_table, reloaded_child))):
+            raise ValueError('invalid RX handoff')
+        same = table == reloaded_table and child == reloaded_child
+        if not same:
+            return dict(provider_matches=False, output=None, hardware_verified=False)
+        if sample.keys() != {'cached_mode', 'cached_power', 'reads'}:
+            raise ValueError('missing RX sample')
+        if phase != 'irq19' and (sample['cached_mode'] or sample['cached_power']):
+            raise ValueError('unexpected cache after disconnect without refill')
+        row = cls.replay_p9415_mode(**sample)
+        return dict(row, provider_matches=True, cleared=phase != 'irq19', work_drained=False)
+
+    @classmethod
+    def replay_tlb_range(cls, *, first, last, locked_lines, **entry):
+        """b4+5bfc passes inclusive 4 KiB pages and operation 1.
+        Count acquired 64-byte lines without executing or spinning on l2locka.
+        """
+        if (any(type(x) is not int for x in (first, last, locked_lines))
+                or not 0 <= first <= last < 1 << 20 or (first == 0 and last == 0xfffff)):
+            raise ValueError('unrepresentable page range')
+        lines = (last-first+1)*64
+        if not 0 <= locked_lines <= lines:
+            raise ValueError('invalid line count')
+        completed = locked_lines == lines
+        if not completed and entry.get('restored_ssr') is not None:
+            raise ValueError('restoration before range completion')
+        row = cls.replay_tlb_entry(**entry)
+        if not row['range_call']:
+            raise ValueError('TLB entry skips range')
+        return dict(row, lines=lines, sync_reached=completed, restore_reached=completed and row['switched'],
+                    restore_unconfirmed=row['switched'] and not row['restored'],
+                    retry_address=None if completed else (first << 12) + locked_lines*64)
+
+    @classmethod
+    def replay_fw_registration(cls, *, stage, uevent, queued, callback, invoked, returned, cleanup):
+        """Observed registration path and the normal worker's reference drops.
+        The firmware object is owned separately from the work descriptor.
+        """
+        failures = {'allocate': -12, 'name': -12, 'module': -14}
+        if (stage not in (*failures, 'enqueue') or type(uevent) is not bool
+                or not cls._object_identity(callback) or type(returned) is not bool
+                or (invoked is not None and not cls._object_identity(invoked))
+                or type(cleanup) is not tuple
+                or (type(queued) is not bool if stage == 'enqueue' else queued is not None)
+                or (invoked is not None and queued is not True) or (returned and invoked is None)):
+            raise ValueError('invalid firmware registration')
+        expected = {'allocate': (), 'name': ('work',), 'module': ('name', 'work'),
+                    'enqueue': ('device', 'module', 'name', 'work') if returned else ()}[stage]
+        if cleanup != expected[:len(cleanup)]:
+            raise ValueError('invalid firmware release order')
+        return dict(status=failures.get(stage, 0), flags=3 if uevent else 6,
+                    callback_matches=invoked == callback, worker_released=returned and cleanup == expected,
+                    rollback_complete=stage in failures and cleanup == expected, firmware_release_verified=False)
+
+    @classmethod
+    def replay_smb139x_isns(cls, *, selector, roles, suffix, statuses):
+        """Replay slot 152 with valid arguments. Role zero jumps past the second
+        comparison at b17+1f2788. The five calls include setup and restoration.
+        """
+        query = cls.replay_qrd_cached_query(152, selector=selector, cached=0)
+        if (query['method'] != 0x1f26b0 or type(roles) is not tuple or not roles
+                or any(type(x) is not int or not -128 <= x <= 127 for x in roles)
+                or len(roles) != (1 if roles[0] == 0 else 2)):
+            raise ValueError('invalid SMB139x role reads')
+        sampled = roles[0] == 0 or roles[1] == 1
+        if (type(statuses) is not tuple or len(statuses) != (5 if sampled else 0)
+                or any(type(x) is not int or not -2**31 <= x < 2**32 for x in statuses)
+                or ((type(suffix) is not int or not 0 <= suffix <= 255) if sampled else suffix is not None)):
+            raise ValueError('invalid SMB139x call sequence')
+        status = 0 if sampled else 513
+        for value in statuses:
+            status |= value & 0xffff
+        return dict(status=status if status < 32768 else status-65536, sampled=sampled,
+                    channel={65: 55, 66: 56}.get(suffix), log_unit='mA', fresh_candidate=False,
+                    independent_trip_verified=False, shunt_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8547d_irq(cls, *, source, local_phy, chip_free, probe_read, registered,
+                           checked, dispatched, **sample):
+        """Candidate local VOOC path only. Board selection remains independent."""
+        if (source not in ('interrupt', 'disable') or type(local_phy) is not bool
+                or (type(chip_free) is not bool if local_phy else chip_free is not None)
+                or (probe_read is not None and (type(probe_read) is not int or not -2**31 <= probe_read <= 255))
+                or (probe_read is not None) != bool(local_phy and chip_free)):
+            raise ValueError('invalid SC8547D probe')
+        attempt = probe_read is not None and probe_read >= 0
+        if (type(registered) is not bool if attempt else registered is not None):
+            raise ValueError('unexpected VOOC registration')
+        row = dict(registration_attempted=attempt, provider_matches=False,
+                   independent_trip_verified=False, release_allowed=False)
+        if not registered:
+            if checked is not None or dispatched is not None or sample:
+                raise ValueError('no local interrupt provider')
+            return row
+        if not all(cls._object_identity(x) for x in (checked, dispatched)):
+            raise ValueError('missing callback table identity')
+        if checked != dispatched:
+            if sample:
+                raise ValueError('sample from replaced provider')
+            return row
+        result = cls.replay_cp_status(**sample)
+        return dict(result, registration_attempted=True, provider_matches=True,
+                    publish_pc=0x1f1c5c if source == 'interrupt' else 0x1f1f88)
 
     @staticmethod
     def replay_error36(*, topic, subscriber, read_status=None, payload=None, allocated=False,
