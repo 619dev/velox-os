@@ -771,6 +771,34 @@ def inline_tables(data):
     require(calls == {0x137c84: 0x2aad80, 0x137cf8: 0x2ab9d0, 0x1383c8: 0x2aad80},
             'review listener worker notification or termination')
     check_worker_unwind(data)
+    # init's returned config starts at sp+240. Its byte +185 selects the
+    # threaded listener. Preserve both the parser binding and duplicate exits.
+    require(data[0x1a6ed:0x1a708] == b'parallel_ueventd_main_loop\0',
+            'review parallel listener option')
+    for start, stop, digest in (
+            (0x1345ac, 0x1345b8, '16738fd40243e03c511f703e068d3db4c387529d5cc6b2f208fb231b51394c13'),
+            (0x141ef0, 0x141f24, '911547acc11e9711087793586e4d90596a1706ad5cd4514fc1a197abc11b7f58'),
+            (0x141ec8, 0x141ed0, '9b203c50969ea6c64ab3971af51a7e80016ce6d87e9bf59ea624cdf56859b095'),
+            (0x14236c, 0x142370, '2bb70c84edd9b06637393c0b5900b028b4d0567217dc84e9f35193b65ef66286'),
+            (0x1425b4, 0x1425bc, '1e30772c2fb6672c1b1860be4d81cc1a1d22bef9e25fb02ca03158320436ae40'),
+            (0x142668, 0x1426b8, 'c0fc5f9d3784456a9666ba500ebd3aaecf2e1a48d7afa82037bb0dc0c444cf3e'),
+            (0x13f084, 0x13f0f4, '5f411ca1f8f857d06c24741913fa516ae478b609f3a9f7b88dcdbb9bd749c65a'),
+            (0x13f328, 0x13f348, '948bdc2e37efecd0938f43b049b485000d4a5bb032cac9ae13ca7d44695e7d0a'),
+            (0x13f5a0, 0x13f5a8, 'a68bbf61d1120ea4fc0c82282ebb21c500d5aff563abace817efea101b3df0cd'),
+            (0x137b78, 0x137bc8, '2c000c75054062189130c0aba70218d12bca83814f5fa7b2943eedba88de5b5c'),
+            (0x138b60, 0x138b84, '1b86c68e3ea9a945207f40d934ecde72608ee6457afd6ded817a0318f55c35fa'),
+    ):
+        require(hashlib.sha256(data[start:stop]).hexdigest() == digest,
+                'review listener parser or index insertion')
+    # Direct handlers capture sp+104. The other closure captures shared
+    # queue state at fp-240, separate from the x20..x19 thread vector.
+    for pc, word in ((0x135188, 0x540000c1), (0x1351a4, 0x911d8108),
+                     (0x1351a8, 0x9101a3e9), (0x1351c0, 0xa93127a8),
+                     (0x1351c8, 0x97fffa89), (0x135214, 0xd103c3b5),
+                     (0x135270, 0xd103c3b5), (0x135484, 0x911ea108),
+                     (0x13548c, 0xa91c57e8), (0x1354a0, 0xf900f3f5),
+                     (0x1355b4, 0xd1002273), (0x1355c0, 0xeb14027f)):
+        require(struct.unpack_from('<I', data, pc)[0] == word, 'review listener capture or vector')
     # pthread_create receives x19 (existing slot) or x25 (new allocation).
     # The intervening listener call polls and invokes a handler via vtable +48.
     for pc, word in ((0x1352b0, 0xaa1303e0), (0x135360, 0xaa1903e0),

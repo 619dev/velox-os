@@ -876,6 +876,36 @@ def remote_current(image):
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
             (4, 0x2ae0, 0x2b6c, '65a4310e298deaf6022e58d94420f9f210bacec30cf23b52f5c684b9cc82e811'),
             (4, 0x2c40, 0x2cb4, '6d83a893a9922890fefed766d47cfe1151fa60326d30e15bc1f0d9b69c80ba48'),
+            # Operation 1 lookup, handle 4, method registration gate, lock slow path and flag aliases.
+            (3, 0x5fd0, 0x600c, '79f36e8526b4ff678324fb8a0ad9c952ee43ea2bece0a474e0a0e1b820730ab1'),
+            (3, 0x626c, 0x62c0, '27f2deb1d56e88170f282305aef54f9d31341f4075251351fc02a94e35ecde0d'),
+            (9, 0x7c454, 0x7c488, '54ad9408741c0ebace1fcbf11fe4a98a540afd06c9bcbbb254e8d7f880c7c2fc'),
+            (9, 0x7d528, 0x7d57c, '8bab5db1dcc26d678b0fc3fe8b9348457df776309d1b4fe65c310b42c20cee47'),
+            (9, 0x7d618, 0x7d684, 'b249db7e62658f991ef215b50f8d83519b9dc52f24d132ede410f3fe502ba266'),
+            (9, 0x7da10, 0x7da1c, 'b3a7496d8c791dcce83c0f1bd56c1da4ab3f502a185651e9ef9b765c87f838c3'),
+            (9, 0x743f0, 0x74410, '76929e45c8466f3b0fd40caefa8aecadbdd12c2b6aaf0b0dbf7ec94a16e0946c'),
+            (9, 0x7e1e4, 0x7e258, 'db9d52bc755dda7e3e17ce7825a4e39198dc723a655dafc0bdd47877d7385a51'),
+            (15, 0x14464, 0x1447c, '1c94262610c1f30256a36e7f54976d22233de7a319c54ed2dbdafe613e81102f'),
+            (1, 0x17c, 0x1cc, 'b6ae992be61ddf5b30ba3a24ad407166858ddfe4007fe79667d83f3139b37227'),
+            (1, 0xa08, 0xa1c, 'd867d711f27a0ac765e57544a63bc3a2496adc0ec963d32f204385934e6b8c5e'),
+            (1, 0x1730, 0x1798, '17077f34aa45998769849a1a15fe5c43f984978b81387d16bdeb7f8ae142442a'),
+            # Heap lock hooks, operation 1 jump table and snapshot flag lifecycle.
+            (9, 0x39eb8, 0x39f3c, '49e9b938054f6d6e54e4ee4e66d6b5e547ab84e439826629bb6232a8f1f97671'),
+            (9, 0x37d44, 0x37d60, 'b7057eb6d53dfaf3dfb7d74a54989c8291caf3978c40af11339b9d5cf05a30c8'),
+            (9, 0xe170, 0xe18c, '685e02223717bacdf7a1baaca2ff48ac741fac0290ac30cc71e095cac0bbfcba'),
+            (9, 0x37da0, 0x37dcc, '87c9c0cab0345461e66049b5c2543fb71411c26a7b51d51768aa4d98f79898b6'),
+            (9, 0xb494, 0xb4c4, '26138701b9a340e0afb77c7cb19ab29d1d15a12e57aa45b336e030d290f50657'),
+            (15, 0x4fd8, 0x502c, '23b9a1cdc2cd100f1edcf7872e840f2251df5bcd19066e924f1a4d2aac58b675'),
+            (1, 0x4e0c, 0x4e10, 'dd7bad95c6de216b5ab13ab66eb569798f76d8754130b8c35361d1b76e13f170'),
+            (3, 0x67c4, 0x67d8, '6a46716552305a02ac9b6a8a59ac64c4595ed7f2bd3c5dbd5cc950ca18b11dab'),
+            (3, 0x6cc4, 0x6d30, '5e9724b11a6fcdbacc6a56f8f55e8c9e07db23dbeb3eeff5297083a8389d4456'),
+            (1, 0x2920, 0x2974, '918e835f8dce5513a1ab1aa6a733e16cd9411f8c679771eff6c0f1c29ca93676'),
+            (3, 0x4bc0, 0x4bfc, '39ff1700312062edfe37d8518fc0709c58d3db45ffbff11d6c5bbe653ca14232'),
+            (3, 0x4e40, 0x4e7c, '4049e3a396c9b430bfc591c75d639d5fc1d07508706c8694fb339f5163673167'),
+            (3, 0x4f40, 0x4fb4, 'd603208db54bf21dd261cb704bb712d15a28e010115b8dcf4ae6d79076417abe'),
+            (1, 0x273c, 0x2750, '5a9f2617d3d7dea5cd3636c4f4815ac6dce2f92122a37d04723caa7d17e94a7e'),
+            (1, 0x28e0, 0x2920, 'e709cbde3b686e547fe16da20850cfc661618fbd84bd321995754154f1f3f88e'),
+            (9, 0x39f3c, 0x39f94, '1aef0733292b1d749b973cab335ab64ecb9a9cdc8bee04d2a21e7253446a27ce'),
             # Adjacent cache CAS, trap 28 result, method 200 copy and process list publication.
             (9, 0xe110, 0xe124, 'd487c12a4c6c63fb44a1d23771f70790cf4713bbb618022b58f72b7edfbbd9c7'),
             (9, 0xee5c, 0xee74, '9a190107b706f339f284aafaf39c78a045fa9045d49841ee6c76bafd660d92a7'),
@@ -3176,6 +3206,13 @@ def read_chunks(stream, manifest, base, partition, wanted):
     return chunks
 
 
+def check_listener_options(lines):
+    # The default is zero in init. Even a new worker-count directive
+    # requires rechecking the branch configuration of this pinned build.
+    require(not any(row[0].startswith(b'parallel_ueventd_main_loop') for row in lines),
+            'review ueventd listener configuration')
+
+
 def check_uevent_fragment(block):
     """Pinned system fragment only. Imports and runtime effects remain unresolved."""
     body, sep, _ = block.partition(b'\0')
@@ -3183,6 +3220,7 @@ def check_uevent_fragment(block):
             hashlib.sha256(body).hexdigest() == 'ded1baf9ccb9b4e4dbf41f0ec86237edce4a8a67fae49c2917c32243d06c46ca',
             'system uevent rule fragment')
     lines = [line.split() for line in body.splitlines() if line.strip()]
+    check_listener_options(lines)
     require([line[1:] for line in lines if line[0] == b'import'] ==
             [[b'/vendor/etc/ueventd.rc'], [b'/odm/etc/ueventd.rc']], 'uevent imports')
     rules = [line for line in lines if line[0].startswith(b'/sys/')]
@@ -3212,6 +3250,7 @@ def check_uevent_imports(vendor, odm):
             (inline[48:], '407343c2d2c9f54f6cd8a95ab1b1973e75f6d5b627936cb68886e84f4b6b3338', 1)):
         require(hashlib.sha256(body).hexdigest() == digest, 'ueventd contents')
         lines = [line.split() for line in body.splitlines() if line.strip()]
+        check_listener_options(lines)
         rules = [line for line in lines if line[0].startswith(b'/sys/')]
         require(len(rules) == count and not any(line[0] == b'import' for line in lines)
                 and all(b'unbind' not in row and row[1] != b'*' for row in rules), 'review sysfs targets')

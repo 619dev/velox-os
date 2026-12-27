@@ -2840,6 +2840,264 @@ class WaffleHal:
                     candidate_elr=expected if matches else None)
 
     @classmethod
+    def replay_async_read(cls, *, delete_valid, neighbours_fixed, self_linked,
+                          output, refreshed, **delivery):
+        """The callback reads a pre-zeroed stack slot even on early failure.
+        Self-linking happens independently of neighbour repair.
+        """
+        if (any(type(v) is not bool for v in (delete_valid, neighbours_fixed, self_linked, refreshed))
+                or (output is not None and (type(output) is not int or not 0 <= output < 2**64))):
+            raise ValueError('invalid asynchronous read')
+        row = cls.replay_dual_delivery(**delivery)
+        consumed = 0 if output is None else output & 0xffffffff
+        reusable = (row['protected'] and delivery['node'] == delivery['subscriber'][0]+160
+                    and delete_valid and neighbours_fixed and self_linked)
+        accepted = row['delivery_matches'] and output is not None and refreshed
+        return dict(row, stack_word=consumed, reusable=reusable,
+                    accepted_word=consumed if accepted else None)
+
+    @classmethod
+    def replay_rx_forward(cls, *, irq, parent, current_parent, **capture):
+        """The registered argument is the private object. Its +8 points
+        to the parent IC, while the triggering child comes from its +24 table.
+        """
+        handlers = {0: 0x132e9c, 19: 0x132ee0, 15: 0x132f08, 7: 0x132f30, 20: 0x132f58}
+        if (type(irq) is not int or irq not in handlers
+                or not all(cls._object_identity(x) for x in (parent, current_parent))):
+            raise ValueError('invalid RX parent')
+        row = cls.replay_rx_capture(**capture)
+        stable = (row['capture_matches'] and parent == current_parent
+                  and parent[0] not in (capture['argument'][0], capture['child'][0])
+                  and capture['function'] == handlers[irq])
+        return dict(row, forward_candidate=(parent, irq) if stable else None,
+                    parent_lifetime_verified=False)
+
+    @classmethod
+    def replay_heap_unlock(cls, *, caller, owner, depth, waiters, outcome, **close):
+        """Observe the inner unlock before the wrapper overwrites r0.
+        Trap return and a changed lock owner need independent observations.
+        """
+        if (not cls._object_identity(caller) or not cls._object_identity(owner)
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in (depth, waiters))
+                or (outcome is not None and (type(outcome) is not int or not -2**31 <= outcome < 2**31))):
+            raise ValueError('invalid heap unlock')
+        row = cls.replay_allocator_close(**close)
+        if caller != owner:
+            path = 'owner_mismatch'
+        elif depth:
+            path = 'recursive'
+        elif waiters:
+            path = 'trap67'
+        else:
+            path = 'atomic'
+        return dict(row, unlock_path=path, wrapper_result=0 if outcome is not None else None,
+                    completed=row['completed'] and path != 'owner_mismatch' and outcome == 0)
+
+    @classmethod
+    def replay_registered_process(cls, identifier, chain, *, record, reloaded, result4,
+                                  gate, registration, **route):
+        """Match operation 1's result field and the handle 4 table at dispatch.
+        A nonzero gate alone does not show that registration survived a reset.
+        """
+        if (not all(cls._object_identity(v) for v in (record, reloaded))
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in (result4, gate))
+                or type(registration) is not tuple or len(registration) != 3
+                or not cls._object_identity(registration[0])
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in registration[1:])):
+            raise ValueError('invalid process registration')
+        row = cls.replay_process_route(identifier, chain, **route)
+        matched = (row['publication_matches'] and record == reloaded and result4 == route['trap_result']
+                   and gate != 0 and registration == (route['receiver'], 0xf01234b0, 0xf0181a1c))
+        return dict(row, publication_matches=matched, source=row['source'] if matched else None)
+
+    @classmethod
+    def replay_snapshot_aliases(cls, events, *, aliases, **snapshot):
+        """Injected (base delta, flag epoch, flag value) for the two reads
+        relative to r25 and the later s54-relative read, when all execute.
+        """
+        if (type(aliases) is not tuple or len(aliases) != 3
+                or any(type(entry) is not tuple or len(entry) != 3
+                       or any(type(n) is not int or not 0 <= n < 2**32 for n in entry)
+                       for entry in aliases)):
+            raise ValueError('invalid flag aliases')
+        row = cls.replay_snapshot_flag(events, **snapshot)
+        addresses = tuple((0xfe125144 + delta) & 0xffffffff for delta, _, _ in aliases)
+        match = all(entry == (0, *snapshot['written']) for entry in aliases)
+        ready = match and row['restart_ready']
+        return dict(row, addresses=addresses, aliases_match=match, restart_ready=ready,
+                    candidate_spans=row['candidate_spans'] if ready else ())
+
+    @classmethod
+    def replay_listener_enqueue(cls, *, option, observed, history, sequence, parent=None,
+                                queued, inserted, notified):
+        """Replay the FIFO/dependency write before sequence-tree insertion.
+        A duplicate may leave a queued item even when the tree is unchanged.
+        """
+        if (option not in (None, 'enabled', 'disabled') or type(observed) is not int
+                or observed not in (0, 1) or type(history) is not tuple or len(history) > 512
+                or type(sequence) is not int or not 0 < sequence < 2**63
+                or any(type(v) is not bool for v in (queued, inserted, notified))):
+            raise ValueError('invalid listener enqueue')
+        before = cls.replay_usb_index(history)
+        if parent is not None and (type(parent) is not int or parent == sequence
+                                   or parent not in dict(before['indexed'])):
+            raise ValueError('invalid listener parent')
+        threaded = option == 'enabled'
+        consistent = observed == int(threaded)
+        if not threaded or not consistent or not queued:
+            clean = consistent and not threaded and not (history or queued or inserted or notified)
+            return dict(threaded=threaded, resync=not clean, orphan=None, release_allowed=False)
+        event = ('add', sequence) if parent is None else ('add', sequence, parent)
+        duplicate = sequence in dict(before['indexed'])
+        if not inserted or duplicate:
+            return dict(threaded=True, resync=True, orphan=event, release_allowed=False)
+        row = cls.replay_usb_index(history + (event,))
+        return dict(row, threaded=True, orphan=None, resync=row['resync'] or notified != (parent is None))
+
+    @classmethod
+    def replay_callback_pins(cls, owners, events):
+        """One captured callback. Each object needs its own lifetime evidence
+        from capture through return. A reused address is a different owner.
+        """
+        if (type(owners) is not tuple or not 1 <= len(owners) <= 4
+                or not all(cls._object_identity(key) for key in owners)
+                or len({key[0] for key in owners}) != len(owners)
+                or type(events) is not tuple or len(events) > 32):
+            raise ValueError('invalid callback owners')
+        held, retired = set(), set()
+        phase, stable = 0, True
+        for event in events:
+            if type(event) is str:
+                if phase >= 3 or event != ('capture', 'invoke', 'return')[phase]:
+                    raise ValueError('invalid callback interval')
+                phase += 1
+                stable &= held == set(owners)
+                continue
+            if type(event) is not tuple or len(event) != 2 or not cls._object_identity(event[1]):
+                raise ValueError('invalid callback reference')
+            op, key = event
+            stable &= key in owners
+            if op == 'get' and key not in held and key not in retired:
+                held.add(key)
+            elif op == 'put' and key in held:
+                stable &= phase not in (1, 2)
+                held.remove(key)
+            elif op == 'free' and key not in retired:
+                stable &= key not in held and phase == 3
+                retired.add(key)
+            else:
+                raise ValueError('unbalanced callback reference')
+        return dict(returned=phase == 3, protected=stable and phase == 3 and not held,
+                    device_verified=False)
+
+    @classmethod
+    def replay_dual_delivery(cls, publisher, *, item, topic, observed_topic, subscriber,
+                             private, events, node, read_status):
+        """Check a candidate asynchronous delivery against the subscription
+        and the topic read through the dual-channel private object.
+        """
+        sites = {0x193e0: ('common', 16), 0x3d394: ('vooc', 1), 0x3d140: ('vooc', 3)}
+        if (type(publisher) is not int or publisher not in sites or type(item) is not int
+                or type(node) is not int or not cls._object_identity(observed_topic)
+                or type(read_status) is not int or not -2**31 <= read_status < 2**31):
+            raise ValueError('invalid dual delivery')
+        row = cls.replay_callback_pins((subscriber, private, topic), events)
+        name, expected = sites[publisher]
+        match = item == expected and observed_topic == topic and node == subscriber[0]+160
+        return dict(row, topic_name=name, delivery_matches=match and row['protected'] and read_status == 0,
+                    freshness_verified=False)
+
+    @classmethod
+    def replay_rx_capture(cls, child, *, registration, argument, function, reload, events):
+        """The IRQ array saves a node pointer, not a copy of its +16/+24 pair."""
+        if (type(function) is not int or not 0 < function < 2**64
+                or type(reload) is not tuple or len(reload) != 3
+                or not all(cls._object_identity(k) for k in reload[:2])
+                or type(reload[2]) is not int or not 0 < reload[2] < 2**64):
+            raise ValueError('invalid IRQ reload')
+        row = cls.replay_callback_pins((child, registration, argument), events)
+        return dict(row, capture_matches=row['protected'] and reload == (registration, argument, function))
+
+    @classmethod
+    def replay_allocator_close(cls, *, heap, current_heap, hook, backing, confirmation, **removal):
+        """A +40 unlock callback can return even if the backing close failed."""
+        if (not all(cls._object_identity(k) for k in (heap, current_heap, backing))
+                or type(hook) is not int or not 0 <= hook < 2**32
+                or (confirmation is not None and (type(confirmation) is not tuple
+                    or len(confirmation) != 3 or not cls._object_identity(confirmation[1])
+                    or any(type(x) is not int for x in confirmation[::2])))):
+            raise ValueError('invalid close observation')
+        row = cls.replay_removed_wrapper(**removal)
+        site = {0x81618: 0x89964, 0x81930: 0x59d8}[removal['destructor']]
+        matched = (heap == current_heap and heap[0] == 0xf04154f0 and hook == 0xf0112184
+                   and confirmation == (site, backing, 0))
+        return dict(row, completed=row['completed'] and matched, close_site=site)
+
+    @classmethod
+    def replay_process_route(cls, identifier, chain, *, route_flag, domain, limit, slot,
+                             slot_limit, receiver, invoked, target, **publication):
+        """Check the local handle-4 path only. A trap or external provider
+        needs a separate trace before the packet can be attributed.
+        """
+        if (not cls._object_identity(receiver) or not cls._object_identity(invoked)
+                or any(type(n) is not int or not 0 <= n < 2**32
+                       for n in (route_flag, domain, limit, slot, slot_limit, target))):
+            raise ValueError('invalid method 200 route')
+        row = cls.replay_process_source(identifier, chain, **publication)
+        local = (route_flag == 0 and domain in (0, 1, 4) and 4 <= limit < 2**31
+                 and slot == 4 and 4 <= slot_limit < 2**31 and receiver == invoked
+                 and target == publication['dispatch'])
+        return dict(row, source=row['source'] if local else None,
+                    publication_matches=local and row['publication_matches'])
+
+    @classmethod
+    def replay_snapshot_flag(cls, events, *, written, sampled, reset, selector, r0, mode,
+                             mode5_enabled, blocked, **translation):
+        """A nonzero b3+19fc sample must have an observed clear point.
+        Flag and snapshot observations share the same restart epoch.
+        """
+        for pair in (written, sampled, reset):
+            if (type(pair) is not tuple or len(pair) != 2
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in pair)):
+                raise ValueError('invalid snapshot flag')
+        row = cls.replay_translation_restore(events, **translation)
+        epoch = translation['epoch']
+        if (any(type(n) is not int or not 0 <= n < 2**32 for n in (selector, r0, mode))
+                or type(mode5_enabled) is not bool or type(blocked) is not bool):
+            raise ValueError('invalid snapshot selector')
+        # b3+4e20 consumes a mode in r1. Only later does +4c78 reload
+        # a saved thread into r1. The two arguments must not be conflated.
+        flag = {1: 1, 4: 2, 5: 3}.get(mode)
+        selected = (selector == r0 == 0 and flag is not None and not blocked
+                    and (mode != 5 or mode5_enabled))
+        consistent = (selected and written == sampled == (epoch, flag)
+                      and reset == (epoch, 0) and translation.get('snapshot_clear') is not None)
+        ready = consistent and row['restart_ready']
+        return dict(row, flag_matches=consistent, restart_ready=ready,
+                    candidate_spans=row['candidate_spans'] if ready else ())
+
+    @classmethod
+    def replay_usb_listener_vector(cls, events, *, samples, bounds, **transfer):
+        """Threaded branch only. Sample closure address, vptr and captured
+        queue at installation, invocation and retirement. Check [begin,end).
+        """
+        row = cls.replay_usb_handle_move(events, **transfer)
+        if (type(samples) is not tuple or len(samples) != 3 or type(bounds) is not tuple
+                or any(type(k) is not tuple or len(k) != 3
+                       or any(type(x) is not int or not 0 < x < 2**64 for x in k)
+                       for k in (*samples, bounds))):
+            raise ValueError('invalid USB listener observation')
+        begin, end, capacity = bounds
+        expected = (transfer['stack']+448, 0x2b17a8, transfer['frame']-240)
+        slots = tuple(k[0] for k in transfer['moved'])
+        exact = (samples == (expected,)*3 and begin < end <= capacity and capacity % 8 == 0
+                 and end == begin+8*len(slots)
+                 and all(addr == begin+8*i for i, addr in enumerate(slots))
+                 and (capacity <= transfer['stack'] or begin >= transfer['frame']+16))
+        ready = exact and row['owner_retirable']
+        return dict(row, vector_matches=exact, handoff_ready=ready, owner_retirable=ready)
+
+    @classmethod
     def replay_sync_subscribers(cls, message, *, topic_present, changed, subscribers, returns):
         """A synchronous subscriber borrows its own node while the publisher
         retains message ownership. Track explicit disposal by branch and epoch.

@@ -641,6 +641,51 @@ def check_gauge_dispatch(driver, code):
                    '1471f0:', 'CALL26 mutex_unlock',
                    '147220:', 'add x2, x19, #0x120 ', 'CALL26 queue_delayed_work_on',
                    '147234:', 'mov w0, #0x1 ', '147254:', 'CALL26 kfree', 'mov w0, wzr')
+    # Both delete outcomes reinitialize the embedded node. Only one
+    # outcome repairs the neighbours, so self-links cannot prove removal.
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148f7c:', 'str x20, [x20]', '148f84:', 'str x20, [x20, #8]',
+                   '148fcc:', 'CALL26 __list_del_entry_valid', 'tbz w0, #0, 148f7c ',
+                   '148fd8:', 'str x8, [x9, #8]', 'str x9, [x8]', 'b 148f7c ')
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   '146a5c:', 'mov w0, #0xffffffed', 'b 146ae0 ',
+                   '146a8c:', 'mov w0, #0xffffffea', 'b 146ae0 ',
+                   '146ac4:', 'mov w0, #0xfffffdf4', 'b 146ae0 ',
+                   '146b58:', 'str x8, [x2]', '146b90:', 'str x8, [x21]')
+    vr = function_body(code, 'oplus_chg_vr_init')
+    check_sequence(vr, '12e710:', 'ldr x8, [x20, #8]', '12e720:', 'ldr x19, [x8, #152]')
+    for index, (site, reg, target, name) in enumerate((
+            (0x12ec8c, 21, 0x132e9c, 'err'), (0x12ecd8, 24, 0x132ee0, 'present'),
+            (0x12ed00, 26, 0x132f08, 'online'), (0x12ed28, 28, 0x132f30, 'offline'),
+            (0x12ed74, 22, 0x132f58, 'event_changed'))):
+        check_sequence(vr, f'{0x12ec38+8*index:x}:', f'adrp x{reg},', f'.text+0x{target:x}',
+                       f'{site-12:x}:', f'mov x2, x{reg}', 'mov x3, x19', 'ldr x0, [x8, x27]',
+                       f'{site:x}:', '<oplus_chg_ic_virq_register>')
+        callback = function_body(code, f'oplus_chg_vr_{name}_handler')
+        if name == 'err':
+            check_sequence(callback, 'ldr x8, [x1, #8]', '<oplus_chg_ic_move_err_msg>',
+                           'ldr x0, [x19, #8]', '<oplus_chg_ic_virq_trigger>')
+        else:
+            check_sequence(callback, 'ldr x0, [x1, #8]', '<oplus_chg_ic_virq_trigger>')
+    check_sequence(function_body(code, 'oplus_chg_ic_virq_register'),
+                   'e1270:', 'mov x21, x2', 'e127c:', 'mov x19, x3',
+                   'e1288:', 'stp x19, x21, [x0, #16]')
+    # Candidate async publishers. Matching an item number alone cannot
+    # establish that the subscriber held a reference to this topic.
+    for name, item, alloc, publish, dispose in (
+            ('oplus_led_on_off_handler_work', 16, '193c8:', '193e0:', '193fc:'),
+            ('oplus_vooc_set_vooc_started', 1, '3d380:', '3d394:', '3d3b0:'),
+            ('oplus_vooc_set_sid', 3, '3d12c:', '3d140:', '3d15c:')):
+        check_sequence(function_body(code, name), f'mov w2, #{item:#x} ', alloc,
+                       '<oplus_mms_alloc_msg>', publish, '<oplus_mms_publish_msg>',
+                       'tbz w0, #31,', dispose, 'CALL26 kfree')
+    check_sequence(function_body(code, 'oplus_dual_chan_common_subs_callback'),
+                   '4e4a4:', 'ldr x19, [x0, #136]', '4e4b8:', 'ldr x0, [x19, #8]',
+                   '4e4c8:', '<oplus_mms_get_item_data>', '4e4d8:', 'strb w8, [x19, #80]')
+    check_sequence(function_body(code, 'oplus_dual_chan_vooc_subs_callback'),
+                   '4e530:', 'ldr x19, [x0, #136]', '4e54c:', 'ldr x0, [x19, #40]',
+                   '4e55c:', '<oplus_mms_get_item_data>', '4e57c:', 'ldr x0, [x19, #40]',
+                   '4e58c:', '<oplus_mms_get_item_data>')
     check_sequence(function_body(code, 'oplus_set_flash_mode'),
                    '103ac:', '<oplus_mms_alloc_msg>', '103b8:', 'ldr x0, [x20, #48]',
                    '103c0:', '<oplus_mms_publish_msg_sync>', 'tbz w0, #31, 103f4 ',
@@ -700,7 +745,8 @@ def check_gauge_dispatch(driver, code):
                    '12f388:', 'CALL26 devm_kfree', '12f3a0:', 'mov w0, wzr')
     # RCU protects the list traversal. A queued pointer survives the read section.
     check_sequence(function_body(code, 'oplus_chg_ic_virq_trigger'),
-                   'e1674:', 'CALL26 __rcu_read_lock', 'e16d4:', 'str x23, [x20, w25, sxtw #3]',
+                   'e1674:', 'CALL26 __rcu_read_lock', 'e16b0:', 'ldr x8, [x23, #24]',
+                   'e16b8:', 'ldr x8, [x23, #16]', 'e16d4:', 'str x23, [x20, w25, sxtw #3]',
                    'e173c:', 'CALL26 __rcu_read_unlock', 'b e179c ', 'e1768:', 'ldp x1, x9, [x8, #16]',
                    'e1788:', 'blr x9', 'e17a4:', 'ldr x8, [x20, x28]', 'cbnz x8, e1768 ')
     check_sequence(function_body(code, 'oplus_chg_ic_virq_release'),

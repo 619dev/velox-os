@@ -6,6 +6,7 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
+from ota_policy import check_listener_options
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
@@ -183,6 +184,12 @@ class PolicyTests(unittest.TestCase):
                      '# ' + self.action]:
             with self.assertRaises(ValueError):
                 owner_rule(text)
+
+    def test_new_listener_configuration_requires_review(self):
+        check_listener_options([[b'parallel_restorecon', b'enabled']])
+        for key in (b'parallel_ueventd_main_loop', b'parallel_ueventd_main_loop_max_workers'):
+            with self.assertRaises(ValueError):
+                check_listener_options([[key, b'enabled']])
 
     def test_inline_directory(self):
         entries = struct.pack('<QHBBQHBB', 40, 24, 2, 0, 57, 25, 2, 0) + b'.etc'
