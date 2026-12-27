@@ -4,7 +4,7 @@ from pathlib import Path
 import struct
 import unittest
 
-from controller.definitions import decode, enums
+from controller.definitions import check_ufcs_ratio, decode, enums
 
 
 def sample(duplicate=False):
@@ -19,6 +19,22 @@ def sample(duplicate=False):
 
 
 class DefinitionTests(unittest.TestCase):
+    def test_ufcs_ratio_needs_the_control_structure(self):
+        strings = b'oplus_ufcs\0pr_data\0ufcs_pr_data\0adapter_ibus_ma\0ibat_ma\0ibus_to_ibat_ratio\0'
+
+        def key(text):
+            return 700 + strings.index(text+b'\0')
+
+        def record(name, fields):
+            return (struct.pack('<III', key(name), (4 << 24) | len(fields), 4144)
+                    + b''.join(struct.pack('<III', key(n), 9, offset*8) for n, offset in fields))
+        table = record(b'oplus_ufcs', [(b'pr_data', 3768)]) + record(b'ufcs_pr_data', [
+            (b'adapter_ibus_ma', 96), (b'ibat_ma', 100), (b'ibus_to_ibat_ratio', 156)])
+        header = struct.pack('<HBB5I', 0xeb9f, 1, 0, 24, 0, len(table), len(table), len(strings))
+        check_ufcs_ratio(header+table+strings, 700)
+        with self.assertRaises(ValueError):
+            check_ufcs_ratio(header+table[:-4]+struct.pack('<I', 160*8)+strings, 700)
+
     def test_split_offsets(self):
         base, states, _ = decode(sample())
         self.assertEqual(base, 987)

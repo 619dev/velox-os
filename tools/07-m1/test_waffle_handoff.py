@@ -1567,6 +1567,230 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(result=-5, queued=True)
 
+    def test_cached_message_must_outlive_captured_pointer(self):
+        def run(*events):
+            return Hal.replay_string_borrow((10, 1), previous_slot=True, events=events)
+        clear = (('clear', 96), ('clear', 104))
+        self.assertTrue(run(('read', 96), 'copy', *clear, 'release')['retired'])
+        self.assertEqual(run(('clear', 96), 'release')['stale_slots'], (104,))
+        self.assertTrue(run(('read', 104), *clear, 'release', 'copy')['stale_copy'])
+        reused = run(('read', 96), 'release', ('replace', 96, (10, 2)), ('clear', 104), 'copy')
+        self.assertFalse(reused['retired'])
+        self.assertTrue(reused['stale_copy'])
+        with self.assertRaises(ValueError):
+            run('release', 'release')
+
+    def test_tracker_retries_do_not_acknowledge_userspace(self):
+        request = (7, 9)
+        def run(events, completion=None, wait=0, queued=True):
+            return Hal.replay_track_upload(request, initial_queue=queued, attempts=events,
+                                           completion=completion, wait=wait)
+        fail, success = (-5, True), (0, None)
+        self.assertEqual(run((fail,))['retry_delay_ticks'], 125)
+        self.assertFalse(run(((-5, False),))['queued'])
+        self.assertFalse(run((fail,)*3+((-5, None),))['complete_called'])
+        self.assertFalse(run((success,), (7, 8), 1)['completion_matches'])
+        self.assertFalse(run((success,), request)['completion_matches'])
+        row = run((fail,)*3+(success,), request, 1)
+        self.assertTrue(row['completion_matches'])
+        self.assertFalse(row['user_ack_verified'])
+        for bad in ((success, fail), (fail,)*4, ((-5, False), success)):
+            with self.assertRaises(ValueError):
+                run(bad)
+        with self.assertRaises(ValueError):
+            run((success,), queued=False)
+
+    def test_refresh_does_not_revoke_borrow(self):
+        def run(notify, string, reader=()):
+            return Hal.replay_string_borrow((5, 1), previous_slot=True,
+                    events=reader + (('refresh', None, notify, string), 'release') + (('copy',) if reader else ()))
+        self.assertTrue(run(True, True)['retired'])
+        for flags in ((False, True), (True, False)):
+            self.assertEqual(run(*flags)['stale_slots'], (104,))
+        self.assertTrue(run(True, True, (('read', 96),))['stale_copy'])
+        with self.assertRaises(ValueError):
+            Hal.replay_string_borrow((5, 1), previous_slot=True,
+                                     events=(('refresh', (5, 2), True, True),))
+
+    def test_timeout_can_skip_running_retry(self):
+        def run(pending, result, stopped, drained):
+            return Hal.replay_upload_timeout(request=(9, 2), initial_queue=True, attempts=((-5, True),),
+                    completion=None, wait=0, pending=pending, cancel_result=result, stopped=stopped, drained=drained)
+        self.assertFalse(run(False, None, False, None)['cancel_called'])
+        self.assertFalse(run(True, True, False, (9, 2))['drain_matches'])
+        self.assertFalse(run(True, True, True, (9, 1))['drain_matches'])
+        self.assertTrue(run(True, False, True, (9, 2))['drain_matches'])
+        with self.assertRaises(ValueError):
+            run(False, True, True, (9, 2))
+
+    def test_header_only_event_never_imports_wrapped_payload(self):
+        def run(path, halves, end=7):
+            return Hal.replay_scheduler_ring(path=path, mask=0xffffffff, size=16, cursor=0,
+                                             before=7, after=end, halves=halves)
+        row = run(0x2540, (7, 6))
+        self.assertEqual((row['tag'], row['next_cursor']), (0x81c, 0))
+        self.assertTrue(row['stable_sample'])
+        self.assertFalse(run(0x2540, (7, 7))['payload_matches'])
+        for halves in ((6, 7), (7, None), None):
+            self.assertFalse(run(0x2b4c, halves)['stable_sample'])
+        self.assertTrue(run(0x2bf0, (7, 7))['stable_sample'])
+        self.assertFalse(run(0x2bf0, (7, 7), 8)['stable_sample'])
+
+    def test_slow_tail_can_select_reused_thread(self):
+        ring = dict(path=0x2540, mask=1 << 28, size=32, cursor=16, before=4, after=4, halves=(4, 3))
+        args = dict(thread=(8, 1), outgoing=12, ring=ring, enabled=True, slow=True, saved_pc=0xf00422cc,
+                    returned_pc=0xf00422cc, service_result=0, backing=(9, 1), status=0,
+                    record=(9, 1), allocator_returned=True)
+        row = Hal.replay_slow_schedule(selected=(8, 2), **args)
+        self.assertTrue(row['event_matches'])
+        self.assertFalse(row['same_thread'] or row['close_matches'])
+        self.assertEqual(Hal.replay_slow_schedule(selected=None, **args)['schedule']['target'], 0x2b6c)
+        self.assertFalse(Hal.replay_slow_schedule(selected=(8, 1), **args)['chain_matches'])
+
+    def test_tlb_decode_failure_precedes_restore(self):
+        args = dict(ssr=0x900, selector=3, probe=1, decode_result=-1)
+        row = Hal.replay_context_probe(restored_ssr=None, **args)
+        self.assertTrue(row['fatal_path'] and row['restore_unconfirmed'])
+        self.assertFalse(row['restore_reached'])
+        with self.assertRaises(ValueError):
+            Hal.replay_context_probe(restored_ssr=0x900, **args)
+        miss = Hal.replay_context_probe(ssr=0x900, selector=3, probe=256,
+                                        decode_result=None, restored_ssr=0x900)
+        self.assertTrue(miss['restored'])
+        self.assertFalse(miss['fatal_path'])
+
+    def test_cache_snapshot_aliases_and_adjacent_words(self):
+        for base in (0xfe007000, 0xf04a9124):
+            def run(offset, value, observed):
+                return Hal.replay_cache_copy(base=base, source=base-4, target=base+offset,
+                        snapshot=bytes(4)+value.to_bytes(4, 'little'), initial=40, observed=observed)
+            self.assertTrue(run(4, 40, 40)['unchanged'])
+            row = run(0, 40, 0)
+            self.assertTrue(row['aliases'] and row['reads_bound'] and row['matches'])
+            self.assertFalse(row['unchanged'] or row['writer_verified'])
+            with self.assertRaises(ValueError):
+                run(0, 41, 0)
+
+    def test_mode_output_used_despite_error(self):
+        def run(count, mode, vote=None, cancel=None, enqueue=None):
+            return Hal.replay_mode_loop(count=count, output=mode, status=-5, vote=vote,
+                                        cancel=cancel, enqueue=enqueue)
+        for mode in (None, 0, 1, 5):
+            self.assertFalse(run(30, mode)['vote_checked'])
+        self.assertFalse(run(29, 2)['vote_checked'])
+        for mode in (2, 3, 4):
+            row = run(30, mode, 1, True, False)
+            self.assertTrue(row['retry_attempted'])
+            self.assertFalse(row['read_succeeded'] or row['drained'] or row['retry_queued'])
+        with self.assertRaises(ValueError):
+            run(30, 2, 0, False, False)
+
+    def test_firmware_assignment_rechecks_state_and_length(self):
+        def run(**changes):
+            args = dict(wait=1, state=2, teardown=('del', 'put'), request=(5, 4), private=(5, 4),
+                        length=16, data=True, state_at_lock=2)
+            return Hal.replay_firmware_assignment(**dict(args, **changes))
+        self.assertTrue(run()['buffer_matches'])
+        self.assertEqual(run(length=0)['assignment_status'], -2)
+        self.assertEqual(run(state_at_lock=3)['assignment_status'], -2)
+        for change in (dict(data=False), dict(state_at_lock=1), dict(private=(5, 3))):
+            row = run(**change)
+            self.assertEqual(row['assignment_status'], 0)
+            self.assertFalse(row['buffer_matches'] or row['consumer_verified'])
+        with self.assertRaises(ValueError):
+            run(teardown=('del',))
+
+    def test_additional_input_fault_and_calibration_identifiers(self):
+        for marker in (b'usbin-ocp-latched-status', b'ibus_ocp_trip_count', b'usb-in-shunt-cal-uohm',
+                       b'vbus_isense_resistor_nohm', b'usbin_shunt_offset_uv'):
+            with self.assertRaises(ValueError):
+                check_input_markers(marker, 'test')
+
+    def test_scheduler_record_wrap_and_mask(self):
+        def run(mask, epoch):
+            return Hal.replay_scheduler_ring(path=0x2bf0, mask=mask, size=64, cursor=48,
+                                             before=8, after=epoch)
+        self.assertEqual(run(0, 8)['next_cursor'], 48)
+        row = run(1 << 10, 8)
+        self.assertEqual((row['offset'], row['next_cursor'], row['tag']), (48, 0, 0x80a))
+        self.assertFalse(row['execution_verified'])
+        self.assertFalse(run(1 << 10, 9)['stable_sample'])
+
+    def test_trap_zero_return_needs_same_pc_and_handle(self):
+        args = dict(enabled=True, slow=False, saved_pc=0xf00422cc, returned_pc=0xf00422cc,
+                    service_result=0, backing=(8, 1), status=0, record=(8, 1), allocator_returned=True)
+        run = Hal.replay_trap_close_feedback
+        slow = run(**dict(args, slow=True))
+        self.assertTrue(slow['slow_dispatch'])
+        self.assertEqual(slow['saved_pc_offset'], 64)
+        self.assertTrue(run(**args)['chain_matches'])
+        for change in (dict(slow=True), dict(enabled=False), dict(service_result=-1),
+                       dict(returned_pc=0xf00422d0), dict(record=(8, 2)), dict(allocator_returned=False)):
+            self.assertFalse(run(**dict(args, **change))['chain_matches'])
+
+    def test_partial_computed_bound_stores(self):
+        base = 0xf04a9124
+        def run(stores, result=8):
+            return Hal.replay_bound_writes(base=base, stores=stores, initial=8, observed=result)
+        self.assertTrue(run(((base+8, -4, bytes(4)),))['unchanged'])
+        patch = (base-8, 7, bytes((2, 1, 1)))
+        self.assertTrue(run((patch,), 257)['matches'])
+        restored = run((patch, (base, 0, bytes((8, 0)))))
+        self.assertTrue(restored['matches'])
+        self.assertFalse(restored['unchanged'])
+        with self.assertRaises(ValueError):
+            run(((1, -2, b'x'),))
+
+    def test_reader_drain_does_not_drain_wireless_work(self):
+        owner = (5, 1)
+        args = dict(created=1, expected=(3, 2), found=(3, 2), owner=owner, queued=True,
+                    events=(('enter', 0, (1, 1)), ('deactivate', 0, None),
+                            ('leave', 0, (1, 1)), ('drained', 0, None)),
+                    finished=None, producers_stopped=True)
+        row = Hal.replay_virq_handoff(**args)
+        self.assertTrue(row['drain_matches'])
+        self.assertFalse(row['handoff_matches'])
+        for change in (dict(finished=(5, 2)), dict(finished=owner, producers_stopped=False)):
+            self.assertFalse(Hal.replay_virq_handoff(**dict(args, **change))['handoff_matches'])
+        args['finished'] = owner
+        row = Hal.replay_wireless_followup(**args, camera_vote=1, retry_queue=False,
+                                           worker=owner, force_vote=2, vote_result=-5)
+        self.assertTrue(row['handoff_matches'] and row['mode_zero_call'])
+        self.assertFalse(row['hardware_verified'] or row['release_allowed'])
+
+    def test_context_restoration_and_probe_miss(self):
+        def run(selector, probe, returned, restored):
+            return Hal.replay_context_switch(ssr=0x80300, selector=selector, probe=probe,
+                                            helper_returned=returned, restored_ssr=restored)
+        self.assertFalse(run(0x83, 255, True, 0x300)['switched'])
+        row = run(4, 256, True, 0x300)
+        self.assertTrue(row['switched'] and row['restored'])
+        self.assertIsNone(row['slot'])
+        self.assertEqual(row['probe_error'], 12)
+        self.assertTrue(row['restore_reached'])
+        self.assertFalse(run(4, 15, False, None)['restore_reached'])
+        self.assertFalse(run(4, 15, True, 0x400)['restored'])
+        self.assertFalse(run(4, 15, False, None)['restored'])
+        with self.assertRaises(ValueError):
+            run(4, 15, False, 0x300)
+
+    def test_firmware_wait_races_and_teardown(self):
+        def run(wait, state, locked=None, **kwargs):
+            return Hal.replay_firmware_wait(wait=wait, state=state, locked_state=locked, **kwargs)
+        self.assertEqual(run(1, 3)['status'], -2)
+        self.assertTrue(run(0, 1, 1)['complete_all'])
+        late = run(0, 1, 2)
+        self.assertFalse(late['complete_all'])
+        self.assertEqual(late['status'], -110)
+        self.assertEqual(run(-512, 1, 1)['status'], -4)
+        self.assertEqual(run(1, 2, needs_buffer=True)['status'], -12)
+        self.assertFalse(run(1, 2, teardown=('del',))['assign_candidate'])
+        self.assertTrue(run(1, 2, teardown=('del', 'put'))['assign_candidate'])
+        with self.assertRaises(ValueError):
+            run(0, 1)
+        with self.assertRaises(ValueError):
+            run(1, 2, teardown=('put', 'del'))
+
     def test_error36_message_outlives_upload_copy_only_until_return(self):
         run = Hal.replay_error36
         self.assertIsNone(run(topic=False, subscriber=False)['free_site'])

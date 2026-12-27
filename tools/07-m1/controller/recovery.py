@@ -219,6 +219,7 @@ def stage_kernel(kernel, dest):
                      'kobject_del': (0x15fae80, 0xf94b5c),
                      'sysfs_remove_file_ns': (0x161b9ac, 0x44dab8),
                      'simple_strtol': (0x15ffd40, 0xfaa428),
+                     'wait_for_completion_killable_timeout': (0x1603040, 0xfd3b58),
                      'complete_all': (0x15f47d8, 0x1127b8),
                      'device_add': (0x160dc6c, 0x8a7418),
                      'device_bind_driver': (0x160dc9c, 0x8ad84c),
@@ -248,6 +249,12 @@ def stage_kernel(kernel, dest):
             'firmware loading attribute or store callback')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Shared firmware wait and fallback wait, including timeout cleanup.
+        (0x8d3d68, 0x8d3d8c, '9bc649f3a2815749ce131f1cdc532fdb98c0252c5b081c487bc1d4dd7e3d3930'),
+        (0x8d3ab4, 0x8d3b38, '5d14dbb14d3400ec6dc8ab38f410d81be05e6d97e1c16afa6e7476d6db5ba1b7'),
+        (0x8d4b64, 0x8d4bac, '0a65955a79684c836bc7dbcffe630fd5f2de501ac414cc0c9aab865e2244a9eb'),
+        (0x8d4c3c, 0x8d4cd4, '03eb3e1bf7d8640663cbd3138f74b4aea6db583797c2e26cfa709362473d1734'),
+        (0x8d4d00, 0x8d4d68, '15af346738ffa8102e0d6ef226bf3e05f09d7216415cd063a502e14f08056d20'),
         # Attribute removal and device destruction converge on the same kernfs walk.
         (0x8a66bc, 0x8a66e0, '4716c75754ffa3902de056e7e52aaa4d26566b4390a72877b76f91e4a4672756'),
         (0x44dab8, 0x44dadc, '667298be1ac86345d4bb7cee529778637c14cae4715e332faab595a3c9cd319b'),

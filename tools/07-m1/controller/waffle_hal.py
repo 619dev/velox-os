@@ -2839,6 +2839,310 @@ class WaffleHal:
         return dict(row, from_stack=from_stack, source_matches=matches,
                     candidate_elr=expected if matches else None)
 
+    @classmethod
+    def replay_string_borrow(cls, message, *, previous_slot, events):
+        """Item 36 after a type-2 publish. Track owners, never the payload.
+        The reader can retain a borrowed pointer after the read lock drops.
+        """
+        if (not cls._object_identity(message) or type(previous_slot) is not bool
+                or type(events) is not tuple or len(events) > 256):
+            raise ValueError('invalid MMS borrow')
+        slots = {96: message, 104: message if previous_slot else None}
+        borrowed = None
+        freed = unsafe = False
+        for event in events:
+            if event == 'release' and not freed:
+                freed = True
+            elif type(event) is tuple and len(event) == 4 and event[0] == 'refresh':
+                # 146c34 zeroes the output. A callback may leave it untouched.
+                _, output, notify, is_string = event
+                if (type(notify) is not bool or type(is_string) is not bool
+                        or (output is not None and not cls._object_identity(output))):
+                    raise ValueError('invalid MMS refresh')
+                if output and output[0] == message[0] and (output != message) != freed:
+                    raise ValueError('inconsistent refresh generation')
+                slots[96] = output
+                if notify and is_string:
+                    slots[104] = output
+            elif event == 'copy' and borrowed is not None:
+                unsafe |= borrowed == message and freed
+                borrowed = None
+            elif type(event) is tuple and len(event) == 2 and type(event[1]) is int and event[1] in slots:
+                op, slot = event
+                if op == 'read' and borrowed is None and slots[slot] is not None:
+                    borrowed = slots[slot]
+                elif op == 'clear':
+                    slots[slot] = None
+                else:
+                    raise ValueError('invalid cache access')
+            elif (type(event) is tuple and len(event) == 3 and event[0] == 'replace'
+                  and type(event[1]) is int and event[1] in slots and cls._object_identity(event[2])):
+                if event[2][0] == message[0] and (not freed or event[2] == message):
+                    raise ValueError('invalid message reuse')
+                slots[event[1]] = event[2]
+            else:
+                raise ValueError('invalid cache history')
+        stale = tuple(k for k, owner in slots.items() if freed and owner == message)
+        return dict(stale_slots=stale, stale_copy=unsafe, borrowed=borrowed is not None,
+                    retired=freed and not stale and borrowed is None and not unsafe,
+                    cache_invalidation_verified=False)
+
+    @classmethod
+    def replay_track_upload(cls, request, *, initial_queue, attempts, completion, wait):
+        """Serialized worker. Each attempt records (send status, retry queued).
+        Cancellation and userspace consumption require separate observations.
+        """
+        if (not cls._object_identity(request) or type(initial_queue) is not bool
+                or type(attempts) is not tuple or len(attempts) > 4
+                or (completion is not None and not cls._object_identity(completion))
+                or type(wait) is not int or not 0 <= wait <= 750):
+            raise ValueError('invalid tracker observation')
+        queued, sent, retries = initial_queue, False, 3
+        for attempt in attempts:
+            if (not queued or type(attempt) is not tuple or len(attempt) != 2
+                    or type(attempt[0]) is not int or not -2**31 <= attempt[0] < 2**31):
+                raise ValueError('unexpected tracker worker')
+            result, retry = attempt
+            sent = result == 0
+            if not sent and retries > 0:
+                if type(retry) is not bool:
+                    raise ValueError('missing retry observation')
+            elif retry is not None:
+                raise ValueError('unreachable retry')
+            queued = retry is True
+            retries -= 1
+        return dict(queued=queued, retry_delay_ticks=125 if attempts and queued else None,
+                    complete_called=sent, completion_matches=sent and wait > 0 and completion == request,
+                    user_ack_verified=False)
+
+    @classmethod
+    def replay_upload_timeout(cls, *, pending, cancel_result, stopped, drained, **upload):
+        """A pending-bit snapshot may miss an executing retry producer."""
+        row = cls.replay_track_upload(**upload)
+        if (upload['wait'] != 0 or type(pending) is not bool or type(stopped) is not bool
+                or (type(cancel_result) is not bool if pending else cancel_result is not None)
+                or (drained is not None and not cls._object_identity(drained))):
+            raise ValueError('invalid timeout cancellation')
+        return dict(row, cancel_called=pending, drain_matches=stopped and drained == upload['request'])
+
+    @staticmethod
+    def replay_scheduler_ring(*, path, mask, size, cursor, before, after, halves=None):
+        """b4+1168 writes the cursor before both halves of the record.
+        Compare harness generations around the read, including ring wrap.
+        """
+        events = {0x2b4c: 0, 0x2bf0: 10, 0x2540: 28}
+        if (type(path) is not int or path not in events
+                or (halves is not None and (type(halves) is not tuple or len(halves) != 2
+                    or any(x is not None and (type(x) is not int or not 0 <= x < 2**32) for x in halves)))
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (mask, size, cursor, before, after))
+                or size < 16 or size % 16 or cursor % 16 or cursor >= size):
+            raise ValueError('invalid trace ring')
+        event = events[path]
+        enabled = bool(mask & (1 << event))
+        # Hexagon packet +1194 forms the record address using the old r14.
+        next_cursor = (cursor+16) % size if enabled else cursor
+        # Event 28 writes only the header. Never consume the old payload.
+        same_epoch = enabled and before == after
+        header = same_epoch and halves is not None and halves[0] == before
+        payload = header and event != 28 and halves[1] == before
+        return dict(enabled=enabled, offset=cursor if enabled else None, next_cursor=next_cursor, tag=0x800 | event,
+                    same_epoch=same_epoch, header_matches=header, payload_matches=payload,
+                    stable_sample=header if event == 28 else payload, execution_verified=False)
+
+    @classmethod
+    def replay_trap_close_feedback(cls, *, enabled, slow, saved_pc, returned_pc, service_result, **close):
+        """Conditional trap1(2) path with a direct trap1(0) return.
+        Slow scheduling needs its own continuation record.
+        """
+        if (type(enabled) is not bool or type(slow) is not bool
+                or any(x is not None and (type(x) is not int or not 0 < x < 2**32 or x % 4)
+                       for x in (saved_pc, returned_pc))
+                or (service_result is not None and
+                    (type(service_result) is not int or not -2**31 <= service_result < 2**31))):
+            raise ValueError('invalid trap close')
+        row = cls.replay_close_return(route='trap', **close)
+        direct = (enabled and not slow and saved_pc == returned_pc == 0xf00422cc
+                  and service_result is not None and service_result == close['status'])
+        return dict(row, direct_return=direct, slow_dispatch=enabled and slow,
+                    saved_pc_offset=64 if enabled and slow else None,
+                    chain_matches=direct and row['chain_matches'],
+                    close_matches=direct and row['close_matches'])
+
+    @classmethod
+    def replay_slow_schedule(cls, *, thread, selected, outgoing, ring, **close):
+        """Conditional b3+3450 tail, after both notification calls return."""
+        row = cls.replay_trap_close_feedback(**close)
+        if (not row['slow_dispatch'] or not cls._object_identity(thread)
+                or (selected is not None and not cls._object_identity(selected))
+                or type(ring) is not dict or ring.get('path') != 0x2540):
+            raise ValueError('invalid slow dispatch')
+        event = cls.replay_scheduler_ring(**ring)
+        schedule = cls.replay_trap_schedule(outgoing, selected[0] if selected else None)
+        return dict(row, schedule=schedule, event_matches=event['stable_sample'],
+                    same_thread=thread == selected, thread_status=-4370)
+
+    @classmethod
+    def replay_bound_writes(cls, *, base, stores, initial, observed):
+        """Injected little-endian stores, including computed pointer aliases."""
+        if (type(base) is not int or base not in (0xfe007000, 0xf04a9124)
+                or type(stores) is not tuple or len(stores) > 256
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (initial, observed))):
+            raise ValueError('invalid bound history')
+        data = bytearray(initial.to_bytes(4, 'little'))
+        changed = False
+        for store in stores:
+            if (type(store) is not tuple or len(store) != 3 or type(store[0]) is not int
+                    or type(store[1]) is not int or not 0 < store[0] < 2**32
+                    or not -2**31 <= store[1] < 2**31 or type(store[2]) is not bytes
+                    or not 0 < len(store[2]) <= 4096):
+                raise ValueError('invalid computed store')
+            pointer, delta, payload = store
+            start = pointer + delta
+            if cls._overlapping_writes(((start, len(payload)),), (base, 4)):
+                lo, hi = max(base, start), min(base+4, start+len(payload))
+                data[lo-base:hi-base] = payload[lo-start:hi-start]
+                changed = True
+        return dict(touched=changed, matches=int.from_bytes(data, 'little') == observed,
+                    unchanged=not changed and initial == observed, writer_verified=False)
+
+    @classmethod
+    def replay_cache_copy(cls, *, base, source, target, snapshot, initial, observed):
+        """Snapshot precedes the copy, including overlapping source and destination."""
+        if (type(snapshot) is not bytes or not 0 < len(snapshot) <= 4096
+                or any(type(x) is not int or not 0 < x <= 2**32-len(snapshot) for x in (source, target))):
+            raise ValueError('invalid cache copy')
+        row = cls.replay_bound_writes(base=base, stores=((target, 0, snapshot),),
+                                     initial=initial, observed=observed)
+        lo, hi = max(source, base), min(source+len(snapshot), base+4)
+        if lo < hi and snapshot[lo-source:hi-source] != initial.to_bytes(4, 'little')[lo-base:hi-base]:
+            raise ValueError('source contradicts bound')
+        return dict(row, aliases=abs(source-target) < len(snapshot), reads_bound=lo < hi)
+
+    @classmethod
+    def replay_virq_handoff(cls, *, owner, queued, finished, producers_stopped, **registration):
+        """Conditional VIRQ 19 dispatch to the wireless present worker.
+        A false queue result may mean this work was already pending.
+        """
+        if (not cls._object_identity(owner) or type(queued) is not bool or type(producers_stopped) is not bool
+                or (finished is not None and not cls._object_identity(finished))):
+            raise ValueError('invalid wireless worker')
+        row = cls.replay_partial_drain(**registration)
+        return dict(row, work_offset=0x1560, fresh_queue=queued,
+                    handoff_matches=row['drain_matches'] and producers_stopped and finished == owner)
+
+    @classmethod
+    def replay_wireless_followup(cls, *, camera_vote, retry_queue, worker, force_vote, vote_result, **present):
+        """Selected +5472 branch. Cancellation is asynchronous. An already
+        queued +4880 worker can run even if the new enqueue returns false.
+        """
+        row = cls.replay_virq_handoff(**present)
+        if (type(camera_vote) is not int or not -2**31 <= camera_vote < 2**31
+                or (camera_vote > 0 and type(retry_queue) is not bool)
+                or (camera_vote <= 0 and retry_queue is not None)
+                or (worker is not None and not cls._object_identity(worker))
+                or (worker is None) != (force_vote is None)
+                or (force_vote is not None and (type(force_vote) is not int or not -2**31 <= force_vote < 2**31))
+                or (vote_result is not None and (type(vote_result) is not int or not -2**31 <= vote_result < 2**31))):
+            raise ValueError('invalid wireless follow-up')
+        mode_call = force_vote is not None and force_vote > 0
+        if mode_call != (vote_result is not None):
+            raise ValueError('unexpected vote result')
+        return dict(row, attempted=camera_vote > 0, mode_zero_call=mode_call,
+                    worker_matches=worker == present['owner'], hardware_verified=False)
+
+    @staticmethod
+    def replay_mode_loop(*, count, output, status, vote, cancel, enqueue):
+        """77584 branch after engineering checks. Output starts at zero.
+        Model the code's use of the output even when method 112 fails.
+        """
+        if (type(count) is not int or not 0 <= count < 2**32
+                or type(status) is not int or not -2**31 <= status < 2**31
+                or (output is not None and (type(output) is not int or not 0 <= output < 2**32))):
+            raise ValueError('invalid RX sample')
+        query = count >= 30 and output in (2, 3, 4)
+        valid_vote = type(vote) is int and -2**31 <= vote < 2**31
+        if (query and not valid_vote) or (not query and vote is not None):
+            raise ValueError('unexpected mode vote')
+        requeue = query and vote > 0
+        if any((type(x) is not bool if requeue else x is not None) for x in (cancel, enqueue)):
+            raise ValueError('unexpected mode cancellation')
+        return dict(vote_checked=query, retry_attempted=requeue, retry_queued=enqueue is True,
+                    read_succeeded=status == 0 and output is not None, drained=False, hardware_verified=False)
+
+    @staticmethod
+    def replay_context_switch(*, ssr, selector, probe, restored_ssr, helper_returned):
+        """b4+5ce8 compares a seven-bit selector. A non-returning helper
+        cannot establish restoration, even when the saved value is known.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (ssr, probe))
+                or type(selector) is not int or not 0 <= selector <= 255
+                or type(helper_returned) is not bool
+                or (restored_ssr is not None and (type(restored_ssr) is not int
+                    or not 0 <= restored_ssr < 2**32 or not helper_returned))):
+            raise ValueError('invalid context switch')
+        original, selected = (ssr >> 8) & 127, selector & 127
+        return dict(switched=original != selected, selected=selected, slot=probe if probe <= 255 else None,
+                    restored=restored_ssr is not None and (restored_ssr >> 8) & 127 == original,
+                    restore_reached=original != selected and helper_returned,
+                    probe_error=12 if probe > 255 else None,
+                    mapping_verified=False)
+
+    @classmethod
+    def replay_context_probe(cls, *, probe, decode_result, **context):
+        """Follow b4+5b94 miss and +5bbc decode failure separately."""
+        if type(probe) is not int or not 0 <= probe < 2**32:
+            raise ValueError('invalid probe')
+        miss = probe > 255
+        if (miss and decode_result is not None) or (not miss and
+                (type(decode_result) is not int or not -2**31 <= decode_result < 2**31)):
+            raise ValueError('unexpected TLB decode')
+        stalled = not miss and decode_result != 0
+        row = cls.replay_context_switch(probe=probe, helper_returned=not stalled, **context)
+        return dict(row, fatal_path=stalled, restore_unconfirmed=row['switched'] and not row['restored'])
+
+    @staticmethod
+    def replay_firmware_wait(*, wait, state, locked_state=None, needs_buffer=False, buffer=False,
+                             teardown=()):
+        """Kernel fallback at 8d4c44. Keep the later buffer assignment separate.
+        Model one request with no additional state change after the locked check.
+        """
+        if (type(wait) is not int or not -2**31 <= wait < 2**63
+                or type(state) is not int or not 0 <= state <= 3
+                or any(type(x) is not bool for x in (needs_buffer, buffer))
+                or type(teardown) is not tuple or teardown not in ((), ('del',), ('del', 'put'))):
+            raise ValueError('invalid firmware wait')
+        status = -110 if wait == 0 else (-2 if state == 3 else min(0, wait))
+        cleanup = status < 0 and status != -2
+        if cleanup:
+            if type(locked_state) is not int or not 0 <= locked_state <= 3:
+                raise ValueError('missing locked state')
+        elif locked_state is not None:
+            raise ValueError('unexpected cleanup')
+        abort = cleanup and locked_state < 2
+        final = 3 if abort else (locked_state if cleanup else state)
+        if final == 3 and status == -512:
+            status = -4
+        elif final != 3 and needs_buffer and not buffer:
+            status = -12
+        return dict(status=status, state=final, cleanup=cleanup, complete_all=abort,
+                    teardown_matches=len(teardown) == 2, assign_candidate=status == 0 and len(teardown) == 2,
+                    waiter_exit_verified=False)
+
+    @classmethod
+    def replay_firmware_assignment(cls, *, request, private, length, data, state_at_lock, **wait):
+        """8d3ab4 checks +80 and +64 under the lock, then copies +72.
+        A zero return alone does not establish ownership or usable data.
+        """
+        row = cls.replay_firmware_wait(**wait)
+        if (not row['assign_candidate'] or not cls._object_identity(request)
+                or not cls._object_identity(private) or type(length) is not int or not 0 <= length < 2**64
+                or type(data) is not bool or type(state_at_lock) is not int or not 0 <= state_at_lock <= 3):
+            raise ValueError('invalid firmware assignment')
+        assigned = length != 0 and state_at_lock != 3
+        return dict(row, assignment_status=0 if assigned else -2,
+                    buffer_matches=assigned and data and private == request and state_at_lock == 2,
+                    consumer_verified=False)
+
     @staticmethod
     def replay_error36(*, topic, subscriber, read_status=None, payload=None, allocated=False,
                        copied=False, wait=None, pending=False):

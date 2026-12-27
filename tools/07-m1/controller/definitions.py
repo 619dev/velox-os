@@ -10,7 +10,7 @@ else:
     from modules import command, require
 
 
-def enums(blob, members=None, structures=None):
+def enums(blob, members=None, structures=None, named=None):
     require(len(blob) >= 24, 'short BTF')
     magic, version, flags, header, start, size, offset, length = struct.unpack_from('<HBB5I', blob)
     require((magic, version, flags, header, start) == (0xeb9f, 1, 0, 24, 0)
@@ -26,6 +26,8 @@ def enums(blob, members=None, structures=None):
         stride = {1: 4, 3: 12, 4: n*12, 5: n*12, 6: n*8, 13: n*8,
                   14: 4, 15: n*12, 17: 4, 19: n*12}.get(kind, 0)
         require(pos + stride <= end, 'BTF bounds')
+        if kind == 4 and named is not None:
+            named.append((name, list(struct.iter_unpack('<III', blob[pos:pos+stride]))))
         if kind == 4 and structures is not None:
             structures.append(list(struct.iter_unpack('<III', blob[pos:pos+stride])))
         if kind == 4 and members is not None:
@@ -95,8 +97,31 @@ def wired_vote_layout(blob, base):
     return expected
 
 
+def check_ufcs_ratio(blob, base):
+    """Distinguish UFCS control fields from input shunt calibration."""
+    records = []
+    _, strings = enums(blob, named=records)
+
+    def label(index):
+        if index < base:
+            return None
+        pos = index-base
+        require(pos < len(strings) and strings.find(b'\0', pos) >= 0, 'UFCS BTF string')
+        return strings[pos:strings.index(b'\0', pos)]
+
+    for owner, expected in ((b'oplus_ufcs', {b'pr_data': 3768}),
+                            (b'ufcs_pr_data', {b'adapter_ibus_ma': 96, b'ibat_ma': 100,
+                                               b'ibus_to_ibat_ratio': 156})):
+        matches = [fields for name, fields in records if label(name) == owner]
+        require(len(matches) == 1, 'ambiguous UFCS ratio owner')
+        for field, offset in expected.items():
+            require([bits for name, _, bits in matches[0] if label(name) == field] == [offset*8],
+                    'review UFCS current ratio field')
+
+
 def audit(folder):
     base, charger, fields = read_module(folder / 'oplus_chg_v2.ko', ('wired_ibus_ma', 0xb54), ('current_ratio', 12))
+    check_ufcs_ratio(btf_blob(folder / 'oplus_chg_v2.ko'), base)
     # Use the shared kernel string origin and verify ordered labels in the ADC module.
     records, strings = enums(btf_blob(folder / 'adc/qcom_spmi_adc5_gen3.ko'))
     def enum_values(prefix):

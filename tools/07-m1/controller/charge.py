@@ -683,6 +683,68 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_mms_publish_msg_sync'),
                    '147288:', '<__oplus_mms_publish_msg>', 'cbz w0, 1472dc ',
                    '147294:', 'CALL26 kfree', 'mov w0, wzr', '1472d8:', 'mov w0, #0xffffffea ')
+    # String data is borrowed from the allocated message, not an inline cache copy.
+    check_sequence(function_body(code, 'oplus_mms_alloc_str_msg'),
+                   '146fd4:', 'mov w8, #0x2 ', 'str w8, [x0, #32]',
+                   '147000:', 'add x0, x0, #0x25 ', 'mov w1, #0x400 ', 'CALL26 vsnprintf')
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148dac:', 'ldr w8, [x19, #32]', 'cmp w8, #0x1 ',
+                   'add x8, x19, #0x25 ', 'b.ne 148df8 ', '148df8:', 'str x8, [x22, #96]')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '198984:', '.text+0x199188', '19898c:', 'str x8, [x19, #2152]')
+    check_sequence(function_body(code, 'oplus_chg_track_thread'),
+                   '1a23f8:', 'mov w8, #0x3 ', 'add x2, x19, #0x850 ',
+                   'str w8, [x19, #2312]', 'CALL26 queue_delayed_work_on',
+                   '1a24bc:', 'strb wzr, [x19, #40]')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_info_dwork'),
+                   '1991b0:', 'CALL26 fb_kevent_send_to_user', 'mov w20, w0',
+                   'cbz w20, 1991e8 ', 'ldr w8, [x19, #184]', 'cmp w8, #0x1 ',
+                   'b.lt 1991f0 ', 'mov w3, #0x7d ', 'CALL26 queue_delayed_work_on',
+                   'b 1991f0 ', '1991e8:', 'sub x0, x19, #0x48 ', 'CALL26 complete',
+                   '199208:', 'ldr w8, [x19, #184]', 'sub w8, w8, #0x1 ', 'str w8, [x19, #184]')
+    # A matching live list can transfer work beyond the sysfs callback.
+    check_sequence(function_body(code, 'virq_store'),
+                   'e3dbc:', 'CALL26 kstrtoint', 'e3dfc:', 'b.eq e3e24 ', 'add x21, x21, #0x50 ',
+                   'CALL26 __rcu_read_lock', 'ldr x8, [x22, #24]', 'ldr x1, [x22, #16]',
+                   'e3e64:', 'blr x8', 'CALL26 __rcu_read_unlock')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   '86a80:', '.text+0x90c18', 'mov w1, #0x13 ', 'CALL26 oplus_chg_ic_virq_register')
+    check_sequence(function_body(code, 'oplus_chg_wls_present_handler'),
+                   '90c24:', 'system_wq', 'mov w9, #0x1560 ', 'add x2, x1, x9', 'CALL26 queue_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '7b0c0:', 'str x21, [x19, #5472]', '.text+0x877c8', 'str x8, [x19, #5496]')
+    check_sequence(function_body(code, 'oplus_chg_wls_present_handler_work'),
+                   '87808:', 'mov x19, x0', '878b8:', '.rodata.str1.1+0x326a4',
+                   '<get_client_vote>', 'b.le 87a98 ', 'sub x20, x19, #0x250 ',
+                   'CALL26 cancel_delayed_work', 'system_wq', 'mov x2, x20',
+                   'mov x3, xzr', '878ec:', 'CALL26 queue_delayed_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_epp_force_to_bpp_flag_clear_work'),
+                   '872d4:', '.rodata.str1.1+0xe5fef', '<get_client_vote>', 'b.lt 87314 ',
+                   'mov w2, wzr', '87300:', '<vote>', 'mov w1, wzr',
+                   '87310:', '<oplus_chg_wls_rx_set_rx_mode>')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
+                   '19f2bc:', 'cbz w0, 19f2e0 ', '19f2e0:', 'ldr x8, [x21, #2128]',
+                   'tbz w8, #0, 19f2f0 ', 'CALL26 cancel_delayed_work_sync', '19f2f0:', 'ldr w8, [x20]')
+    check_sequence(function_body(code, 'oplus_chg_wls_epp_force_to_bpp_loop_check'),
+                   '77524:', 'str wzr, [sp, #4]', '77584:', '<oplus_chg_wls_rx_get_rx_mode>',
+                   'cmp w8, #0x1e ', 'b.cc 77550 ', 'ldr w8, [sp, #4]', 'sub w8, w8, #0x5 ',
+                   'cmn w8, #0x3 ', 'b.cc 77550 ', '<get_client_vote>', 'b.lt 77604 ',
+                   'mov w20, #0x1310 ', 'CALL26 cancel_delayed_work', 'mov x3, xzr',
+                   '775e0:', 'CALL26 queue_delayed_work_on')
+    for action, number in [('get', 112), ('set', 113)]:
+        check_sequence(function_body(code, f'oplus_chg_wls_rx_{action}_rx_mode'),
+                       f'mov w1, #{number:#x} ', '<oplus_chg_ic_debug_get_func>', 'blr x8')
+    check_sequence(function_body(code, 'oplus_normal_reverse_set_hw_ocp_work'),
+                   'af0fc:', 'ldr w19, [x8, #1308]', 'cbz w19, af278 ', 'mov w1, #0x583 ',
+                   '<oplus_chg_ic_debug_get_func>', 'mov w1, w19', 'af140:', 'blr x8')
+    check_sequence(function_body(code, 'resistance_show'),
+                   '1c9b44:', 'mov x9, #0x1500000000 ', 'mov w2, #0x18 ', 'stur x9, [sp, #12]',
+                   '<battery_chg_write>', 'tbnz w0, #31, 1c9ba4 ', 'ldr x8, [x20, #328]',
+                   'ldr w3, [x8, #84]', 'CALL26 scnprintf')
+    check_sequence(function_body(code, 'ufcs_pr_handle_cv'),
+                   '57b28:', 'ldr w3, [x0, #3864]', '57d7c:', 'ldr w8, [x0, #3924]',
+                   'ldr w9, [x0, #3868]', 'neg w9, w9', 'madd w8, w8, w3, w9',
+                   'cmp w8, #0x3e7 ', 'b.gt 57c90 ')
     # On duplicate-name rejection the list lock is dropped before file removal.
     register = function_body(code, '__oplus_chg_ic_register')
     check_sequence(register, 'e2c00:', 'CALL26 device_create', 'e2c78:', 'CALL26 device_create_file',
@@ -790,7 +852,8 @@ def check_gauge_dispatch(driver, code):
                    '146c34:', 'str xzr, [sp]', '146cf4:', 'blr x8',
                    '146cfc:', 'CALL26 mutex_unlock', '146d04:', 'CALL26 _raw_write_lock',
                    'ldr x8, [sp]', 'str x8, [x20, #96]', 'tbz w23, #0, 146e34 ',
-                   '146e34:', 'mov w8, wzr', '146e4c:', 'strb w8, [x20, #32]',
+                   '146d1c:', 'ldrb w10, [x9, #4]', 'cmp w10, #0x1 ', 'b.ne 146d98 ',
+                   '146d2c:', 'str x8, [x9, #104]', '146e34:', 'mov w8, wzr', '146e4c:', 'strb w8, [x20, #32]',
                    '146e58:', 'CALL26 _raw_write_unlock')
     check_sequence(function_body(code, 'oplus_mms_get_item_data'),
                    '146b78:', 'CALL26 oplus_mms_item_update', '146b84:', 'CALL26 _raw_read_lock',
