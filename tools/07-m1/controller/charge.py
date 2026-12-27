@@ -628,7 +628,56 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 __list_del_entry_valid', '147b88:', 'b 147b2c ')
     require(not any(sym == 'oplus_mms_put' or (sym == '.text' and off == 0x1483f8)
                     for sym, off in callbacks.values()), 'review MMS put function pointers')
-    check_sequence(function_body(code, 'oplus_chg_vr_register_msg_callback'),
+    # Update and publication use different locks. The caller subsequently
+    # copies +96 under the read lock without testing the update result.
+    check_sequence(function_body(code, 'oplus_mms_item_update'),
+                   '146c34:', 'str xzr, [sp]', '146cf4:', 'blr x8',
+                   '146cfc:', 'CALL26 mutex_unlock', '146d04:', 'CALL26 _raw_write_lock',
+                   'ldr x8, [sp]', 'str x8, [x20, #96]', 'tbz w23, #0, 146e34 ',
+                   '146e34:', 'mov w8, wzr', '146e4c:', 'strb w8, [x20, #32]',
+                   '146e58:', 'CALL26 _raw_write_unlock')
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   '146b78:', 'CALL26 oplus_mms_item_update', '146b84:', 'CALL26 _raw_read_lock',
+                   'ldr x8, [x19, #96]', 'str x8, [x21]', 'CALL26 _raw_read_unlock', 'mov w0, wzr')
+    check_sequence(function_body(code, 'oplus_chg_vr_init'),
+                   '12e798:', 'cbz x8, 12e93c ', '12e95c:', 'mov w20, #0xfffffff5 ',
+                   '12e960:', 'tbz w21, #31, 12eb98 ', '12eba4:', 'str xzr, [x9, x8]',
+                   'sub x8, x8, #0x30 ', 'b.ne 12eba0 ', 'CALL26 devm_kfree',
+                   '12ebc8:', 'b.eq 12ef40 ', '12eeb4:', 'strb w8, [x20, #224]')
+    check_sequence(function_body(code, 'oplus_chg_vr_get_func'),
+                   '12e418:', 'cmp w1, #0x2 ', 'ldrb w8, [x0, #224]', 'tbnz w8, #0, 12e448 ')
+    check_sequence(function_body(code, 'oplus_chg_vr_exit'),
+                   '12f17c:', 'strb wzr, [x0, #224]', '12f360:', 'CALL26 devm_kfree')
+    # The private topic cache can reach another callback via item +24.
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   '146b54:', 'ldr x8, [x8, #120]', '146b64:', 'tbnz w3, #0, 146b74 ',
+                   'ldrb w8, [x0, #1412]', 'b.ne 146b7c ', 'CALL26 oplus_mms_item_update')
+    check_sequence(function_body(code, 'oplus_mms_item_update'),
+                   '146cb8:', 'ldr x8, [x20, #24]', 'CALL26 mutex_lock',
+                   '146cd0:', 'ldr x8, [x20, #24]', 'mov x0, x19', '146cf4:', 'blr x8')
+    for slot, target, function, field in (
+            (0xf78, 0x1e934, 'oplus_comm_update_led_on', 'mov w9, #0x1173 '),
+            (0x1f90, 0x38628, 'oplus_vooc_update_vooc_started', 'ldrb w8, [x0, #2719]'),
+            (0x2110, 0x38820, 'oplus_vooc_update_sid', 'ldr w8, [x0, #2676]')):
+        require(callbacks.get(('.data', slot)) == ('.text', target), 'review MMS item binding')
+        body = function_body(code, function)
+        check_sequence(body, 'CALL26 oplus_mms_get_drvdata', field, 'str w8, [x19]')
+        require('CALL26 oplus_mms_put' not in body, 'review MMS provider put')
+    for name, offset in (('common', 8), ('vooc', 40)):
+        reader = function_body(code, f'oplus_dual_chan_{name}_subs_callback')
+        check_sequence(reader, 'ldr x19, [x0, #136]', f'ldr x0, [x19, #{offset}]',
+                       'CALL26 oplus_mms_get_item_data')
+        require('CALL26 oplus_mms_put' not in reader, 'review MMS callback ownership')
+    check_sequence(function_body(code, 'oplus_chg_vr_init'),
+                   '12e750:', 'CALL26 devm_kmalloc', 'str x0, [x19, #24]',
+                   '12e784:', 'CALL26 of_get_oplus_chg_ic', 'str x0, [x8, x24]',
+                   '12eb98:', 'mov w8, #0x30 ', 'str xzr, [x9, x8]',
+                   '12ebb8:', 'ldr x1, [x19, #24]', 'CALL26 devm_kfree')
+    dispatch = function_body(code, 'oplus_chg_vr_register_msg_callback')
+    check_sequence(dispatch, '131af0:', 'ldr x8, [x23, #24]', '131b08:', 'ldr x9, [x23, #24]')
+    require(not re.search(r'CALL26 (?:mutex_|_raw_spin_|synchronize_rcu)|\b(?:ldar|dmb) ', dispatch),
+            'review virtual RX serialization')
+    check_sequence(dispatch,
                    '131a70:', 'mov x21, x2', 'mov x22, x1', 'add x24, x24, #0x30 ',
                    '131abc:', 'mov w2, #0x7c ', 'CALL26 oplus_chg_ic_func_check_support_by_table',
                    '131af4:', 'ldr x0, [x8, x24]', 'mov w1, #0x7c ',
@@ -990,6 +1039,9 @@ def alternate_trace(driver, code):
     require(data and int(data[2], 16) >= 0x4904 and
             struct.unpack_from('<I', driver.read_bytes(), int(data[1], 16) + 0x4900)[0] == 3000,
             'wireless initial retry budget')
+    image = driver.read_bytes()
+    require([struct.unpack_from('<I', image, int(data[1], 16) + slot - 24)[0]
+             for slot in (0xf78, 0x1f90, 0x2110)] == [16, 1, 3], 'dual channel MMS items')
     # Connect DT presence, the per-device flag and the alternate cache in this build.
     strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
     require(re.search(r'\[\s*eabb3\]\s+oplus,soccp_support\s*$', strings, re.M), 'selector property')

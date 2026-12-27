@@ -2840,6 +2840,340 @@ class WaffleHal:
                     candidate_elr=expected if matches else None)
 
     @classmethod
+    def replay_item_publication(cls, topic, item, events):
+        """One refresh per generation. Publish/read are atomic under the item rwlock.
+        The callback mutex ends before publication, so writers may finish out of order.
+        """
+        if type(events) is not tuple or len(events) > 256:
+            raise ValueError('invalid MMS publication trace')
+        pending, seen, reads = {}, set(), []
+        published = active = None
+        highest = 0
+        for e in events:
+            if (type(e) is not tuple or len(e) not in (2, 6)
+                    or type(e[1]) is not int or e[1] <= 0):
+                raise ValueError('invalid MMS refresh')
+            action, generation = e[:2]
+            if action == 'begin' and len(e) == 2 and active is None and generation > highest:
+                active = highest = generation
+            elif action == 'finish' and len(e) == 6 and generation == active:
+                slots, status, written, value = e[2:]
+                if type(value) is not int or not 0 <= value < 2**64:
+                    raise ValueError('invalid item output')
+                result = cls.replay_dual_item(topic, item, initial=False, mode=1,
+                    override=False, slots=slots, status=status, written=written)
+                pending[generation] = (value if written else 0, result['usable_sample'])
+                active = None
+            elif action == 'publish' and len(e) == 2 and generation in pending:
+                published = (generation, *pending.pop(generation))
+                seen.add(generation)
+            elif action == 'read' and len(e) == 2 and generation in seen:
+                current, value, ok = published
+                reads.append((generation, current, value, ok and current == generation == highest))
+            else:
+                raise ValueError('invalid MMS lock order')
+        return dict(reads=tuple(reads), writers_idle=active is None and not pending,
+                    independent_feedback=False)
+
+    @classmethod
+    def replay_registered_file(cls, path, *, registrations, prefix=b''):
+        """Replay linked method 150 nodes in successful publication order.
+        Each record holds prefix, load epoch, registration status and injected open result.
+        """
+        handlers = {b'/sim/': 0x8167c, b'/ramfs/': 0x8198c}
+        if type(registrations) is not tuple or len(registrations) > 256:
+            raise ValueError('invalid provider history')
+        nodes = []
+        for record in registrations:
+            if (type(record) is not tuple or len(record) != 4 or type(record[0]) is not bytes
+                    or record[0] not in handlers or type(record[1]) is not int
+                    or not 0 < record[1] < 2**32 or type(record[2]) is not int
+                    or record[2] not in (-1, 0)):
+                raise ValueError('invalid method 150 node')
+            name, epoch, status, opened = record
+            if status == 0:
+                nodes.append((name, handlers[name], epoch, opened))
+            elif opened is not None:
+                raise ValueError('open on failed registration')
+        return cls.replay_file_provider(path, prefix, tuple(reversed(nodes)))
+
+    @classmethod
+    def replay_wrapper_close(cls, provider, handle, *, wrapper, slots, release):
+        """Only a traced method 3 -> 81 path. Release is (address, epoch, callback,
+        backing descriptor, backing status, wrapper freed), independent of method 3 status.
+        """
+        destructors = {b'/sim/': 0x81618, b'/ramfs/': 0x81930}
+        if (type(provider) is not bytes or provider not in destructors
+                or type(wrapper) is not tuple or len(wrapper) != 3
+                or any(type(v) is not int or not 0 < v < 2**32 for v in wrapper)
+                or (provider == b'/sim/' and wrapper[2] <= 2)):
+            raise ValueError('invalid provider wrapper')
+        row = cls.replay_object_close81(handle, slots=slots)
+        last = (row['removed'] == wrapper[0] and not row['identity_changed']
+                and row['put']['release_slot'] == 8)
+        confirmed = False
+        if release is not None:
+            if (type(release) is not tuple or len(release) != 6
+                    or any(type(v) is not int for v in release[:5]) or type(release[5]) is not bool):
+                raise ValueError('invalid destructor record')
+            expected = (*wrapper[:2], destructors[provider], wrapper[2])
+            confirmed = last and release[:4] == expected and release[4] == 0 and release[5]
+        return dict(row, last_put=last, release_matched=confirmed)
+
+    @classmethod
+    def replay_attach_window(cls, *, caller_profiles, caller_flags, pins, **attachment):
+        """Operation 27 compares +60 with 4, 1 and 0 on separate profile loads.
+        Host pins cover lookup, the first +96 read and publication through +64.
+        """
+        if (type(caller_profiles) is not tuple or len(caller_profiles) != 3
+                or any(type(x) is not int or not 0 <= x < 7 for x in caller_profiles)
+                or type(caller_flags) is not int or not 0 <= caller_flags < 256
+                or type(pins) is not tuple or len(pins) != 3 or any(type(p) is not bool for p in pins)):
+            raise ValueError('invalid attach observations')
+        row = cls.replay_thread_attach(**attachment)
+        admitted = any(v == test for v, test in zip(caller_profiles, (4, 1, 0))) and bool(caller_flags & 4)
+        ready = admitted and len(set(caller_profiles)) == 1 and all(pins) and row['attached']
+        return dict(row, admitted=admitted, attached=ready,
+                    inherited=row['inherited'] if ready else attachment['previous_byte'])
+
+    @staticmethod
+    def replay_rx_rollback(failed, events):
+        """The failed child and all earlier slots are zeroed backwards.
+        An online flag blocks new resolution but cannot recall a borrowed child.
+        """
+        if type(failed) is not int or not 0 <= failed < 256 or type(events) is not tuple or len(events) > 512:
+            raise ValueError('invalid RX rollback')
+        readers = set()
+        next_slot = failed
+        freed = unsafe = False
+        for event in events:
+            if event == 'free' and not freed and next_slot == -1:
+                unsafe |= bool(readers)
+                freed = True
+            elif (type(event) is tuple and len(event) == 2
+                  and type(event[1]) is int and event[1] >= 0):
+                action, index = event
+                if action == 'borrow' and not freed and index < failed and index <= next_slot and index not in readers:
+                    readers.add(index)
+                elif action == 'return' and index in readers:
+                    readers.remove(index)
+                elif action == 'zero' and index == next_slot:
+                    unsafe |= index in readers
+                    next_slot -= 1
+                else:
+                    raise ValueError('invalid RX slot order')
+            else:
+                raise ValueError('invalid RX rollback event')
+        return dict(freed=freed, overlap=unsafe, drained=freed and not unsafe,
+                    parent_pointer_cleared=False, retry_safe=False)
+
+    @classmethod
+    def replay_translation_restore(cls, events, *, saved, restored, last, **restart):
+        """Compare raw entries, without attributing an undecoded write to live hardware.
+        Each observation contains (snapshot base, epoch, bytes).
+        """
+        for record, size in ((saved, 2048), (restored, 2040), (last, 8)):
+            if (type(record) is not tuple or len(record) != 3
+                    or any(type(v) is not int or not 0 <= v < 2**32 for v in record[:2])
+                    or type(record[2]) is not bytes or len(record[2]) != size):
+                raise ValueError('invalid TLB observation')
+        row = cls.replay_root_pages(events, **restart)
+        match = (saved[:2] == restored[:2] == (0xfe1251a0, restart['epoch'])
+                 and last[:2] == (saved[0]+2040, saved[1]) and any(saved[2])
+                 and saved[2] == restored[2]+last[2])
+        return dict(row, snapshot_matches=match, restart_ready=match and row['restart_ready'],
+                    candidate_spans=row['candidate_spans'] if match else ())
+
+    @staticmethod
+    def replay_create_failure(site, status, allocations, releases):
+        """Track the two pre-thread allocations and optional replacement vector.
+        No worker owns a failed create. Reclamation needs explicit caller evidence.
+        """
+        kinds = ('tls', 'capture') if site == 0x1352c0 else ('vector', 'tls', 'capture')
+        if (type(site) is not int or site not in (0x1352c0, 0x135370)
+                or type(status) is not int or not 0 < status < 2**31
+                or type(allocations) is not tuple or len(allocations) != len(kinds)
+                or type(releases) is not tuple):
+            raise ValueError('invalid worker creation failure')
+        held = {}
+        for kind, record in zip(kinds, allocations):
+            if (type(record) is not tuple or len(record) != 3
+                    or any(type(v) is not int or not 0 < v < 2**64 for v in record)):
+                raise ValueError('invalid caller allocation')
+            address, epoch, size = record
+            if (address+size > 2**64 or size % 8 or (kind == 'tls' and size != 8)
+                    or (kind == 'capture' and size != 24)
+                    or any(a < address+size and address < a+n for a, _, n in held.values())):
+                raise ValueError('invalid allocation extent')
+            held[kind] = record
+        for event in releases:
+            if (type(event) is not tuple or len(event) != 4 or type(event[0]) is not str
+                    or any(type(v) is not int for v in event[1:]) or held.get(event[0]) != event[1:]):
+                raise ValueError('unexpected caller release')
+            del held[event[0]]
+        return dict(outstanding=tuple(held), worker_started=False, tls_installed=False,
+                    caller_reclaimed=not held, handoff_ready=False)
+
+    @staticmethod
+    def replay_dual_item(topic, item, *, initial, mode, override, slots, status, written):
+        """Track item +24 before and under the mutex. A cache copy alone has no epoch."""
+        bindings = {('common', 16): 0x1e934, ('vooc', 1): 0x38628, ('vooc', 3): 0x38820}
+        if (type(topic) is not str or type(item) is not int or (topic, item) not in bindings
+                or any(type(v) is not bool for v in (initial, override, written))
+                or type(mode) is not int or not 0 <= mode <= 255 or type(slots) is not tuple
+                or any(type(v) is not int or not 0 <= v < 2**64 for v in slots)):
+            raise ValueError('invalid dual channel item')
+        refresh = not override and (mode == 1 or (initial and topic == 'common'))
+        if refresh:
+            if len(slots) != 2 or type(status) is not int or not -2**31 <= status < 2**31:
+                raise ValueError('missing update observations')
+        elif slots or status is not None or written:
+            raise ValueError('unexpected callback on cache path')
+        match = refresh and slots == (bindings[topic, item],)*2
+        return dict(cache_offset=120 if override else 96, update_requested=refresh,
+                    callback_matches=match, usable_sample=match and status == 0 and written,
+                    private_release_verified=False, independent_feedback=False)
+
+    @staticmethod
+    def replay_file_provider(path, prefix, records, *, copied=True):
+        """Host records are (comparison bytes, provider address, epoch, return value).
+        Input strings exclude their terminators. No path is opened or normalized.
+        """
+        if (type(path) is not bytes or not path or b'\0' in path
+                or type(prefix) is not bytes or b'\0' in prefix or len(prefix) > 15
+                or type(copied) is not bool or type(records) is not tuple or len(records) > 256):
+            raise ValueError('invalid method 151 inputs')
+        direct, joined = [], []
+        for record in records:
+            if (type(record) is not tuple or len(record) != 4 or type(record[0]) is not bytes
+                    or not record[0] or b'\0' in record[0]
+                    or any(type(v) is not int or not 0 < v < 2**32 for v in record[1:3])
+                    or type(record[3]) is not int or not -2**31 <= record[3] < 2**31):
+                raise ValueError('invalid file provider')
+            if path.startswith(b'/') and path.startswith(record[0]):
+                direct.append(record)
+            if prefix.startswith(record[0]):
+                joined.append(record)
+        # The joined buffer uses both lengths including their NUL bytes.
+        fits = len(path)+1 <= 513 and (bool(direct) or len(prefix)+len(path)+2 <= 513)
+        hits = (direct or joined) if copied and fits else []
+        calls = hits[:1] if direct else hits
+        return dict(calls=tuple(r[1:3] for r in calls), result=calls[-1][3] if calls else -1,
+                    candidate_owner=hits[0][1:3] if len(hits) == 1 and hits[0][3] > 0 else None,
+                    provider_verified=False)
+
+    @classmethod
+    def replay_failed_maps(cls, primary, secondary, maps, closes):
+        """Method 3 results are injected observations, independent of r27."""
+        row = cls.replay_descriptor_route(primary, secondary, maps)
+        expected = (primary,) if secondary == -1 else (primary, secondary)
+        if (not row['map_failed'] or type(closes) is not tuple or len(closes) > len(expected)
+                or any(type(item) is not tuple or len(item) != 2 or type(item[0]) is not int
+                       or item[0] != expected[i] or type(item[1]) is not int
+                       or not -2**31 <= item[1] < 2**31 for i, item in enumerate(closes))):
+            raise ValueError('unexpected map cleanup')
+        pending = tuple(fd for i, fd in enumerate(expected) if i >= len(closes) or closes[i][1])
+        return dict(row, launch_status=-12, pending_closes=pending,
+                    cleanup_confirmed=not pending and len(set(expected)) == len(expected)
+                    and min(expected) >= 0, device_release_verified=False)
+
+    @classmethod
+    def replay_reader_profile(cls, handle, before, after, *, profiles, pin_window, same_object=False):
+        """Three (caller profile, target profile, revision) observations bracket lookup and use."""
+        masks = (0x7f, 0x7e, 0, 0, 0x68, 0, 0)
+        if (type(profiles) is not tuple or len(profiles) != 3
+                or any(type(p) is not tuple or len(p) != 3
+                       or any(type(x) is not int or not 0 <= x < 7 for x in p[:2])
+                       or type(p[2]) is not int or p[2] <= 0 for p in profiles)
+                or type(pin_window) is not tuple or len(pin_window) != 3
+                or any(type(flag) is not bool for flag in pin_window)):
+            raise ValueError('invalid profile history')
+        caller, target, _ = profiles[1]
+        stable = len(set(profiles)) == 1
+        row = cls.replay_handle_read(handle, before, after, same_object=same_object,
+                                     permitted=bool(masks[caller] & (1 << target)),
+                                     pinned=stable and all(pin_window))
+        return dict(row, profile_stable=stable, mask=masks[caller],
+                    attachment_ready=row['glink_link'] not in (None, 0) and pin_window[0])
+
+    @classmethod
+    def replay_root_pages(cls, events, *, pages, indirect_entry, **restart):
+        """Sorted b10 page runs (VA, PA, page count, epoch) covering the entire clear."""
+        if (type(pages) is not tuple or len(pages) > 4096
+                or type(indirect_entry) is not int or not 0 <= indirect_entry < 2**32):
+            raise ValueError('invalid root mapping')
+        cursor = 0xf040d000
+        matches = indirect_entry == restart['root_entry']
+        for run in pages:
+            if (type(run) is not tuple or len(run) != 4
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in run)
+                    or not run[2] or run[0] % 4096 or run[1] % 4096):
+                raise ValueError('invalid page run')
+            va, pa, count, epoch = run
+            end = va + count * 4096
+            matches &= (0xf03b3000 <= va <= cursor < end <= 0xf0e9e000
+                        and (va == cursor or cursor == 0xf040d000)
+                        and va - 0xf03b3000 == pa - 0x9e6b3000 and epoch == restart['epoch'])
+            cursor = end
+        row = cls.replay_root_restart(events, **restart)
+        matches &= cursor == 0xf0e9e000
+        return dict(row, pages_match=matches, restart_ready=matches and row['restart_ready'],
+                    candidate_spans=row['candidate_spans'] if matches else ())
+
+    @classmethod
+    def replay_usb_allocations(cls, events, *, allocations, **owner):
+        """Follow (worker, epoch, thread_struct, capture) through independent releases.
+        A failed setspecific needs explicit recovery after loop return. These
+        records model an adapter contract, not observed firmware cleanup.
+        """
+        if (type(events) is not tuple or len(events) > 256 or type(allocations) is not tuple
+                or len(allocations) != len(owner['workers'])):
+            raise ValueError('invalid allocation trace')
+        slots, ranges = {}, []
+        for item in allocations:
+            if (type(item) is not tuple or len(item) != 4
+                    or any(type(x) is not int or not 0 < x < 2**64 for x in item)
+                    or item[0] not in owner['workers'] or item[0] in slots):
+                raise ValueError('invalid allocation')
+            tid, epoch, tls, capture = item
+            for start, size in ((tls, 8), (capture, 24)):
+                if start + size > 2**64 or any(a < start+size and start < b for a, b in ranges):
+                    raise ValueError('overlapping worker storage')
+                ranges.append((start, start+size))
+            slots[tid] = dict(tls=(epoch, tls), capture=(epoch, capture))
+        trace, failed, exited, destroyed = [], set(), set(), set()
+        for event in events:
+            if type(event) is tuple and len(event) == 4:
+                action, tid, epoch, address = event
+                if (action not in ('tls_free', 'fallback_free', 'capture_free')
+                        or any(type(x) is not int for x in event[1:]) or tid not in exited):
+                    raise ValueError('invalid release')
+                field = 'capture' if action == 'capture_free' else 'tls'
+                if (slots[tid].get(field) != (epoch, address)
+                        or action == 'tls_free' and tid not in destroyed
+                        or field == 'tls' and (action == 'fallback_free') != (tid in failed)):
+                    raise ValueError('stale or mismatched release')
+                del slots[tid][field]
+                continue
+            if type(event) is tuple and len(event) == 2:
+                action, tid = event
+                if action in ('tls_fail', 'exit', 'tls_destroy') and (type(tid) is not int or tid not in slots):
+                    raise ValueError('unknown allocation owner')
+                if action == 'tls_destroy':
+                    destroyed.add(tid)
+                if action == 'tls_fail':
+                    failed.add(tid)
+                if action == 'exit':
+                    exited.add(tid)
+            trace.append(event)
+        row = cls.replay_usb_tls(tuple(trace), **owner)
+        outstanding = tuple((tid, kind) for tid, fields in slots.items() for kind in fields)
+        return dict(row, outstanding=outstanding, fallback_workers=tuple(sorted(failed)),
+                    storage_released=not outstanding, device_cleanup_verified=False,
+                    owner_retirable=row['owner_retirable'] and not outstanding,
+                    handoff_ready=row['handoff_ready'] and not outstanding)
+
+    @classmethod
     def replay_descriptor_route(cls, primary, secondary, maps, **launch):
         """Map attempts contain (fd, result address). Only the first open feeds ELF."""
         if (any(type(fd) is not int or not -2**31 <= fd < 2**31 for fd in (primary, secondary))
@@ -2882,7 +3216,8 @@ class WaffleHal:
                     glink_link=before[5] if stable else None, pin_verified=False)
 
     @classmethod
-    def replay_rx_withdrawal(cls, selected, invoked, *, online, override, pin, raw, **work):
+    def replay_rx_withdrawal(cls, selected, invoked, *, online, override, pin, raw,
+                             tables=None, **work):
         """Child identity includes the probe generation. GPIO fallback is not a sample."""
         for key in (selected, invoked):
             if (type(key) is not tuple or len(key) != 2
@@ -2895,8 +3230,17 @@ class WaffleHal:
         valid = pin is not None and 0 <= pin < 512
         level = raw if valid else 0
         row = cls.replay_connection_samples(samples=((0, level),), **work)
-        withdrawn = selected == invoked and online and not override and row['withdrawn']
-        return dict(row, withdrawn=withdrawn, sample_fault=not valid or row['sample_fault'],
+        # Require snapshots at support check, function selection and invocation.
+        if tables is not None and (type(tables) is not tuple or len(tables) != 3
+                or any(type(t) is not tuple or len(t) != 3
+                       or any(type(v) is not int or not 0 < v < 2**64 for v in t[:2])
+                       or type(t[2]) is not bool for t in tables)):
+            raise ValueError('invalid RX table observations')
+        protected = tables is not None and len(set(tables)) == 1 and tables[0][2]
+        withdrawn = (selected == invoked and online and not override and row['withdrawn']
+                     and protected)
+        return dict(row, withdrawn=withdrawn, table_protected=protected,
+                    sample_fault=not valid or row['sample_fault'],
                     drained=valid and withdrawn and row['drained'])
 
     @classmethod
@@ -2941,7 +3285,7 @@ class WaffleHal:
         """Separate inline return from the topic counter and embedded device puts."""
         if type(events) is not tuple:
             raise ValueError('invalid lookup history')
-        retained, subscriptions = {}, {}
+        retained, subscriptions, readers = {}, {}, {}
         forwarded = {}
         waits = []
         for event in events:
@@ -2961,8 +3305,16 @@ class WaffleHal:
                     retained[name] = (owner, 'running')
                     waits.append((action, name))
                 elif (action == 'subscribe' and retained.get(name) == (owner, 'running')
-                      and name not in subscriptions):
+                      and name not in subscriptions and name not in readers):
                     subscriptions[name] = owner
+                elif action in ('notify_up', 'notify_down') and subscriptions.get(name) == owner:
+                    if name in readers or retained.get(name, (None,))[0] != owner:
+                        raise ValueError('invalid private topic read')
+                    readers[name] = owner
+                elif action == 'notify_return' and readers.get(name) == owner:
+                    del readers[name]
+                elif action in ('indirect_put', 'drop_count', 'put_device') and name in readers:
+                    raise ValueError('topic still in use')
                 elif action == 'unsubscribe' and subscriptions.get(name) == owner:
                     del subscriptions[name]
                 elif action == 'forward' and retained.get(name) == (owner, 'returned'):
@@ -2991,7 +3343,8 @@ class WaffleHal:
         return dict(row, held_topics=tuple(sorted(retained)), device_put_verified=False,
                     forwarded_topics=tuple(sorted(forwarded)),
                     held_subscriptions=tuple(sorted(subscriptions)),
-                    unbind_ready=row['unbind_ready'] and not retained and not subscriptions)
+                    active_readers=tuple(sorted(readers)),
+                    unbind_ready=row['unbind_ready'] and not retained and not subscriptions and not readers)
 
     @classmethod
     def replay_launch_image(cls, image, *, config_objects, **context):

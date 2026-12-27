@@ -550,3 +550,39 @@ class RootStartupTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 root_clear_target(header, directory, packet)
             blob[index] ^= 4
+
+    def test_root_directory_follows_packed_offsets_and_count(self):
+        from ota_policy import root_directory_record
+        directory = bytearray(0x201cc)
+        for offset, value in ((0x1e638, 0xfe1261b8), (0x201c8, 0xfe106020), (0x24, 1),
+                              (0x68, 0x161156), (0x70, 0x2bc116f), (0x4600, 0xf0100008),
+                              (0x4614, 46)):
+            struct.pack_into('<I', directory, offset, value)
+        directory[0x45dc:0x45e9] = b'root_process\0'
+        self.assertEqual(root_directory_record(directory), (0x45dc, 0xf0100008, 46))
+        for pos in (0x1e638, 0x201c8, 0x24, 0x68, 0x6a, 0x70, 0x72, 0x45cc,
+                    0x45dc, 0x45fc, 0x4600, 0x4614, 0x1f99f):
+            directory[pos] ^= 1
+            with self.assertRaises(ValueError):
+                root_directory_record(directory)
+            directory[pos] ^= 1
+        with self.assertRaises(ValueError):
+            root_directory_record(directory[:-1])
+
+    def test_root_mapping_requires_one_relative_translation_per_page(self):
+        from ota_policy import check_root_mappings
+        header, directory = bytearray(1876), bytearray(60+46*16)
+        struct.pack_into('<I', header, 52+32+12, 0x9df00000)
+        for index, va, pa, size in ((7, 0xf0100000, 0x9e400000, 240),
+                                    (9, 0xf0104000, 0x9e404000, 4096),
+                                    (10, 0xf03b3000, 0x9e6b3000, 0xaeb000)):
+            struct.pack_into('<4I', header, 52+index*32+8, va, pa, 0, size)
+        struct.pack_into('<4I', directory, 60, 0xf0100, 0x500, 0x2b3, 0x70205)
+        struct.pack_into('<4I', directory, 76, 0xf03b3, 0x7b3, 0xaeb, 0x70203)
+        check_root_mappings(header, directory, 0, 46)
+        for pos, value in ((76, 0xf03b4), (80, 0x7b4), (84, 0xaea), (88, 0x70003),
+                           (68, 0x2b4)):
+            bad = bytearray(directory)
+            struct.pack_into('<I', bad, pos, value)
+            with self.assertRaises(ValueError):
+                check_root_mappings(header, bad, 0, 46)

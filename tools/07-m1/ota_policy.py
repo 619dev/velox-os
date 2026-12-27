@@ -397,6 +397,55 @@ def diagnostic_rings(directory):
     return tuple((base + sum(sizes[:i]), size) for i, size in enumerate(sizes))
 
 
+def check_root_mappings(header, directory, record, count):
+    """Compare the root region list to ELF physical addresses using b1 as a candidate base."""
+    require(len(header) == 1876 and 0 <= record and count == 46
+            and record+60+count*16 <= len(directory), 'invalid root map data')
+    base, = struct.unpack_from('<I', header, 52+32+12)
+    require(base == 0x9df00000, 'root relocation base')
+    regions = tuple(struct.iter_unpack('<4I', directory[record+60:record+60+count*16]))
+    # Check every page, including the b10 zero-fill tail. Reject an alias
+    # even if its physical destination happens to match.
+    for index in (7, 9, 10):
+        va, pa, _, size = struct.unpack_from('<4I', header, 52+index*32+8)
+        require(0 < size <= 0x1000000 and (va | pa) & 4095 == 0, 'invalid root segment')
+        for offset in range(0, size, 4096):
+            page = (va+offset) >> 12
+            matches = [(physical+page-start, flags) for start, physical, pages, flags in regions
+                       if start <= page < start+pages]
+            require(len(matches) == 1, 'ambiguous or missing root mapping')
+            relative, flags = matches[0]
+            require(flags & 0x200 and base + (relative << 12) == pa+offset,
+                    'inconsistent root relocation')
+
+
+def root_directory_record(data):
+    """Follow b1+4970's group 4 for keys 247, 264 and 266 in the pinned b2."""
+    require(len(data) >= 0x201cc, 'short root directory')
+    base = 0xfe106000
+    groups, = struct.unpack_from('<I', data, 0x1e638)
+    require(groups == base + 0x201b8, 'directory group pointer')
+    table, = struct.unpack_from('<I', data, groups-base+4*4)
+    require(table == base+0x20, 'root group base')
+    offset = table-base
+    count, = struct.unpack_from('<I', data, offset+4*(247-246))
+    def span(key):
+        index, words = struct.unpack_from('<HH', data, offset+4*(key-246))
+        start = offset+4*index
+        require(index and words and start+4*words <= len(data), 'directory span')
+        return start, start+4*words
+    mappings, limit = span(264)
+    record, end = span(266)
+    require((mappings, limit, record, end, count) == (0x4578, 0x45d0, 0x45dc, 0x50cc, 1)
+            and data[limit-8:limit] == bytes(8), 'root record layout')
+    kind, entry = struct.unpack_from('<II', data, record+32)
+    regions, = struct.unpack_from('<I', data, record+56)
+    require(data.startswith(b'root_process\0', record) and kind == 0 and entry == 0xf0100008
+            and regions == 46 and record+60+16*regions <= end, 'root launch record')
+    require(not any(data[0x1f1a0:0x1f9a0]), 'review static TLB snapshot')
+    return record, entry, regions
+
+
 def root_clear_target(header, directory, startup):
     """Decode only the pinned b7 extended relative call packet, without executing it."""
     require(len(header) == 1876 and len(startup) == 240 and len(directory) >= 0x4604,
@@ -461,6 +510,8 @@ def remote_current(image):
         cluster = {0: 3632, 17: 3989, 18: 4177}.get(index, word(entry+26))
         part = read_entry(entry, f'adsp.b{index:02d}', cluster, size)
         if index == 7:
+            record, _, count = root_directory_record(retained[2])
+            check_root_mappings(header, retained[2], record, count)
             root_clear_target(header, retained[2], part)
         digest.update(part)
         check_gauge_literals(part)
@@ -807,6 +858,37 @@ def remote_current(image):
             (3, 0x105c, 0x117c, '1bcdf9a0deed2fd108444f8527e2dde8291155edc172f4ec4118abba7ba8882a'),
             (3, 0x117c, 0x1218, '4ed615b34f571b146fa75da54fa54adb3337b100c7f326a53ac9e719292f32ba'),
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
+            # Root directory consumers, context publication and saved translations.
+            (3, 0x7274, 0x7380, 'ce46bb6c594d793f5497c68619dd3cbd6db80e47a18f59c54c6beaf28e06f491'),
+            (1, 0x700, 0x70c, 'a6ac22ccc094418e547428b14474d01895740ef5bc3634f7ea8d142ff07d0d36'),
+            (1, 0x48cc, 0x4a5c, '4f241bd7647cdc2e817b8d88f23612bec9749bbd73cd87c4e4d2966937060bac'),
+            (1, 0x640, 0x6f4, 'be309ccbfbcd567703157a9893d2e16887cf2c9299ef3dbaff7fc12c71ad28d0'),
+            (1, 0xa94, 0xb48, 'c97e29da5141f2f1f246b9f313b0e56fd3b04533812fed4033d8ec80a94d66a8'),
+            (1, 0xf74, 0xf98, '3d04d9ded1af8017088870abba48494952a1ef4cb5331cafc96940c9ecee4b32'),
+            (1, 0x1a48, 0x1a8c, 'b13c59d33b680ca7594ffc947364e2be8f23c6215bb33bc700a4dae1646ad42b'),
+            (1, 0x26d0, 0x270c, '9aff15c05f9221916bde85813a26a42a95f2c09d09d0ac3cdba4258fd2df779f'),
+            (3, 0x4ab4, 0x4ad8, '190404d8bed6cab2db08cdf3d06f5084b726d269dd23811d1fe74ffd03d0ab8d'),
+            (3, 0x7160, 0x7198, 'e8d72452bf6538337535ad31d4857d3b3b839988120998cf02c36a93aa118ba5'),
+            (3, 0x7380, 0x7394, '4a4823029fd5474fec51ff1e9a44ca4f5d8408abc0f7ea695041b730f82cdaa9'),
+            (3, 0x7410, 0x74a8, 'c1befe65b62749e1df5223f44f8cabea465d14251ddef946eab1c84e8d1e2044'),
+            (3, 0x74f0, 0x7544, 'c8fec5a35e33b46f2bdb6abebe7a90c02155eb0d1929cc1b7cf97095ef995e34'),
+            (4, 0x26f8, 0x2738, 'f599ed4e240b52a3aba3bc97ff9c7d56e12b328de484d1e037235e30b7c951d6'),
+            # Method 150 list publication, SIM and RAMFS wrappers, attach gate and TLB helpers.
+            (9, 0x7d2a0, 0x7d314, '0432103fe1e4af0963efc8aa009faf871a9dd829f7110c489287d049681fa8aa'),
+            (9, 0x7d460, 0x7d48c, 'b7bf039dc7730f2f09c860133f164dac9757180cff556cd7b8431e66d0f08875'),
+            (9, 0x7d654, 0x7d65c, '166f9226ada5d311840f231a3f8f0be4add70ffcdb9f75e4b236aef873e6da30'),
+            (9, 0x81608, 0x817c4, '602be97c33d5ff457f1050376ae418e98a4cf5d542ce58c8821b1d56c5cacee5'),
+            (9, 0x81930, 0x81b90, 'bb8d0dacb13722e6cccdd095354322f8d522a68960213c27234e1b9f807a1f8e'),
+            (3, 0x43fc, 0x4464, '23a562041558e354050015e7c509cdea5963e020f6752c6cc98601d2f8733328'),
+            (1, 0x2ec4, 0x2f3c, 'bbea00c7b238d81ad14f90635ac7e14bc00055eb3808eb9b47366fe8f1fb2ed0'),
+            # Early indirect target, method 151 provider dispatch and paired close.
+            (1, 0x68, 0xe0, 'ef09daceddb0087f9d9d41ba6ba4ed7bd2022b975b46974adb991b1ad5bd036c'),
+            (1, 0x558, 0x570, '7d244829d14a21a63c32bae154b41e6b6e40eba13ca28d87ec22e83284de66f3'),
+            (1, 0x1aa0, 0x1aa8, 'b99faf2388c01bdcd1e0bcb8edd3bfe802b84cd51aabf599d71f7a9cc9ace146'),
+            (9, 0x7d030, 0x7d264, '15e23078942bf36a20fd95af926c3e40e55720ef2feab23fdc7a012f9606f824'),
+            (9, 0x7d314, 0x7d320, '4e696771eaa5e7050d0a50013592278d7e3ebf060c35352155e229649c36cdd3'),
+            (9, 0x7d3fc, 0x7d420, '24edd1fc6c1756c9aafc2ac4a09d55111c599778bcfaa7c6f632884968e506c5'),
+            (9, 0x783cc, 0x783e0, '61313764c7aacfa894027fd0a3ec3b51b1b150f3ef7a5d50b0926cbf31f1faec'),
             # Trap 28 fast lookup, method 46 descriptor/error route and boot relocation.
             (4, 0x4544, 0x45cc, '2cb3719108dc6dab163de70450879c09d2747c4a5683d337c0a4130ec90a8a62'),
             (3, 0x3f60, 0x3fdc, 'ac120666b2b6b5eaeaa3cc62f1e85244568de6c3ba16f336101b6ad890781591'),
@@ -1355,6 +1437,16 @@ def remote_current(image):
     require(segment.startswith(b'PmSchgChgr_SetDigIterm\0', 0x28a5d9) and
             segment.startswith(b'PmSchgUsb_SetUsbinCurrentLimit\0', 0x289586),
             'charge termination and USB input limit labels')
+    require(retained[9].startswith(b'/sim/\0', 0x22dc34)
+            and retained[9].startswith(b'/ramfs/\0', 0x22dc90)
+            and struct.unpack_from('<II', retained[9], 0x22c348) == (150, 0xf0181270),
+            'method 150 file provider registration')
+    require(struct.unpack_from('<I', retained[1], 0x4d54 + 26*4)[0] == 0xfe527600,
+            'thread attach operation 27')
+    require(struct.unpack_from('<II', retained[9], 0x22c350) == (151, 0xf0181270),
+            'method 151 handler')
+    require([struct.unpack_from('<I', retained[5], p + 40)[0] for p in range(0x9f18, 0xa0d8, 64)]
+            == [0x7f, 0x7e, 0, 0, 0x68, 0, 0], 'trap 28 group permission masks')
     # Profile pointers can change independently of a thread's copied selector.
     require([struct.unpack_from('<I', retained[5], p + 28)[0] for p in range(0x9f18, 0xa0d8, 64)]
             == [0x7f, 0x7e, 0, 0, 0x60, 0, 0], 'thread profile masks')

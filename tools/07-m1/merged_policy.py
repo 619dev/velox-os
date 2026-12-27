@@ -748,7 +748,9 @@ def inline_tables(data):
     require(calls == {0x137c84: 0x2aad80, 0x137cf8: 0x2ab9d0, 0x1383c8: 0x2aad80},
             'review listener worker notification or termination')
     # Callback iteration, outer worker back-edge, and empty-queue wait loop.
-    for pc, word in ((0x135c90, 0x54ffff41),
+    for pc, word in ((0x135c28, 0xf9400261), (0x135c2c, 0xf900027f),
+                     (0x135c34, 0x9405d44b), (0x135c38, 0x6f00e400),
+                     (0x135c90, 0x54ffff41), (0x135db0, 0x9405d1ec),
                      (0x135db4, 0x17ffffa1),
                      (0x137cf8, 0x9405cf36),
                      (0x137d00, 0xb4ffff88)):
@@ -757,6 +759,10 @@ def inline_tables(data):
     require(struct.unpack_from('<I', data, 0x2f0e4)[0] == 0xffffffff, 'uevent group mask')
     for start, end, digest in (
         # Borrowed queue and handler addresses, TLS transfer and handler iteration.
+        # Second allocation path and shared pthread_create failure branch.
+        (0x135320, 0x135378, 'eefae750245cd33c7e5f7b042078537c3e2d62ac842ffa0f84a9f8836d6fdbaa'),
+        (0x135be8, 0x135bf4, '5a2a3325a92f8fd462ec7caf3dd394cdf0f842dc0bf1e194b6ba91c971fb3369'),
+        (0x143ea, 0x14404, '4352c22949b311590aa772b949e205c5d8cf6490f88c257f7abdcf668f34c191'),
         (0x135260, 0x1352c8, '4514479fdfb0d495ffd6cf6e3deabe3534a54ee36deeafbf6397e052da1a815d'),
         (0x135c0c, 0x135c94, 'c6f48e81ae6bbc9ebe6a21835b710eac41b9608cae3bda127f4aa29569a4efcf'),
         (0x136014, 0x136060, '696129525515d43e724454f2f750c839a3b31fe3cb8c89c7b3f2fbe4d0b48f10'),
