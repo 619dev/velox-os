@@ -1613,6 +1613,251 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run((-82,), 0, 11)
 
+    def test_directory_publication_is_separate_from_platform_payload(self):
+        def publish(table, skip=(False, False)):
+            return Hal.replay_dal_registration(skipped=skip, table=table, previous_payload=5, current_payload=5)
+        group = 0xf03d57e0
+        row = publish((group,)+(0,)*31)
+        self.assertEqual((row['publications'], row['inserted'], row['first_group']), (2, 1, 0))
+        self.assertTrue(row['duplicate'])
+        self.assertFalse(row['payload_changed'] or row['platform_writer_verified'])
+        self.assertIsNone(publish((1,)*32)['inserted'])
+        self.assertIsNone(publish((0,)*32, (True, True))['first_group'])
+
+    def test_spmi_alias_with_different_window_stride(self):
+        def window(owner, other, read):
+            return Hal.replay_spmi_alias(base=0, owner=owner, channel=128, other_owner=owner,
+                                         other_channel=other, other_read=read)
+        self.assertTrue(window(1, 128, True)['alias'])
+        self.assertFalse(window(1, 129, True)['alias'])
+        self.assertFalse(window(1, 1, False)['alias'])
+        # Arithmetic collision only. No evidence that device 7 uses owner 24.
+        self.assertTrue(window(24, 1, False)['alias'])
+        self.assertFalse(window(24, 1, False)['live_mapping_verified'])
+        with self.assertRaises(ValueError):
+            window(0, 1024, True)
+
+    def test_smb_release_and_reacquire_are_distinct(self):
+        def handoff(releasing, observed):
+            return Hal.replay_smb_transfer(owner=(7, 1), releasing=releasing, waiters=2,
+                                            contender=(8, 1), observed_owner=observed)
+        self.assertEqual(handoff((7, 2), None)['error_trap'], 39)
+        row = handoff((7, 1), (9, 1))
+        self.assertTrue(row['wake_one'])
+        self.assertFalse(row['contender_observed'] or row['drained_verified'])
+        self.assertTrue(handoff((7, 1), (8, 1))['contender_observed'])
+
+    def test_alternate_empty_slot_returns_zero_and_rescales_old_word(self):
+        for op, slot in ((2, 156), (3, 160)):
+            row = Hal.replay_smb_alternate(slot_present=False, operation=op, matched=True,
+                    in_flight=False, allocated=(1, 1), sent=(1, 1), dispatched=(1, 1),
+                    previous=19, written=None, status=0)
+            self.assertEqual((row['slot'], row['reply_word']), (slot, 19000))
+            self.assertFalse(row['candidate'] or row['input_current_verified'])
+
+    def test_glink_copy_length_and_locked_recheck(self):
+        tag = 0x6e496c47
+        def run(count=36, after=tag, remote=2, lower=0):
+            return Hal.replay_glink_submit(copied_bytes=count, magic=(tag, after), transport=2,
+                    local=3, remote=remote, lower=lower, copy_result=0, source=(1, 1),
+                    copied=(1, 1), allocation=(2, 1), callback=(2, (2, 1)))
+        self.assertTrue(run()['completion_candidate'])
+        self.assertFalse(run(count=35)['completion_candidate'])
+        for row in (run(after=0, lower=None), run(remote=0, lower=None)):
+            self.assertTrue(row['inline_free'] and row['unexpected_callback'])
+            self.assertFalse(row['reference_taken'])
+            self.assertEqual(row['tx_status'], -6)
+        with self.assertRaises(ValueError):
+            run(remote=1)
+
+    def test_tracker_field_lock_after_unpublication_does_not_drain_work(self):
+        for site in (0x1a0930, 0x1a161c, 0x1a1d9c, 0x1a2740):
+            row = Hal.replay_tracker_work(site=site, captured=(9, 1), current=None, completed=False,
+                    monitor_slot=None, owner=(9, 2), readers=0, joined=True, drained=True, monitor_detached=True)
+            self.assertTrue(row['pending_access'])
+            self.assertEqual(row['field_lock'], site == 0x1a1d9c)
+            self.assertFalse(row['retirement_candidate'])
+
+    def test_resolver_input_requires_matching_dispatch_layout(self):
+        for extended, scalar in ((False, 0x20200), (True, 0x2020200)):
+            def route(value):
+                return Hal.replay_resolver_route(extended=extended, scalar=value, sizes=bytes([2])+bytes(7),
+                                                 name=b'a\0', capacity=0)
+            self.assertTrue(route(scalar)['span_valid'])
+            self.assertEqual(route(scalar)['service'], 'remotectl1' if extended else 'remotectl')
+            for wrong in (scalar ^ 0x2000000, scalar | 1, scalar ^ 0x100):
+                with self.assertRaises(ValueError):
+                    route(wrong)
+
+    def test_irq_threshold_and_masked_second_timer_list(self):
+        def run(second, masked, tick=49):
+            return Hal.replay_timer_irq(tick=tick, secondary=second, masked=masked, first='timeout',
+                    deadline=50, current=(1, 1), timer=(1, 1), address=8, ssr=0, expected=1,
+                    loaded=1, arrivals=(((1, 1), 1), ((2, 1), 2)), wake=(2, 1))
+        self.assertEqual(run(False, True)['timeout_status'], 47)
+        self.assertEqual(run(True, False)['woken'], (2, 1))
+        self.assertIsNone(run(True, True)['timeout_status'])
+        self.assertEqual(run(False, False, 2**64-1)['limit'], 0)
+
+    def test_heap_first_aligns_to_16_then_l2_to_64(self):
+        def lock(length):
+            return Hal.replay_l2_heap(raw=0x100001, length=length, cached=0, end=0,
+                    size=64, release=64, lock_status=0, unlock_status=0)
+        row = lock(127)
+        self.assertEqual((row['heap_base'], row['initial_end']), (0x100010, 0x100040))
+        self.assertTrue(row['paired'])
+        self.assertFalse(lock(126)['paired'])
+
+    def test_firmware_links_preserve_high_address_bits(self):
+        base = 0xffffff8000001000
+        def check(addr):
+            return Hal.replay_fw_unlink(private=(addr, 2), cached=(addr, 2),
+                    following=base+32, previous=base+48, prev_next=base+8, next_prev=base+8)
+        self.assertTrue(check(base)['cache_removal_candidate'])
+        self.assertTrue(check(base & 0xffffffff)['validation_trap'])
+        with self.assertRaises(ValueError):
+            check(2**64-8)
+
+    def test_firmware_bad_links_stop_before_poison_or_unlock(self):
+        def unlink(*links):
+            return Hal.replay_fw_unlink(private=(16, 1), cached=(16, 1), following=links[0],
+                    previous=links[1], prev_next=links[2], next_prev=links[3])
+        self.assertTrue(unlink(32, 40, 24, 24)['cache_removal_candidate'])
+        for index, wrong, site in ((0, 0, 0x6db2f4), (1, 0, 0x6db304),
+                (0, 0xdead000000000100, 0x6db31c), (1, 0xdead000000000122, 0x6db32c),
+                (2, 16, 0x6db340), (3, 16, 0x6db350)):
+            links = [32, 40, 24, 24]
+            links[index] = wrong
+            row = unlink(*links)
+            self.assertEqual(row['trap_site'], site)
+            self.assertFalse(row['links_repaired'] or row['poisoned'] or row['cache_removal_candidate'])
+
+    def test_platform_handle_reuse_cannot_establish_method_137(self):
+        def query(gen=1, table=0xf036cbf8, maximum=14, device=0x2000139):
+            return Hal.replay_platform_proxy(published=(7, 1), invoked=(7, gen), device_id=device,
+                    table=table, maximum=maximum, records=(((1, 1), 64, b'DAL_PLATFORM', 31),),
+                    observed=(1, 1), attach=(-82, 0), cached=False, method=0, output=31, prior=None)
+        self.assertTrue(query()['platform_candidate'])
+        self.assertIsNone(query(maximum=8)['slot'])
+        for row in (query(gen=2), query(table=0x6025afd8), query(device=7), query(maximum=9)):
+            self.assertFalse(row['platform_candidate'] or row['service_verified'])
+
+    def test_delay_and_zero_do_not_identify_a_device7_completion(self):
+        def poll(samples, token):
+            return Hal.replay_device7_poll(command=(1, 2), completion=token, before=1, samples=samples)
+        self.assertTrue(poll((1,), (1, 1))['unchanged_done'])
+        row = poll((0, 1), (1, 1))
+        self.assertEqual(row['delay_calls'], 2)
+        self.assertFalse(row['tagged_copy'] or row['software_clear_seen'])
+        self.assertTrue(poll((1,), (1, 2))['tagged_copy'])
+        self.assertFalse(poll((9,), (1, 2))['tagged_copy'])
+        self.assertFalse(poll((1,), None)['conversion_generation_verified'])
+
+    def test_smb_empty_wait_queue_with_lock_owner(self):
+        key = (0x60333000, 1)
+        def reset(returned, waiting=0):
+            return Hal.replay_smb_holder(holder=(4, 2), returned=returned, queued_at_check=False,
+                    enabled=True, waiting=waiting, platform=11, owner=key, clear=key, free=key,
+                    revoke=key, readers=0, children=(None, None, None))
+        self.assertFalse(reset((4, 2))['reset_with_users'])
+        for row in (reset(None), reset((4, 1)), reset((4, 2), 1)):
+            self.assertTrue(row['reset_with_users'])
+            self.assertFalse(row['queue_observed'] or row['exclusion_verified'])
+
+    def test_glink_method_260_separates_copy_from_return(self):
+        def send(copy=0, tx=0, gen=1, event=(2, (2, 1))):
+            return Hal.replay_glink_tx73(source=(1, 1), copied=(1, gen), allocation=(2, 1),
+                                          copy_result=copy, tx_result=tx, callback=event)
+        self.assertTrue(send()['completion_candidate'])
+        self.assertFalse(send()['peer_read_verified'])
+        self.assertTrue(send(copy=-1, tx=None, event=None)['inline_free'])
+        self.assertTrue(send(tx=-1)['unexpected_callback'])
+        self.assertTrue(send(tx=256)['accepted'])
+        self.assertFalse(send(tx=256)['completion_candidate'])
+        self.assertEqual(send(tx=255)['tx_status'], -1)
+        self.assertFalse(send(event=None)['callback_free_candidate'])
+        self.assertFalse(send(gen=2)['completion_candidate'])
+        self.assertTrue(send(event=(2, (2, 2)))['unexpected_callback'])
+        aborted = send(event=(9, (2, 1)))
+        self.assertTrue(aborted['callback_free_candidate'])
+        self.assertFalse(aborted['completion_candidate'])
+        with self.assertRaises(ValueError):
+            send(copy=-1)
+
+    def test_rx_function_id_reloaded_before_publish(self):
+        def store(target, valid=True, linked=True):
+            return Hal.replay_rx_registration(checked=130, removed=130, stored=target,
+                                              valid=valid, linked=linked)
+        self.assertTrue(store(130)['stable_rx'])
+        for row in (store(129), store(None, False, False), store(130, linked=False)):
+            self.assertTrue(row['removed_rx'])
+            self.assertFalse(row['published_rx'] or row['physical_event_verified'])
+        with self.assertRaises(ValueError):
+            store(None, False)
+
+    def test_wake_first_unlinks_the_timer_before_same_tick_expiry(self):
+        def race(first, deadline=20, current=(1, 1)):
+            return Hal.replay_mutex_race(first=first, now=20, deadline=deadline, current=current,
+                    timer=current, arrivals=(((1, 1), 1), ((2, 1), 2)), wake=(1, 1),
+                    address=8, ssr=0, expected=1, loaded=1)
+        wake = race('wake')
+        self.assertTrue(wake['timer_cancelled'] and wake['wake_matches'])
+        self.assertIsNone(wake['timeout_status'])
+        expired = race('timeout')
+        self.assertEqual((expired['timeout_status'], expired['woken']), (47, (2, 1)))
+        self.assertFalse(expired['wake_matches'])
+        self.assertEqual(race('wake', current=(2, 1))['remaining'], ())
+        self.assertFalse(race('wake', 2**64-1)['timer_cancelled'])
+
+    def test_l2_base_alignment_and_stale_cached_end(self):
+        def pair(cached, end, base=0x100003):
+            return Hal.replay_l2_initial(base=base, cached=cached, end=end,
+                                         size=64, release=64, lock_status=0, unlock_status=0)
+        self.assertEqual(pair(0, 0x1234)['initial_end'], 0x100040)
+        self.assertTrue(pair(0x100003, 0x100040)['paired'])
+        self.assertFalse(pair(0x100003, 0x100080)['paired'])
+        with self.assertRaises(ValueError):
+            pair(0, 0, 0xfffffffe)
+
+    def test_fw_cache_put_validates_last_owner_and_neighbours(self):
+        def put(before, links, gen=1):
+            return Hal.replay_fw_put(private=(1, 1), cached=(1, gen), before=before, valid_links=links)
+        self.assertTrue(put(1, True)['cache_removal_candidate'])
+        self.assertTrue(put(1, False)['validation_trap'])
+        for row in (put(2, None), put(1, False), put(1, True, 2), put(0, None)):
+            self.assertFalse(row['cache_removal_candidate'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            put(2, True)
+
+    def test_resolver_declared_span_and_effective_name(self):
+        for site in (0x150e34, 0x1510e8):
+            def resolve(n, data, capacity=4):
+                sizes = n.to_bytes(4, 'little') + (4).to_bytes(4, 'little')
+                return Hal.replay_resolver_input(site=site, sizes=sizes, name=data, capacity=capacity)
+            self.assertTrue(resolve(2, b'x\0')['span_valid'])
+            self.assertEqual(resolve(4, b'x\0y\0')['effective_length'], 1)
+            self.assertTrue(resolve(4, b'x\0y\0')['embedded_zero'])
+            for row in (resolve(0, b''), resolve(2, b'x'), resolve(2, b'xy'), resolve(2, b'x\0', 3)):
+                self.assertFalse(row['span_valid'] or row['trace_invocation_verified'])
+
+    def test_tracker_global_and_monitor_slot_are_independent(self):
+        def check(monitor, slot):
+            return Hal.replay_tracker_aliases(monitor_slot=monitor, slot=slot, owner=(4, 1),
+                    monitor_detached=True, readers=0, joined=True, drained=True)
+        self.assertTrue(check(None, None)['retirement_candidate'])
+        self.assertFalse(check(None, (4, 1))['retirement_candidate'])
+        self.assertFalse(check((4, 1), None)['retirement_candidate'])
+
+    def test_smb_scale_is_specific_to_descriptor_zero(self):
+        def sample(slot, status=(0, 0), same=True):
+            return Hal.replay_smb_measurement(slot=slot, low=0, high=0xff, statuses=status, same_sample=same)
+        self.assertEqual(sample(152)['candidate_ma'], -125)
+        self.assertEqual(sample(156)['registers'], (0x3677, 0x3678))
+        self.assertEqual(sample(160)['registers'], (0x3675, 0x3676))
+        for row in (sample(156), sample(160), sample(152, (0, 1)), sample(152, same=False)):
+            self.assertIsNone(row['candidate_ma'])
+            self.assertFalse(row['shunt_verified'] or row['independent_trip_verified'])
+
     def test_dal_first_prefix_match_can_hide_later_payload(self):
         first = ((1, 1), 64, b'DAL_PLATFORX', None)
         second = ((2, 2), 64, b'DAL_PLATFORM', 11)

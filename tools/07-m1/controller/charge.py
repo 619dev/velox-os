@@ -738,6 +738,35 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'p9415_event_process'),
                    '2371d4:', 'mov w8, #0x4 ', 'mov w1, #0x14 ', 'str w8, [x19, #104]',
                    'CALL26 oplus_chg_ic_virq_trigger')
+    # Distinguish the list lock from the selector and from tracker field locks.
+    check_sequence(body_at(code, 0xe3c4c, 'clean_overwrite_store'),
+                   'e3c78:', 'CALL26 mutex_lock', 'e3c94:', 'ldr w10, [x23, #568]',
+                   'e3cf4:', 'CALL26 mutex_unlock')
+    for name, load, register, access in (
+            ('oplus_chg_track_wired_high_reverse_err_trigger_work', '1a0930:', 'x22', '1a0948:'),
+            ('oplus_chg_track_wired_reverse_chg_trigger_work', '1a161c:', 'x21', '1a1634:'),
+            ('oplus_chg_track_thread', '1a2740:', 'x21', '1a2760:')):
+        check_sequence(function_body(code, name), load, 'ldr '+register+',', '.bss+0xc0c0',
+                       'cbz '+register+',', 'CALL26 ktime_get_real_ts64', access,
+                       'ldrsw x9, ['+register+', #13768]')
+    check_sequence(function_body(code, 'oplus_chg_track_wired_mul_break_trigger_work'),
+                   '1a1d9c:', 'ldr x24, [x8]', '.bss+0xc0c0', 'cbz x24,', 'add x0, x24, x8',
+                   'CALL26 mutex_lock', 'ldr w8, [x24, x28]', '1a1e54:', 'CALL26 mutex_unlock')
+    # The IC and MMS modules both define overwrite_store. Bind the IC instance.
+    check_sequence(body_at(code, 0xe3810, 'func_id_store'), 'CALL26 kstrtoint',
+                   'cbz w0, e386c ', 'e3870:', 'str w8, [x20, #568]')
+    check_sequence(function_body(code, 'oplus_chg_ic_overwrite_support'), 'e603c:', 'mov w0, #0x1 ', 'ret')
+    check_sequence(body_at(code, 0xe391c, 'overwrite_store'),
+                   'e394c:', 'ldr w0, [x26, #568]', 'CALL26 oplus_chg_ic_overwrite_support',
+                   'CALL26 mutex_lock', 'e3978:', 'ldr w9, [x26, #568]', 'CALL26 synchronize_rcu',
+                   'CALL26 mutex_unlock', 'CALL26 oplus_chg_ic_debug_data_check', 'CALL26 devm_kmalloc',
+                   'e3b9c:', 'ldr w8, [x26, #568]', 'str w8, [x0], #28', 'CALL26 memcpy',
+                   'CALL26 mutex_lock', 'CALL26 __list_add_valid', 'e3be0:', 'stlr x23, [x20]',
+                   'CALL26 mutex_unlock')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '1961a4:', 'mov x20, x0', '1961c8:', 'mov x19, x0', '19621c:', 'str x19, [x20, #216]',
+                   '19685c:', 'CALL26 devm_kfree', '196860:', 'str xzr, [x20, #216]',
+                   '198a1c:', 'str x19, [x9]', '.bss+0xc0c0')
     check_sequence(function_body(code, 'oplus_chg_vr_get_event_code'),
                    '1323bc:', 'mov w1, #0x82 ', 'CALL26 oplus_chg_ic_debug_get_func',
                    '1323d0:', 'mov x1, x21', '1323f0:', 'blr x8', 'tbnz w20, #31, 132408 ')

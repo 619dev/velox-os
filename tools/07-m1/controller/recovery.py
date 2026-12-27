@@ -249,6 +249,12 @@ def stage_kernel(kernel, dest):
             'firmware loading attribute or store callback')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Unlink validation failures report and trap before the caller resumes.
+        (0x6db284, 0x6db354, 'f663b7bcb2dcbc34243efe6308334471acb9f0fea5d6039ccafcddb9bb8fe2e3'),
+        # Last reference, unlink validation and both private object release callers.
+        (0x8d3744, 0x8d3898, 'a6dcb95bce1a550255bb4769a9fc71662cc1ab5dcb79bd4903af775593b27642'),
+        (0x8d3d0c, 0x8d3d24, '7c266d5c9c0b85b62cb89c601ed5d7346dcea961f980c4e4b6d156578c149e60'),
+        (0x8d43c0, 0x8d43dc, '1ddfab4872c9495fe76d999ffd1167a8c56996fedc169abeb72d14acd4d30d81'),
         # Name lookup, reference acquisition and caller's shared wait decision.
         (0x8d3548, 0x8d3740, 'aafd6b6adf8e438bb7eb106cede67b1ef34559fcb72d326963b076f1ca43c6c0'),
         (0x8d3d30, 0x8d3d68, '1a6d95e1804108328c73a707bcbecc0b4601b2b551c9190c43d955288c77c1fe'),

@@ -959,6 +959,64 @@ def remote_current(image):
             (17, 0x1f2180, 0x1f21e8, 'f210df60b0d8c013deb8323f63dbd2df157d0971f8dbb08657dac2e4dd10ad38'),
             (17, 0x1f9c40, 0x1f9ca8, '1368d4fa6eea160b2e498860ba54d83d01c4780bcd93fd1b3f3e1e10d9b2c48a'),
             (17, 0x1a7894, 0x1a78d0, '342245aac3648c2d8bd1605942008c423637557de0672183ac8c69e542be7c48'),
+            # Directory registration, SMB consumers, GLINK rejection, timer and L2 setup.
+            (9, 0x372b8, 0x37340, '9db0f86864fc8cd0abe75c9fa7cc66fbb4b5d3db1dedd181ddd48b81f5339ce9'),
+            (9, 0x45144, 0x45158, '4f69bcf1e50dac74f110f4eed7ea1a4bff0ed7bc81b13ac3c7409f503f927fb9'),
+            (9, 0x45588, 0x45638, 'b0202bb17a9910289695caf0997e7d54f6089ec07cc3ec51d916e37b4790d4c4'),
+            (9, 0x45c84, 0x45c94, '5fe36922ff8597598ce8db6330b47b8b08c39fdad6604ddb6209b843acf0714b'),
+            (10, 0x1358, 0x137c, 'da85b3b608785a1896b1ceb04b39662601b8e2dc16ace8fe66bd8113da4ffb71'),
+            (10, 0x227c0, 0x227e8, 'f82e3e2c3ce0e9e1531bdb0b9d64cb6fa84225c396af85fc081c17600c3ec5e0'),
+            (17, 0x216dc, 0x21714, '388cdc183aa55b2fc0793521dbde7fa5a5229725846be1e228362610bf431e0d'),
+            (17, 0x1f9df0, 0x1f9ecc, '74ef62b40c6296086d8fc4ea3a778bdd0eb5d3b07a2ca6d019afb79d06e6e219'),
+            (17, 0x10468, 0x10480, 'f79379f61488e2d1b4df5895de9fc7c0f4e50c36e5016cd21bfd2ee30090b935'),
+            (17, 0x1029c, 0x102c0, '7e62e800d98a0a317add69d5dc6b10b6bf0b9673a0912b68dd3e86a078ee8363'),
+            (9, 0xf88, 0x102c, '03877a94afc44cdc78225d51dbcdbdd70ccc82dac579c0878b3328e7ea9254a8'),
+            (9, 0x1a55c, 0x1a5ec, 'bfd4104781106fa68979d757bdea06363e8108836fddd27531274cf8b9a971c2'),
+            (9, 0x197a4, 0x19834, '3882d120a21018678f29c71966cecb89247fc310496901406305872145b44288'),
+            (9, 0x150a3c, 0x150aa8, 'b3f7306a7e45fba47857890c9efdb341d548b14fffdf1892afac0e33f06faf96'),
+            (9, 0x14a190, 0x14a24c, 'b23e2efdeb185ffa4a21b5a24fd543764e10a51822e93a5926cc16d9e53e629f'),
+            (9, 0x14a914, 0x14a940, 'd9c85dac0f34c379e68cf291d87b70f2864850104692d0c7fd53dcea44d486d3'),
+            (9, 0x150c00, 0x150c48, '676ec89fd92c78058f510c947792f3adece84faa397206f1772ca7d3a2da680e'),
+            (9, 0x150ed4, 0x150f08, 'd6fee009e0e0bfe2414cd6f0fc4b8c2e63ae0c225823e9dba144a21329d60c9d'),
+            (9, 0x277f5c, 0x277f74, 'd030abd4ddb60483fcd5eb9b18da224c2c4b00cbd9c278a1fc2cdd7dc3069b1f'),
+            (4, 0x4ac0, 0x4bc0, '8ddd02d1952aa283b09531223fce5c2b74f77244f8394e71a8956d8017b2bf3f'),
+            (9, 0x39c64, 0x39ce0, '5485074d3165556066f32d7c95f8f539f8641b6e019f3f655e41af7c22147689'),
+            (9, 0x39ea0, 0x39f00, 'd1869234d65ba4f13dd3fcfbdf501b38ac96e128f71cc9ef34a140e36674cfaa'),
+            (9, 0x8988c, 0x89920, 'eea3788b160bf4a27583df72914b9716fd0b8925cef714d434302385b356c2a0'),
+            # DAL proxy objects, timed lock checks, GLINK TX, resolver inputs and L2 dispatch.
+            (9, 0x451e4, 0x45280, '938919e78a886ef8ec4feeeebf4a79c43f12577fb164aea03f68fb81482ca387'),
+            (9, 0x45350, 0x453e0, 'ddfa8dbdc3ae7343faa14b687273410837d8bc7febf6e779f7ab81845b2dba7f'),
+            (9, 0x45654, 0x457a0, '825b132ac17e6050e3e7793091b3b402428e43c9c2124f464c5fceea0bf9ccb0'),
+            (9, 0x4595c, 0x45a40, 'd494e7acac9304c96e8735e75092c85a20f83c84cf123970009e64f04b56ce42'),
+            (9, 0x45a8c, 0x45b30, '40bd99ca2a75b2ef2d2c8ad2e4d4214abdb044b05c5daab0dc25a0745524ad88'),
+            (9, 0x10eaa8, 0x10eb18, 'd6d4f8744c8379e6914ef322c5ab58265dd923884af74aabc3c356714deace27'),
+            (17, 0x3c9c, 0x3ca4, '22b54fb420757b9c11b623f5a8bf8c1b9bf1d1b2e877393569f43302a67eff7c'),
+            (17, 0x3464, 0x34cc, 'b20226442a66b2eaa77e50e0c367bfb21f49691a7d36188a2f27ae739c1aa661'),
+            (4, 0x3298, 0x332c, 'b44636e7efc6f142fde1ea8b21846ca2159332b71f74c968cd48bdbc0368d8e5'),
+            (4, 0x4938, 0x49b4, 'a782b79d0fdd01c10f6e78bc9398a4daa437bff9d6b509515fddbee81dd8722b'),
+            (9, 0x20998, 0x20afc, 'b17a77b5ec2cf8d40da5ffe9183b76fcdb654229641a146e5dbaac164ffaa316'),
+            (9, 0x20b04, 0x20bd0, '161ad0eef8576cce0ddd456cf46b434eacf74405639b0616a78746fbb17e3269'),
+            (9, 0x8f2cc, 0x8f2f4, '15ea87242e263c1f3de522610cc7d30f3dca0f797e99c636c47c2c287d43ba4b'),
+            (9, 0x150abc, 0x150ac0, '0f79b9d030eed9d3b7f93cd546ae7d7d247d6d25c6a9134fe809ad12a57dab9d'),
+            (9, 0x14828c, 0x1482b0, '3fa612e323924a5d988319b6ad44b792610a6b4da7a3896ba294afd6282a46e1'),
+            (9, 0x151080, 0x1510b0, '5da484d7929dd633892919c88409c17683638080cf94253feda4db942765ff18'),
+            (9, 0x8f30c, 0x8f314, '24882a0980f6cb1adb8e96761821989f26dfaac4655eafe57a36c17dd122e289'),
+            (9, 0x8fe38, 0x8fe5c, 'e87b28244dd0ce14e91124c2345a5feab026bca5daf9a6e30e3e64f8c0cb661a'),
+            (9, 0x8feb4, 0x8feec, '9013f464fdecc2ee4074136bc0a72d962ffd3a1ee91587f839a67b2bb700a522'),
+            (17, 0x1fc150, 0x1fc248, '6a7d0226fb54d05682f19f4b5757ee301fdb5de9841981a0e97d6db6b9f47976'),
+            (17, 0x251630, 0x251738, '86415c8e2a1084dfca191a60dff4bed46a63481b5d8b153020ee57faa20aba03'),
+            (9, 0x935a0, 0x9363c, '5c7f9b7217d338f4f07821b81d9b3d3e956a1dd875a88a2d5743823b1e882dfb'),
+            (9, 0x92b98, 0x92bfc, '978eb03245e67bbddc95993342b8818ce087c6d377d98162b63732ae480b48da'),
+            (9, 0x15970, 0x15984, '2d8f0f93304e00ba722034df0af5621102161c513fc3e5f6f6499fdf7981f669'),
+            (9, 0x21704, 0x21720, '373b34a49d34cefc7d2ac98c3db6ae934bf0ea98b708c7fc95f1b637241d3c51'),
+            (9, 0x148170, 0x148190, '9365690726a87cd9826718c6ec07fd543f60d6f63da0091ce9dc1b34ce66b82e'),
+            (9, 0x1484ec, 0x148510, 'ab254a48dbd478f221d4254c4d98daad70b52cb6b97a66c0c8d25088be0f5445'),
+            (9, 0x150bd8, 0x150be8, 'ea25aa9db85d47a5a8a9ed25e1eba808c5fe3e0b8ee2e495015685cb413191af'),
+            (9, 0x150d80, 0x150dc4, 'e65718efaf108f795a5d905a3c29b11ad13e69148201852b52ca39563d93a78b'),
+            (9, 0x151020, 0x151080, '5f289801f82924096efce9cbd53b45bc7aadb5f894cb245df2f3b571cc4dc3aa'),
+            (9, 0x150dc4, 0x150e40, 'b7dda04d0f137551e5e4295071990a35f90c96b7bb3f29dcaa568aa9881c1b63'),
+            (9, 0x1510b0, 0x1510ec, '09bd0a86345b48fa8bb0fb2143c2cdd8898c538c907a7381d3e67afaebbfe626'),
+            (9, 0x125b08, 0x125c0c, '1f42705d2a4e5b77734fcfc4a2c2d1276a936103b4ce4c007a17887e73e5f54a'),
             # Shared DAL records, device handles, SMB lock reset, reply reuse, timed unlink and resolver calls.
             (9, 0x1cc6dc, 0x1cc6f8, '8226a52c591b10b41032d37ed71cebadb4f68b6375b3a53dc8788ed39ca4a7f7'),
             (9, 0x1cc89c, 0x1cca94, '50f08ddaada54af7b517b96adaa78b7dc8657f15807f70dd0eca4ccc10692c35'),
@@ -1672,6 +1730,11 @@ def remote_current(image):
                 (0 if index < 3 else 0x600f24e0), 'VIN divider callback')
     require(tables[0x56e4] == 7 and tables[0x95b0] == tables[0x95b8] == 2,
             'External gauge PMIC index and wireless IRQ previous requests')
+    require(list(struct.iter_unpack('<4IdII', tables[0xa8a8:0xa908])) == [
+        (0x3654, 4, 0x3607, 0x3675, 0.1564, 0x60251630, 0),
+        (0x3654, 8, 0x3607, 0x3677, 1.17594, 0x602515e0, 0),
+        (0x3654, 1, 0x3607, 0x3671, 1.955, 0x602516a0, 0),
+    ], 'SMB alternate measurement descriptors')
     require(struct.unpack_from('<4IdII', tables, 0xa888) ==
             (0x3653, 8, 0x3606, 0x3664, 0.48875, 0x602515e0, 0), 'SMB input current conversion')
     for logical, name, bsp, count, index, code in (
@@ -1805,7 +1868,25 @@ def remote_current(image):
             and struct.unpack_from('<II', retained[10], 0x56c98) == (0x2000139, 0xf0224358)
             and struct.unpack_from('<I', retained[9], 0x268bf8+36)[0] == 0xf02243c4
             and retained[9].startswith(b'DAL_PLATFORM_INFO\0', 0x268c30), 'platform output provider')
+    require(struct.unpack_from('<2I', retained[10], 0x227e0) == (8, 0xf03d57c0)
+            and struct.unpack_from('<I', retained[10], 0x227c0+3*4)[0] == 0xf036cbec,
+            'platform directory slot')
+    require(retained[9].startswith(b'remotectl\0remotectl1\0', 0x277e56)
+            and struct.unpack_from('<I', retained[10], 0x57d5c)[0] == 0xf0254a3c,
+            'resolver service registration')
+    require(struct.unpack_from('<I', retained[9], 0x277f5c+2*4)[0] == 0xf0255020,
+            'resolver request selector')
+    require(struct.unpack_from('<3I', retained[9], 0x268bec) == (0xf02242f0, 1, 0xf0409c98),
+            'platform descriptor attach and ID list')
+    require(struct.unpack_from('<I', retained[10], 0x44920)[0] == 0xf0196ef0
+            and retained[9].startswith(b'/dev/glink\0', 0x232931)
+            and struct.unpack_from('<I', retained[9], 0x2328c0+4*4)[0] == 0xf01975a0,
+            'GLINK service or method 260 slot')
+    require(struct.unpack_from('<II', retained[9], 0x26b130+12*4) == (0xf022bd94, 0xf022be68),
+            'L2 lock and unlock selectors')
     for n, vector in enumerate(vectors):
+        require(struct.unpack_from('<I', retained[2], vector-0xfe106000+45*4)[0] == 0xfe003299,
+                'trap 45 queue lookup')
         require(struct.unpack_from('<I', retained[2], vector-0xfe106000+86*4)[0] == 0xfe102c8d,
                 'cache operation trap vector')
         for trap, handler in ((32, 0xfe002f91), (17, 0xfe0030bd)):

@@ -3324,6 +3324,331 @@ class WaffleHal:
         return dict(row, argument_matches=matched, null_callback=path == 'async' and received is None,
                     version_check_candidate=eligible, transfer_allowed=False)
 
+    @staticmethod
+    def _firmware_identity(key):
+        # ARM64 private address with room for both links, plus a replay generation.
+        return (type(key) is tuple and len(key) == 2
+                and type(key[0]) is int and 0 < key[0] <= 2**64-24
+                and type(key[1]) is int and 0 < key[1] < 2**32)
+
+    @classmethod
+    def replay_fw_unlink(cls, *, private, cached, following, previous, prev_next, next_prev):
+        """Model the ordered checks at 6db290 for a final reference."""
+        if (not cls._firmware_identity(private)
+                or any(type(x) is not int or not 0 <= x < 2**64
+                       for x in (following, previous, prev_next, next_prev))):
+            raise ValueError('invalid firmware links')
+        node = private[0]+8
+        failure = next((site for bad, site in (
+            (following == 0, 0x6db2f4), (previous == 0, 0x6db304),
+            (following == 0xdead000000000100, 0x6db31c),
+            (previous == 0xdead000000000122, 0x6db32c),
+            (prev_next != node, 0x6db340), (next_prev != node, 0x6db350)) if bad), None)
+        row = cls.replay_fw_put(private=private, cached=cached, before=1, valid_links=failure is None)
+        return dict(row, trap_site=failure)
+
+    @staticmethod
+    def replay_dal_registration(*, skipped, table, previous_payload, current_payload):
+        """b9+37308 repeats a pair of pointer stores. Registration uses
+        the first null slot, and lookup stops at the first matching group.
+        Payload tags represent separate observations of the platform record.
+        """
+        if (type(skipped) is not tuple or len(skipped) != 2 or any(type(x) is not bool for x in skipped)
+                or type(table) is not tuple or len(table) != 32
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in table)
+                or any(x is not None and (type(x) is not int or not 0 < x < 2**32)
+                       for x in (previous_payload, current_payload))):
+            raise ValueError('invalid DAL registration')
+        group = 0xf03d57e0
+        publications = skipped.count(False)
+        slot = table.index(0) if publications and 0 in table else None
+        groups = list(table)
+        if slot is not None:
+            groups[slot] = group
+        visible = groups[:groups.index(0)] if 0 in groups else groups
+        return dict(publications=publications, inserted=slot,
+                    first_group=visible.index(group) if group in visible else None,
+                    duplicate=visible.count(group) > 1,
+                    payload_changed=current_payload is not None and previous_payload != current_payload,
+                    platform_writer_verified=False)
+
+    @staticmethod
+    def replay_spmi_alias(*, base, owner, channel, other_owner, other_channel, other_read):
+        """One controller with stable base. Compare the selected read window
+        to a second channel, including the separate write-side window.
+        """
+        if (type(base) is not int or not 0 <= base < 2**32 or base % 4 or type(other_read) is not bool
+                or any(type(x) is not int or not 0 <= x < 32 for x in (owner, other_owner))
+                or any(type(x) is not int or not 0 <= x < 1024 for x in (channel, other_channel))):
+            raise ValueError('invalid SPMI window')
+        status = base + 0x1440008 + (owner << 15) + (channel << 5)
+        second = base + (0x1440008 + (other_owner << 15) + (other_channel << 5)
+                         if other_read else 0x1500008 + (other_channel << 12))
+        if max(status, second) >= 2**32:
+            raise ValueError('SPMI window overflow')
+        return dict(command=status-8, status=status, other_status=second,
+                    alias=status == second, live_mapping_verified=False, reset_verified=False)
+
+    @classmethod
+    def replay_smb_transfer(cls, *, owner, releasing, waiters, contender, observed_owner):
+        """b17+3464 unlock then trap 17. A wake does not assign ownership."""
+        if (not all(cls._object_identity(k) for k in (owner, releasing, contender))
+                or (observed_owner is not None and not cls._object_identity(observed_owner))
+                or type(waiters) is not int or not 0 <= waiters < 2**32):
+            raise ValueError('invalid SMB transfer')
+        matches = owner == releasing
+        return dict(owner_matches=matches, wake_one=matches and waiters > 0,
+                    error_trap=None if matches else 39,
+                    contender_observed=matches and observed_owner == contender,
+                    drained_verified=False)
+
+    @classmethod
+    def replay_smb_alternate(cls, *, slot_present, **request):
+        """Operations 2 and 3 may multiply an old +28 even on status zero."""
+        if (type(slot_present) is not bool or request['operation'] not in (2, 3) or not request['matched']
+                or (not slot_present and (request['written'] is not None or request['status'] != 0))):
+            raise ValueError('invalid alternate SMB call')
+        row = cls.replay_reply_reuse(**request)
+        return dict(row, slot=156 if request['operation'] == 2 else 160,
+                    input_current_verified=False, independent_trip_verified=False)
+
+    @classmethod
+    def replay_glink_submit(cls, *, copied_bytes, magic, transport, local, remote, lower, **record):
+        """The service checks the sign of method 82, not the byte count.
+        Channel validation takes a reference before transport dispatch.
+        """
+        if (type(copied_bytes) is not int or not 0 <= copied_bytes <= 36
+                or type(magic) is not tuple or len(magic) != 2
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in magic)
+                or any(type(x) is not int or not 0 <= x < 256 for x in (transport, local, remote))
+                or type(record['copy_result']) is not int):
+            raise ValueError('invalid GLINK submission')
+        submitted = record['copy_result'] >= 0
+        acquired = submitted and magic == (0x6e496c47,)*2 and (transport, local, remote) == (2, 3, 2)
+        if not acquired and lower is not None:
+            raise ValueError('transport result without dispatch')
+        status = lower if acquired else (-6 if submitted else None)
+        row = cls.replay_glink_tx73(tx_result=status, **record)
+        return dict(row, reference_taken=acquired, copy_complete=submitted and copied_bytes == 36,
+                    completion_candidate=row['completion_candidate'] and copied_bytes == 36)
+
+    @classmethod
+    def replay_tracker_work(cls, *, site, captured, current, completed, **tracker):
+        """The field lock in the multi-break worker follows its global load."""
+        if (type(site) is not int or site not in (0x1a0930, 0x1a161c, 0x1a1d9c, 0x1a2740)
+                or not cls._object_identity(captured) or type(completed) is not bool
+                or (current is not None and not cls._object_identity(current))):
+            raise ValueError('invalid tracker work')
+        row = cls.replay_tracker_aliases(slot=current, **tracker)
+        pending = not completed and captured[0] == tracker['owner'][0]
+        return dict(row, pending_access=pending, field_lock=site == 0x1a1d9c,
+                    retirement_candidate=row['retirement_candidate'] and not pending)
+
+    @classmethod
+    def replay_resolver_route(cls, *, extended, scalar, **request):
+        """Only the two reviewed layouts, each declaring two inputs and two outputs."""
+        if type(extended) is not bool or type(scalar) is not int or not 0 <= scalar < 2**32:
+            raise ValueError('invalid resolver selector')
+        selector = (scalar >> 24) & 31
+        if selector != (2 if extended else 0) or scalar & 0xffffff != 0x020200:
+            raise ValueError('different resolver layout')
+        row = cls.replay_resolver_input(site=0x1510e8 if extended else 0x150e34, **request)
+        return dict(row, service='remotectl1' if extended else 'remotectl')
+
+    @classmethod
+    def replay_timer_irq(cls, *, tick, secondary, masked, **wait):
+        """The interrupt path samples s57:56 then compares against tick+1.
+        A skipped secondary list is not traversed during this interrupt.
+        """
+        if (type(tick) is not int or not 0 <= tick < 2**64
+                or type(secondary) is not bool or type(masked) is not bool):
+            raise ValueError('invalid timer interrupt')
+        limit = (tick+1) % 2**64
+        scanned = not (secondary and masked)
+        row = cls.replay_mutex_race(now=limit, timer_scanned=scanned, **wait)
+        return dict(row, limit=limit, scanned=scanned)
+
+    @classmethod
+    def replay_l2_heap(cls, *, raw, length, **lock):
+        """Heap alignment at 39c88 and L2 alignment at 127dd8 are distinct."""
+        if (any(type(x) is not int or not 0 < x < 2**32 for x in (raw, length))
+                or raw+length > 2**32):
+            raise ValueError('invalid heap extent')
+        base = (raw+15) & ~15
+        row = cls.replay_l2_initial(base=base, **lock)
+        fits = raw <= row['initial_end'] and row['initial_end']+row['locked_bytes'] <= raw+length
+        return dict(row, heap_base=base, inside_heap=fits, paired=row['paired'] and fits)
+
+    @staticmethod
+    def replay_resolver_input(*, site, sizes, name, capacity):
+        """Both request layouts check the last declared byte. Preserve
+        the distinction between a terminated span and the C string read by 148170.
+        """
+        if (type(site) is not int or site not in (0x150e34, 0x1510e8)
+                or type(sizes) is not bytes or len(sizes) < 8 or type(name) is not bytes
+                or type(capacity) is not int or not 0 <= capacity < 2**32):
+            raise ValueError('invalid resolver input')
+        count = int.from_bytes(sizes[:4], 'little')
+        output = int.from_bytes(sizes[4:8], 'little')
+        fits = 0 < count <= len(name) and name[count-1] == 0 and output <= capacity
+        length = name.find(b'\0', 0, count) if fits else None
+        return dict(span_valid=fits, effective_length=length, embedded_zero=fits and length != count-1,
+                    trace_invocation_verified=False)
+
+    @classmethod
+    def replay_tracker_aliases(cls, *, monitor_slot, **tracker):
+        """The initialization rollback clears monitor +216. Device +168
+        and the global slot are separate references.
+        """
+        if monitor_slot is not None and not cls._object_identity(monitor_slot):
+            raise ValueError('invalid monitor slot')
+        row = cls.replay_tracker_revoke(**tracker)
+        return dict(row, monitor_slot_clear=monitor_slot is None,
+                    retirement_candidate=row['retirement_candidate'] and monitor_slot is None)
+
+    @classmethod
+    def replay_smb_measurement(cls, *, slot, low, high, statuses, same_sample):
+        """Subtype 75, after the bit-1 gate. Only slot 152 has a candidate
+        input-current scale. Even one coherent pair cannot identify the shunt.
+        """
+        binding = {152: (0, 0x3664), 156: (2, 0x3677), 160: (1, 0x3675)}
+        if (type(slot) is not int or slot not in binding or type(same_sample) is not bool
+                or type(statuses) is not tuple or len(statuses) != 2
+                or any(type(x) is not int or not 0 <= x <= 65535 for x in statuses)
+                or any(type(x) is not int or not 0 <= x <= 255 for x in (low, high))):
+            raise ValueError('invalid SMB pair')
+        index, reg = binding[slot]
+        valid = same_sample and not any(statuses)
+        current = cls.replay_smb_branch(low, high)['candidate_ma'] if valid and index == 0 else None
+        return dict(descriptor=index, registers=(reg, reg+1), candidate_ma=current,
+                    independent_trip_verified=False, shunt_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_platform_proxy(cls, *, published, invoked, device_id, table, maximum, **directory):
+        """Method 129 creates a handle. Method 137 indexes its DAL table
+        at 137 - 128, including the descriptor's upper bound.
+        """
+        if (not all(cls._object_identity(k) for k in (published, invoked))
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (device_id, table))
+                or type(maximum) is not int or not 0 <= maximum < 2**31):
+            raise ValueError('invalid DAL proxy')
+        row = cls.replay_dal_directory(**directory)
+        bound = (published == invoked and row['proxy_method'] == 137 and device_id == 0x2000139
+                 and table == 0xf036cbf8 and maximum == 14)
+        return dict(row, slot=9 if maximum >= 9 else None, binding_matches=bound,
+                    platform_candidate=bound and row['record_matches'], service_verified=False)
+
+    @classmethod
+    def replay_device7_poll(cls, *, command, completion, before, samples, fallback_bit=None):
+        """Host tags are independent observations, never inferred from a delay."""
+        if (not cls._object_identity(command)
+                or (completion is not None and not cls._object_identity(completion))):
+            raise ValueError('invalid SPMI identity')
+        row = cls.replay_adsp_spmi_chunk(before, samples, fallback_bit=fallback_bit)
+        if not row['submitted'] and completion is not None:
+            raise ValueError('completion without command')
+        return dict(row, delay_calls=row['polls'], software_clear_seen=False,
+                    tagged_copy=row['data_copy_path'] and command == completion,
+                    independent_trip_verified=False)
+
+    @classmethod
+    def replay_smb_holder(cls, *, holder, returned, queued_at_check, **cleanup):
+        """Trap 45 samples a wait queue. The owner can still be active,
+        and a waiter can arrive after the lookup releases k0lock.
+        """
+        if (type(queued_at_check) is not bool
+                or any(k is not None and not cls._object_identity(k) for k in (holder, returned))
+                or (holder is None and returned is not None)):
+            raise ValueError('invalid SMB owner')
+        row = cls.replay_smb_reset(**cleanup)
+        reset = row['delay_argument'] is not None
+        active = holder != returned
+        return dict(row, queue_observed=queued_at_check if reset else None,
+                    holder_pending=active, reset_with_users=row['reset_with_users'] or (reset and active))
+
+    @classmethod
+    def replay_glink_tx73(cls, *, source, copied, allocation, copy_result, tx_result, callback):
+        """After a successful 52-byte allocation, the 36-byte source and
+        the service's TX record have independent lifetimes. tx_result is
+        the lower transport return at 20aac, before signed-byte narrowing.
+        """
+        if (not all(cls._object_identity(k) for k in (source, copied, allocation))
+                or type(copy_result) is not int or not -2**31 <= copy_result < 2**31
+                or ((type(tx_result) is not int or not -2**31 <= tx_result < 2**31)
+                    if copy_result >= 0 else tx_result is not None)
+                or (callback is not None and (type(callback) is not tuple or len(callback) != 2
+                    or type(callback[0]) is not int or callback[0] not in (2, 9)
+                    or not cls._object_identity(callback[1])))):
+            raise ValueError('invalid GLINK TX record')
+        status = None if tx_result is None else ((tx_result + 128) & 255) - 128
+        accepted = copy_result >= 0 and status == 0
+        paired = accepted and callback is not None and callback[1] == allocation
+        return dict(allocated_bytes=52, source_matches=source == copied, accepted=accepted, tx_status=status,
+                    inline_free=not accepted, callback_free_candidate=paired,
+                    completion_candidate=paired and callback[0] == 2 and source == copied and tx_result == 0,
+                    unexpected_callback=callback is not None and not paired,
+                    peer_read_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_rx_registration(*, checked, removed, stored, valid, linked):
+        """Three loads of IC +568 span deletion, validation and allocation."""
+        if (any(type(i) is not int or not -2**31 <= i < 2**31 for i in (checked, removed))
+                or type(valid) is not bool or type(linked) is not bool
+                or ((type(stored) is not int or not -2**31 <= stored < 2**31)
+                    if valid else stored is not None or linked)):
+            raise ValueError('invalid RX registration')
+        return dict(removed_rx=removed == 130, published_rx=linked and stored == 130,
+                    stable_rx=linked and checked == removed == stored == 130,
+                    physical_event_verified=False)
+
+    @classmethod
+    def replay_mutex_race(cls, *, first, timer_scanned=True, **wait):
+        """Compare both serial orders. Wake-one unlinks the head timer
+        before removing the waiter. A stale timer cannot remove a new owner.
+        """
+        if first not in ('wake', 'timeout') or type(timer_scanned) is not bool:
+            raise ValueError('invalid waiter order')
+        row = cls.replay_wait_expiry(**wait)
+        order = row['order']
+        if not timer_scanned or (first == 'wake' and order[0] == wait['current']):
+            row.update(after_timeout=order, timeout_status=None, wake_matches=order[0] == wait['wake'])
+        ready = row['after_timeout']
+        return dict(row, woken=ready[0] if ready else None, remaining=ready[1:],
+                    timer_cancelled=row['timeout_status'] is None and order[0] == wait['current']
+                    and row['timer_matches'] and wait['deadline'] != 2**64-1)
+
+    @classmethod
+    def replay_l2_initial(cls, *, base, cached, end, **pair):
+        """b9+127dc4, empty count. A failed first lock may leave a cached base."""
+        if any(type(n) is not int or not 0 <= n < 2**32 for n in (base, cached, end)):
+            raise ValueError('invalid L2 cursor')
+        aligned = ((cached or base)+63) & ~63
+        if not aligned or aligned >= 2**32:
+            raise ValueError('invalid L2 alignment')
+        cursor = end if cached else aligned
+        if not cursor or cursor % 64:
+            raise ValueError('invalid empty L2 cursor')
+        row = cls.replay_l2_pair(start=cursor, **pair)
+        consistent = cursor == aligned and (not cached or cached == base)
+        return dict(row, initialized=not cached, initial_end=cursor, cursor_matches=consistent,
+                    paired=row['paired'] and consistent, end_consistent=row['end_consistent'] and consistent)
+
+    @classmethod
+    def replay_fw_put(cls, *, private, cached, before, valid_links):
+        """8d3744 operates on the private object rather than the filename.
+        Invalid list links reach a report and BRK in 6db284. Stop there.
+        """
+        if (not all(cls._firmware_identity(k) for k in (private, cached))
+                or type(before) is not int or not 0 <= before < 2**32
+                or (type(valid_links) is not bool if before == 1 else valid_links is not None)):
+            raise ValueError('invalid firmware reference drop')
+        final = before == 1
+        return dict(final=final, validation_trap=final and not valid_links,
+                    poisoned=final and valid_links, links_repaired=final and valid_links,
+                    cache_removal_candidate=final and valid_links and private == cached,
+                    invalid_reference=before == 0 or before >= 2**31,
+                    firmware_release_verified=False, release_allowed=False)
+
     @classmethod
     def replay_dal_directory(cls, *, records, observed, **call):
         """The lookup compares at most 11 bytes. A record header can
