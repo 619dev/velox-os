@@ -1,4 +1,5 @@
 """Host-only fault injection for the waffle HAL. No vendor code runs."""
+import struct
 import unittest
 
 from controller.waffle_hal import WaffleHal as Hal
@@ -1708,6 +1709,182 @@ class HandoffTests(unittest.TestCase):
         self.assertTrue(row['paired'])
         self.assertFalse(lock(126)['paired'])
 
+    def test_dal_marker_preserves_unverified_payload(self):
+        def view(marker):
+            data = (32).to_bytes(4, 'little')+marker+bytes(4081)
+            return Hal.replay_dal_bootstrap(directory=data, locked=(16, 1), reloaded=(16, 2))
+        self.assertEqual(view(b'dalspinlocX')['clear_span'], (16, 4096))
+        old = view(b'dalspinlock')
+        self.assertIsNone(old['clear_span'])
+        self.assertFalse(old['same_directory'] or old['platform_verified'])
+
+    def test_smb_signal_does_not_confirm_drain(self):
+        def wait(status, signal):
+            return Hal.replay_smb_wait(register_status=-1, arm_status=0, wait_status=status, signal=signal)
+        self.assertFalse(wait(37, None)['signal_helper'])
+        self.assertFalse(wait(0, 2)['signal_helper'])
+        self.assertTrue(wait(0, 1)['signal_helper'])
+        self.assertFalse(wait(0, 1)['drain_verified'])
+        with self.assertRaises(ValueError):
+            wait(37, 1)
+
+    def test_fcc_step_override_does_not_repair_failed_input(self):
+        def select(value, option, status=0):
+            return Hal.replay_fcc_step(read_status=status, sample=value, option=option)
+        self.assertEqual([select(v, 0)['candidate'] for v in (0, 4)], [60, 50])
+        self.assertEqual([select(0, n)['candidate'] for n in (1, 2, 3)], [50, 60, 120])
+        self.assertEqual(select(4, None)['status'], 512)
+        stale = select(None, 3, 514)
+        self.assertEqual(stale['step'], 120)
+        self.assertIsNone(stale['candidate'])
+        self.assertFalse(stale['input_feedback_verified'])
+        with self.assertRaises(ValueError):
+            select(None, 0)
+
+    def test_device7_early_publication_and_zero_fill(self):
+        def init(site=0x309b8, generation=1, result=0, fill=0x60003080, bus=0, slot=0):
+            return Hal.replay_device7_init(site=site, published=(16, 1), cleared=(16, generation),
+                    constructed=(16, 1), observed=(16, 1), fill_target=fill, result=result,
+                    descriptor=bytes((0, bus, 0, 0, slot, 7)), controller_generation=1, maps=(True, True),
+                    reloaded=(0x602ef4dc, 1), channels=((0x71b00, 3),), peripheral=27, owner_after=3)
+        for site in (0x309b8, 0x53998):
+            self.assertEqual(init(site)['route']['controller'], 0)
+            self.assertFalse(init(site)['runtime_binding_verified'])
+        for row in (init(generation=2), init(result=None), init(result=-1), init(fill=0),
+                    init(bus=2), init(slot=1)):
+            self.assertIsNone(row['route'])
+
+    def test_signed_slot_selection_and_stale_cancellation(self):
+        a, b, c = (8, 1), (16, 1), (24, 1)
+        def select(queue, cancelled=None, same=True):
+            return Hal.replay_request_slot(queue=queue, previous=c, cancelled=cancelled, same_context=same)
+        pending = ((a, 1), (b, -1), (c, -1))
+        self.assertEqual(select(pending)['current'], b)
+        self.assertEqual(select(((a, 2**31-1),))['current'], c)
+        self.assertIsNone(select(pending, b)['current'])
+        self.assertTrue(select(pending, (16, 2))['stale_clear'])
+        self.assertEqual(select(pending, (16, 2), False)['current'], b)
+        with self.assertRaises(ValueError):
+            select(((a, 1), ((8, 2), 2)))
+
+    def test_glink_error_drain_excludes_detached_and_later_work(self):
+        a, b = (8, 1), (16, 1)
+        def drain(waiting, after=(), stopped=True):
+            return Hal.replay_glink_drain(pending=(a,), waiting=waiting, after_unlock=after,
+                    producers_stopped=stopped)
+        self.assertTrue(drain((a,))['drain_candidate'])
+        self.assertFalse(drain((a,), stopped=False)['drain_candidate'])
+        row = drain((a, b), ((8, 2),))
+        self.assertEqual(row['wake_status'], ((a, 39),))
+        self.assertEqual(row['outstanding'], (b, (8, 2)))
+        self.assertFalse(row['drain_candidate'] or row['channel_release_verified'])
+
+    def test_irq_query_uses_selected_bank_and_word(self):
+        def read(selector, address, word=2):
+            return Hal.replay_irq_query(base=0, vector=65, selector=selector, address=address, word=word)
+        for selector, offset in enumerate((66816, 65792)):
+            self.assertEqual(read(selector, offset+8)['bit'], 1)
+            self.assertEqual(read(selector, offset+8, 1)['bit'], 0)
+            self.assertIsNone(read(selector, 66432)['bit'])
+            self.assertIsNone(read(selector, offset)['bit'])
+        self.assertEqual(read(2, 0)['status'], 12)
+
+    def test_warning_pc_advances_only_after_report_return(self):
+        def warning(pc, returned):
+            return Hal.replay_warning_handler(saved_pc=pc, reporter_returned=returned, private=(8, 1),
+                    cached=(8, 1), before=0, valid_links=None)
+        self.assertEqual(warning(0x6c274c, True)['saved_after'], 0x6c2750)
+        self.assertIsNone(warning(0x6c274c, False)['continuation_pc'])
+        self.assertFalse(warning(0x6c2750, True)['unlock_candidate'])
+
+    def test_rx_parser_needs_live_reference_to_current_object(self):
+        def parse(current=(8, 1), held=(8, 1), value=130):
+            return Hal.replay_rx_parse(captured=(8, 1), current=current, held=held, initial=1, parsed=value)
+        self.assertTrue(parse()['current_candidate'])
+        self.assertFalse(parse(held=None)['current_candidate'])
+        self.assertFalse(parse(value=None)['store_attempted'])
+        self.assertTrue(parse((8, 2))['reused'])
+        self.assertFalse(parse((8, 2))['current_candidate'])
+
+    def test_tracker_stop_during_inner_wait(self):
+        def wait(stop=False, ready=False, interrupted=False):
+            return Hal.replay_tracker_wait(stop_before=stop, stop_during=True, ready=ready,
+                                           interrupted=interrupted)
+        self.assertEqual(wait(True)['action'], 'return')
+        self.assertEqual(wait()['action'], 'schedule')
+        self.assertEqual(wait(interrupted=True)['action'], 'unwind')
+        self.assertEqual(wait(ready=True, interrupted=True)['action'], 'finish_wait')
+        self.assertFalse(wait(True)['join_verified'])
+
+    def test_platform_tail_needs_current_record_and_checked_length(self):
+        def copy(count, generation=1):
+            return Hal.replay_platform_copy(record=(8, 1), reloaded=(8, generation),
+                    payload=bytes(20)+count.to_bytes(4, 'little')+bytes(8))
+        self.assertTrue(copy(1)['copy_candidate'])
+        self.assertFalse(copy(1, 2)['copy_candidate'])
+        self.assertFalse(copy(2)['tail_fits'])
+        self.assertTrue(copy(1 << 29)['size_wrapped'])
+        self.assertFalse(copy(0)['writer_verified'])
+
+    def test_close_reply_is_bound_to_current_slot(self):
+        def receive(status=0, key=1, lengths=(4, 8), taken=(8, 1)):
+            header = struct.pack('<IiII', key, status, *lengths)
+            return Hal.replay_close_header(header=header, capacities=(4, 8), published=(8, 1),
+                    taken=taken, site=0x147ea4, handle=4, dispatch=0, references=1,
+                    output=None if status else bytes(4))
+        self.assertTrue(receive()['matched_success'])
+        stale = receive(taken=(8, 2))
+        self.assertTrue(stale['consumed'])
+        self.assertFalse(stale['matched_success'] or stale['remote_release_verified'])
+        self.assertEqual(receive(-5)['request']['status'], -5)
+        for row in (receive(key=0), receive(taken=None), receive(lengths=(5, 0)), receive(lengths=(0, 9))):
+            self.assertIsNone(row['request'])
+
+    def test_tracker_error_store_and_wake_before_publish(self):
+        def handoff(phase, slot=(32, 1), task=32):
+            return Hal.replay_tracker_handoff(phase=phase, created=(task, 1), slot=slot, joined=(32, 1))
+        self.assertEqual(handoff('error', None, 2**64-4095)['store_pc'], 0x198474)
+        self.assertFalse(handoff('error', None, 2**64-1)['wake_called'])
+        self.assertFalse(handoff('wake', None)['join_candidate'])
+        self.assertEqual(handoff('published')['store_pc'], 0x198494)
+        self.assertTrue(handoff('published')['join_candidate'])
+        self.assertFalse(handoff('published', (32, 2))['join_candidate'])
+        with self.assertRaises(ValueError):
+            handoff('published', task=2**64-1)
+
+    def test_selector_restore_and_failed_parse(self):
+        def apply(*writes):
+            return Hal.replay_rx_writes(target=(80, 1), initial=130, writes=writes)
+        self.assertTrue(apply(((80, 1), None), ((88, 1), 22))['unchanged'])
+        self.assertEqual(apply(((80, 1), 1), ((80, 1), 130))['sample'], (130, 3))
+        self.assertTrue(apply(((80, 2), 130))['reused'])
+        with self.assertRaises(ValueError):
+            apply(((80, 1), 2**31))
+
+    def test_bus_exit_separates_two_reset_objects(self):
+        def exit_bus(bus, flag, armed=True):
+            return Hal.replay_smb_bus_exit(descriptor=bytes([0, bus])+bytes(20)+bytes([flag]),
+                    armed=armed, holders=1, waiters=0)
+        self.assertFalse(exit_bus(0, 0)['reset_with_users'])
+        self.assertTrue(exit_bus(0, 1)['immediate'])
+        self.assertFalse(exit_bus(1, 1, False)['immediate'])
+        self.assertTrue(exit_bus(2, 0)['delayed'])
+        self.assertTrue(exit_bus(2, 1)['reset_with_users'])
+        self.assertFalse(exit_bus(2, 1)['drain_verified'])
+
+    def test_glink_list_scopes_stack_match_but_cannot_distinguish_reuse(self):
+        def lookup(incoming, linked=True):
+            return Hal.replay_glink_lookup(channel=(64, 2), incoming=incoming, linked=linked,
+                    pending=(8, 2), reply=(8, 2), first_size=44, first_more=0,
+                    tail_size=0, more=0, aborted=False, heap=4096,
+                    callback=0xf0112184, lower_return=-1)
+        self.assertTrue(lookup((64, 2))['copy_candidate'])
+        self.assertFalse(lookup((64, 2), False)['signalled'])
+        self.assertFalse(lookup((72, 2))['signalled'])
+        stale = lookup((64, 1))
+        self.assertTrue(stale['signalled'] and stale['stale_match'])
+        self.assertFalse(stale['copy_candidate'] or stale['release_verified'])
+
     def test_forward_arena_header_and_reuse(self):
         def alloc(limit=8208, cursor=0, existing=None, base=4096):
             return Hal.replay_item404_alternate(base=base, cursor=cursor, limit=limit, existing=existing)
@@ -1766,6 +1943,7 @@ class HandoffTests(unittest.TestCase):
             row = sample(66432)
             self.assertEqual(row['write_address'], 4096+66560+4*(vector >> 5))
             self.assertTrue(row['fixed_read_seen'])
+            self.assertIs(row['bank_zero_bit'], True if vector == 1 else None)
             self.assertFalse(row['enable_verified'] or row['hardware_delivery_verified'])
             self.assertFalse(sample(66560)['fixed_read_seen'])
 
@@ -1775,6 +1953,8 @@ class HandoffTests(unittest.TestCase):
                     valid_links=None, warned=warned, resumed=resumed)
         self.assertFalse(warning(False, False)['unlock_candidate'])
         self.assertTrue(warning(False, True)['unlock_candidate'])
+        self.assertEqual(warning(False, True)['continuation_pc'], 0x6c2788)
+        self.assertIsNone(warning(False, False)['continuation_pc'])
         self.assertIsNone(warning(True, None)['warning_pc'])
         self.assertFalse(warning(True, None)['final'])
         with self.assertRaises(ValueError):

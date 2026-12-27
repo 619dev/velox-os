@@ -133,6 +133,23 @@ def check_startup_segment(header):
             'ADSP startup storage')
 
 
+def check_config_aliases(directory, config):
+    """7e258 uses a 16-bit word index for selectors above each group's
+    direct range. Compare the three cached targets with heap words 20-22.
+    """
+    require(len(directory) >= 0x2604 and len(config) >= 0x25f7c, 'short selector tables')
+    first, _, third = struct.unpack_from('<III', directory, 0x25f8)
+    require((first, third) == (0xf0101000, 0xf03d8f60), 'configuration groups')
+    for selector, expected in ((52, 0x6f1), (74, 0x78f), (83, 0x16c)):
+        if selector < 76:
+            table, base, position = directory, first, 4*selector
+        else:
+            table, base, position = config, third, third-0xf03b3000+4*(selector-77)
+        index, = struct.unpack_from('<H', table, position)
+        require(index == expected and not first+80 <= base+index*4 < first+92,
+                f'review cached configuration selector {selector}')
+
+
 def charger_process(directory, config):
     """Follow b9's static selectors 79 and 84 through b10 -> b8 -> b10."""
     require(len(directory) >= 0x2604 and len(config) >= 0x26b3c, 'short process tables')
@@ -580,6 +597,10 @@ def remote_current(image):
         check_startup_extenders(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
+        if index == 20:
+            require(struct.unpack_from('<I', header, 52+20*32+8)[0] == 0x603ff000
+                    and part.startswith(b'sw_8550b.c:Info: update_fcc_scaling: override step size', 0x60e68),
+                    'review device 7 FCC scaling label')
         if index in (1, 2, 3, 4, 5, 6, 8, 9, 10, 14, 15, 17, 18):
             retained[index] = part
         entry += 64
@@ -653,6 +674,7 @@ def remote_current(image):
     require(struct.unpack_from('<II', retained[9], 0x22c338) == (3, 0xf0181270),
             'review local method 3 registration')
     process = charger_process(retained[8], retained[10])
+    check_config_aliases(retained[8], retained[10])
     require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
             'charger entry does not match b17')
     require(struct.unpack_from('<II', retained[9], 0x22c330) == (2, 0xf0181270)
@@ -1032,6 +1054,69 @@ def remote_current(image):
             (9, 0x144b44, 0x144c00, '4e7ff432104c77cfe0c015e674be01f35e5d51be507ece1a67528e30be094e5f'),
             (9, 0x136934, 0x13696c, '68e626aaba2a8cd01fe348df135f0f1636b96ee4f26b8b2e06f0ccd79bc83800'),
             (9, 0x1403dc, 0x14040c, '6dcc7dceff92f54eaca75f03b7616a9ee0c97915fe7c71e692681c2f1f3fc6a1'),
+            (17, 0x1fce70, 0x1fceb4, '5937dac2e5e6cfc46d7a231542be9fc1d839e075a22c96a2c274464c30109540'),
+            (17, 0x1fd640, 0x1fd6bc, '02fc9b18fe458d515e47b446381fc0779e450c5409875618fcb0b9fc78f91658'),
+            (9, 0x147bc8, 0x147c84, 'ab4f1429f5bb5e3ac625ecd68057d24bc607600fbe0ed7b5f0cae70510a14d05'),
+            (9, 0x150454, 0x150484, 'e27efea4006c430057d5a0dabc8df1e881837d7552b76ea9a95b9fd54cec5e98'),
+            (9, 0x7e258, 0x7e30c, 'da8a7ee3c3bc5c8c033c0fab816f68409fc171df02037d846c55a294de4845b2'),
+            (9, 0x1472a0, 0x1472e4, '17ba3f7cb527af2b431caf59842cce10066d9425484d097e551b1649ae0a502c'),
+            (17, 0x1fb634, 0x1fb648, '27c4bf09d3450630d7c7802bc210c4d7ed9667bd44b53cbdf53bffa0bef42d0f'),
+            (17, 0x1fb764, 0x1fb798, 'b0439c12e07229a7c76038bd1b97cf8b4742f8e4854a6ededc7391cf930e80ed'),
+            (17, 0x1fbca4, 0x1fbcc0, 'c7c2fbd0d749f2a15fb4861a6202120a96310b7684cbf1d123ae9de1e8b3e0fd'),
+            (17, 0x1ebe30, 0x1ebef0, '654c03c93fe57961e0e2d6941870e2a9cfcf2d9a35ba0fa32b82cfcfe02b39d1'),
+            (9, 0x1505d4, 0x150614, 'e87be5eee0597096d81917778b72fdd9df03f6c2a8f8d7b65efd021ed48357a7'),
+            # IRQ selectors, request ordering, directory initialization and device 7 setup.
+            (3, 0x1c88, 0x1cb4, '367dfad6812fca4d49f995e10e03244b313964be8914deab5eec7f8f436b98bf'),
+            (3, 0x2088, 0x2100, 'e50b89da8b85888341e8e202292ef1c7d6bd0a71370d94c701b0dfab1b6ba6da'),
+            (3, 0x2128, 0x217c, '258b5b6c2f0e11301b8c3a7a61b73e438c9678d776046cab3302a1d5c1f34336'),
+            (9, 0x144be4, 0x144c64, '7aaa7f4b824905c0382b6b9aa56b1adc8f76a13ca1837a896d9a2ea7cbcc0e7f'),
+            (9, 0x144cc4, 0x144db4, '4abe6125b148fef887c229a42ae97a136a12e95a1bd1fe0cbeb155b3cca5d849'),
+            (9, 0x146a90, 0x146ab0, '2fb2ac3eefca1c1a5d6c805ade5ed12255ea393c0fc658f55c88ae2d4e786cfd'),
+            (9, 0x1cc7e0, 0x1cc834, 'd35ad436538d51af581080dfc73d1b14aa87480a9bae1ca67583906ef46b40ab'),
+            (9, 0x2db94, 0x2dbe4, '3a8a673a38d9e17227dd59eb2a731355e97fba2d5b83bbc23df427a4556c255d'),
+            (9, 0x2dd34, 0x2dd50, 'beb6036c646a313e9083a5936205bc3a0d5b0089bc4b679542d603f1f6d8f8c9'),
+            (9, 0x2e150, 0x2e158, '5118d0457c4b8bf7e39f06de3b588a26b44e338c7c56a8d48648fe03fb06866b'),
+            (9, 0x7a7d4, 0x7a804, 'c0ef88c3a10e55c3dcddc1ad196f8e71ce24b071fb668436b2c3d7ea7f55ee4d'),
+            (9, 0x7ae14, 0x7ae34, 'd22e6cabc921acb7ac80881e4ad1c9cb6e24d87b7c5de5736bf6a434b070b013'),
+            (9, 0x7aeb0, 0x7af10, '908508417aaceea09a21caafb1414ee3e35edcc5ff42c3c4b35385b6d3b9f141'),
+            (17, 0x24fd0, 0x2502c, '5ff411f250c2ef983e43dd2fea3ebda455d72d5c567b245accd9eb03f3bb9f3c'),
+            (17, 0x80b0, 0x80f0, 'a3c49b87e743cf6c177f5939dd8dc0b61d6fafd4a28d56bf192e557c7b9d76e6'),
+            (9, 0x29695c, 0x296968, '6c2e91104df639555c714351ea393aa8ce4554d080b24e41b5f6d4b5578f04ef'),
+            (9, 0x1cc8d4, 0x1cc920, '4bab00ecdc838d265aeb3157e38fc79931afcdc4cec47bfadd78ce00baffbf47'),
+            (9, 0x2db64, 0x2db94, 'afb3b9ad505bede6e834a3a9a406d688ac9cbea06695297139128673ab0b536c'),
+            (9, 0x2c890, 0x2c8c0, '5ec32253ca63ac26956b62b0582abf8c8b73649d3bd996a2171061b933c0da14'),
+            (9, 0x9e74, 0x9ea0, '996d9f50840c6d0cf823816bfd7d79efc1b821e594ef64852825cd43e2b2ae71'),
+            (9, 0x2d280, 0x2d28c, '6bcedb632063c7cb9035b0c8f83e2f5f60bb9792e719ae24269b63d31e2c5386'),
+            (9, 0x2c9a8, 0x2c9b4, '379c5642cfc59570098ca5ab3b5d9b7a5c7835437509eba266559b67e79e6b63'),
+            (17, 0x1ef248, 0x1ef2b8, 'e8bada5844a85e1ee98c0cf0d93837bf3948468f58c8678029e5d32d64768611'),
+            (17, 0x18685c, 0x18687c, 'c072dfc7f4ca6fb10610045dfbddb22f20500469e5d144c0554b268e7419982a'),
+            (17, 0x19b080, 0x19b0b0, '5d669a275903370e1a94e2c63c7d2a4783f40abc7bc3da1cfed88840826234a9'),
+            (17, 0x2bf244, 0x2bf248, 'dd0fe40f56e3f238b93dcf9ff5deab4aea93d053b60cd4b11a7c3125a195f4ef'),
+            (17, 0x3080, 0x3190, 'f9245f13fae9375c908ff0ee02693c767474f1c462d32c9735556efb94e216de'),
+            (17, 0x1031c, 0x10358, 'ace793a4caf23d3e19cdefa2c0407c0b42cb33a1fef1a53946a2a376d60a3a3f'),
+            (17, 0x364c, 0x3680, '91058f2be8c5f72c6e04de5cd3d047e83b4343c30dc7c5abcb9500395d5e2cd3'),
+            (9, 0x712e8, 0x71324, '141d0dc94c5d7682b6681676b24f937d1ac769f237a7d4c30478258f05048d26'),
+            (9, 0x77440, 0x77484, '9890e971fb0b0bd945c878e5b6f8256be61aab1ab46ba94e2eed5ebff4c76f4f'),
+            (9, 0x77b90, 0x77bb4, '7ab2062010dab35412a1fcda18c5d9f9c67403dc98a0daa9aa462b8e98051a26'),
+            (9, 0x1cc834, 0x1cc84c, '79b16165bed592386bf3aad51f6876cc0e7256b8b659292832c6e5b266d48469'),
+            (17, 0x48e4, 0x4960, 'd2488da208acbc5affe78cf39cb3c91f941ca6a4e138e4430f0d553d7a0c1f5b'),
+            (17, 0x1f6974, 0x1f69cc, '87b49ba272d9b7a889a98ab455784beddce95c9d5dd067060a34f80b9f624bad'),
+            (17, 0x1f8ad0, 0x1f8d60, '562d15aa4d870f7a4b4518d74a463913e8c41a6e90b7bd2cf6c531b965758f3f'),
+            (17, 0x2cc88c, 0x2cc8a4, '3c0fe110953a78d5df4a53004f127af3913c33d161aa496327101011429bf88f'),
+            # Reply decoding and slot release, GLINK unlink, config aliases, bus teardown and IRQ reads.
+            (9, 0x1472e4, 0x147394, '00a8b03c261fc2490dc98613f4b26cf13d9f6aa773bb0b5dd331ef93f76fee35'),
+            (9, 0x146628, 0x1466f8, '28797cc24b76a4058ff04c55869a9b27d4f54fbb22d9251f4400e20d406fd515'),
+            (9, 0x144de8, 0x144e7c, '1bd4345d4e5ca2eee989e6ed51b56f01684c30db4c325012c720c7633a6c5a17'),
+            (9, 0x146cb8, 0x146cf0, '5e1efba698fc195d1e6a3b19857e7929c93f05e027c48dfea5746436a43a40b0'),
+            (9, 0x150670, 0x1506a0, 'ebc9463add89544c1741fdcac0c3017d41d0ab21654643b385b8fe5969c884a2'),
+            (9, 0x712c0, 0x712e8, '894cab7eb3bf4433160fd6e93646516943a9bcba175aba0ef379171e2c16d5c9'),
+            (9, 0x7145c, 0x71490, '43c023661a9224e36edcd1f55cd86d03e1e7b28e50509b0c466dfc7100a7267b'),
+            (9, 0x1cca4c, 0x1ccae0, '905e40acd21792e823e3ceab7f175f28e8f7baaa3a4832488cdc1151160e3e9b'),
+            (17, 0x1ebf00, 0x1ebfd8, '69410ca455ae550c814e4cb7bf4f7f69430e2298843688a01116ad4cdf33430d'),
+            (17, 0x250e0, 0x25188, 'f9f27cf8282b9a7fe4a96301da721aae083a6fe986c5a7f4119e1b83243019af'),
+            (17, 0x82420, 0x82460, '3ff83255b114a43a4309b241d8d1a033b7a29184fbb7802c2bddff5772f65358'),
+            (17, 0x19c230, 0x19c270, 'cc4b700a38b5e712276adfadb054ca918209b01e8cbf765597bdada12057820b'),
+            (3, 0x2020, 0x2044, '7aaf299d8b9e6129b9d9557820e29768c6679ee37c909fa1bc6e56900059430b'),
             # Alternate allocation, controller byte forwarding, heap unlock and IRQ base publication.
             (9, 0xa4168, 0xa4370, 'd776e7f83153d3c0bf2b712a4f1ab25c2f60b56a907ec9fa9382c5fa0120d420'),
             (9, 0x39ed4, 0x39f90, 'e00ad7ab7ea2bc6e9510795d91a1b5109e1d23368a6c3042354980c5356762cd'),

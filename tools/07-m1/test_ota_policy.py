@@ -6,12 +6,25 @@ import unittest
 
 from controller.waffle_hal import WaffleHal
 from merged_policy import post_load_logging
-from ota_policy import check_gpio_directory_name, check_listener_options, check_spmi_profile
+from ota_policy import check_config_aliases, check_gpio_directory_name, check_listener_options, check_spmi_profile
 from ota_policy import OLC, child, owner_rule, inspect_ota, INPUTS, check_usb_references, check_teardown_slots
 from test_protection import record
 
 
 class PolicyTests(unittest.TestCase):
+    def test_cached_config_targets_are_distinct_from_heap_words(self):
+        first, third = bytearray(0x2604), bytearray(0x25f7c)
+        struct.pack_into('<III', first, 0x25f8, 0xf0101000, 0, 0xf03d8f60)
+        locations = ((first, 52*4, 0x6f1), (first, 74*4, 0x78f), (third, 0x25f78, 0x16c))
+        for table, pos, value in locations:
+            struct.pack_into('<H', table, pos, value)
+        check_config_aliases(first, third)
+        for table, pos, value in locations:
+            struct.pack_into('<H', table, pos, 21)
+            with self.assertRaises(ValueError):
+                check_config_aliases(first, third)
+            struct.pack_into('<H', table, pos, value)
+
     def test_spmi_profile_rejects_property_and_slot_replacement(self):
         seg, tables = bytearray(0x2572ac), bytearray(0x14ec)
         struct.pack_into('<II', seg, 0x256b78, 0x60256c78, 0x60256b88)

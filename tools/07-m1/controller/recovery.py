@@ -193,6 +193,15 @@ def mmio_hooks(kernel):
 
 def stage_kernel(kernel, dest):
     """Resolve both signed PREL32 offsets relative to their own entry fields."""
+    # Both displacements in the reason-3 warning entry are field-relative.
+    entry = 0x21eb7dc
+    require(len(kernel) >= entry+12, 'missing firmware warning entry')
+    pc, name, line, flags = struct.unpack_from('<iiHH', kernel, entry)
+    path = entry+4+name
+    require(entry+pc == 0x6c274c and path == 0x1533371 and (line, flags) == (28, 0x909)
+            and kernel.startswith(b'../../../../../../kernel/oneplus/sm8650/lib/refcount.c\0', path)
+            and kernel[entry+pc:entry+pc+8] == bytes.fromhex('000021d40e000014'),
+            'firmware warning target or continuation changed')
     require(len(kernel) >= END and kernel[56:60] == b'ARMd', 'wrong ARM64 kernel')
     event_exports = {'of_platform_device_create': (0x15fced8, 0xbf38dc),
                      'device_add_groups': (0x160dc78, 0x8a6ecc),
@@ -253,6 +262,8 @@ def stage_kernel(kernel, dest):
         (0x44c1f8, 0x44c3a4, '6e04b82d69e1b3627b3ed3bb499b0e92b331f1f8bed0841a272a8e0118e6d706'),
         (0x44e250, 0x44e2b8, '8378f605282c35ad0e0eeb45a801c0f10fabcbd4be11d79da6f7a6472dd56e80'),
         (0x8aaa24, 0x8aaa64, '8cd3f280a114f477745349d62777f76e6a7d27073952f49891f21eac2848f2db'),
+        (0x23c4c, 0x23d34, 'f5787d517b15f4e4629741eb0cf37af129a64acd52578c0862d0ddff7ebda776'),
+        (0xf8b780, 0xf8b9ac, 'bb07c0605f9d24bbd42d26f1a1addac457c6f320846d63c8dd6c709f12ea3b68'),
         (0x6c26e0, 0x6c2794, 'adea5ee9fa39923d367f355c303ba0e03062c928a4a297cacaea5c95439e435d'),
         (0x6c2674, 0x6c26e0, 'ef5131024c131bcab08e93f7db5799f489aa0d7a21d838bf79c3914523ff4110'),
         # Insertion checks both neighbours and rejects a duplicate node.

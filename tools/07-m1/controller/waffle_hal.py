@@ -3332,6 +3332,260 @@ class WaffleHal:
                 and type(key[1]) is int and 0 < key[1] < 2**32)
 
     @staticmethod
+    def replay_dal_bootstrap(*, directory, locked, reloaded):
+        """The dalspinlock marker controls the 4080-byte clear. Reuse
+        preserves old payload bytes without proving their provenance.
+        """
+        if (type(directory) is not bytes or len(directory) != 4096
+                or not all(WaffleHal._object_identity(v) for v in (locked, reloaded))):
+            raise ValueError('invalid DAL bootstrap')
+        retained = directory[4:15] == b'dalspinlock'
+        return dict(retained=retained, same_directory=locked == reloaded,
+                    first_size=int.from_bytes(directory[:4], 'little') if retained else 32,
+                    clear_span=None if retained else (16, 4096), platform_verified=False)
+
+    @staticmethod
+    def replay_smb_wait(*, register_status, arm_status, wait_status, signal):
+        """25138 follows both requests even when their statuses were
+        nonzero. Result 37 bypasses the signal word test.
+        """
+        if (any(type(n) is not int or not -2**31 <= n < 2**31
+                for n in (register_status, arm_status, wait_status))
+                or (signal is not None if wait_status == 37 else
+                    type(signal) is not int or not 0 <= signal < 2**32)):
+            raise ValueError('invalid SMB wait')
+        return dict(requests_ok=register_status == arm_status == 0,
+                    signal_helper=wait_status != 37 and bool(signal & 1),
+                    cleanup_method=283, drain_verified=False)
+
+    @staticmethod
+    def replay_fcc_step(*, read_status, sample, option):
+        """1f8afc uses the output byte before checking the read status.
+        b20 identifies this field as the FCC step, not input shunt gain.
+        """
+        if (type(read_status) is not int or not -32768 <= read_status < 32768
+                or any(v is not None and (type(v) is not int or not 0 <= v < 256)
+                       for v in (sample, option))
+                or read_status == 0 and sample is None):
+            raise ValueError('invalid FCC step observation')
+        initial = None if sample is None else 50 if sample & 4 else 60
+        step = {1: 50, 2: 60, 3: 120}.get(option, initial)
+        status = 512 if option is None else read_status
+        return dict(initial=initial, step=step, status=status, candidate=step if status == 0 else None,
+                    input_feedback_verified=False)
+
+    @classmethod
+    def replay_device7_init(cls, *, site, published, cleared, constructed, observed,
+                            fill_target, result, descriptor, **query):
+        """1ef250 publishes before the 336-byte fill and constructor.
+        A shared pointer can be reloaded at both steps. This is a host
+        consistency check for the static SPMI path, not a device probe.
+        """
+        if (type(site) is not int or site not in (0x309b8, 0x53998)
+                or any(not cls._object_identity(v) or v[0] > 2**32-336
+                       for v in (published, cleared, constructed, observed))
+                or type(fill_target) is not int or not 0 <= fill_target < 2**32
+                or result is not None and (type(result) is not int or not -32768 <= result < 32768)
+                or type(descriptor) is not bytes or len(descriptor) < 6):
+            raise ValueError('invalid device 7 initialization')
+        same = published == cleared == constructed == observed
+        ready = (same and result == 0 and fill_target == 0x60003080
+                 and descriptor[1] == 0 and descriptor[4:6] == bytes((0, 7)))
+        return dict(same_object=same, route=cls.replay_device7_route(descriptor=descriptor, **query)
+                    if ready else None, runtime_binding_verified=False)
+
+    @classmethod
+    def replay_request_slot(cls, *, queue, previous, cancelled, same_context):
+        """144d58 selects the first strict signed minimum below INT_MAX.
+        On wait result 37, 144c3c compares addresses, not generations.
+        """
+        if (type(queue) is not tuple or type(same_context) is not bool
+                or any(v is not None and not cls._object_identity(v) for v in (previous, cancelled))):
+            raise ValueError('invalid request slot')
+        selected, minimum, seen = None, 2**31-1, set()
+        for entry in queue:
+            if (type(entry) is not tuple or len(entry) != 2 or not cls._object_identity(entry[0])
+                    or entry[0][0] in seen or type(entry[1]) is not int or not -2**31 <= entry[1] < 2**31):
+                raise ValueError('invalid request list')
+            seen.add(entry[0][0])
+            if entry[1] < minimum:
+                selected, minimum = entry
+        slot = selected if selected is not None else previous
+        clear = same_context and cancelled is not None and slot is not None and cancelled[0] == slot[0]
+        return dict(selected=selected, replaced=selected is not None and previous is not None,
+                    current=None if clear else slot, stale_clear=clear and cancelled != slot,
+                    reply_correlated=False)
+
+    @classmethod
+    def replay_glink_drain(cls, *, pending, waiting, after_unlock, producers_stopped):
+        """2dd38 signals pending nodes under the list lock. A receiver
+        that already detached a node retains it outside the drain.
+        """
+        groups = (pending, waiting, after_unlock)
+        if (type(producers_stopped) is not bool or any(type(g) is not tuple for g in groups)
+                or any(not cls._object_identity(v) for g in groups for v in g)
+                or any(len(set(v[0] for v in g)) != len(g) for g in groups)):
+            raise ValueError('invalid GLINK drain')
+        detached = tuple(v for v in waiting if v not in pending)
+        return dict(wake_status=tuple((v, 39) for v in pending), outstanding=detached+after_unlock,
+                    drain_candidate=not detached and not after_unlock and producers_stopped,
+                    channel_release_verified=False)
+
+    @staticmethod
+    def replay_irq_query(*, base, vector, selector, address, word):
+        """2088 reads an indexed word after vector validation. Neither
+        selector uses the fixed first-word read of the enable path.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (base, vector, selector, address, word))
+                or base % 4 or not vector):
+            raise ValueError('invalid IRQ query')
+        if selector > 1:
+            return dict(status=12, expected=None, bit=None, delivery_verified=False)
+        expected = base+(66816, 65792)[selector]+4*(vector >> 5)
+        if expected > 2**32-4:
+            raise ValueError('IRQ register overflow')
+        return dict(status=0, expected=expected, bit=(word >> (vector & 31)) & 1
+                    if address == expected else None, delivery_verified=False)
+
+    @classmethod
+    def replay_warning_handler(cls, *, saved_pc, reporter_returned, **drop):
+        """For flags 0x909 a returning fb7cbc leads to result one.
+        Credit the PC advance only for the matching first warning.
+        """
+        if (type(saved_pc) is not int or not 0 < saved_pc < 2**64 or saved_pc % 4
+                or type(reporter_returned) is not bool):
+            raise ValueError('invalid warning frame')
+        resume = saved_pc == 0x6c274c and reporter_returned
+        row = cls.replay_fw_warning(warned=False, resumed=resume, **drop)
+        return dict(row, saved_after=saved_pc+4 if resume else None, actual_return_verified=False)
+
+    @classmethod
+    def replay_rx_parse(cls, *, captured, current, held, initial, parsed):
+        """Parsing can span replacement. Holding the old object and
+        still targeting the current object are independent observations.
+        """
+        if (not cls._arm64_identity(captured) or any(v is not None and not cls._arm64_identity(v)
+                                                    for v in (current, held))):
+            raise ValueError('invalid RX parse lifetime')
+        row = cls.replay_rx_writes(target=captured, initial=initial, writes=((captured, parsed),))
+        return dict(row, store_attempted=parsed is not None,
+                    current_candidate=parsed is not None and captured == current == held,
+                    reused=current is not None and captured != current and captured[0] == current[0])
+
+    @staticmethod
+    def replay_tracker_wait(*, stop_before, stop_during, ready, interrupted):
+        """One inner wait iteration. A late stop alone does not set +40.
+        The outer stop check and the task owner's join are separate.
+        """
+        if not all(type(v) is bool for v in (stop_before, stop_during, ready, interrupted)):
+            raise ValueError('invalid tracker wait')
+        action = ('return' if stop_before else 'finish_wait' if ready else
+                  'unwind' if interrupted else 'schedule')
+        return dict(action=action, stop_pending=stop_during and not stop_before,
+                    join_verified=False)
+
+    @classmethod
+    def replay_platform_copy(cls, *, record, reloaded, payload):
+        """120520 copies 20 bytes. 120560 reloads the pointer for the
+        counted tail. The supplied bytes start at record +32.
+        """
+        if (not all(cls._object_identity(k) for k in (record, reloaded))
+                or type(payload) is not bytes or not 24 <= len(payload) <= 4096-32):
+            raise ValueError('invalid platform view')
+        count = int.from_bytes(payload[20:24], 'little')
+        fits = count <= (len(payload)-24)//8
+        return dict(word=int.from_bytes(payload[:4], 'little'), count=count,
+                    size_wrapped=count >= 1 << 29, tail_fits=fits,
+                    copy_candidate=fits and (not count or record == reloaded),
+                    writer_verified=False)
+
+    @classmethod
+    def replay_close_header(cls, *, header, capacities, published, taken, **close):
+        """147334 and 147c40 decode two little-endian words. 144de8
+        takes the current slot. Only host observations provide generations.
+        """
+        if (type(header) is not bytes or len(header) != 16
+                or type(capacities) is not tuple or len(capacities) != 2
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in capacities)
+                or not cls._object_identity(published)
+                or taken is not None and not cls._object_identity(taken)):
+            raise ValueError('invalid close response')
+        key, status, first, second = struct.unpack('<IiII', header)
+        bounded = first <= capacities[0] and second <= capacities[1]
+        consumed = bounded and key != 0 and taken is not None
+        row = cls.replay_close_request(request_status=status, **close) if consumed else None
+        return dict(bounded=bounded, consumed=consumed, request=row,
+                    matched_success=consumed and published == taken and row['close_reported_success'],
+                    remote_release_verified=False)
+
+    @classmethod
+    def replay_tracker_handoff(cls, *, created, slot, joined, phase):
+        """At 198474 an ERR_PTR is stored without waking a worker.
+        A valid task can run before 198494 publishes the handle.
+        """
+        if (type(created) is not tuple or len(created) != 2
+                or type(created[1]) is not int or not 0 < created[1] < 2**32
+                or type(created[0]) is not int or not 0 < created[0] < 2**64
+                or phase not in ('error', 'wake', 'published')
+                or any(v is not None and not cls._arm64_identity(v) for v in (slot, joined))):
+            raise ValueError('invalid tracker handoff')
+        failed = created[0] >= 2**64-4095
+        if failed != (phase == 'error') or (not failed and not cls._arm64_identity(created)):
+            raise ValueError('inconsistent tracker creation')
+        return dict(error_pointer=failed, wake_called=not failed,
+                    store_pc=0x198474 if failed else 0x198494 if phase == 'published' else None,
+                    join_candidate=phase == 'published' and slot == joined == created)
+
+    @classmethod
+    def replay_rx_writes(cls, *, target, initial, writes):
+        """Replay parsed func_id_store values. A failed parse skips e3870.
+        Every successful store to this address advances the host epoch.
+        """
+        if (not cls._arm64_identity(target) or type(initial) is not int
+                or not -2**31 <= initial < 2**31 or type(writes) is not tuple):
+            raise ValueError('invalid RX selector')
+        epoch, selector, reused = 1, initial, False
+        for item in writes:
+            if (type(item) is not tuple or len(item) != 2 or not cls._arm64_identity(item[0])
+                    or item[1] is not None and (type(item[1]) is not int or not -2**31 <= item[1] < 2**31)):
+                raise ValueError('invalid RX write')
+            owner, value = item
+            if owner[0] == target[0] and value is not None:
+                reused |= target != owner
+                selector = value
+                epoch += 1
+        return dict(sample=(selector, epoch), reused=reused, unchanged=epoch == 1)
+
+    @staticmethod
+    def replay_smb_bus_exit(*, descriptor, armed, holders, waiters):
+        """1fd640 checks +22 before the optional immediate reset.
+        The delayed reset at 1ebfb8 belongs to bus type two only.
+        """
+        if (type(descriptor) is not bytes or len(descriptor) < 23 or type(armed) is not bool
+                or any(type(v) is not int or v < 0 for v in (holders, waiters))):
+            raise ValueError('invalid bus exit')
+        immediate = descriptor[22] != 0 and armed
+        delayed = descriptor[1] == 2
+        return dict(immediate=immediate, delayed=delayed,
+                    reset_with_users=(immediate or delayed) and bool(holders or waiters),
+                    drain_verified=False)
+
+    @classmethod
+    def replay_glink_lookup(cls, *, channel, incoming, linked, aborted, **response):
+        """15046c walks the receiving object's list. Reusing both
+        addresses can still match across two generations.
+        """
+        if (not all(cls._object_identity(k) for k in (channel, incoming))
+                or type(linked) is not bool or aborted is not False):
+            raise ValueError('invalid receive lookup')
+        row = cls.replay_glink_unlock(aborted=aborted, **response)
+        hit = linked and channel[0] == incoming[0] and row['address_match']
+        stale = hit and (channel != incoming or row['stale_match'])
+        return dict(row, address_match=hit, stale_match=stale, signalled=hit,
+                    status=row['status'] if hit else None,
+                    copy_candidate=hit and not stale and row['copy_candidate'])
+
+    @staticmethod
     def replay_item404_alternate(*, base, cursor, limit, existing):
         """a40e4 selects the forward arena. A hit consumes no new header.
         Reject malformed host views before emulating the unsigned subtraction.
@@ -3404,8 +3658,10 @@ class WaffleHal:
                 or read is not None and (not row['write_seen'] or type(read) is not tuple
                     or len(read) != 2 or any(type(v) is not int or not 0 <= v < 2**32 for v in read))):
             raise ValueError('invalid interrupt readback')
+        fixed = read is not None and read[0] == base+66432
         return dict(row, write_address=base+66560+4*write[0] if write else None,
-                    fixed_read_seen=read is not None and read[0] == base+66432,
+                    fixed_read_seen=fixed,
+                    bank_zero_bit=bool(read[1] & write[1]) if fixed and write[0] == 0 else None,
                     enable_verified=False)
 
     @classmethod
@@ -3418,6 +3674,7 @@ class WaffleHal:
                 or (resumed is not None if warned else type(resumed) is not bool)):
             raise ValueError('invalid firmware warning path')
         return dict(row, warning_pc=None if warned else 0x6c274c,
+                    continuation_pc=0x6c2788 if warned or resumed else None,
                     unlock_candidate=warned or resumed)
 
     @classmethod
@@ -3532,7 +3789,7 @@ class WaffleHal:
         if (stop_site is not None and (type(stop_site) is not int or stop_site not in
                                       (0x1190c, 0x12348, 0xacee4))
                 or not cls._object_identity(trace.get('owner'))
-                or not cls._arm64_identity(task) or task[0] == trace['owner'][0]
+                or not cls._arm64_identity(task) or task[0] >= 2**64-4095 or task[0] == trace['owner'][0]
                 or joined_worker is not None and not cls._arm64_identity(joined_worker)):
             raise ValueError('invalid tracker stop')
         joined = joined_worker == task
