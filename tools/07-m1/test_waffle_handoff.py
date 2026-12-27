@@ -1600,6 +1600,238 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run((success,), queued=False)
 
+    def test_platform_method_output_and_config_failure(self):
+        def run(subtype, value, platform=11, query=0, read=0):
+            return Hal.replay_smb139x_config(platform=platform, platform_status=query,
+                    subtype=subtype, config_byte=value, read_status=(0, 0, read),
+                    existing=None, allocated=(8, 1) if platform in (11, 31) else None)
+        for bits, expected in enumerate((1, 0, 2, 0)):
+            row = run(71, (bits << 6) | 63)
+            self.assertEqual((row['register'], row['config24']), (0x4f43, expected))
+            self.assertEqual(row['entry'], 0x84750 if expected == 1 else 0x84c30)
+        self.assertEqual(run(50, 3, 31)['entry'], 0x84750)
+        self.assertEqual(run(50, 2, 8)['entry'], 0x83b90)
+        self.assertTrue(run(50, 1)['route_candidate'])
+        for row in (run(50, 1, query=-5), run(71, 0, read=513), run(71, 0, 0)):
+            self.assertFalse(row['route_candidate'] or row['live_selection_verified'])
+
+    def test_smb_array_constructor_reentry(self):
+        def run(existing, allocated):
+            return Hal.replay_smb139x_config(platform=31, platform_status=0, subtype=50,
+                    config_byte=1, read_status=(0, 0, 0), existing=existing, allocated=allocated)
+        old = run((4096, 1), None)
+        self.assertEqual((old['array_failure'], old['array']), (512, (4096, 1)))
+        self.assertFalse(old['route_candidate'])
+        self.assertEqual(run(None, None)['array_failure'], 517)
+        with self.assertRaises(ValueError):
+            run((4096, 1), (4096, 2))
+
+    def test_writable_smb_gate_read_failure(self):
+        for subtype, reg in ((53, 0x2672), (57, 0x2672), (89, 0x2372), (90, 0x2372),
+                             (91, 0x2372), (84, None)):
+            row = Hal.replay_smb139x_gate(subtype=subtype, status=0, value=2)
+            self.assertEqual(row['register'], reg)
+            self.assertFalse(row['may_query'] or row['independent_trip_verified'])
+        error = Hal.replay_smb139x_gate(subtype=89, status=514, value=None)
+        clear = Hal.replay_smb139x_gate(subtype=89, status=0, value=0)
+        self.assertEqual(error['slot140'], clear['slot140'])
+        self.assertTrue(error['may_query'] and error['read_failed'])
+        self.assertFalse(error['independent_trip_verified'])
+
+    def test_opcode73_reused_word_and_reply_generation(self):
+        def run(written, status, gen=1):
+            return Hal.replay_smb139x_reply(allocated=(8, 1), dispatched=(8, 1), sent=(8, gen),
+                    previous=2000, written=written, status=status)
+        self.assertEqual(run(2, 0)['reply_word'], 2000)
+        stale = run(None, 513)
+        self.assertEqual(stale['reply_word'], 2000000)
+        self.assertFalse(stale['candidate'] or run(None, 0)['candidate'])
+        self.assertIsNone(run(2, 0, 2)['reply_word'])
+
+    def test_rx_readers_error_paths(self):
+        for site in (0x83090, 0x8819c, 0x6ccc0, 0x6d5c8):
+            row = Hal.replay_rx_reader(caller=site, stack_word=3, provider=(1, 1),
+                    snapshots=(((1, 1), 2, 2, ((0x88, -5),)),))
+            self.assertIsNone(row['usable_output'])
+            self.assertIs(row['unchecked_range_branch'], True if site in (0x83090, 0x8819c) else None)
+        with self.assertRaises(ValueError):
+            Hal.replay_rx_reader(caller=0, stack_word=0, provider=(1, 1), snapshots=())
+
+    def test_tracker_publication_and_timeout(self):
+        def run(global_slot, reader, timeout, pending):
+            return Hal.replay_tracker_publish(tracker=(8, 2), published=global_slot, consumed=reader,
+                    queue_allocated=False, timed_out=timeout, pending=pending)
+        self.assertFalse(run(None, None, None, None)['ready_written'])
+        self.assertFalse(run((8, 1), (8, 2), True, False)['same_owner'])
+        row = run((8, 2), (8, 2), True, True)
+        self.assertTrue(row['cancel_sync_called'])
+        self.assertFalse(row['queue_present'] or row['drain_verified'])
+        with self.assertRaises(ValueError):
+            run((8, 2), None, False, False)
+
+    def test_trap86_unlock_range(self):
+        def run(ptr, size):
+            return Hal.replay_l2_trap(operation=9, address=ptr, length=size)
+        self.assertEqual(run(1, 32)['wrapper_status'], 32)
+        self.assertFalse(run(32, 0)['range_call'])
+        self.assertFalse(run(0xffffffe0, 32)['range_call'])
+        row = run(4096-32, 64)
+        self.assertEqual((row['trap'], row['pages'], row['lines']), (86, 2, 2))
+        self.assertFalse(row['lock'] or row['release_verified'])
+        self.assertEqual(run(32, 32)['first_line'], 0)
+
+    def test_directory_allocation_after_lock_failure(self):
+        def run(status):
+            return Hal.replay_directory_mutex(lock_result=status, unlock_result=0, locked=(1, 1),
+                    allocated=(1, 1), unlocked=(1, 1), callbacks=(0xf0112178, 0xf011218c))
+        self.assertTrue(run(0)['paired_candidate'])
+        failed = run(47)
+        self.assertTrue(failed['allocation_called'] and failed['lock_failed'])
+        self.assertFalse(failed['paired_candidate'] or failed['exclusion_verified'])
+
+    def test_busy_work_triple_and_pending_bypass(self):
+        key = ((1, 1), (2, 1), (3, 1))
+        def run(busy, pending=False):
+            return Hal.replay_fw_busy_worker(requested=key, busy=busy,
+                    old_pending=pending, linked=None if pending else True)
+        self.assertTrue(run(key)['same_generation'])
+        for i in range(3):
+            stale = run(key[:i]+((i+1, 2),)+key[i+1:])
+            self.assertTrue(stale['busy_address_match'])
+            self.assertFalse(stale['same_generation'] or stale['worker_release_verified'])
+            self.assertFalse(run(key[:i]+((9, 1),)+key[i+1:])['busy_address_match'])
+        self.assertFalse(run(None, True)['helper_called'])
+        with self.assertRaises(ValueError):
+            run(key, True)
+
+    def test_smb139x_constructor_ownership(self):
+        def run(layout, index, statuses=(), gen=1):
+            return Hal.replay_smb139x_binding(layout=layout, index=index, selector=89,
+                    owner=(100, 1), reader=(100+360*index, gen), statuses=statuses)
+        self.assertEqual(run('device7', 0)['method'], 0x1f75f0)
+        for i in (0, 1):
+            ab = run('pair_ab', i)
+            self.assertEqual((ab['initial_suffix'], ab['status']), (65+i, 513))
+            self.assertFalse(ab['sampled'])
+            pair = run('pair_01', i, (0,)*5)
+            self.assertTrue(pair['sampled'])
+            self.assertIsNone(pair['channel'])
+            self.assertFalse(run('pair_ab', i, gen=2)['owner_matches'])
+        with self.assertRaises(ValueError):
+            run('device7', 0, (0,)*5)
+        with self.assertRaises(ValueError):
+            run('pair_01', 1, (0,)*5, gen=2)
+
+    def test_smb139x_operation_one_scales_stale_word(self):
+        def run(key, address, word, live=True):
+            return Hal.replay_smb139x_request(key=key, address=address, output_word=word,
+                    records=((True, 7, 52), (live, 7, 53)), platform=11, config24=1, selector=89,
+                    owner=(100, 1), reader=(460, 1) if word is not None else None, statuses=())
+        row = run(263, 53, 0xffffffff)
+        self.assertEqual((row['index'], row['status'], row['scaled_word']), (1, 513, 2**32-1000))
+        self.assertFalse(row['output_verified'] or row['release_allowed'])
+        self.assertIsNone(run(7, 53, None)['index'])
+        self.assertIsNone(run(263, 53, None, False)['scaled_word'])
+        with self.assertRaises(ValueError):
+            run(263, 52, 1)
+
+    def test_ready_flag_survives_failed_constructor_tail(self):
+        init = Hal.replay_smb139x_ready(port=7, address=52, accumulated=0, final=-5)
+        self.assertEqual(init['status'], -5)
+        row = Hal.replay_smb139x_request(platform=11, config24=1, key=263, address=52,
+                records=(init['record'], (False, 7, 53)), selector=89, owner=(8, 3),
+                reader=(8, 3), statuses=(), output_word=2)
+        self.assertEqual((row['index'], row['status']), (0, 513))
+        self.assertFalse(init['hardware_verified'] or row['output_verified'])
+
+    def test_smb139x_platform_gate(self):
+        def run(platform, config):
+            return Hal.replay_smb139x_request(platform=platform, config24=config, key=256, address=9,
+                    records=((True, 0, 9), (True, 0, 11)), output_word=21, selector=89,
+                    owner=(100, 1), reader=(100, 1), statuses=(0,)*5)
+        row = run(31, 0)
+        self.assertEqual((row['scaled_word'], row['initial_role']), (21000, 0))
+        self.assertIsNone(row['channel'])
+        for args in ((8, 0), (31, 1)):
+            with self.assertRaises(ValueError):
+                run(*args)
+
+    def test_device7_role_store_after_error(self):
+        for selector, pc in ((76, 0x1fd6c0), (89, 0x1fd6c0), (71, 0x1f6370)):
+            for request in (0, -1):
+                row = Hal.replay_device7_role(selector=selector, request=request, write_status=-5)
+                self.assertEqual((row['writer'], row['cached_role']), (pc, request+1))
+                self.assertFalse(row['hardware_verified'])
+                self.assertIsNone(row['channel'])
+
+    def test_rx_partial_refill_and_late_publication(self):
+        child = (2, 1)
+        def run(*snapshots):
+            return Hal.replay_rx_refill(provider=child, snapshots=snapshots)
+        first = (child, 1, 1, ((0x88, 49), (0x84, -5)))
+        self.assertIsNone(run(first)['output'])
+        self.assertEqual(run(first, (child, 1, 1, ((0x84, 22),)))['output'], 3)
+        stale = (child, 1, 2, ((0x84, 22),))
+        self.assertEqual(run(first, stale)['mode'], 0)
+        self.assertTrue(run(first, ((2, 2), 1, 1, ()))['discarded'])
+        with self.assertRaises(ValueError):
+            run(first, stale, (child, 2, 2, ((0x84, 22),)))
+
+    def test_tracker_early_worker_and_rollback(self):
+        def run(failure, ptr, ready=False, rechecked=False):
+            return Hal.replay_tracker_start(failure=failure, subscription=ptr, stopped=False,
+                    ready=ready, rechecked=rechecked, phase='wake')
+        self.assertTrue(run('notify', 1)['waiting'])
+        self.assertTrue(run('notify', 1, True, True)['early_processing'])
+        self.assertFalse(run('notify', 1, True)['early_processing'])
+        self.assertTrue(run('notify', 2**64-4096)['unsubscribe'])
+        self.assertFalse(run('subscribe', 1)['unsubscribe'])
+        for ptr in (0, 2**64-4095, 2**64-1):
+            self.assertFalse(run('notify', ptr)['unsubscribe'])
+
+    def test_trace_raw_marker_rejected_by_reader(self):
+        for lane in range(4):
+            def read(token):
+                return Hal.replay_marker_input(htid=lane, size=1024, cursor=0, tags=b'',
+                        before=2, after=2, token=token)
+            valid = read(lane << 29)
+            self.assertTrue(valid['valid'])
+            raw = read(valid['marker'])
+            self.assertTrue(raw['raw_matches'])
+            self.assertFalse(raw['valid'] or raw['conversion_verified'])
+
+    def test_heap_middle_reload(self):
+        row = Hal.replay_heap_callbacks(locked=(8, 1), allocated=(8, 2), unlocked=(8, 1),
+                callbacks=(0xf0112178, 0xf011218c))
+        self.assertEqual(row['shared_argument'], 0xf03d6270)
+        self.assertFalse(row['same_descriptor'] or row['exclusion_verified'])
+
+    def test_unlock_needs_separate_interval(self):
+        def run(locked, first, last):
+            return Hal.replay_l2_release(first=1, last=2, locked_lines=locked, probe=1,
+                    low=7 << 24, high=0, ssr=0x300, selector=2, restored_ssr=None,
+                    unlock_first=first, unlock_last=last)
+        self.assertFalse(run(128, None, None)['range_matches'])
+        self.assertFalse(run(127, 1, 2)['range_matches'])
+        self.assertFalse(run(128, 2, 3)['range_matches'])
+        self.assertTrue(run(128, 1, 2)['range_matches'])
+        self.assertFalse(run(128, 1, 2)['release_verified'])
+
+    def test_pending_does_not_transfer_drops(self):
+        work = (64, 3)
+        drops = ('device', 'module', 'name', 'work')
+        def run(previous, completed=None, cleanup=()):
+            return Hal.replay_fw_pending(descriptor=work, previous=previous,
+                    completed=completed, cleanup=cleanup)
+        self.assertTrue(run(None)['helper_called'])
+        self.assertFalse(run(work)['helper_called'])
+        self.assertEqual(run(work)['outstanding'], drops)
+        self.assertEqual(run(work, work, drops)['outstanding'], ())
+        self.assertEqual(run(work, (64, 2), drops)['outstanding'], drops)
+        self.assertEqual(run((64, 2), work, drops)['outstanding'], drops)
+        with self.assertRaises(ValueError):
+            run(work, work, ('module',))
+
     def test_tracker_parent_and_exit(self):
         def run(route, exit_id=None, worker=None, events=()):
             return Hal.replay_tracker_teardown(tracker=(1, 1), monitor_slot=(1, 1), buffer=(2, 1),

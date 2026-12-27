@@ -918,7 +918,44 @@ def remote_current(image):
             (9, 0x26748, 0x26790, '2494b9cd47f285261247f2a86c215b4dd318cee0c5bb1c965597c6c16bf12191'),
             (9, 0x26340, 0x26380, '232dc2af49bba0664a490eaccbaca76b113a227b307b6a0aac1e944d00f1cbad'),
             (9, 0x7ec10, 0x7ecc4, 'e8fbd9c9c54668d1bee845172378d4707aa1853717059a24ae5fad7eca8dccf8'),
-            (17, 0x848fc, 0x849e8, '191082336b7fe576feb9f59a20d9161382c6a8b0c1561b8fe15426ad37ad27c5'),
+            # Trap 86 range dispatch, array publication and current consumers.
+            (1, 0x2c8c, 0x2d04, 'ff4e3c671510ffc691973655babac11bedd02532addf91641fa9929225d7cdde'),
+            (3, 0x3f0, 0x4f4, '4674a3fe53830cd936babc4966169cdf486fc706e91f9eac6a02046a1c76b587'),
+            (9, 0x873ec, 0x8741c, '4e4c43e5916f0abd80c227064d3cae200a9afe343a4e02ab448fc70cf5b824c8'),
+            (9, 0x8aa2c, 0x8aa38, '922276b43c04b691902a426824d5e92c53a5ad4ac373729671786896bb67254d'),
+            (9, 0xc0638, 0xc0650, 'c0598ea0c45b869fa4ebd769a658fdf534b180a15d7341cd2af7efdde683ece2'),
+            (9, 0xc0738, 0xc075c, '148679a25584760653e8b84e42560a2f3ecfdc2d867e75a5a4a7da1f40131515'),
+            (9, 0x127ea0, 0x127f10, '8848472d674e9863fc207b6658a88a07eefc173bd35a89078131e2f2e83b515f'),
+            (17, 0x84750, 0x848a4, '9b8225d995a975993b41668ca25fff8183cbeee13b4322b72f0964e6f32080f5'),
+            (17, 0x84c30, 0x84d84, '9f1a39fd75d84a4e710d97929bec2d9b744b056c69444686369503f099d51c3c'),
+            (17, 0x19dcd8, 0x19dcf8, 'db4de37376a718b17d01f92443f396525314dc31322a787da2d6c9ff9c3769c9'),
+            (17, 0xba2d0, 0xba330, 'd426c81352776621ce9f3d689c2d77b9a7ee417aa2ac55d61ebe91353ceb4a6f'),
+            (17, 0x8d0e0, 0x8d104, '9ceb714720cebac029711b81299cd7eaa98386f26feb8c65604d9b3fed8e144b'),
+            (17, 0x1f2180, 0x1f21e8, 'f210df60b0d8c013deb8323f63dbd2df157d0971f8dbb08657dac2e4dd10ad38'),
+            (17, 0x1f9c40, 0x1f9ca8, '1368d4fa6eea160b2e498860ba54d83d01c4780bcd93fd1b3f3e1e10d9b2c48a'),
+            (17, 0x1a7894, 0x1a78d0, '342245aac3648c2d8bd1605942008c423637557de0672183ac8c69e542be7c48'),
+            # Configuration object, slot 140 gate, operation 1 reply and QuRT mutex paths.
+            (17, 0x30dd0, 0x30dec, '49ecd66f47afad4648b405bf7ebbe8afb8187c4b9ee92198173ed34e3842a1d6'),
+            (17, 0x539b0, 0x539cc, '7a2197e6c23bae0ecb41de217835ccbcf93666941b927d26bb19b0d85a3d8701'),
+            (17, 0x19bf80, 0x19c038, '93ab6a1819014885eb797e030915de973644683a9ad8d779e2d2fb14fb51b1aa'),
+            (17, 0x19c0c0, 0x19c0d0, '99709261387e7bdeff3997a4693db84b176a73eca42d27d7e98f1b48b198d60a'),
+            (17, 0x19c2f0, 0x19c548, '508eea46d445d10d1278836ae0d75136eb9b3094a1f66fbae745b3bd3918c6ef'),
+            (17, 0x1f21f0, 0x1f2284, '97af2fdd41763b7940cd0cacde05062c0ec5f421253ebee02e63b82db2899cc5'),
+            (17, 0x1f9cb0, 0x1f9d0c, 'cece880ede50e5aa7400191d8e7996690565e90de6614e1a131cd17c0a586884'),
+            (17, 0xba330, 0xba3e0, '5998aab87cdfc9e6f5b9dc47bce4608f712637b0fa5010ef6372915bfebc639d'),
+            (15, 0x52b8, 0x53b0, '7699c8a7ff5b3daa9fe4f3cc8e1448cda98583ce6e0412d9145a42dfaff6a426'),
+            # Distinct 336-byte singleton and 360-byte array constructors, role and slot dispatch.
+            (17, 0x848a4, 0x84a60, '2aefc862c2ab187f8d91c88774ae94090afac5c02f3c01e4102736188811d598'),
+            (17, 0x84d84, 0x84e54, '8aec6a6de4b9e8600c785abbb0038f928489538ed6bb73d2d24d37dbe3c4fb38'),
+            (17, 0x1f67dc, 0x1f67e8, '8ed51f461cbd54eebeb94d532877863559b9cfcf69e9f8b88d139ffddb5b9c2d'),
+            (17, 0x1f75f0, 0x1f7618, '88e17cebb395d3dfd0562684f02229ecdffc296e99ad0adb2d540a721b83bd0b'),
+            (17, 0x1f9560, 0x1f9600, '15e22b922a58ece1f45b021ea80b74cf0956c42f72cb6e1afe50b9a4a2685262'),
+            (17, 0x1fd6c0, 0x1fd848, 'e7f49e4b864031bf02f16b5ee925f45e6b9a3045c0f9456bdce2595f123a49c8'),
+            (17, 0x1f6370, 0x1f64f8, '98b97c09092c89c97338970974dfb2f622a12f0dcad4a12288ec44b4c2340006'),
+            (17, 0x830dc, 0x831c8, 'ef317e1e5418c4154ab53107a09146a0a385fae51b001179126a4ee245d7970e'),
+            (9, 0xe178, 0xe198, 'f846d5f83e0214b70636a088c8f1bace77b96fa6fc40d55deafedb6adb2f6472'),
+            (4, 0x2ec0, 0x2f30, 'e2ac53bda90ad70a2efdfdc36ca8e77bcc1672f713481f6ad1d1925622da852c'),
+            (4, 0x5c14, 0x5c24, '22cb3c7f1306736e2433b66b877f21d559229c68db11d7cedc2cbac6729483ce'),
             (4, 0x6c80, 0x6d10, '27f78a53b14d5dc4a96a2ea7c609ef9dc0703716c21bfbfa9971bc3157bedf7b'),
             (3, 0x9f80, 0xa048, 'ea5c7dd93c450ccc78c82c64796c7d3c7c45e64e5d30d3f1e689e2d3463c2672'),
             (9, 0x7c310, 0x7c478, '15abfc8300276a21e7e23defe241c0810d7ef37aa6d13dbf771aa02da5707b42'),
@@ -1696,6 +1733,8 @@ def remote_current(image):
     vectors = (0xfe125c20, 0xfe125a20, 0xfe125e20)
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
     for n, vector in enumerate(vectors):
+        require(struct.unpack_from('<I', retained[2], vector-0xfe106000+86*4)[0] == 0xfe102c8d,
+                'cache operation trap vector')
         pair = struct.unpack_from('<II', retained[2], vector-0xfe106000+95*4)
         expected = (0xfe001150, 0xfe52cf80) if n < 2 else (0xfe0013bc,)*2
         require(pair == expected, 'trace marker vector changed')
@@ -1705,6 +1744,17 @@ def remote_current(image):
                 (0x2559ed, b'IIN_SMB_SMB_B'),
                 (0x2cc023, b'Info: %s: smb139x_get_iin_current_pmiv010x: isns: %d mA, status:%d'))),
             'SMB139x current channel names or log units changed')
+    for entry, name, target, length in ((0x1ef3cc, b'qurt_mutex_lock', 0xf0041b40, 16),
+                                        (0x1ed56c, b'qurt_mutex_unlock', 0xf0041bd8, 60)):
+        index, address, size = struct.unpack_from('<III', retained[9], entry)
+        require((address, size) == (target, length)
+                and retained[9].startswith(name+b'\0', 0x1f2ffc+index), 'directory mutex target')
+    # Literal targets in retained segments. A name lookup or
+    # computed address can still reach these functions.
+    for target, record in ((0xf018a1dc, 0x1ef0d0), (0xf018a1e4, 0x1f2ca0)):
+        literal = struct.pack('<I', target)
+        require(all(part.count(literal) == (index == 9) for index, part in retained.items())
+                and retained[9].startswith(literal, record), 'trace wrapper pointer inventory')
     for entry, name, target in ((0x1ef0cc, b'qurt_trace_get_marker', 0xf018a1dc),
                                 (0x1f2c9c, b'qurt_trace_changed', 0xf018a1e4)):
         index, address, size = struct.unpack_from('<III', retained[9], entry)

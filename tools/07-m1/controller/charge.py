@@ -718,10 +718,43 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 wake_up_process', 'str x21, [x19, #16]', '198920:', 'tbnz w21, #31, 198a50 ',
                    '<oplus_chg_track_prechg_r_mutual_notify_reg>', 'tbnz w0, #31, 198a38 ',
                    'CALL26 alloc_workqueue', 'str x0, [x19, #2112]', 'str x21, [x19, #2128]',
+                   '198a1c:', 'str x19, [x9]', '.bss+0xc0c0',
+                   '198a3c:', 'ldr x0, [x19, #24]', 'cbz x0, 198a50 ', 'b.hi 198a50 ',
                    '198a4c:', 'CALL26 oplus_mms_unsubscribe', '198a50:', 'CALL26 __kfifo_free',
                    'CALL26 __kfifo_free', 'b 19684c ')
     check_sequence(function_body(code, 'oplus_chg_track_driver_exit'),
                    '199484:', 'ldr x20, [x0, #216]', '1994d4:', 'ldr x0, [x20, #2120]')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
+                   '19f074:', 'ldr x21, [x8]', '.bss+0xc0c0', 'cbz x21, 19f398 ',
+                   '19f1e4:', 'add x0, x21, #0x90 ', 'CALL26 mutex_lock', 'add x0, x21, #0x60 ',
+                   'CALL26 mutex_lock', '19f234:', 'mov w8, #0x1 ', '19f244:', 'strb w8, [x21, #40]',
+                   'CALL26 chg_exception_report', 'CALL26 mutex_unlock', 'add x0, x21, #0x828 ',
+                   'str wzr, [x21, #2056]', 'CALL26 __wake_up', 'mov w1, #0x2ee ',
+                   'CALL26 wait_for_completion_timeout', 'cbz w0, 19f2e0 ', 'ldr x8, [x21, #2128]',
+                   'tbz w8, #0, 19f2f0 ', 'CALL26 cancel_delayed_work_sync',
+                   '19f390:', 'add x0, x21, #0x90 ', 'CALL26 mutex_unlock')
+    check_sequence(function_body(code, 'oplus_chg_wls_event_changed_handler_work'),
+                   '87ff4:', 'str xzr, [sp]', '8819c:', 'CALL26 oplus_chg_wls_rx_get_rx_mode',
+                   'ldr w8, [sp]', 'sub w8, w8, #0x2 ', 'cmp w8, #0x2 ', 'b.hi 8843c ',
+                   'CALL26 oplus_chg_wls_nor_set_vindpm')
+    check_sequence(function_body(code, 'oplus_chg_send_match_q_work'),
+                   '82fcc:', 'str wzr, [sp, #8]', '83090:', 'CALL26 oplus_chg_wls_rx_get_rx_mode',
+                   'ldr w8, [sp, #8]', 'sub w8, w8, #0x2 ', 'cmp w8, #0x2 ', 'b.hi 8304c ',
+                   '<oplus_chg_wls_get_epp_qf_value>')
+    check_sequence(function_body(code, 'oplus_chg_wls_rx_handle_state_bpp'),
+                   '6d5c8:', 'CALL26 oplus_chg_wls_rx_get_rx_mode', 'tbnz w0, #31, 6d748 ')
+    check_sequence(function_body(code, 'oplus_chg_track_thread'),
+                   '1a236c:', 'tbz w0, #0, 1a23ac ', '1a23d0:', 'b 1a2420 ',
+                   '1a23f4:', 'ldr x1, [x19, #2112]', 'CALL26 queue_delayed_work_on',
+                   '1a2424:', 'CALL26 mutex_lock', 'ldrb w8, [x19, #40]', 'tbnz w8, #0, 1a2490 ',
+                   '1a2498:', 'ldrb w8, [x19, #40]', 'tbnz w8, #0, 1a24ac ',
+                   '1a24ac:', 'add x0, x19, #0x60 ', 'CALL26 mutex_lock',
+                   '1a24bc:', 'strb wzr, [x19, #40]', '1a29f0:', 'cbz w28, 1a23f4 ')
+    check_sequence(function_body(code, 'p9415_get_rx_mode'),
+                   '233b1c:', 'mov w8, #0x31 ', 'str w8, [x19, #68]', 'ldr w8, [x19, #72]',
+                   '233c20:', 'str w8, [x19, #68]', '233c3c:', 'str wzr, [x19, #68]',
+                   '233d24:', 'str w8, [x19, #72]', '233d3c:', 'str w8, [x19, #72]',
+                   '233d48:', 'str w8, [x19, #72]')
     check_sequence(function_body(code, 'p9415_connect_work'),
                    '2326b8:', 'sub x26, x0, #0x1d8 ', 'mov x19, x0', '232840:', 'sub x20, x19, #0x1a5 ',
                    'tbz w25, #0, 2328cc ', '2328d0:', 'mov w1, #0x13 ', 'strb wzr, [x20]',
