@@ -128,9 +128,32 @@ def check_platform_publisher(image):
     require(struct.unpack_from('<Q', image, 0xbe0a8+104)[0] == 0x1484ee2c
             and image.startswith(b'/soc/OEMInfo/OEMDevices\0ADC\0PMICGpio\0SOCGpio\0', 0xc3623)
             and 0x40bb0 + 4*struct.unpack_from('<H', image, 0xba9bc+6*2)[0] == 0x40c48
+            and struct.unpack_from('<QQ', image, 0xcd2e8) == (0x148442bc, 0x148442c8)
             and image.startswith(b'OEMVariant\0', 0xc3693)
             and struct.unpack_from('<H', image, 0xba9bc)[0] == 0
             and image.startswith(b'ibat-via-ext-sense\0', 0xbb01d), 'XBL OEM and IBAT dispatch')
+    # Task descriptors are in separate lists. Resolve the read selector
+    # from the ADRP page and segment six, not the adjacent ready byte.
+    require(struct.unpack_from('<QQ', image, 0xcbbe0) == (0x148262ec, 0x148ac14d)
+            and image.startswith(b'sbl1_hw_platform_pre_ddr\0', 0xba0bd)
+            and struct.unpack_from('<Q', image, 0xcc518)[0] == 0x148c0c70
+            and struct.unpack_from('<Q', image, 0xcc5a0)[0] == 0x148c0fc0
+            and struct.unpack_from('<Q', image, 0xbe108)[0] == 0x1484ee24,
+            'XBL early platform callback')
+    offset, va, _, size = struct.unpack_from('<4Q', image, 0x31f70+64+56*6+8)
+    require((offset, va, size) == (0xc9000, 0x148f0000, 0x13000)
+            and image.startswith(bytes(2), 0x31f70+offset+0x148f8134-va),
+            'XBL SPMI selector and ready flag')
+    # Static service records point into the writable segment. Check the
+    # callback name and the slots separately from the runtime lookup.
+    require(struct.unpack_from('<QQ', image, 0xcbf50) == (0x14826474, 0x148ac5b4)
+            and image.startswith(b'sbl1_hw_platform_smem\0', 0xba524), 'XBL platform callback')
+    for record, key, table, slot, target in (
+            (0xcb698, 48, 0xcba60, 16, 0x3bcf4), (0xcb698, 48, 0xcba60, 8, 0x3bc24),
+            (0xcb308, 25, 0xccfe8, 40, 0x5dd8c), (0xcb488, 33, 0xcd2e8, 8, 0x52238)):
+        require(struct.unpack_from('<I20xQ', image, record) == (key, table+0x147f5090)
+                and struct.unpack_from('<Q', image, table+slot)[0] == target+0x147f2090,
+                'XBL service method')
     # Versioned source, allocator, then fixed payload, count and expanded pairs.
     for start, end, expected in (
             (0x4135c, 0x41390, 'ec424bb661c5bee7d3b50448b3ecf067cc6fcd535280f74fd3c33b22ff57af2d'),
@@ -151,6 +174,23 @@ def check_platform_publisher(image):
             (0x436fc, 0x438d4, 'a5e95e0e2b0a1273228d375edea9a96d435d63b7c40b2199070d4126249df597'),
             (0x73068, 0x73080, 'f234f2eb738ce6b67c66b5a865e2a3951871cc81c4391e1cd609007e31d2c438'),
             (0x730d0, 0x73120, '8c91b85eec7291dcaeeee566b84438cf31aff04d35f8e95a05a20db7ca04bd2f'),
+            (0x3425c, 0x343e4, 'ce1cc8be0cf05911ea3344c9319f4d49e347f61d59fc6d83df57fe0dbad93cf3'),
+            (0x3be4c, 0x3bfe4, 'cedcabee415262eed38a4b56170a6b2232f7a1c6e50941fe56f3050f814e27f4'),
+            (0x3c144, 0x3c31c, '44f8a5d785e634837445d9a960dcb4fc6119ad9d9b056d68ec03665ef3d0910f'),
+            (0x5c57c, 0x5c600, '488c569e4b0a36c2e765359f31d6ffeb5b1824089109d3b26ce1f21374dedd0e'),
+            (0x5cd94, 0x5cd9c, 'e58eb2090084cb3b1a9176e09acbc602b73f72d10e9c2e32833a53278b1d0072'),
+            (0x343e4, 0x344b8, 'e52165166366039cabde2b3d025b9785823cd6e8a5ef7d107d52555bb6b387b3'),
+            (0x35574, 0x35610, '2f379cd8389e871e3a3f4210f1b4346b7d78ef70d4806c1a6ebb81ecd8e159b0'),
+            (0x38100, 0x3813c, '6988721e4006344bf664ff34a1a3e45a393ad0186cefe297e98b8729a1b44424'),
+            (0x3bb64, 0x3bbdc, '79e58dfa5290aa5dfe7951d467470fd328647008ff8440540be1acd8504ea3de'),
+            (0x3bc24, 0x3bd24, '52b8559c2b546f3e50c4f1ee64a28b7a56e2ea363f3084f5a353683a26cc2030'),
+            (0x5cc04, 0x5cc10, '60a7ee80af0cdd6800251829b2d883366a0f001f1d6fdd0a52c2f1db0116b06d'),
+            (0x52238, 0x52244, 'c47b4ec49a537160230fb7a7d9c607fe0d37d7eea2d9ff383f1da2325e1187c7'),
+            (0x7301c, 0x73120, '2da45519377ad12e898b777410bb137031304dbc21ac611dea052e7e58780c3b'),
+            (0x731b4, 0x73220, '495547575fe8ab2a47036423dfa1b06fba5a380603bb54c9ba061c9c34f81edf'),
+            (0x7331c, 0x73368, '5c28083ec8b3b43449b599a35046b567558e3b3055466872a476b2c1fae5a28c'),
+            (0x801ac, 0x801c4, '7dbc653409904539aab6645504cf2733ae687b2cf20c8f89267dddb99117374f'),
+            (0x80824, 0x808e4, '0615a390e5315a0b679450e0286ea7a263723897d89570c030a6657907c938ed'),
             (0x73198, 0x731b4, '40e3ac45935a97d3826683c276127972fb010cb3cef1481aad40fcf20b831217'),
             (0x94c54, 0x94c5c, 'fc7e563d707011fc98dbdf8438a1874ffdde7884496fcd231404114ca9366757'),
             (0x5cc1c, 0x5cc94, 'ed3b9981dcf976af2c7d89a79cc9885a76960ef19670d59268a19fcb9332048a'),
@@ -233,7 +273,7 @@ def check_timer_dispatch(server, traps, kernel_table):
     """Resolve byte selectors after the high-byte check in b9+14d74."""
     require(len(server) >= 0x25be48 and server.startswith(b'/dev/timers\0', 0x25be3c),
             'timer service name')
-    for method, target in ((266, 0x6cf0), (272, 0x14dfc), (283, 0x6d44)):
+    for method, target in ((266, 0x6cf0), (272, 0x14dfc), (283, 0x6d44), (295, 0x14ef4)):
         slot = 0x25bca4 + (method & 255)*4
         require(struct.unpack_from('<I', server, slot)[0] == 0xf0104000+target, 'timer dispatch slot')
     require(len(kernel_table) >= 0x5078 and len(traps) >= 0x200e8
@@ -1223,6 +1263,23 @@ def remote_current(image):
             (9, 0x13b98, 0x13cac, '1ddf12b1cf55c289d05de787ca115492dc1b6c7725d13d493521d36f93616964'),
             (9, 0x10830, 0x10880, '5b26c376cf2c7a1e1143e374d5046ec5ccfda8c40e4051db7c634c710429483d'),
             (9, 0x108a0, 0x108b0, '98f191c45230f7aaa01942a4a58458e13734d8ae1c755c0d1ade96f8217fdd31'),
+            (9, 0x12f50, 0x12fa4, '469d7389dcc456f458b3094c8df35983859399600475b9b255f1cee5ea31fc3e'),
+            (3, 0xedb4, 0xee48, 'c5734d5990d6043e957d8e6310739485362fae1b71c7367af8392aea5653ebaa'),
+            (9, 0x181dc, 0x181f0, '79e5585d123a8ea931cd36343f031b06dd75a95c8824616c921722120aa71a9d'),
+            (9, 0x14ef4, 0x14f80, 'cad59839c29bc46c57593d696d1a315b12732cd4340c0e563e753d3dbfe02aa5'),
+            (9, 0x101264, 0x101328, '5f9024e7762c4a338240e428c1acd9dffb5650a392da4f0a582e118f30b4d464'),
+            (9, 0x766d8, 0x76710, 'adcbe1ad4e0479f3407d26bba98e86bc9a95d3f1e07bd67e231c9871687462c9'),
+            (9, 0x71280, 0x7128c, '432bfdba3da338f554b946a8ad27c2334f93ca535c9a45eb9fba6ae26a949d6a'),
+            (3, 0xee48, 0xeedc, 'e3ff664a19d19f2c7c7e68e4878b696d1584d24a0ba3cdb626da08dbd146b173'),
+            (17, 0xb262c, 0xb266c, 'ab4aa72abb93dee2b1e270bedc6e40b6b8f1d9632720366c8bd2738d6ce6ba95'),
+            (17, 0xb2ad8, 0xb2af4, 'c0daf8eb953250cbb6a555bc0b885ab08410d6e1bd8a5466eaa32cde067c9fad'),
+            (9, 0x124b0, 0x12530, '818bf2d41611da3f4141c1e1f3f4f1a0d9e95f11ea6444b59410d8dc93d1d637'),
+            (9, 0xfed2c, 0xfed38, 'a18ecad4eab1069d1dec848bdf39f94e65da82bf17e820e4e65aa5f2c3375e08'),
+            (9, 0x101464, 0x101470, '2c9820f2f3c70ac5908fe57ef4fcc7056388a2f6f4cbc0ab9ea7a9efe7ded4f2'),
+            (9, 0x1923c, 0x192f8, '29b33c6345335cc42414b4f0418b2eca957531dbe229aa68808b96a9ba95bc52'),
+            (9, 0x27a20, 0x27a54, '39bd11073b3c3b69a96a231a2db7363e7e214baafdc7bd9c163a95c3f1ab0555'),
+            (9, 0x2a064, 0x2a06c, 'b20d2912afe96b5bb4731dedcfad4fb427193f53c5c45ebeee782b8c44e96e05'),
+            (4, 0x2a4c, 0x2a70, 'ad45789aa246fce8996e8d1127f5328113c71795b25f0437003867975cba5f70'),
             (9, 0x122d0, 0x12368, 'cb07b14aa83252800f4e1b79777d6e10d2c1b7440554a4a55fb20a5c019c0c9b'),
             (9, 0x206e8, 0x20750, '48135ee5727d65db360a19b33d8b603aa25e253ea3ab36eef1574ddb6aac9544'),
             (9, 0x29f90, 0x2a06c, '9b95554f284dd81974c720fb0322cb6bdf0c52f887c52fb77df2246383db1f1d'),
@@ -4065,6 +4122,11 @@ def read_odm(stream, staged):
     manifest = stream.read(size)
     require(selected(manifest, {3: 0}).get(3, 4096) == 4096, 'block size')
     base = 24+size+signatures
+    # The similarly named engineering partition is not a raw CDT image.
+    engineering, digest_cdt = partition_image(stream, manifest, base, b'engineering_cdt', 1048576)
+    require(digest_cdt == '743826076f5acb4217daf0a59236906255864eb5472ed3807f9fbf7463735daf'
+            and engineering.startswith(b'nversionrelease\0') and b'CDT\0' not in engineering,
+            'engineering CDT partition changed')
     check_platform_publisher(partition_image(stream, manifest, base, b'xbl', 1118208)[0])
     check_xbl_sense(partition_image(stream, manifest, base, b'xbl_config', 237568)[0])
     modem, digest = partition_image(stream, manifest, base, b'modem', 316043264)

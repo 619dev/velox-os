@@ -3358,6 +3358,166 @@ class WaffleHal:
                     signal_helper=wait_status != 37 and bool(signal & 1),
                     cleanup_method=283, drain_verified=False)
 
+    @classmethod
+    def replay_platform_tasks(cls, calls):
+        """Observed (method, CDT image or None, reached parse flag).
+        The two task lists are independent. Never sort by file offset.
+        """
+        if type(calls) is not tuple:
+            raise ValueError('invalid platform trace')
+        source = None
+        skipped = []
+        for call in calls:
+            if type(call) is not tuple or len(call) != 3:
+                raise ValueError('invalid platform task')
+            method, image, published = call
+            if (type(method) is not int or method not in (96, 104)
+                    or type(published) is not bool or (published and source is not None)):
+                raise ValueError('invalid platform publication')
+            row = cls.replay_platform_input(present=image is not None, cdt=image,
+                                            parsed=source is not None)
+            if row['parse_skipped']:
+                skipped.append(method)
+            elif published:
+                source = (method, row['argument_offset'])
+        return dict(first_parse=source, skipped=tuple(skipped), boot_order_verified=False)
+
+    @classmethod
+    def replay_timer_dequeue(cls, *, owner, queue, copy_status):
+        """Timer method 295 after dequeue. A signed copy error consumes
+        the record too. Host identities refer to the queue owner and epoch.
+        """
+        if (not cls._object_identity(owner) or type(queue) is not tuple
+                or not 1 <= len(queue) <= 100
+                or not all(cls._object_identity(k) and k[0] == owner[0] for k in queue)
+                or type(copy_status) is not int or not -2**31 <= copy_status < 2**31):
+            raise ValueError('invalid timer delivery')
+        return dict(return_status=int(copy_status < 0), freed=queue[0], remaining=queue[1:],
+                    current_candidate=copy_status >= 0 and queue[0] == owner,
+                    delivered_verified=False)
+
+    @classmethod
+    def replay_fcc_copy(cls, *, previous, slot, lookup_status, current):
+        """17cb40 only updates the caller's output on success. A later
+        non-null explicit argument bypasses the slot-zero fallback.
+        """
+        if (not cls._object_identity(current)
+                or any(k is not None and not cls._object_identity(k) for k in (previous, slot))
+                or type(lookup_status) is not int or not -2**31 <= lookup_status < 2**31
+                or lookup_status == 0 and slot is None):
+            raise ValueError('invalid FCC slot copy')
+        output = previous if lookup_status else slot
+        return dict(output=output, explicit_argument=output is not None,
+                    current_candidate=lookup_status == 0 and output == current,
+                    invalidation_verified=False)
+
+    @classmethod
+    def replay_tracker_overlap(cls, *, previous, current, old_send, retry, pending,
+                               cancel_result, stopped, drained, initial_queue, attempts):
+        """Inject a worker still running after the pending-bit snapshot.
+        The sender lock is dropped before either retry or completion.
+        """
+        if (not cls._object_identity(previous) or not cls._object_identity(current)
+                or previous[0] != current[0] or previous == current
+                or type(old_send) is not int or not -2**31 <= old_send < 2**31
+                or (type(retry) is not bool if old_send else retry is not None)):
+            raise ValueError('invalid tracker overlap')
+        row = cls.replay_upload_timeout(request=previous, pending=pending, cancel_result=cancel_result,
+                                        stopped=stopped, drained=drained, initial_queue=initial_queue,
+                                        attempts=attempts, completion=None, wait=0)
+        if row['cancel_called'] or row['drain_matches'] or not row['queued'] or len(attempts) >= 3:
+            raise ValueError('missing outstanding worker')
+        return dict(stale_completion=old_send == 0, retry_queued=retry is True,
+                    completion_owner=previous if not old_send else None, reuse_verified=False)
+
+    @staticmethod
+    def replay_platform_input(*, present, cdt, parsed):
+        """sbl1_hw_platform_smem after successful service lookups. The
+        extraction length is not forwarded. Bound host slices independently.
+        """
+        if (type(present) is not bool or type(parsed) is not bool
+                or cdt is not None and type(cdt) is not bytes):
+            raise ValueError('invalid platform input')
+        offset = None
+        if present and cdt is not None:
+            if len(cdt) < 18:
+                raise ValueError('incomplete CDT header')
+            start, size = struct.unpack_from('<HH', cdt, 14)
+            if cdt[:4] == b'CDT\0' and start > 14 and size and start+size <= 1023:
+                if start+size > len(cdt):
+                    raise ValueError('missing CDT payload')
+                offset = start
+        return dict(argument_offset=offset, parse_skipped=parsed,
+                    tree_lookup=not parsed and offset is None,
+                    platform_verified=False)
+
+    @staticmethod
+    def replay_oem_cache(*, word, cached, requests):
+        """94c6c reads the cached word even on a failed fill. None denotes
+        a cache hit. A fill carries (status, observed word after the call).
+        """
+        if (type(word) is not int or not 0 <= word < 2**32 or type(cached) is not bool
+                or type(requests) is not tuple):
+            raise ValueError('invalid OEM cache')
+        values = []
+        for fill in requests:
+            if cached:
+                if fill is not None:
+                    raise ValueError('unexpected OEM refresh')
+            else:
+                if (type(fill) is not tuple or len(fill) != 2
+                        or any(type(x) is not int or not 0 <= x < 2**32 for x in fill)):
+                    raise ValueError('missing OEM fill')
+                status, word = fill
+                cached = status < 2
+            values.append(word)
+        return dict(values=tuple(values), cached=cached, platform_source_verified=False)
+
+    @staticmethod
+    def replay_marker_access(*, ready, alternate, read, update):
+        """One masked access to 86bd. This models the initial check or a
+        subsequent invocation, never an automatic read after a write.
+        read is a byte on success, None on error or a skipped transfer.
+        update is the pair of observed RMW statuses, not the trim result.
+        """
+        if (type(ready) is not bool or type(alternate) is not bool
+                or read is not None and (type(read) is not int or not 0 <= read <= 255)
+                or read is not None and (not ready or alternate)):
+            raise ValueError('invalid marker access')
+        stub = ready and alternate
+        marker = 0 if stub else None if read is None else read & 1
+        # Caller supplies an update only if execution reaches 43864.
+        status = None
+        if update is not None:
+            if marker != 0 or type(update) is not tuple:
+                raise ValueError('unexpected marker update')
+            if stub:
+                if update:
+                    raise ValueError('transfer on stub path')
+            elif (not update or len(update) != (1 if update[0] else 2)
+                  or any(type(v) is not int or not 0 <= v < 2**32 for v in update)):
+                raise ValueError('invalid masked update')
+            status = 128 if any(update) else 0
+        return dict(marker=marker, skipped_io=stub or not ready, update_status=status,
+                    hardware_readback_verified=False)
+
+    @classmethod
+    def replay_tracker_reset(cls, *, request, before_reset, after_reset, **upload):
+        """Model one completion count reset while the outer mutex is held.
+        The first completion following reset can satisfy the untagged wait.
+        Identities are host observations and never come from the counter.
+        """
+        if (not cls._object_identity(request) or type(before_reset) is not tuple or type(after_reset) is not tuple
+                or not all(cls._object_identity(k) and k[0] == request[0]
+                           for k in before_reset + after_reset)):
+            raise ValueError('invalid completion source')
+        first = after_reset[0] if after_reset else None
+        row = cls.replay_track_upload(request, completion=first, **upload)
+        if bool(upload['wait']) != bool(after_reset):
+            raise ValueError('inconsistent completion wait')
+        return dict(row, cleared=len(before_reset), stale_wake=first is not None and first != request,
+                    residual=max(0, len(after_reset)-1))
+
     @staticmethod
     def replay_xbl_trim(*, enabled, marker, selector, raw, trim, writes):
         """Replay after successful device selection and marker read.
@@ -3424,10 +3584,12 @@ class WaffleHal:
         address, mask = struct.unpack_from('<II', record, 24)
         flags, = struct.unpack_from('<I', record, 36)
         kind = (flags >> 18) & 7
-        direct = ((flags >> 16) & 3) != 3 and kind == 1
+        alternate = ((flags >> 16) & 3) == 3
+        direct = not alternate and kind == 1
         row = cls.replay_smb_expiry(dispatch=captured, owner=owner, notification=kind,
                                     mask=mask, **wait)
         return dict(row, direct_signal=direct,
+                    alternate_callback_candidate=alternate and 1 <= kind <= 5,
                     expiry_candidate=direct and address == captured[0] and row['expiry_candidate'])
 
     @staticmethod
@@ -3466,6 +3628,16 @@ class WaffleHal:
             raise ValueError('incomplete mapping cleanup')
         return dict(helper_status=status, removed_candidate=removed,
                     unconfirmed=prefix-removed, rollback_verified=False)
+
+    @staticmethod
+    def replay_glink_close_wake(*, head, prior_word, selected):
+        """edf4 and ee28 store a single word, unlike db0c. If the
+        same context reaches 193c unchanged, r1 still holds the prior word.
+        """
+        if (type(head) is not int or head not in (40, 44) or type(selected) is not bool
+                or type(prior_word) is not int or not 0 <= prior_word < 2**32):
+            raise ValueError('invalid close wake')
+        return dict(restored=(44, prior_word) if selected else None, handle_valid=False)
 
     @classmethod
     def replay_glink_waiter(cls, *, waiter_channel, current_channel, flags_match,

@@ -801,6 +801,16 @@ def check_gauge_dispatch(driver, code):
                    '19f298:', 'add x0, x21, #0x828 ', 'str wzr, [x21, #2056]',
                    'CALL26 __wake_up', '19f2b0:', 'add x0, x21, #0x808 ',
                    'mov w1, #0x2ee ', 'CALL26 wait_for_completion_timeout')
+    # Both immediate callers drop the registry lock before dispatch.
+    check_sequence(function_body(code, '__oplus_chg_ic_wait_ic'),
+                   'e21c0:', 'sub x20, x22, #0x28 ', 'CALL26 mutex_unlock',
+                   'cbz x20, e21e4 ', 'mov x0, x20', 'e21d0:', '<oplus_chg_ic_call>')
+    check_sequence(function_body(code, '__oplus_chg_ic_register'),
+                   'e2f90:', 'CALL26 mutex_unlock', 'ldr x0, [x19, #432]',
+                   'CALL26 kobject_uevent', 'mov x0, x19', 'e2fa4:', '<oplus_chg_ic_call>')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_init'),
+                   '196ef4:', 'add x0, x19, #0x810 ', 'str wzr, [x19, #2056]',
+                   'CALL26 __init_swait_queue_head')
     # +168 from the list link is +152 from the timeout work. The
     # publisher claims the registration before dropping the list lock.
     check_sequence(function_body(code, 'oplus_chg_ic_call'),
@@ -952,8 +962,9 @@ def check_gauge_dispatch(driver, code):
                    '1a2414:', 'CALL26 mutex_unlock', '1a2418:', 'CALL26 kthread_should_stop',
                    '1a24bc:', 'strb wzr, [x19, #40]')
     check_sequence(function_body(code, 'oplus_chg_track_upload_info_dwork'),
+                   '1991a4:', 'add x0, x0, #0x88 ', 'CALL26 mutex_lock',
                    '1991ac:', 'ldur x0, [x19, #-8]', '1991b0:', 'CALL26 fb_kevent_send_to_user',
-                   'mov w20, w0',
+                   'mov w20, w0', 'add x0, x19, #0x88 ', '1991bc:', 'CALL26 mutex_unlock',
                    'cbz w20, 1991e8 ', 'ldr w8, [x19, #184]', 'cmp w8, #0x1 ',
                    'b.lt 1991f0 ', '1991d0:', 'ldur x1, [x19, #-16]', 'mov x2, x19',
                    'mov w3, #0x7d ', '1991e0:', 'CALL26 queue_delayed_work_on',
@@ -2293,7 +2304,10 @@ def check_soccp_and_ic_lifetime(code):
     check_sequence(function_body(code, 'oplus_chg_ic_unregister'),
                    'ldr x1, [x19, #248]', 'CALL26 devm_kfree', 'ldr x1, [x19, #264]',
                    'CALL26 devm_kfree', 'ADD_ABS_LO12_NC .data+0x7058 ', 'CALL26 mutex_lock',
-                   'CALL26 __list_del_entry_valid', 'CALL26 mutex_unlock', 'mov x0, x19 ', 'CALL26 kfree')
+                   'e3104:', 'add x0, x19, #0x28 ', 'CALL26 __list_del_entry_valid',
+                   'tbz w0, #0, e311c ', 'str x8, [x9, #8]', 'str x9, [x8]',
+                   'e3134:', 'stp x8, x9, [x19, #40]', 'CALL26 mutex_unlock',
+                   'mov x0, x19 ', 'e3140:', 'CALL26 kfree')
 
 
 def check_sender_and_ic_callers(code):

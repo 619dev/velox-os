@@ -53,7 +53,7 @@ class PolicyTests(unittest.TestCase):
         server[0x25be3c:] = b'/dev/timers\0'
         slots = [(traps, 0x200e4, 0xfe525088), (table, 0x5074, 0xfe532058)]
         slots += [(server, 0x25bca4+4*i, target) for i, target in
-                  ((10, 0xf010acf0), (16, 0xf0118dfc), (27, 0xf010ad44))]
+                  ((10, 0xf010acf0), (16, 0xf0118dfc), (27, 0xf010ad44), (39, 0xf0118ef4))]
         slots += [(traps, base+31*4, 0xfe532009) for base in (0x1fa20, 0x1fc20, 0x1fe20)]
         for buf, off, word in slots:
             struct.pack_into('<I', buf, off, word)

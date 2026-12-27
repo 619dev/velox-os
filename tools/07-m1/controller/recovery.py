@@ -551,6 +551,19 @@ def stage_kernel(kernel, dest):
             and hashlib.sha256(kernel[0xb7558:0xb76e8]).hexdigest() ==
             '63b033591673b63e51e6fef7ea6b6053be401966d8be215952ab105f881e1967',
             'warning runtime conversion and bounds')
+    # Generic sysctl helpers select the conversion callbacks before dispatch.
+    for start, end, digest in (
+            (0xb7244, 0xb7254, '731892f601b1861b5c9788bc635c0001fc3be3f5958af825467a55fa6259d615'),
+            (0xb73c0, 0xb7400, '1fb159097dfbaf12294a8cb86b1367987c3a10aed3ea68bdb0d568f5936ef456'),
+            (0xb8ac4, 0xb8ad4, 'd14f8e6455dab17060bdc2b6ad9c8e1a87ce71c3f01b01731869a7479e6d025e'),
+            (0xb8bc8, 0xb8c38, '0ed2e5bb0f5177cc9c1f95f8a12e927713ebe01d83a96bbc1f501ae053f322dd'),
+    ):
+        require(hashlib.sha256(kernel[start:end]).hexdigest() == digest, 'warning converter dispatch')
+    # The panic entry can clear the live value before masking interrupts.
+    require(struct.unpack_from('<I', kernel, 0xfb7930)[0] == 0xf0008289
+            and struct.unpack_from('<I', kernel, 0xfb793c)[0] == 0xb94c0d2a
+            and struct.unpack_from('<II', kernel, 0xfb7950) == (0x3400004a, 0xb90c0d3f),
+            'conditional panic_on_warn clear')
     # Static defaults and registration only. Both sysctl values can change.
     for entry, name, offset, data, handler in (
             (0x202f8a8, b'panic_on_warn', 0x14e5684, 0x200ac0c, 0xb75c0),

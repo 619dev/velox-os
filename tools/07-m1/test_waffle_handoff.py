@@ -7,6 +7,131 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_pre_ddr_and_smem_do_not_imply_execution_order(self):
+        cdt = struct.pack('<4s10xHH7s', b'CDT', 18, 7, b'profile')
+        early, late = (96, None, True), (104, cdt, True)
+        run = Hal.replay_platform_tasks
+        self.assertEqual(run((early, (104, cdt, False)))['first_parse'], (96, None))
+        self.assertEqual(run((late, (96, None, False)))['skipped'], (96,))
+        self.assertEqual(run(((96, None, False), late))['first_parse'], (104, 18))
+        for calls in ((early, late), ((95, cdt, True),), ((96, None, 1),)):
+            with self.assertRaises(ValueError):
+                run(calls)
+
+    def test_timer_copy_failure_consumes_head(self):
+        old, now = (9, 2), (9, 3)
+        for status in (-1, 0, 1):
+            row = Hal.replay_timer_dequeue(owner=now, queue=(old, now), copy_status=status)
+            self.assertEqual(row['return_status'], int(status < 0))
+            self.assertEqual(row['remaining'], (now,))
+            self.assertFalse(row['current_candidate'])
+            row = Hal.replay_timer_dequeue(owner=now, queue=row['remaining'], copy_status=status)
+            self.assertEqual(row['current_candidate'], status >= 0)
+            self.assertFalse(row['delivered_verified'])
+        for queue in ((), (now,)*101, ((1, 2),)):
+            with self.assertRaises(ValueError):
+                Hal.replay_timer_dequeue(owner=now, queue=queue, copy_status=0)
+
+    def test_fcc_failed_refresh_does_not_clear_explicit_pointer(self):
+        old, new = (7, 2), (7, 3)
+        row = Hal.replay_fcc_copy(previous=old, slot=None, lookup_status=-1000, current=new)
+        self.assertEqual(row['output'], old)
+        self.assertTrue(row['explicit_argument'])
+        self.assertFalse(row['current_candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_fcc_copy(previous=old, slot=None, lookup_status=0, current=new)
+
+    def test_tracker_running_after_timeout(self):
+        old, now = (3, 1), (3, 2)
+        def run(send, retry, pending=False):
+            return Hal.replay_tracker_overlap(previous=old, current=now, old_send=send, retry=retry,
+                    pending=pending, cancel_result=False if pending else None, stopped=False,
+                    drained=None, initial_queue=True, attempts=())
+        wake = run(0, None)
+        self.assertTrue(wake['stale_completion'])
+        self.assertEqual(wake['completion_owner'], old)
+        self.assertTrue(run(-2, True)['retry_queued'])
+        self.assertFalse(run(-2, False)['reuse_verified'])
+        with self.assertRaises(ValueError):
+            run(0, None, True)
+
+    def test_glink_close_only_replaces_status(self):
+        for head in (40, 44):
+            row = Hal.replay_glink_close_wake(head=head, prior_word=17, selected=True)
+            self.assertEqual(row['restored'], (44, 17))
+            self.assertFalse(row['handle_valid'])
+        self.assertIsNone(Hal.replay_glink_close_wake(head=40, prior_word=0, selected=False)['restored'])
+        with self.assertRaises(ValueError):
+            Hal.replay_glink_close_wake(head=32, prior_word=0, selected=True)
+
+    def test_platform_callback_passes_cdt_zero_or_null(self):
+        def run(start, size, parsed=False, present=True):
+            data = struct.pack('<4s10xHH', b'CDT', start, size) + bytes(1005)
+            return Hal.replay_platform_input(present=present, cdt=data, parsed=parsed)
+        self.assertEqual(run(18, 7)['argument_offset'], 18)
+        self.assertEqual(run(1022, 1)['argument_offset'], 1022)
+        for row in (run(14, 7), run(18, 0), run(1022, 2), run(18, 7, present=False)):
+            self.assertIsNone(row['argument_offset'])
+            self.assertTrue(row['tree_lookup'])
+        self.assertFalse(run(18, 0, parsed=True)['tree_lookup'])
+        with self.assertRaises(ValueError):
+            Hal.replay_platform_input(present=True, cdt=b'CDT\0', parsed=False)
+
+    def test_oem_empty_fill_is_cached_but_error_retries(self):
+        row = Hal.replay_oem_cache(word=9, cached=False, requests=((2, 9), (1, 7), None))
+        self.assertEqual(row['values'], (9, 7, 7))
+        self.assertTrue(row['cached'])
+        self.assertFalse(row['platform_source_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_oem_cache(word=9, cached=True, requests=((0, 5),))
+
+    def test_stub_leaves_marker_zero_and_reports_success(self):
+        replay = Hal.replay_marker_access
+        stub = replay(ready=True, alternate=True, read=None, update=())
+        self.assertEqual((stub['marker'], stub['update_status']), (0, 0))
+        self.assertTrue(stub['skipped_io'])
+        for ready, alternate in ((False, True), (False, False), (True, False)):
+            row = replay(ready=ready, alternate=alternate, read=None, update=None)
+            self.assertIsNone(row['marker'])
+        with self.assertRaises(ValueError):
+            replay(ready=True, alternate=True, read=1, update=None)
+
+    def test_marker_next_call_can_skip_failed_trim(self):
+        replay = Hal.replay_marker_access
+        for statuses, expected in (((1,), 128), ((0, 2), 128), ((0, 0), 0)):
+            row = replay(ready=True, alternate=False, read=254, update=statuses)
+            self.assertEqual(row['update_status'], expected)
+            self.assertFalse(row['hardware_readback_verified'])
+        failed = Hal.replay_xbl_trim(enabled=True, marker=False, selector=3, raw=None,
+                                     trim=0, writes=(0,))
+        self.assertNotEqual(failed['combined_status'], 0)
+        later = replay(ready=True, alternate=False, read=255, update=None)
+        self.assertEqual(later['marker'], 1)
+        with self.assertRaises(ValueError):
+            replay(ready=True, alternate=False, read=0, update=(1, 0))
+
+    def test_tracker_late_wake_after_reset(self):
+        old, new = (8, 1), (8, 2)
+        def reset(after, wait=1):
+            return Hal.replay_tracker_reset(request=new, before_reset=(old,), after_reset=after,
+                    initial_queue=True, attempts=((0, None),), wait=wait)
+        row = reset((old, new))
+        self.assertEqual((row['cleared'], row['residual']), (1, 1))
+        self.assertTrue(row['stale_wake'])
+        self.assertFalse(row['completion_matches'])
+        self.assertTrue(reset((new,))['completion_matches'])
+        self.assertFalse(reset((), 0)['completion_matches'])
+        for invalid in ((), ((9, 2),)):
+            with self.assertRaises(ValueError):
+                reset(invalid)
+
+    def test_spmi_done_does_not_identify_an_input_sample(self):
+        for bits, result in ((1, 0), (3, 5), (5, 6), (7, 5), (15, 7)):
+            row = Hal.replay_spmi_poll((0, bits))
+            self.assertEqual(row['status_code'], result)
+            self.assertFalse(row['fresh_candidate'])
+            self.assertFalse(row['release_allowed'])
+
     def test_trim_marker_attempt_survives_inner_failure(self):
         def run(selector, raw, trim, writes, enabled=True, marker=False):
             return Hal.replay_xbl_trim(enabled=enabled, marker=marker, selector=selector,
@@ -48,6 +173,10 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(copy(generation=1)['expiry_candidate'])
         self.assertFalse(copy(address=12)['expiry_candidate'])
         self.assertFalse(copy(flags=7 << 16)['direct_signal'])
+        for kind in range(8):
+            row = copy(flags=(kind << 18) | (3 << 16))
+            self.assertEqual(row['alternate_callback_candidate'], 1 <= kind <= 5)
+            self.assertFalse(row['expiry_candidate'])
         self.assertFalse(copy(flags=0)['expiry_candidate'])
 
     def test_cleanup_success_can_hide_missing_removals(self):
