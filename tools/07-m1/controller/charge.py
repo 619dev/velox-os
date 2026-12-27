@@ -641,9 +641,39 @@ def check_gauge_dispatch(driver, code):
                    '1471f0:', 'CALL26 mutex_unlock',
                    '147220:', 'add x2, x19, #0x120 ', 'CALL26 queue_delayed_work_on',
                    '147234:', 'mov w0, #0x1 ', '147254:', 'CALL26 kfree', 'mov w0, wzr')
+    # The getter copies a cache word under +36. The publisher releases
+    # its write lock before calling out, so the copy may belong to a later update.
+    check_sequence(function_body(code, 'oplus_mms_get_item_data'),
+                   '146b80:', 'add x0, x19, #0x24 ', 'CALL26 _raw_read_lock',
+                   '146b88:', 'ldr x8, [x19, #96]', '146b90:', 'str x8, [x21]',
+                   '146b94:', 'CALL26 _raw_read_unlock')
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148da4:', 'add x0, x22, #0x24 ', 'CALL26 _raw_write_lock',
+                   '148eb8:', 'strb w8, [x9, #32]', '148ec0:', 'CALL26 _raw_write_unlock',
+                   '148f24:', 'blr x8', '148fc4:', 'blr x8')
+    check_sequence(function_body(code, 'oplus_virtual_rx_probe'),
+                   '12e188:', 'tbnz w0, #31, 12e254 ', '12e1a8:', 'tbnz w0, #31, 12e27c ',
+                   '12e220:', 'cbz x0, 12e2ac ', '12e2b4:', 'mov w22, #0xffffffed ',
+                   '12e2bc:', 'mov x1, x21', '12e2c0:', 'CALL26 devm_kfree',
+                   '12e2c8:', 'str xzr, [x19, #168]', '12e38c:', 'b 12e2b4 ')
+    # The online path reloads the parent after exit. Private storage
+    # is released before the outer device's pointer is cleared.
+    check_sequence(function_body(code, 'oplus_virtual_rx_probe'),
+                   '12e16c:', 'str x0, [x19, #168]',
+                   '12e214:', '<devm_oplus_chg_ic_register>', '12e21c:', 'str x0, [x21, #8]',
+                   '12e220:', 'cbz x0, 12e2ac ')
+    check_sequence(function_body(code, 'oplus_virtual_rx_remove'),
+                   '12e3a8:', 'ldr x20, [x0, #168]', '12e3b0:', 'ldr x1, [x20, #8]',
+                   'ldrb w8, [x1, #224]', 'cmp w8, #0x1 ', 'b.ne 12e3d0 ',
+                   '12e3c8:', '<oplus_chg_vr_exit>', '12e3cc:', 'ldr x1, [x20, #8]',
+                   '12e3d4:', '<devm_oplus_chg_ic_unregister>', '12e3e0:', 'CALL26 devm_kfree',
+                   '12e3e8:', 'str xzr, [x19, #168]')
     # Both delete outcomes reinitialize the embedded node. Only one
     # outcome repairs the neighbours, so self-links cannot prove removal.
     check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148ca8:', 'str x24, [x22]', 'str x21, [x26, x8]', 'str x22, [x21]',
+                   '148d04:', 'CALL26 __list_add_valid', 'tbz w0, #0, 148cb4 ',
+                   '148d10:', 'str x22, [sp, #16]', 'b 148ca8 ',
                    '148f7c:', 'str x20, [x20]', '148f84:', 'str x20, [x20, #8]',
                    '148fcc:', 'CALL26 __list_del_entry_valid', 'tbz w0, #0, 148f7c ',
                    '148fd8:', 'str x8, [x9, #8]', 'str x9, [x8]', 'b 148f7c ')

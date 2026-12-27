@@ -596,15 +596,20 @@ class RootStartupTests(unittest.TestCase):
 
     def test_init_worker_fdes_bind_the_same_no_lsda_cie(self):
         from merged_policy import check_worker_unwind
-        data = bytearray(0x515bc)
+        data = bytearray(0x51d24)
         cie = 0x42028
         data[cie:cie+17] = bytes.fromhex('1000000000000000017a5200017c1e011b')
         for pos, length, pc, end in ((0x4364c, 0x7c, 0x79ee4, 0x7a108),
                                      (0x5154c, 0x44, 0x133dd0, 0x135c0c),
-                                     (0x51594, 0x24, 0x135c0c, 0x135db8)):
+                                     (0x51594, 0x24, 0x135c0c, 0x135db8),
+                                     (0x516b4, 0x2c, 0x135fc0, 0x136014),
+                                     (0x51720, 0x30, 0x136060, 0x1360cc),
+                                     (0x51b24, 0x60, 0x13760c, 0x137cac),
+                                     (0x51cec, 0x34, 0x1389ec, 0x138b84)):
             struct.pack_into('<IIiIB', data, pos, length, pos+4-cie, pc-pos-8, end-pc, 0)
         check_worker_unwind(data)
-        for index in (cie+10, 0x43654, 0x4365c, 0x51550, 0x51558, 0x5155c, 0x5159c, 0x515a4):
+        for index in (cie+10, 0x43654, 0x4365c, 0x51550, 0x51558, 0x5155c, 0x5159c, 0x515a4,
+                      0x516c4, 0x51730, 0x51b30, 0x51cfc):
             data[index] ^= 1
             with self.assertRaises(ValueError):
                 check_worker_unwind(data)

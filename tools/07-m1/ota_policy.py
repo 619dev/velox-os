@@ -572,6 +572,22 @@ def remote_current(image):
     rings = diagnostic_rings(retained[8])
     require(all(start >= 0xf03b3000 + len(retained[10]) and start + size <= 0xf04b45c0
                 for start, size in rings), 'review ring placement relative to process directory')
+    for index, mapping in ((1, (0xfe100000, 0x9df00000, 0x5228, 0x6000)),
+                           (2, (0xfe106000, 0x9df06000, 0x201cc, 0x41d000))):
+        require(struct.unpack_from('<4I', header, 52+index*32+8) == mapping,
+                'review selector or resume flag ELF mapping')
+    # The packet at b1+4104 stores query 119's previous result.
+    require(struct.unpack_from('<I', retained[2], 0x201b8)[0] == 0xfe124700
+            and struct.unpack_from('<I', retained[2], 0x1e700+119*4)[0] == 8,
+            'review initial last process slot')
+    # b10 at f03b3000, b8 at f0101000. Follow group zero in the
+    # initial image only. A runtime relocation requires another observation.
+    require(struct.unpack_from('<I', retained[10], 0x231c8)[0] == 0xf01035f8
+            and struct.unpack_from('<I', retained[8], 0x25f8)[0] == 0xf0101000
+            and struct.unpack_from('<I', retained[8], 40*4)[0] == 8,
+            'review initial method registration configuration')
+    require(struct.unpack_from('<II', retained[9], 0x22c338) == (3, 0xf0181270),
+            'review local method 3 registration')
     process = charger_process(retained[8], retained[10])
     require(process['entry'] == struct.unpack_from('<I', header, 52+17*32+8)[0],
             'charger entry does not match b17')
@@ -876,6 +892,19 @@ def remote_current(image):
             (3, 0x1218, 0x1288, 'fad10a53c7f316c3e163c7de6a3516dcc14262a659abaff782b4a584be0340c6'),
             (4, 0x2ae0, 0x2b6c, '65a4310e298deaf6022e58d94420f9f210bacec30cf23b52f5c684b9cc82e811'),
             (4, 0x2c40, 0x2cb4, '6d83a893a9922890fefed766d47cfe1151fa60326d30e15bc1f0d9b69c80ba48'),
+            (1, 0x40f4, 0x4114, '0dd155bab27b8139dcf7a84a04d6ad98204e448511a5b921b461b1f7b7f010a8'),
+            # Scheduler priority paths, config setter and slot return.
+            (4, 0x2af4, 0x2b68, '26e77d9b50c375d071cf7b17abd3f1f8b8d7a0c931c524984993561bee3a6153'),
+            (1, 0x4a60, 0x4ae0, '635920d64569f702ceec5ca7da659b4a1f5d193c8a8eb702d905618373638d3d'),
+            # Lock waiter handoff, recycled record IDs and relocated flag readers.
+            (4, 0x5074, 0x51e0, '0447c98bd98a252e72c7eb7d5086db15767a7c7f304bb842d22d647c986c7afb'),
+            (4, 0x24fc, 0x2540, '602514df98e0d3cec0ddfe2198cea9c76413b1e0cd108769fb0c65f987476c54'),
+            (3, 0x56d0, 0x5824, 'fd08ddd3b57bab88f52bf5d34266f5886e49ec1cb12173d968c58572b3de4a49'),
+            (3, 0x6334, 0x6378, '86d20505748c6211e92298709bc609b1e127597105d81b8e605a47efa7b3740c'),
+            (1, 0x158, 0x180, 'b943b5cff71649ec0bf20b0f406d03491a6373cd089f488846fc43d6b6de2ea8'),
+            (1, 0xd6c, 0xd90, 'ec161bb3bff4b938d8c126a200308f4f9f0f67656bef0cb495f9becf5f9c2e63'),
+            (9, 0x7d500, 0x7d50c, 'af56cd637d69175ea10aeab9702ceb34b1a93ed2d84f089ab6953d16a3518f6b'),
+            (15, 0x5f28, 0x5f50, '3385c989d13903cc9aa4572d448f5d1d6c1e728564500980dfa4289cfa7fef71'),
             # Operation 1 lookup, handle 4, method registration gate, lock slow path and flag aliases.
             (3, 0x5fd0, 0x600c, '79f36e8526b4ff678324fb8a0ad9c952ee43ea2bece0a474e0a0e1b820730ab1'),
             (3, 0x626c, 0x62c0, '27f2deb1d56e88170f282305aef54f9d31341f4075251351fc02a94e35ecde0d'),
@@ -1615,6 +1644,8 @@ def remote_current(image):
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+67*4)[0] == 0xfe005075,
+                'trap 67 tagged lock entry')
         require(struct.unpack_from('<I', retained[2], base+28*4)[0] == 0xfe004521,
                 'trap 28 tagged entry')
         require(struct.unpack_from('<I', retained[2], base+39*4)[0] == 0xfe004679,

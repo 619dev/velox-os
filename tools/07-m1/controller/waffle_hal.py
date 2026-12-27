@@ -2839,6 +2839,243 @@ class WaffleHal:
         return dict(row, from_stack=from_stack, source_matches=matches,
                     candidate_elr=expected if matches else None)
 
+    @staticmethod
+    def replay_mms_notifications(events):
+        """One cache item, nested notifications. Publish denotes write unlock.
+        Generation numbers are harness labels, absent from the copied word.
+        """
+        if type(events) is not tuple or not 0 < len(events) <= 256:
+            raise ValueError('invalid MMS history')
+        current = 0
+        pending, stack, copies = set(), [], []
+        locked = copied = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[1]) is not int
+                    or not 0 < event[1] < 2**32):
+                raise ValueError('invalid notification event')
+            op, gen = event
+            if locked:
+                if op == 'copy' and not copied and gen == current:
+                    copies.append((stack[-1], gen))
+                    copied = True
+                elif op == 'unlock' and copied and gen == stack[-1]:
+                    locked = copied = False
+                else:
+                    raise ValueError('invalid read critical section')
+            elif op == 'publish' and gen > current:
+                current = gen
+                pending.add(gen)
+            elif op == 'enter' and gen in pending:
+                pending.remove(gen)
+                stack.append(gen)
+            elif op == 'lock' and stack and gen == stack[-1]:
+                locked = True
+            elif op == 'return' and stack and gen == stack[-1]:
+                stack.pop()
+            else:
+                raise ValueError('invalid notification order')
+        return dict(copies=tuple(copies), drained=not pending and not stack,
+                    superseded=any(a != b for a, b in copies), freshness_verified=False)
+
+    @classmethod
+    def replay_trap_dispatch(cls, caller, waiter, priorities, *, saved_pc, running, pc):
+        """b4+24fc with a selected waiter. Check the first continuation only."""
+        if (not cls._object_identity(caller) or not cls._object_identity(waiter)
+                or caller[0] == waiter[0] or type(priorities) is not tuple or len(priorities) != 2
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in priorities)
+                or (running is None) != (pc is None)
+                or (running is not None and not cls._object_identity(running))
+                or any(type(x) is not int or not 0 < x < 2**32 or x % 4
+                       for x in ((saved_pc,) if pc is None else (saved_pc, pc)))):
+            raise ValueError('invalid scheduler observation')
+        selected, queued = (caller, waiter) if priorities[1] > priorities[0] else (waiter, caller)
+        match = running == selected and pc == saved_pc
+        return dict(selected=selected, queued=queued, continuation_matches=match,
+                    waiter_resumed=match and selected == waiter, wake_verified=False)
+
+    @classmethod
+    def replay_method81_return(cls, *, observed, callback, **slot):
+        """Delegated close. A last put discards the +8 callback result."""
+        row = cls.replay_dal_close81(**slot)
+        if (any(v is not None and (type(v) is not int or not -2**31 <= v < 2**31)
+                for v in (observed, callback)) or (callback is not None and not row['calls_release'])):
+            raise ValueError('invalid close observation')
+        return dict(row, return_matches=observed == row['status'],
+                    release_returned=callback is not None, callback_status=callback)
+
+    @classmethod
+    def replay_config_history(cls, value119, value40, *, writes):
+        """Static roots only. Include directory replacements and partial stores."""
+        if any(type(v) is not int or not 0 <= v < 2**32 for v in (value119, value40)):
+            raise ValueError('invalid configuration sample')
+        a = cls._overlapping_writes(writes, (0xfe124638, 4), (0xfe1261b8, 4), (0xfe1248dc, 4))
+        b = cls._overlapping_writes(writes, (0xf03d61c8, 4), (0xf01035f8, 4), (0xf01010a0, 4))
+        return dict(unchanged119=value119 == 8 and not a, unchanged40=value40 == 8 and not b,
+                    runtime_verified=False)
+
+    @staticmethod
+    def replay_rx_probe_failure(stage, *, readers=0, gap_lookup=False, error=None):
+        """Device +168 remains published between devm_kfree and the null store."""
+        published = stage != 'allocate'
+        prop = stage in ('type', 'index')
+        if (stage not in ('allocate', 'type', 'index', 'register')
+                or type(readers) is not int or not 0 <= readers < 2**32 or type(gap_lookup) is not bool
+                or (not published and (readers or gap_lookup))
+                or (prop and (type(error) is not int or not -2**31 <= error < 0))
+                or (not prop and error is not None)):
+            raise ValueError('invalid virtual RX failure')
+        return dict(status=error if prop else (-19 if published else -12),
+                    trace=('publish', 'free', 'clear') if published else (),
+                    exposed=bool(readers or gap_lookup), drain_verified=False)
+
+    @staticmethod
+    def replay_resume_mapping(mode, *, selector_pa, flag_pa, table_pa, target):
+        """Image addresses from b0 program headers, before any runtime remap."""
+        targets = (0xfe527e00, 0xfe1029c0, 0xfe102720, 0xfe5252d0, 0xfe5280dc, 0xfe5234f4)
+        if (type(mode) is not int or not 0 <= mode < len(targets)
+                or any(type(v) is not int or not 0 <= v < 2**32 or v % 4
+                       for v in (selector_pa, flag_pa, table_pa, target))):
+            raise ValueError('invalid resume mapping')
+        return dict(image_matches=(selector_pa, flag_pa, table_pa, target) ==
+                    (0x9df02a84, 0x9df25144, 0x9df24168, targets[mode]), caller_verified=False)
+
+    @classmethod
+    def replay_firmware_handler(cls, fork, returned_word):
+        """Firmware add event. The parent continuation cannot acknowledge child work."""
+        if fork not in ('disabled', 'failed', 'parent'):
+            raise ValueError('invalid firmware branch')
+        row = cls.replay_direct_listener((0x13b6a0,), ((0x13b6a0, returned_word),))
+        return dict(row, foreground=fork != 'parent', fallback=fork == 'failed')
+
+    @staticmethod
+    def replay_new_failure(attempts):
+        """One non-aligned operator new invocation. Each retry needs a returning handler."""
+        if (type(attempts) is not tuple or not 0 < len(attempts) <= 256
+                or any(v != 'retry' for v in attempts[:-1])
+                or attempts[-1] not in ('allocated', 'no_handler', 'handler_threw', 'retry')):
+            raise ValueError('invalid allocator trace')
+        return dict(malloc_calls=len(attempts), throw_bad_alloc=attempts[-1] == 'no_handler',
+                    allocated=attempts[-1] == 'allocated', rollback_verified=False)
+
+    @classmethod
+    def replay_async_refresh(cls, *, adjacent, repaired, callback_status, written_word,
+                             cache_word, **read):
+        """Each pair is ordered (previous, next). Observe both neighbour
+        links after deletion, including a singleton with one sentinel.
+        """
+        if (any(type(pair) is not tuple or len(pair) != 2
+                or not all(cls._object_identity(k) for k in pair) for pair in (adjacent, repaired))
+                or type(callback_status) is not int or not -2**31 <= callback_status < 2**31
+                or type(cache_word) is not int or not 0 <= cache_word < 2**64
+                or (written_word is not None and (type(written_word) is not int
+                                                  or not 0 <= written_word < 2**64))):
+            raise ValueError('invalid refresh evidence')
+        # At +146c34 the update scratch starts at zero. A successful
+        # getter can therefore return zero even after a failed updater.
+        published = 0 if written_word is None else written_word
+        refreshed = (callback_status == 0 and written_word is not None
+                     and published == cache_word == read['output'])
+        fixed = (repaired == adjacent[::-1] and all(k[0] != read['node'] for k in adjacent)
+                 and (adjacent[0][0] != adjacent[1][0] or adjacent[0] == adjacent[1]))
+        row = cls.replay_async_read(neighbours_fixed=fixed, refreshed=refreshed, **read)
+        return dict(row, published_word=published, neighbours_match=fixed,
+                    accepted_word=row['accepted_word'] if row['reusable'] else None)
+
+    @classmethod
+    def replay_trap67(cls, *, selected, scheduled, method3_handle, **unlock):
+        """Trap 67 can return zero without handing the lock to a waiter.
+        Model only method 3 calls routed through the local process table.
+        """
+        if (any(k is not None and not cls._object_identity(k) for k in (selected, scheduled))
+                or not cls._object_identity(method3_handle) or unlock['destructor'] != 0x81930):
+            raise ValueError('invalid trap handoff')
+        row = cls.replay_heap_unlock(**unlock)
+        if row['unlock_path'] != 'trap67':
+            raise ValueError('missing trap 67 path')
+        handed = selected is not None and selected == scheduled and selected[0] != unlock['caller'][0]
+        # b9+7d460 rejects a close of handle 4 itself.
+        routed = method3_handle == unlock['backing'] and method3_handle[0] != 4
+        return dict(row, handoff_matches=handed, close_routed=routed,
+                    completed=row['completed'] and handed and routed, wake_verified=False)
+
+    @staticmethod
+    def replay_process_ids(slot, previous, *, observed, config40, last_slot=8):
+        """+4 begins at slot+1. Recycling adds 128 modulo 2**31.
+        Reobserving an ID after wrap cannot establish object identity.
+        """
+        if (type(last_slot) is not int or not 0 <= last_slot < 128
+                or type(slot) is not int or not 0 <= slot <= last_slot
+                or (previous is not None and (type(previous) is not int or not 0 <= previous < 2**31
+                                             or (previous - slot - 1) % 128))
+                or type(observed) is not int or not 0 <= observed < 2**31
+                or type(config40) is not int or not 0 <= config40 < 2**32):
+            raise ValueError('invalid process slot')
+        expected = slot+1 if previous is None else (previous+128) & 0x7fffffff
+        wrapped = previous is not None and expected < previous
+        return dict(expected=expected, wrapped=wrapped, id_matches=expected == observed,
+                    gate_nonzero=config40 != 0, matches_image=config40 == 8 and last_slot == 8,
+                    identity_verified=False)
+
+    @classmethod
+    def replay_rx_remove_window(cls, *, published, before_exit, after_exit, unregistered,
+                                online, drained, cleared):
+        """The offline branch skips exit and reuses its first parent load."""
+        if (not all(cls._object_identity(k) for k in (published, before_exit, unregistered))
+                or type(online) is not int or not 0 <= online <= 255
+                or any(type(v) is not bool for v in (drained, cleared))
+                or (not cls._object_identity(after_exit) if online == 1 else after_exit is not None)):
+            raise ValueError('invalid parent reload')
+        target = after_exit if online == 1 else before_exit
+        same = published == before_exit == target == unregistered
+        return dict(target=target, parent_matches=same, retired=same and drained and cleared,
+                    teardown_verified=False)
+
+    @staticmethod
+    def replay_resume_bases(page_pc, exact_pc, *, selector_target):
+        """Relate b1+168 page arithmetic to the b1+d7c exact PC sample."""
+        if any(type(n) is not int or not 0 <= n < 2**32 or n % 4
+               for n in (page_pc, exact_pc, selector_target)):
+            raise ValueError('invalid relocation PC')
+        page = ((page_pc & ~4095) - 0xfe100000) & 0xffffffff
+        exact = (exact_pc - 0xfe100d7c) & 0xffffffff
+        same = (page_pc & 4095) == 0x168 and page == exact
+        return dict(page_delta=page, s54=exact, flag_address=(0xfe125144+exact) & 0xffffffff,
+                    selector_matches=same and selector_target == ((0xfe102a84+exact) & 0xffffffff),
+                    caller_verified=False)
+
+    @staticmethod
+    def replay_direct_listener(handlers, returns):
+        """A normal return from each vtable +16 call leads to w0=1.
+        Treat returned words as opaque, including when handlers return void.
+        """
+        if (type(handlers) is not tuple or type(returns) is not tuple
+                or not len(returns) <= len(handlers) <= 256
+                or any(type(x) is not int or not 0 < x < 2**64 for x in handlers)
+                or any(type(v) is not tuple or len(v) != 2 or type(v[0]) is not int
+                       or type(v[1]) is not int or not 0 <= v[1] < 2**32 for v in returns)):
+            raise ValueError('invalid direct listener trace')
+        complete = tuple(v[0] for v in returns) == handlers
+        return dict(continue_poll=complete, result=1 if complete else None, delivery_verified=False)
+
+    @staticmethod
+    def replay_enqueue_abort(sequence, *, site, entries, removed, unlocked):
+        """Injected unwind of one enqueue, independent of the listener's return.
+        Each cleanup identifies (resource, sequence, generation).
+        """
+        if (type(sequence) is not int or not 0 < sequence < 2**63
+                or type(site) is not int or site not in (0x137ad8, 0x138a54)
+                or type(unlocked) is not bool
+                or any(type(rows) is not tuple or len(rows) > 2 for rows in (entries, removed))
+                or any(type(r) is not tuple or len(r) != 3 or r[0] not in ('fifo', 'dependency', 'index')
+                       or any(type(v) is not int or not 0 < v < 2**63 for v in r[1:])
+                       for r in entries + removed)):
+            raise ValueError('invalid enqueue abort')
+        # Both allocation sites precede insertion of a new index node.
+        valid = (not entries if site == 0x137ad8 else
+                 len(entries) == 1 and entries[0][0] in ('fifo', 'dependency') and entries[0][1] == sequence)
+        return dict(rollback_matches=valid and entries == removed and unlocked,
+                    resync=True, rollback_verified=False)
+
     @classmethod
     def replay_async_read(cls, *, delete_valid, neighbours_fixed, self_linked,
                           output, refreshed, **delivery):

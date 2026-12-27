@@ -275,12 +275,61 @@ def mapping_digests(odm, child, read):
     return result
 
 
+def relocation_reader(data, pos, end):
+
+    def signed():
+        nonlocal pos
+        value = 0
+        for shift in range(0, 64, 7):
+            require(pos < end and pos < len(data), 'short relocation')
+            byte = data[pos]
+            pos += 1
+            value |= (byte & 127) << shift
+            if byte < 128:
+                return value - ((128 << shift) if byte & 64 else 0)
+        raise ValueError('oversized relocation')
+
+    return signed, lambda: pos
+
+
+def check_allocator_imports(data):
+    # The pinned libc++ APS2 stream uses only shared-info and explicit
+    # addend groups. Reject any different layout before following symbols.
+    require(data.startswith(b'APS2', 0x2fa08), 'allocator relocations')
+    signed, position = relocation_reader(data, 0x2fa0c, 0x337b5)
+    remaining, address = signed(), signed()
+    require((remaining, address) == (2113, 0), 'allocator relocation count')
+    slots = {0x113140: b'__cxa_new_handler', 0x113150: b'_ZTVSt9bad_alloc',
+             0x113170: b'_ZTISt9bad_alloc', 0x113180: b'_ZNSt9bad_allocD1Ev'}
+    seen = set()
+    addend = 0
+    while remaining:
+        count, flags = signed(), signed()
+        require(0 < count <= remaining and flags in (1, 8), 'allocator relocation group')
+        shared = signed() if flags == 1 else None
+        remaining -= count
+        for _ in range(count):
+            address += signed()
+            info = shared if flags == 1 else signed()
+            addend = 0 if flags == 1 else addend + signed()
+            if address in slots:
+                sym = 0x3f8 + (info >> 32)*24
+                require(address not in seen and info & 0xffffffff == 1025 and addend == 0
+                        and 0x3f8 <= sym <= 0x14020-24, 'allocator symbol slot')
+                name, = struct.unpack_from('<I', data, sym)
+                require(data.startswith(slots[address]+b'\0', 0x14020+name), 'allocator symbol')
+                seen.add(address)
+    require(position() == 0x337b5 and seen == slots.keys(), 'allocator import coverage')
+
+
 def check_worker_tls(data):
     # Pinned libc++ uses padded PLT entries. Match GOT relocations by address.
     require(hashlib.sha256(data).hexdigest() ==
             'dd327fb7c8d4abcb0fbb5bb839a946d365102af120466b956637e3559f4353e8',
             'review worker runtime')
     for offset, got, symbol in (
+            (0x33958, 0x113728, b'__cxa_allocate_exception'),
+            (0x33e38, 0x1138c8, b'malloc'),
             (0x33988, 0x113738, b'__cxa_throw'),
             (0x345d0, 0x113b50, b'_ZNSt3__112system_errorC1ENS_10error_codeEPKc'),
             (0x339d0, 0x113750, b'_ZSt9terminatev'),
@@ -291,6 +340,7 @@ def check_worker_tls(data):
         name, = struct.unpack_from('<I', data, 0x3f8 + (info >> 32)*24)
         require((address, info & 0xffffffff, addend) == (got, 1026, 0)
                 and data.startswith(symbol+b'\0', 0x14020+name), 'review worker TLS linkage')
+    check_allocator_imports(data)
     # A nonempty thread object branches to terminate, including after thread exit
     # if its handle has not been cleared by join or detach.
     require(struct.unpack_from('<3I', data, 0xafd78-0x4000) ==
@@ -298,7 +348,8 @@ def check_worker_tls(data):
     require(struct.unpack_from('<4I', data, 0x106ab0-0x4000) ==
             (0xb0000070, 0xf943aa11, 0x911d4210, 0xd61f0220), 'review terminate GOT slot')
     # Text file offset is virtual address minus 0x4000.
-    for pc, target in ((0xace8c, 0x1076b0), (0xacea4, 0x106a68),
+    for pc, target in ((0x10689c, 0x106f18), (0x1068bc, 0x106f18),
+                       (0x1068d8, 0x106a38), (0x1068fc, 0x106a68), (0xace8c, 0x1076b0), (0xacea4, 0x106a68),
                        (0xafd90, 0x106ab0), (0xaff28, 0xaff58), (0xaff6c, 0x1079e0),
                        (0xb02ec, 0x107968), (0xb0304, 0x106c18)):
         word, = struct.unpack_from('<I', data, pc-0x4000)
@@ -440,20 +491,7 @@ def compiler_path(data):
 def default_aborter_slot(data):
     """Resolve one GLOB_DAT in the three APS2 groups of the pinned init."""
     require(data.startswith(b'APS2', 0xbbc0), 'packed init relocations')
-    pos = 0xbbc4
-
-    def signed():
-        nonlocal pos
-        value = 0
-        for shift in range(0, 64, 7):
-            require(pos < 0xbdb2, 'short init relocation')
-            byte = data[pos]
-            pos += 1
-            value |= (byte & 127) << shift
-            if byte < 128:
-                return value - ((128 << shift) if byte & 64 else 0)
-        raise ValueError('oversized init relocation')
-
+    signed, position = relocation_reader(data, 0xbbc4, 0xbdb2)
     require((signed(), signed()) == (70, 0), 'init relocation header')
     address = addend = 0
     hits = []
@@ -466,7 +504,7 @@ def default_aborter_slot(data):
             addend = addend + signed() if flags == 8 else 0
             if address == 0x2b5480:
                 hits.append((info, addend))
-    require(pos == 0xbdb2 and hits == [(9 << 32 | 1025, 0)], 'default aborter relocation')
+    require(position() == 0xbdb2 and hits == [(9 << 32 | 1025, 0)], 'default aborter relocation')
     name, = struct.unpack_from('<I', data, 0x338 + 24*9)
     require(name == 0x142 and data.startswith(b'_ZN7android4base14DefaultAborterEPKc\0', 0x498c+name),
             'default aborter symbol')
@@ -602,11 +640,15 @@ def post_load_dispatch(data):
 def check_worker_unwind(data):
     """Pinned init uses one zR CIE and pcrel signed 32-bit function ranges."""
     cie = 0x42028
-    require(len(data) >= cie+0xf594 and data[cie:cie+17] ==
+    require(len(data) >= cie+0xfcfc and data[cie:cie+17] ==
             bytes.fromhex('1000000000000000017a5200017c1e011b'), 'review worker unwind encoding')
     for offset, size, start, end in ((0x1624, 0x7c, 0x79ee4, 0x7a108),
                                      (0xf524, 0x44, 0x133dd0, 0x135c0c),
-                                     (0xf56c, 0x24, 0x135c0c, 0x135db8)):
+                                     (0xf56c, 0x24, 0x135c0c, 0x135db8),
+                                     (0xf68c, 0x2c, 0x135fc0, 0x136014),
+                                     (0xf6f8, 0x30, 0x136060, 0x1360cc),
+                                     (0xfafc, 0x60, 0x13760c, 0x137cac),
+                                     (0xfcc4, 0x34, 0x1389ec, 0x138b84)):
         pos = cie + offset
         length, link, delta, span, augmentation = struct.unpack_from('<IIiIB', data, pos)
         require((length, pos+4-link, pos+8+delta, span, augmentation) ==
@@ -790,6 +832,20 @@ def inline_tables(data):
     ):
         require(hashlib.sha256(data[start:stop]).hexdigest() == digest,
                 'review listener parser or index insertion')
+    # Two candidate handlers for direct listening. These entries do not
+    # establish which handlers were installed or invoked at runtime.
+    for got, table, handler in ((0x2b55f0, 0x2b19d8, 0x1394e4), (0x2b5588, 0x2b1a58, 0x13b6a0)):
+        require(struct.unpack_from('<Q', data, got)[0] == table
+                and struct.unpack_from('<Q', data, table+32)[0] == handler, 'direct handler vtable')
+    for start, stop, digest in (
+            (0x138bf0, 0x138c18, 'a39c392cba4e54e163e4454ebf4a9eac2238ced002d4b04edfc67bb3a4779dcb'),
+            (0x13a1b4, 0x13a1d4, '89384981b2a067f14cf2407cc1fdbddd6637284d0e38511b63526d256689423d'),
+            (0x1394e4, 0x139564, 'c11866580ddb0a50dcf0ea53633ef11820b1470dbd7966bfcf98258247df12aa'),
+            (0x13b6a0, 0x13b870, 'c1896dfd08f8ebf7ad912af8d98d790bccc626e5a9ada08a12814f21b243efe7'),
+            (0x2aa570, 0x2aa580, '7c1382134dd1d67b91439e04a4b3f90e074fdc298d9879dede34780ef1367102'),
+    ):
+        require(hashlib.sha256(data[start:stop]).hexdigest() == digest,
+                'review direct handler or allocator linkage')
     # Direct handlers capture sp+104. The other closure captures shared
     # queue state at fp-240, separate from the x20..x19 thread vector.
     for pc, word in ((0x135188, 0x540000c1), (0x1351a4, 0x911d8108),
