@@ -471,6 +471,31 @@ def root_clear_target(header, directory, startup):
     return target
 
 
+def trace_symbol_index(image, name):
+    """Walk the pinned ELF32 DT_HASH bucket and compare full string names."""
+    base = 0x1e9004
+    buckets, count = struct.unpack_from('<II', image, base)
+    require(buckets == count == 1706 and base+8+4*(buckets+count) == 0x1ec55c,
+            'trace symbol table bounds')
+    value = 0
+    for byte in name:
+        value = (value << 4) + byte
+        high = value & 0xf0000000
+        value = (value ^ (high >> 24)) & ~high
+    slot = value % buckets
+    seen = set()
+    while True:
+        index = struct.unpack_from('<I', image, base+8+slot*4)[0]
+        require(0 < index < count and index not in seen, 'trace symbol missing or cyclic')
+        seen.add(index)
+        entry = 0x1ec55c + index*16
+        offset = struct.unpack_from('<I', image, entry)[0]
+        require(offset < 0x5756, 'trace symbol name outside string table')
+        if offset+len(name) < 0x5756 and image.startswith(name+b'\0', 0x1f2ffc+offset):
+            return entry
+        slot = buckets+index
+
+
 def remote_current(image):
     """Inspect pinned FAT16 files without mounting or executing firmware."""
     def word(offset):
@@ -934,6 +959,50 @@ def remote_current(image):
             (17, 0x1f2180, 0x1f21e8, 'f210df60b0d8c013deb8323f63dbd2df157d0971f8dbb08657dac2e4dd10ad38'),
             (17, 0x1f9c40, 0x1f9ca8, '1368d4fa6eea160b2e498860ba54d83d01c4780bcd93fd1b3f3e1e10d9b2c48a'),
             (17, 0x1a7894, 0x1a78d0, '342245aac3648c2d8bd1605942008c423637557de0672183ac8c69e542be7c48'),
+            # Shared DAL records, device handles, SMB lock reset, reply reuse, timed unlink and resolver calls.
+            (9, 0x1cc6dc, 0x1cc6f8, '8226a52c591b10b41032d37ed71cebadb4f68b6375b3a53dc8788ed39ca4a7f7'),
+            (9, 0x1cc89c, 0x1cca94, '50f08ddaada54af7b517b96adaa78b7dc8657f15807f70dd0eca4ccc10692c35'),
+            (9, 0x10ea14, 0x10eabc, '20640bcd16610db89337597adbc8dfe95c69026b8c64bf8b8ebf6f3251555280'),
+            (17, 0xb9f8, 0xba58, 'e112056a15235e1c388783432adf3cee04cea95fb46c447682d38b4148025550'),
+            (17, 0xbd50, 0xbe00, 'af9118f8c7801b1312e71106966bf948bd4f0283f539e7d5f2b3914cdadf5a34'),
+            (17, 0xa7950, 0xa7980, '6b094114fa9e9210f10a9f0cb083e7f854e5ad38d4ca474cb51eedda5636530f'),
+            (17, 0xa7dd8, 0xa7e20, '8428f8ff11bc4b2bbfe93fe04b6ae9a1986872d80b023722df8e23f2b65b35e0'),
+            (17, 0xa8680, 0xa86ec, 'dbd708195954783e5c7e0c8a0e552fefaa93a6cf0c8d0873daa4c45bc6f09bc6'),
+            (17, 0xaae30, 0xaaf80, 'cbcb61abc743ca96f603b0c88881433cddd4e9f8f893b5fe606fca04d9b98c04'),
+            (17, 0x80f0, 0x8130, 'b985744b6935ea83c2043b4f9b90517f574896ccf372d4743f0ebdb2db28fb77'),
+            (17, 0xba2e4, 0xba3e4, 'a17da4478feb796ee23da7fe41cbc3c6cca0733b7f12f57cec10a63d75c8d759'),
+            (4, 0x4800, 0x48dc, 'c920ac7d76fc27d428bcdfc60a709c7e0f4cd4bead74b22afd9cec856951a809'),
+            (9, 0x1482b0, 0x1482e0, '46361cc18b53941431fc5811c1cf13680071298d923b9a0e16f66ad22ecc7af1'),
+            (9, 0x148510, 0x1486e8, 'f3772dc582f379955c917f22bed441bc948060e138bbb7cd9193cda06abe82ff'),
+            (9, 0x127f10, 0x127f24, 'ef05b9f411ea821b0cbdb67315e7cd0f31ca60a37b0068e0c9b66ccbafc22c7a'),
+            (4, 0x49c0, 0x4abc, '86d6244d9aae3d9963616c97b0ea8730a5e94ae34f16700df298eb00041da6a4'),
+            (9, 0x148348, 0x14835c, '4d5f97a352ea506234e958e245bd216e891ab65fa4124738bd42ad9ae9e62683'),
+            (9, 0x148704, 0x148748, 'a9b0f874b7fafaef2868fec45ccfbe4394da8ae1026191059809d4de929d7f96'),
+            (9, 0x148874, 0x1488a8, 'e1bc4e9b729afa2658b3eabc75baace21860aac5eb2155d4ebb05141078ba9cf'),
+            (9, 0x148960, 0x1489c4, '0276f4839f719fad7016f922e11727ab324ee2afa8651deaf896375cff5ba7ff'),
+            # Device 7 fallback, SMB teardown and opcode 73 connection state.
+            (17, 0xbfd0, 0xbfe0, '5cebd5ed7b06923ca007e4fa6dc8303f558d9a4f990876d561eee4e178f4ccda'),
+            (17, 0xc580, 0xc5a0, '6483c1b10dd680c1d5f547e0de8013c7717e32d3477bc521469523b0cef0ea07'),
+            (17, 0x85040, 0x85284, '4a7750ee9b69f59c84319f3e0ade209e5beb0198dca48e8f8707bd727658cac3'),
+            (17, 0x1f5480, 0x1f54d4, '19c30ba500a310cd3633f8c0163ff484c3d72bcc54a8aa64f8b7a3605597d258'),
+            (17, 0x1ebf00, 0x1ebfd8, '69410ca455ae550c814e4cb7bf4f7f69430e2298843688a01116ad4cdf33430d'),
+            (17, 0xba4ac, 0xba4c4, '5c71a0c15283d545b995be97d943f311dc4700937e079fd6fbc4b728dbdfc67a'),
+            (17, 0xba5d0, 0xba6f0, '24aceb97873b9abc1977fed660a368e2744d69814c7045bf71ddf4f96f62f030'),
+            (17, 0xba790, 0xba810, '05fb01f385823c1a07f223776483a424898936ab959e4621c0de00af3b3811df'),
+            # Platform descriptor and copy, device 7 reads, reply submission and wait queues.
+            (9, 0x1202f0, 0x120410, 'd9c5e44454b339bb76d19d42fe8b7bdbdb387325f67cb3eb627ee0190b1aab47'),
+            (9, 0x1204f8, 0x120588, 'c93ad9d79c82f1f62cefb814ad22d071cd73ebd81f0b1d85c03c2df12aace033'),
+            (9, 0x268bec, 0x268c44, '73f87dd5c1a3ea07ed922838130a0e67af2c38df44d4a53c5afd15dd3b6bd37c'),
+            (10, 0x56c98, 0x56cac, '5570844d222ba081a5ec68e30bb320c657bbdb839306264805ba8c686d87b6e4'),
+            (17, 0xb83c, 0xb878, '2f71ac109d0866d02acb6de686d6094c7d1b7e4bdbae766c80ef5ba12e22c4b0'),
+            (17, 0xbbe4, 0xbc8c, 'ea3a0b159d0844fcbea6dcc57ed643324c947c9cd507f12b40aaba34e269e462'),
+            (17, 0x83860, 0x838b0, '3007623eef937d74d007f360fbb4b1652b2704149850e8d139c1bf20651da4f2'),
+            (17, 0x83b90, 0x83c10, '679eac7459315b7a370483452f26e43a5cc3cb8a0b8b6ae3ee12bf9be113693f'),
+            (17, 0xba8b0, 0xba920, '6e9a0a806f96af9361d67d7e5ea105a6fbd3d859d9aaaef8df34e7a7a7bfd1ef'),
+            (17, 0x48e8, 0x496c, 'f75134fcf6c5373735abf1d7bf0a25e6ebb811ab1a6e74f1c19cae868026d057'),
+            (4, 0x2f90, 0x3194, '663aeba8da80e071a8ccbbf568d12a37032a7f81d3718d2437bc37552bbac8b5'),
+            (4, 0x3480, 0x34f0, '01223e17b30c8513a769f2d06f14fbcce60688d39af99d62a7f3d2fb9dfcdfbb'),
+            (9, 0x127d94, 0x127f10, '5c713f49ec8513dbc15fbad48a598727f054ea255c41dc070cc3ffa32dd462d0'),
             # Configuration object, slot 140 gate, operation 1 reply and QuRT mutex paths.
             (17, 0x30dd0, 0x30dec, '49ecd66f47afad4648b405bf7ebbe8afb8187c4b9ee92198173ed34e3842a1d6'),
             (17, 0x539b0, 0x539cc, '7a2197e6c23bae0ecb41de217835ccbcf93666941b927d26bb19b0d85a3d8701'),
@@ -1732,9 +1801,16 @@ def remote_current(image):
             'direct USB table load offsets')
     vectors = (0xfe125c20, 0xfe125a20, 0xfe125e20)
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
+    require(struct.unpack_from('<I', retained[9], 0x268bf4)[0] == 0xf0409c98
+            and struct.unpack_from('<II', retained[10], 0x56c98) == (0x2000139, 0xf0224358)
+            and struct.unpack_from('<I', retained[9], 0x268bf8+36)[0] == 0xf02243c4
+            and retained[9].startswith(b'DAL_PLATFORM_INFO\0', 0x268c30), 'platform output provider')
     for n, vector in enumerate(vectors):
         require(struct.unpack_from('<I', retained[2], vector-0xfe106000+86*4)[0] == 0xfe102c8d,
                 'cache operation trap vector')
+        for trap, handler in ((32, 0xfe002f91), (17, 0xfe0030bd)):
+            require(struct.unpack_from('<I', retained[2], vector-0xfe106000+trap*4)[0] == handler,
+                    'mutex waiter vector')
         pair = struct.unpack_from('<II', retained[2], vector-0xfe106000+95*4)
         expected = (0xfe001150, 0xfe52cf80) if n < 2 else (0xfe0013bc,)*2
         require(pair == expected, 'trace marker vector changed')
@@ -1755,10 +1831,22 @@ def remote_current(image):
         literal = struct.pack('<I', target)
         require(all(part.count(literal) == (index == 9) for index, part in retained.items())
                 and retained[9].startswith(literal, record), 'trace wrapper pointer inventory')
+    require(struct.unpack_from('<I', retained[18], 0x20+36)[0] == 0x6000bfd0,
+            'remote platform proxy method')
+    require(struct.unpack_from('<10I', retained[10], 0x30) ==
+            (4, 0xf02ed004, 6, 0xf02f055c, 11, 16, 5, 0xf02f6ffc, 10, 0x5756),
+            'trace dynamic lookup layout')
+    require(retained[9].startswith(b'lib%s_skel.so\0', 0x276438)
+            and retained[9].startswith(b'%s_skel_invoke\0%s_uri\0', 0x276471),
+            'resolver skeleton and URI formats')
+    for name, target in ((b'dlsym', 0xf0256740), (b'__dlsym', 0xf0256740), (b'___dlsym', 0xf0299200)):
+        entry = trace_symbol_index(retained[9], name)
+        require(struct.unpack_from('<I', retained[9], entry+4)[0] == target, 'resolver alias changed')
     for entry, name, target in ((0x1ef0cc, b'qurt_trace_get_marker', 0xf018a1dc),
                                 (0x1f2c9c, b'qurt_trace_changed', 0xf018a1e4)):
         index, address, size = struct.unpack_from('<III', retained[9], entry)
-        require((address, size) == (target, 8) and retained[9].startswith(name+b'\0', 0x1f2ffc+index),
+        require(trace_symbol_index(retained[9], name) == entry and (address, size) == (target, 8)
+                and retained[9].startswith(name+b'\0', 0x1f2ffc+index),
                 'trace trap wrapper changed')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000

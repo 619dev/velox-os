@@ -230,3 +230,12 @@ class LinkTests(unittest.TestCase):
         check_sequence(body, 'lookup', 'set')
         self.assertRaises(ValueError, check_sequence, body, 'set', 'lookup')
         self.assertRaises(ValueError, function_body, block + block, 'worker')
+
+    def test_function_index_tracks_listing_and_exact_name(self):
+        first = '0001 <work>:\n  1: start\n\n0002 <work.isra.0>:\n  2: other\n\n'
+        second = first.replace('start', 'stop')
+        self.assertEqual(function_body(first, 'work'), '1: start')
+        self.assertEqual(function_body(first, 'work.isra.0'), '2: other')
+        self.assertRaises(ValueError, function_body, first, 'workXisraX0')
+        self.assertEqual(function_body(second, 'work'), '1: stop')
+        self.assertEqual(function_body(first, 'work'), '1: start')

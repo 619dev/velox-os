@@ -3325,6 +3325,310 @@ class WaffleHal:
                     version_check_candidate=eligible, transfer_allowed=False)
 
     @classmethod
+    def replay_dal_directory(cls, *, records, observed, **call):
+        """The lookup compares at most 11 bytes. A record header can
+        precede payload publication. Replay the proxy output independently.
+        """
+        if (type(records) is not tuple or not cls._object_identity(observed)
+                or any(type(r) is not tuple or len(r) != 4 for r in records)):
+            raise ValueError('invalid DAL directory')
+        left, match = 4096, None
+        for owner, size, name, word in records:
+            if (not cls._object_identity(owner) or type(size) is not int or size % 16
+                    or not 32 <= size <= left or type(name) is not bytes or len(name) > 12
+                    or (word is not None and (size < 52 or type(word) is not int or not 0 <= word < 2**32))):
+                raise ValueError('invalid DAL record')
+            left -= size
+            if match is None and name[:11] == b'DAL_PLATFORM_INFO'[:11]:
+                match = owner, word
+        row = cls.replay_platform_output(**call)
+        consistent = (match is not None and match[0] == observed and match[1] is not None
+                      and row['output_candidate'] and row['platform'] == match[1])
+        return dict(row, record_matches=consistent, publisher_verified=False)
+
+    @classmethod
+    def replay_device7_epoch(cls, *, bus, completions, reads, **config):
+        """Each completion carries bus identity and request/returned tokens."""
+        if (not cls._object_identity(bus) or type(completions) is not tuple or type(reads) is not tuple
+                or len(completions) != len(reads) or any(type(c) is not tuple or len(c) != 3
+                or not all(cls._object_identity(key) for key in c) for c in completions)):
+            raise ValueError('invalid device 7 completions')
+        row = cls.replay_device7_reads(reads=reads, **config)
+        fresh = (row['complete_reads'] and len({c[1] for c in completions}) == len(reads)
+                 and all(owner == bus and sent == received for owner, sent, received in completions))
+        return dict(row, route_candidate=row['route_candidate'] and fresh,
+                    completion_matches=fresh, hardware_freshness_verified=False)
+
+    @classmethod
+    def replay_smb_reset(cls, *, enabled, waiting, **exit_args):
+        """The +338 gate selects a delay and reset before array cleanup."""
+        if type(enabled) is not bool or type(waiting) is not int or waiting < 0:
+            raise ValueError('invalid SMB reset')
+        row = cls.replay_smb_array_exit(**exit_args)
+        return dict(row, delay_argument=1000000 if enabled else None,
+                    reset_with_users=enabled and bool(waiting or row['outstanding_readers']),
+                    exclusion_verified=False)
+
+    @classmethod
+    def replay_reply_reuse(cls, *, operation, matched, in_flight, **reply):
+        """Carry the actual stored +28 word across requests. A failed
+        address match or unknown operation skips the multiply entirely.
+        """
+        if (type(operation) is not int or not 0 <= operation < 2**32 or type(matched) is not bool
+                or type(in_flight) is not bool):
+            raise ValueError('invalid opcode 73 request')
+        row = cls.replay_smb139x_reply(**reply)
+        early = 513 if not matched else 514 if operation not in (1, 2, 3) else None
+        if early is not None:
+            if reply['status'] != early or reply['written'] is not None:
+                raise ValueError('inconsistent early reply')
+            row['reply_word'] = reply['previous'] if row['owner_matches'] else None
+        return dict(row, candidate=row['candidate'] and not in_flight,
+                    overlapping=in_flight, early_status=early)
+
+    @classmethod
+    def replay_rx_event_source(cls, *, physical, override, **irq):
+        """Function 130, validated item zero replaces the getter result."""
+        if override is not None and (type(override) is not int or not 0 <= override < 2**64):
+            raise ValueError('invalid RX item')
+        if override is not None and physical is not None:
+            raise ValueError('override bypasses getter')
+        code = physical if override is None else override & 0xffffffff
+        row = cls.replay_p9415_irq(code=code, **irq)
+        return dict(row, overridden=override is not None,
+                    event_matches=row['event_matches'] and override is None)
+
+    @classmethod
+    def replay_wait_expiry(cls, *, now, deadline, timer, current, **queue):
+        """b4+49dc compares unsigned ticks. Only model a live queue member."""
+        if (not all(cls._object_identity(k) for k in (timer, current))
+                or any(type(t) is not int or not 0 <= t < 2**64 for t in (now, deadline))):
+            raise ValueError('invalid timeout')
+        row = cls.replay_mutex_wait(**queue)
+        order = row['order']
+        if current not in order:
+            raise ValueError('absent waiter')
+        expired = timer == current and deadline != 2**64-1 and now >= deadline
+        rest = tuple(k for k in order if not expired or k != current)
+        return dict(row, after_timeout=rest, timeout_status=47 if expired else None,
+                    wake_matches=bool(rest) and rest[0] == queue['wake'], timer_matches=timer == current)
+
+    @classmethod
+    def replay_fw_lookup(cls, *, flags, name, entries, selected):
+        """Normal reference path of 8d3548. Cache key is the firmware name.
+        A shared private object does not establish callback ownership.
+        """
+        if (type(flags) is not int or not 0 <= flags < 2**32 or not cls._object_identity(selected)
+                or type(entries) is not tuple or any(type(e) is not tuple or len(e) != 3 for e in entries)):
+            raise ValueError('invalid firmware lookup')
+        if any(type(n) is not bytes or not n or b'\0' in n for n in [name]+[e[0] for e in entries]):
+            raise ValueError('invalid firmware name')
+        hit = None
+        for key, private, refs in entries:
+            if not cls._object_identity(private) or type(refs) is not int or not 0 <= refs < 2**32:
+                raise ValueError('invalid firmware cache entry')
+            if not flags & 0x90 and hit is None and key == name:
+                hit = private, refs
+        return dict(shared=hit is not None, wait_candidate=hit is not None and hit[0] == selected
+                    and 0 < hit[1] < 0x7fffffff, firmware_release_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_platform_output(*, attach, cached, method, output, prior):
+        """b17+ab220 consumes the word even if the provider returned an error.
+        The -82 fallback selects a proxy. Neither ABI proves live selection.
+        """
+        if (type(cached) is not bool or type(attach) is not tuple
+                or any(type(x) is not int or not -2**31 <= x < 2**31 for x in attach)
+                or (len(attach) != (0 if cached else 2 if attach[:1] == (-82,) else 1))
+                or any(x is not None and (type(x) is not int or not 0 <= x < 2**32)
+                       for x in (prior, output))):
+            raise ValueError('invalid platform attach')
+        attached = cached or attach[-1] == 0
+        if ((type(method) is not int or not -2**31 <= method < 2**31) if attached
+                else method is not None or output is not None):
+            raise ValueError('invalid platform call')
+        return dict(platform=(output if output is not None else prior) if attached else 0,
+                    proxy_method=137 if attached and not cached and attach[0] == -82 else None,
+                    output_candidate=attached and method == 0 and output is not None,
+                    live_selection_verified=False)
+
+    @classmethod
+    def replay_device7_reads(cls, *, provider, reads, **array):
+        """Single-byte bus type zero. Each observation supplies the requested
+        register, provider result, transferred length and resulting byte.
+        The wrapper truncates status to eight bits and ignores length.
+        """
+        if type(reads) is not tuple or len(reads) not in (2, 3):
+            raise ValueError('invalid device 7 reads')
+        registers = [0x103, 0x105]
+        statuses = []
+        full = True
+        for index, item in enumerate(reads):
+            if type(item) is not tuple or len(item) != 4:
+                raise ValueError('invalid bus observation')
+            reg, result, count, byte = item
+            if (index >= len(registers) or type(reg) is not int or reg != registers[index]
+                    or type(result) is not int or not -2**31 <= result < 2**32
+                    or type(count) is not int or count not in (0, 1)
+                    or type(byte) is not int or not 0 <= byte <= 255):
+                raise ValueError('unexpected device 7 transaction')
+            statuses.append(512 if result & 255 else 0)
+            full = full and result == 0 and count == 1
+            if index == 1 and byte in (50, 71):
+                registers.append(0x26a0 if byte == 50 else 0x4f43)
+        if len(reads) != len(registers):
+            raise ValueError('missing configuration read')
+        source = cls.replay_platform_output(**provider)
+        if source['platform'] is None:
+            raise ValueError('unknown platform output')
+        row = cls.replay_smb139x_config(platform=source['platform'],
+                platform_status=int(not source['output_candidate']), subtype=reads[1][3],
+                config_byte=reads[2][3] if len(reads) == 3 else None, read_status=tuple(statuses), **array)
+        return dict(row, complete_reads=full, route_candidate=row['route_candidate'] and full,
+                    independent_trip_verified=False, shunt_verified=False)
+
+    @classmethod
+    def replay_smb_array_exit(cls, *, platform, owner, children, clear, free, revoke, readers):
+        """Compare three independent global loads and the final slot contents.
+        Child statuses are supplied only for ready objects with a +324 method.
+        """
+        if (type(platform) is not int or platform not in (1, 8, 11, 21, 31, 34)
+                or not all(cls._object_identity(x) for x in (owner, clear, free, revoke))
+                or type(children) is not tuple or len(children) != 3
+                or any(x is not None and (type(x) is not int or not -32768 <= x <= 32767)
+                       for x in children)
+                or type(readers) is not int or readers < 0):
+            raise ValueError('invalid array exit')
+        same = owner == clear == free == revoke
+        return dict(entry=0x851e0 if platform in (11, 31) else 0x85130,
+                    cleared_bytes=1080, same_owner=same, child_error=any(children),
+                    heap_path=0x60332ed8 < free[0] < 0x603d3ed8,
+                    reported_status=0, outstanding_readers=readers,
+                    retirement_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_reply_transport(cls, *, endpoint, current, transition, intents, result, **reply):
+        """Opcode 73 uses QDI method 260. Opening sets the send flag before
+        posting up to six intents. A zero low byte does not confirm delivery.
+        """
+        if (not cls._object_identity(endpoint) or not cls._object_identity(current)
+                or type(transition) is not int or transition not in (0, 1, 2)
+                or type(intents) is not tuple
+                or any(type(x) is not int or not 0 <= x <= 255 for x in intents)
+                or (transition == 0 and (not 1 <= len(intents) <= 6
+                    or any(intents[:-1]) or (len(intents) < 6 and not intents[-1])))
+                or (transition != 0 and intents)
+                or ((type(result) is not int or not -2**31 <= result < 2**32)
+                    if transition == 0 else result is not None)):
+            raise ValueError('invalid reply transport')
+        row = cls.replay_smb139x_reply(**reply)
+        status = result & 255 if transition == 0 else 1
+        return dict(row, method=260 if transition == 0 else None,
+                    send_status=status-256 if status >= 128 else status,
+                    endpoint_matches=endpoint == current,
+                    candidate=row['candidate'] and endpoint == current and result == 0 and not any(intents),
+                    release_allowed=False)
+
+    @classmethod
+    def replay_p9415_irq(cls, *, posted, observed, queued, code, flag):
+        """Physical event 4 at 2371dc, VIRQ 20. The queued handler reads
+        the current event code. None denotes a failed event read.
+        """
+        if (not all(cls._object_identity(x) for x in (posted, observed))
+                or type(queued) is not bool or type(flag) is not bool
+                or (code is not None and (type(code) is not int or not 0 <= code < 2**32))):
+            raise ValueError('invalid P9415 event')
+        return dict(virq=20, posted_code=4, mode_query=code == 1, cancel_requested=code == 4 and flag,
+                    event_matches=queued and code == 4 and posted == observed,
+                    drained=False, hardware_verified=False)
+
+    @classmethod
+    def replay_tracker_revoke(cls, *, owner, slot, readers, joined, drained, monitor_detached=None):
+        """A stale non-null global can outlive the monitor's +216 object.
+        None represents separately observed revocation before the free.
+        """
+        if (not cls._object_identity(owner) or (slot is not None and not cls._object_identity(slot))
+                or type(readers) is not int or readers < 0
+                or type(joined) is not bool or type(drained) is not bool):
+            raise ValueError('invalid tracker retirement')
+        if monitor_detached is not None and type(monitor_detached) is not bool:
+            raise ValueError('invalid monitor detach')
+        return dict(monitor_detached=monitor_detached, global_revoked=slot is None, aliases_freed_address=slot is not None and slot[0] == owner[0],
+                    retirement_candidate=slot is None and readers == 0 and joined and drained and monitor_detached is not False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_mutex_wait(cls, *, address, ssr, expected, loaded, arrivals, wake):
+        """Trap 32 normal wait and trap 17 wake-one path. The bucket uses
+        address and SSR bits. Equal priorities preserve insertion order.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (address, ssr, expected, loaded))
+                or not address or address % 8 or type(arrivals) is not tuple
+                or (wake is not None and not cls._object_identity(wake))):
+            raise ValueError('invalid mutex observation')
+        waiting = {}
+        for item in arrivals:
+            if (type(item) is not tuple or len(item) != 2 or not cls._object_identity(item[0])
+                    or item[0] in waiting or type(item[1]) is not int or not 0 <= item[1] <= 255):
+                raise ValueError('invalid mutex waiter')
+            waiting[item[0]] = item[1]
+        if expected != loaded and waiting:
+            raise ValueError('changed word bypasses insertion')
+        order = tuple(sorted(waiting, key=waiting.get))
+        return dict(bucket=((address >> 3) & 255) ^ ((ssr >> 8) & 127), order=order,
+                    wake_matches=bool(order) and order[0] == wake, acquisition_verified=False)
+
+    @classmethod
+    def replay_l2_pair(cls, *, start, size, release, lock_status, unlock_status):
+        """Zero-address allocator path starting empty. The capped branch at
+        127e24 sets length but does not advance the end in that block.
+        """
+        if (type(start) is not int or not 0 < start < 2**32
+                or any(type(x) is not int or not 0 < x < 2**31 for x in (size, release))
+                or start % 64 or start+min(size, 524288) >= 2**32
+                or type(lock_status) is not int or not -2**31 <= lock_status < 2**31):
+            raise ValueError('invalid L2 pair')
+        size_used = min(size, 524288)
+        lock = cls.replay_l2_trap(operation=8, address=start, length=size_used)
+        if lock['trap'] is None and lock_status != lock['wrapper_status']:
+            raise ValueError('inconsistent lock wrapper')
+        end = start if size > size_used else start+size_used
+        amount = min(release, size_used)
+        attempted = not lock_status and (release > size_used or end > release)
+        if ((type(unlock_status) is not int or not -2**31 <= unlock_status < 2**31)
+                if attempted else unlock_status is not None):
+            raise ValueError('invalid unlock result')
+        address = (end-amount) & 0xffffffff if attempted else None
+        if attempted:
+            unlock = cls.replay_l2_trap(operation=9, address=address, length=amount)
+            if unlock['trap'] is None and unlock_status != unlock['wrapper_status']:
+                raise ValueError('inconsistent unlock wrapper')
+        remaining = 0 if lock_status else size_used
+        if attempted and not unlock_status:
+            remaining -= amount
+            end = address if remaining else 0
+        return dict(remaining=remaining, end_after=end if not lock_status else None,
+                    end_consistent=not lock_status and end == (start+remaining if remaining else 0),
+                    locked_bytes=0 if lock_status else size_used, release_address=address,
+                    paired=attempted and not unlock_status and address == start and amount == size_used,
+                    release_verified=False)
+
+    @classmethod
+    def replay_fw_completion(cls, *, site, waiter, signal, state, registered, invoked, private):
+        """Completion +32 and state +64 belong to the private object.
+        The asynchronous +80 callback and its +72 context are another pair.
+        """
+        states = {0x8d3cfc: 3, 0x8d3fdc: 2, 0x8d4d54: 3, 0x8d4f20: 3, 0x8d4f5c: 2}
+        if (type(site) is not int or site not in states or type(state) is not int or state not in range(4)
+                or not all(cls._object_identity(x) for x in (waiter, signal, private))
+                or any(type(pair) is not tuple or len(pair) != 2
+                       or not all(cls._object_identity(x) for x in pair) for pair in (registered, invoked))):
+            raise ValueError('invalid firmware completion')
+        same = waiter == signal == private and registered == invoked
+        return dict(published=states[site], same_owner=same, completion_candidate=same and states[site] == state == 2,
+                    firmware_release_verified=False, release_allowed=False)
+
+    @classmethod
     def replay_smb139x_config(cls, *, platform, platform_status, subtype, config_byte,
                               read_status, existing, allocated):
         """Device 7 constructor tail and qrd_smb[_2S]_init entry. Bytes

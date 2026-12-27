@@ -249,6 +249,13 @@ def stage_kernel(kernel, dest):
             'firmware loading attribute or store callback')
     # Whole reviewed basic blocks, including branches between the calls.
     for start, end, digest in (
+        # Name lookup, reference acquisition and caller's shared wait decision.
+        (0x8d3548, 0x8d3740, 'aafd6b6adf8e438bb7eb106cede67b1ef34559fcb72d326963b076f1ca43c6c0'),
+        (0x8d3d30, 0x8d3d68, '1a6d95e1804108328c73a707bcbecc0b4601b2b551c9190c43d955288c77c1fe'),
+        # Firmware state +64 and completion +32 on the same private object.
+        (0x8d3fa4, 0x8d3fe0, 'f043ce06bcd5518a772b6cf00170820a5717a29103b802c63ce26771f7a18508'),
+        (0x8d4d20, 0x8d4d58, '535a37feca276052ee28cae431178a62c2370fa5b1f6d408d39a08712497af8b'),
+        (0x8d4ef4, 0x8d4f60, 'b50214982b337c74724aaebfb6724d7fb7afb40cf3cea711b73f137ab3aa613c'),
         # Shared firmware wait and fallback wait, including timeout cleanup.
         (0x8d3d68, 0x8d3d8c, '9bc649f3a2815749ce131f1cdc532fdb98c0252c5b081c487bc1d4dd7e3d3930'),
         (0x8d3c9c, 0x8d3d28, '50e9797bda529988922d6814ca3e3cbadbd7f97e8cb29686437c1041cce60e3f'),

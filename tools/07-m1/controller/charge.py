@@ -1,5 +1,6 @@
 """Offline evidence for the pinned waffle charger and USB modules. No loader."""
 from collections import defaultdict
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -164,10 +165,20 @@ def body_at(code, address, name):
     return ' '.join(code.split(marker, 1)[1].split('\n\n', 1)[0].split())
 
 
+@lru_cache(maxsize=1)
+def _function_offsets(text):
+    """Index one objdump listing for the hundreds of per-function checks."""
+    offsets = defaultdict(list)
+    for header in re.finditer(r'^[0-9a-f]+ <([^\n]+)>:\n', text, re.M):
+        offsets[header[1]].append(header.end())
+    return offsets
+
+
 def function_body(text, name):
-    blocks = re.findall(r'^[0-9a-f]+ <' + re.escape(name) + r'>:\n((?:[^\n]+\n)*)', text, re.M)
-    require(len(blocks) == 1, 'ambiguous function ' + name)
-    return ' '.join(blocks[0].split())
+    offsets = _function_offsets(text).get(name, ())
+    require(len(offsets) == 1, 'ambiguous function ' + name)
+    block = re.compile(r'(?:[^\n]+\n)*').match(text, offsets[0])
+    return ' '.join(block[0].split())
 
 
 def check_sequence(body, *tokens):
@@ -724,6 +735,37 @@ def check_gauge_dispatch(driver, code):
                    'CALL26 __kfifo_free', 'b 19684c ')
     check_sequence(function_body(code, 'oplus_chg_track_driver_exit'),
                    '199484:', 'ldr x20, [x0, #216]', '1994d4:', 'ldr x0, [x20, #2120]')
+    check_sequence(function_body(code, 'p9415_event_process'),
+                   '2371d4:', 'mov w8, #0x4 ', 'mov w1, #0x14 ', 'str w8, [x19, #104]',
+                   'CALL26 oplus_chg_ic_virq_trigger')
+    check_sequence(function_body(code, 'oplus_chg_vr_get_event_code'),
+                   '1323bc:', 'mov w1, #0x82 ', 'CALL26 oplus_chg_ic_debug_get_func',
+                   '1323d0:', 'mov x1, x21', '1323f0:', 'blr x8', 'tbnz w20, #31, 132408 ')
+    check_sequence(function_body(code, 'ic_auto_debug_oplus_ic_func_rx_get_event_code'),
+                   'ecbf4:', 'mov w1, #0x82 ', 'CALL26 oplus_chg_ic_get_overwrite_data',
+                   'cbnz x0, ecc48 ', 'blr x21', 'ecc54:', 'CALL26 oplus_chg_ic_debug_data_check',
+                   'tbz w0, #0, ecc7c ', 'mov w1, wzr', 'CALL26 oplus_chg_ic_get_item_data',
+                   'ecc74:', 'str w8, [x19]')
+    check_sequence(function_body(code, 'oplus_chg_ic_get_item_data'), 'e0d54:', 'ldur x0, [x11, #12]')
+    check_sequence(function_body(code, 'oplus_monitor_remove'),
+                   '1885a0:', 'ldr x19, [x0, #168]', 'mov x20, x0', 'CALL26 oplus_mms_unsubscribe',
+                   '188674:', 'CALL26 oplus_chg_track_driver_exit', '188680:', 'str xzr, [x20, #168]',
+                   'CALL26 devm_kfree')
+    check_sequence(function_body(code, 'p9415_get_event_code'),
+                   '235d64:', 'ldr w8, [x8, #104]', 'str w8, [x1]')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   '86b04:', '.text+0x90cc0', 'mov w1, #0x14 ', 'CALL26 oplus_chg_ic_virq_register')
+    check_sequence(function_body(code, 'oplus_chg_wls_event_changed_handler'),
+                   '90ccc:', 'system_wq', 'mov w9, #0x15f0 ', 'add x2, x1, x9', 'CALL26 queue_work_on')
+    check_sequence(function_body(code, 'oplus_chg_wls_event_changed_handler_work'),
+                   '8800c:', 'CALL26 oplus_chg_wls_rx_get_event_code', 'tbnz w0, #31, 880bc ',
+                   'cmp w8, #0x4 ', 'b.eq 882a4 ', '88138:', 'cmp w8, #0x1 ', 'b.eq 88190 ',
+                   '8819c:', 'CALL26 oplus_chg_wls_rx_get_rx_mode', '882a4:', 'ldrb w8, [x19, #1100]',
+                   'b.ne 8831c ', 'CALL26 cancel_delayed_work')
+    check_sequence(function_body(code, 'oplus_chg_track_driver_exit'),
+                   '199498:', 'CALL26 oplus_chg_unreg_mutual_notifier', 'CALL26 oplus_mms_unsubscribe',
+                   'CALL26 oplus_mms_unsubscribe', 'CALL26 debugfs_remove', '1994d8:', 'CALL26 kfree',
+                   'CALL26 kfree', 'CALL26 devm_kfree', '1994f8:', 'mov x1, x20', 'CALL26 devm_kfree')
     check_sequence(function_body(code, 'oplus_chg_track_upload_trigger_data'),
                    '19f074:', 'ldr x21, [x8]', '.bss+0xc0c0', 'cbz x21, 19f398 ',
                    '19f1e4:', 'add x0, x21, #0x90 ', 'CALL26 mutex_lock', 'add x0, x21, #0x60 ',
