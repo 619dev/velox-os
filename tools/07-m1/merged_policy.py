@@ -410,13 +410,25 @@ def check_runtime_apex(chunks):
     generator = ext4_file(inner, [('bin', 4096), ('linkerconfig', 4096)], 495576)
     # Namespace serialization, not evidence that a particular process used it.
     for start, end, digest in (
+            (0x154a4, 0x154c4, 'a85b772c97bca0e675581c2eb142431c2699369d7a79f212f5b7a90104a83116'),
+            (0x15694, 0x1569c, '8a27259e8204b5fda0ff845301207978bc8593281065e497a6b31e16dc591dc7'),
+            (0x29050, 0x29080, 'add833a6d5a74d6cf12d974ea8c71187d8fd64202fdf236827c437444ec0ca33'),
+            (0x29898, 0x29cdc, '7fdb32d295f4a438390d05ee4f7377f2447788e62cb1eedeb52779596b8bb44d'),
+            (0x2d2a0, 0x2d2ac, '99755210d44ae949977ecf3346e848f7857317fa72e2bfea309af97fffd4f700'),
+            (0x2a0c4, 0x2a0c8, '631f25ec337543c8f7b905796b0f8d20bb36ac547718f61e49aec00452c81fae'),
+            (0x2aba8, 0x2abc0, '4cabefb483050a391b45659d5a20d912654ffa25b9e8176395048cca2eec82b1'),
+            (0x2b800, 0x2b81c, '351b3012fb76589aaa8bab20620aeb74efa3ecb00ef681940361f3e4d17691f0'),
+            (0x2bf24, 0x2bf40, '82db53bea084589349db63428cbc1af401932aeff574e806b66b5cc57e2fabc1'),
+            (0x2ca04, 0x2ca18, 'd17a9bf14fdb13a7b6cc3168a9a78fb6f460eed9d91137abde41bc70b7a9f77f'),
+            (0x2cd5c, 0x2cd74, '6dcc87c6fe37595a98ddb7a327c773044f37c2f0d70659a5c162f9805286be86'),
             (0x2d790, 0x2d7d4, '966797842cec907d10aca059862a2f44be15f270754687d94f6b5e503b2d0811'),
             (0x35d2c, 0x35d7c, 'd2f1f63c69aea9b20c1970b7ae285fc31b484857904ce269137fa409af2099f0'),
             (0x35db0, 0x35ef0, 'f9d25d58f93db7856705d344ebed63b65112ba4bde14b2dd65d35d9555dc3bab'),
     ):
         require(hashlib.sha256(generator[start:end]).hexdigest() == digest,
                 'linkerconfig isolation and visibility')
-    for offset, token in ((0x5613, b'default'), (0x623a, b'system'),
+    for offset, token in ((0x5571, b'/system/bin/recovery'), (0x5613, b'default'),
+                          (0x623a, b'system'),
                           (0x4ef3, b'isolated = '), (0x4cea, b'visible = true'),
                           (0x5500, b'/apex/com.android.runtime/${LIB}/bionic')):
         require(generator.startswith(token, offset), 'namespace output fragments')

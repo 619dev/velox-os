@@ -2441,6 +2441,84 @@ class WaffleHal:
                     input_protection_verified=False, release_allowed=False)
 
     @classmethod
+    def replay_sc8547d_status_tail(cls, *, result, data, previous, tracking,
+                                  probe_only, priority=14):
+        """Final five rows at 225db4 with a stable injected +648 word.
+        The first three mirror bytes and earlier error choices are outside
+        this window. 'selected' is only a replacement by one of these rows.
+        """
+        if (type(previous) is not int or not 0 <= previous <= 255
+                or type(tracking) is not int or not 0 <= tracking < 2**32
+                or type(probe_only) is not bool or type(priority) is not int
+                or not 1 <= priority <= 14):
+            raise ValueError('invalid SC8547D status tail')
+        block = cls.replay_sc8547_block(result, data)
+        mirror = previous if result < 0 else block['cached']
+        flags = (mirror | tracking) & 0xf8
+        selected = None
+        if not probe_only:
+            for index, rank in enumerate((9, 6, 14, 7, 8)):
+                if flags & (128 >> index) and rank < priority:
+                    selected, priority = 8 + index, rank
+        return dict(block, mirror=mirror, selected=selected, flags=flags,
+                    tracking_after=tracking if probe_only else tracking & ~flags,
+                    ibus_tracking=bool(tracking & 8), ibus_mirror=bool(mirror & 8),
+                    independent_ocp_verified=False, shunt_verified=False)
+
+    @staticmethod
+    def replay_sc8547d_version(*, compatible, ufcs_phy, result):
+        """Local D probe only after earlier checks, with slave mode absent.
+        A version read can itself withdraw IIC_VOTER. Never run it here.
+        """
+        if type(compatible) is not bool or type(ufcs_phy) is not bool:
+            raise ValueError('invalid local PHY flags')
+        attempted = compatible and ufcs_phy
+        if attempted:
+            if type(result) is not int or not -(1 << 31) <= result <= 255:
+                raise ValueError('invalid SMBus version result')
+        elif result is not None:
+            raise ValueError('unreachable version sample')
+        success = attempted and result >= 0
+        return dict(attempted=attempted, iic_withdraw_called=success,
+                    error_handler_called=attempted and not success,
+                    registration_candidate=success and result == 0x49,
+                    board_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8547d_ibus_report(cls, *, previous, tracking, result, data, count,
+                                   elapsed, topic, allocated=None, publish=None, priority=14):
+        """Single serialized report attempt from the last five status rows.
+        Elapsed is the observed signed difference at 220b60. Assume a valid
+        instance and normal formatting. No inference about a live device.
+        """
+        def signed(x):
+            return type(x) is int and -(1 << 31) <= x < 1 << 31
+
+        if (not signed(count) or count < 0 or not signed(elapsed) or type(topic) is not bool):
+            raise ValueError('invalid report state')
+        row = cls.replay_sc8547d_status_tail(result=result, data=data, previous=previous,
+                                            tracking=tracking, probe_only=False, priority=priority)
+        selected = row['selected'] == 12
+        reset = selected and topic and elapsed > 86400
+        limited = selected and topic and not reset and count >= 11
+        attempt = selected and topic and not limited
+        if not (type(allocated) is bool if attempt else allocated is None):
+            raise ValueError('unexpected report allocation')
+        if not (signed(publish) if allocated else publish is None):
+            raise ValueError('unexpected report publication')
+        # Count is committed before allocation. Both throttling and a
+        # failed publish can reach the same zero return at 220dcc.
+        if attempt:
+            count = 1 if reset else count + 1
+        status = None
+        if selected:
+            status = 0 if limited or allocated else -22
+        return dict(row, count=count, limited=limited, upload_status=status,
+                    publish_called=publish is not None, item=26 if allocated else None,
+                    freed_after_failure=publish is not None and publish < 0,
+                    delivery_verified=False)
+
+    @classmethod
     def replay_cp_status(cls, *, result, data, previous, pending):
         """SC8547 second implementation. +3102 mirrors byte 0, not byte 9.
         Limit the simulated software clear to bits 7 and 3 on the report path.
@@ -8430,6 +8508,71 @@ class WaffleHal:
         return dict(copies=tuple(copies), drained=not pending and not stack,
                     superseded=any(a != b for a, b in copies), freshness_verified=False)
 
+    @staticmethod
+    def replay_trap_resume_slot(*, entry, r28, elr, thread40):
+        """Inject the resolved entry at 17ec for a trap number above 16.
+        Only model the local +64 write, not subsequent handler updates.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (entry, r28, elr))
+                or type(thread40) is not int or not 0 <= thread40 <= 255):
+            raise ValueError('invalid trap frame')
+        tagged = bool(entry & 1)
+        # 1864 uses r13=10 from the preceding packet. 1874 tests the
+        # previous signed r8 before the c17:16 pair replaces it.
+        sampled = tagged and bool(entry & 2) and r28 != 0
+        replaced = sampled and thread40 >= 128
+        return dict(sampled=sampled, replaced=replaced, slot64=r28 if replaced else elr,
+                    resume_verified=False)
+
+    @classmethod
+    def replay_mask_reorder(cls, *, chain, owner, inherited):
+        """One priority donation to an owner waiting on another lock.
+        Model the sorted chain at b4+4e88, not a live scheduler snapshot.
+        """
+        if (type(chain) is not tuple or not cls._object_identity(owner)
+                or type(inherited) is not int or not 0 <= inherited <= 255):
+            raise ValueError('invalid priority donation')
+        addresses = set()
+        position = None
+        last = -1
+        for index, item in enumerate(chain):
+            if (type(item) is not tuple or len(item) != 2 or not cls._object_identity(item[0])
+                    or item[0][0] in addresses or type(item[1]) is not int
+                    or not last <= item[1] <= 255 or item[1] < 0):
+                raise ValueError('invalid wait chain')
+            key, last = item
+            addresses.add(key[0])
+            if key == owner:
+                position = index
+        if position is None:
+            raise ValueError('missing owner generation')
+        if inherited >= chain[position][1]:
+            return chain
+        # The predecessor comparison is strict. A tie there leaves the
+        # node in place, but reinsertion stops before the first equal key.
+        dest = position
+        if position and chain[position-1][1] > inherited:
+            dest = next(i for i, (_, rank) in enumerate(chain) if rank >= inherited)
+        return chain[:dest] + ((owner, inherited),) + chain[dest:position] + chain[position+1:]
+
+    @classmethod
+    def replay_mask_handoff(cls, *, owner, caller, head, successor, **dispatch):
+        """After trap 66 links a waiter, trap 67 checks the owner and
+        detaches the head. Host identities also distinguish object reuse.
+        """
+        if (not cls._object_identity(caller)
+                or any(x is not None and not cls._object_identity(x)
+                       for x in (owner, head, successor))
+                or (head is None and successor is not None)
+                or (successor is not None and successor[0] == head[0])):
+            raise ValueError('invalid waiter chain')
+        if owner != caller or head is None:
+            return dict(detached=None, next_owner=owner, waiter_resumed=False,
+                        lock_verified=False)
+        row = cls.replay_trap_dispatch(caller, head, **dispatch)
+        return dict(row, detached=head, next_owner=head if successor else None,
+                    lock_verified=False)
+
     @classmethod
     def replay_trap_dispatch(cls, caller, waiter, priorities, *, saved_pc, running, pc):
         """b4+24fc with a selected waiter. Check the first continuation only."""
@@ -12597,6 +12740,38 @@ class WaffleHal:
         return dict(borrow, candidate=slot if borrow['status'] == 0 and slot == reloaded else None,
                     release_object=slot if borrow['acquired'] is not None else None)
 
+    @staticmethod
+    def replay_project_byte(*, prior, record):
+        """The +56 getter writes one byte into a little-endian word.
+        None denotes the skipped getter. Never infer hardware identity.
+        """
+        if (type(prior) is not int or not 0 <= prior < 2**32 or
+                (record is not None and (type(record) is not int or not 0 <= record < 2**32))):
+            raise ValueError('invalid project word')
+        word = prior if record is None else (prior & ~255) | (record & 255)
+        return dict(word=word, low_byte_updated=record is not None,
+                    range_match=word in (33, 34), selector_match=word == 38,
+                    platform_verified=False)
+
+    @classmethod
+    def replay_ratio_clear(cls, protocol, *, prior, cached, override, certified, vote_status,
+                           pdo_status=None):
+        """Successful integer cleanup clears +112 only. The next refresh
+        observes a separate cache sample, which can itself be stale.
+        """
+        if protocol == 'ufcs' and type(pdo_status) is int and pdo_status < 0:
+            if (type(certified) is not bool or type(override) is not int
+                    or not -(1 << 31) <= override < 1 << 31):
+                raise ValueError('invalid cleared override')
+            row = cls.replay_ratio_vote(protocol, prior=prior, read_status=None,
+                                        sample=cached, vote_status=vote_status, pdo_status=pdo_status)
+            row.update(source=None, freshness_verified=False)
+        else:
+            row = cls.replay_ratio_source(protocol, enabled=False, certified=certified,
+                                          override=override, cached=cached, prior=prior,
+                                          vote_status=vote_status, pdo_status=pdo_status)
+        return dict(row, stored_override=override, vote_at_clear=prior, withdrawn=False)
+
     @classmethod
     def replay_ratio_source(cls, protocol, *, enabled, certified, override, cached, **vote):
         """Sample the integer at the successful MMS getter boundary. The
@@ -12641,7 +12816,8 @@ class WaffleHal:
         return cls.replay_mask_redirects(reloads=((redirect_ssr, reloaded),), **kwargs)
 
     @classmethod
-    def replay_mask_redirects(cls, *, ssr, inherited, reloads, before, after, physical_word):
+    def replay_mask_redirects(cls, *, ssr, inherited, reloads, before, after, physical_word,
+                              vector_epochs=None):
         """Consume only recorded 13bc visits. Exhaustion cannot select a writer."""
         if type(reloads) is not tuple:
             raise ValueError('invalid redirect trace')
@@ -12663,6 +12839,15 @@ class WaffleHal:
             # 13c4 jumps directly to 17d0, bypassing the bit 19 override.
             result = cls.replay_mask_snapshot(ssr=0, inherited=item[1], **args)
             redirects += 1
+        # One synthetic epoch per lookup, including the first. A change
+        # invalidates the initial-table model even if the final epoch matches.
+        if vector_epochs is not None:
+            if (type(vector_epochs) is not tuple or len(vector_epochs) != redirects + 1
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in vector_epochs)):
+                raise ValueError('invalid vector observations')
+            if len(set(vector_epochs)) > 1:
+                return dict(result, first_vector=first, candidate=None, redirected=True,
+                            redirects=redirects, fault_path=False, unresolved=True)
         return dict(result, first_vector=first, redirected=bool(redirects),
                     redirects=redirects, fault_path=fault,
                     unresolved=bool(result['vector']) and not fault)
@@ -12701,6 +12886,56 @@ class WaffleHal:
         return dict(pointer_match=match, release_candidate=same,
                     destructor_candidate=same and put_result == 1, destroyed=False)
 
+    @classmethod
+    def replay_fv_pending(cls, events):
+        """Observe queue_work_on's old pending bit separately from the RX
+        list. A running worker may already have a pending successor pass.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid pending trace')
+        pending = running = False
+        accepted = coalesced = linked = captured = 0
+        trace = []
+        for event in events:
+            if type(event) is not str:
+                raise ValueError('invalid queue event')
+            if event == 'append':
+                linked += 1
+                trace.append('rx_no_new_work' if pending else 'rx_accepted')
+                if pending:
+                    coalesced += 1
+                else:
+                    pending = True
+                    accepted += 1
+            elif event == 'start':
+                if running or not pending:
+                    raise ValueError('unexpected worker start')
+                pending, running = False, True
+            elif event == 'rx_capture':
+                if not running or captured or not linked:
+                    raise ValueError('invalid tail capture')
+                captured = linked
+                trace.append(event)
+            elif event == 'rx_return':
+                if not running or not captured:
+                    raise ValueError('unexpected worker return')
+                linked -= captured
+                captured = 0
+                running = False
+                trace.append(event)
+            elif event == 'empty_return':
+                if not running or linked:
+                    raise ValueError('unexpected empty return')
+                running = False
+            elif event in ('rx_done', 'work_done') and (running or pending):
+                raise ValueError('RX work still active')
+            elif event in ('rx_accepted', 'rx_no_new_work', 'rx_requeued'):
+                raise ValueError('use append to observe pending')
+            else:
+                trace.append(event)
+        return dict(cls.replay_fv_isolation(tuple(trace)), pending=pending, running=running,
+                    accepted=accepted, coalesced=coalesced)
+
     @staticmethod
     def replay_fv_isolation(events):
         """Host-only rule for the shared completion. After a timeout, a retry
@@ -12710,6 +12945,7 @@ class WaffleHal:
         if type(events) is not tuple:
             raise ValueError('invalid FV event series')
         state = 'ready'
+        linked = captured = 0
         rejected = dropped = 0
         transitions = {('ready', 'submit'): 'pending', ('pending', 'timeout'): 'quarantine',
                        ('quarantine', 'stop'): 'stopped', ('stopped', 'callbacks_done'): 'quiet',
@@ -12720,6 +12956,25 @@ class WaffleHal:
         for event in events:
             if type(event) is not str:
                 raise ValueError('invalid FV event')
+            # Both queue results follow list insertion. At b40 the worker
+            # captures its successor before unlocking. A later append after
+            # that sentinel needs separate evidence of consumption.
+            if event in ('rx_accepted', 'rx_no_new_work'):
+                linked += 1
+                event = 'rx_requeued'
+            elif event == 'rx_capture':
+                if captured or not linked:
+                    raise ValueError('invalid RX capture')
+                captured = linked
+                continue
+            elif event == 'rx_return':
+                if not captured:
+                    raise ValueError('RX return without capture')
+                linked -= captured
+                captured = 0
+                continue
+            elif event in ('rx_done', 'work_done') and linked:
+                raise ValueError('undelivered RX messages')
             if event in ('rx_requeued', 'init_requeued'):
                 # A new work item invalidates that queue's earlier drain.
                 own, other = (('rx_only', 'init_only') if event == 'rx_requeued'
@@ -12742,7 +12997,7 @@ class WaffleHal:
                 state = transitions[state, event]
             else:
                 raise ValueError('invalid FV isolation transition')
-        return dict(state=state, rejected=rejected, dropped=dropped,
+        return dict(state=state, rejected=rejected, dropped=dropped, rx_linked=linked,
                     hardware_feedback=False, retry_confirmed=False)
 
     @staticmethod
@@ -12852,7 +13107,7 @@ class WaffleHal:
         if chip not in ('a', 'd') or type(events) is not tuple:
             raise ValueError('invalid SC8547 trace')
         irq = True
-        queued = released = unsafe = False
+        running = queued = released = unsafe = False
         for event in events:
             if event == 'handler' and irq:
                 queued = True
@@ -12862,16 +13117,21 @@ class WaffleHal:
             elif event == 'cp_exit_queued':
                 queued = True
                 unsafe |= released
+            elif event == 'dump_start' and queued and not running and not released:
+                queued, running = False, True
+            elif event == 'dump_return' and running:
+                running = False
             elif event == 'free_irq_return' and irq:
                 irq = False
-            elif event == 'drain':
+            elif event == 'drain' and not running:
                 queued = False
             elif event == 'devres_release' and not released:
                 released = True
-                unsafe = irq or queued
+                unsafe = irq or queued or running
             else:
                 raise ValueError('impossible SC8547 transition')
         return dict(managed_released=released, irq_live=irq, work_pending=queued,
+                    dump_running=running,
                     unsafe_release=unsafe, independent_ocp_verified=False,
                     shunt_verified=False)
 

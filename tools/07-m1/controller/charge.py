@@ -1622,9 +1622,17 @@ def transport_trace(driver, code):
     check_sequence(function_body(transport, 'pmic_glink_probe'),
                    '604:', 'mov w2, #0x1 ', 'CALL26 alloc_workqueue', 'str x0, [x19, #280]')
     check_sequence(function_body(transport, 'pmic_glink_rpmsg_probe'),
-                   '1028:', 'system_wq', 'sub x2, x21, #0x48 ', 'CALL26 queue_work_on')
+                   '1018:', 'str x22, [x19, #152]', 'str x19, [x22]', 'str w8, [x21, #16]',
+                   'CALL26 up_write', '1028:', 'system_wq', 'sub x2, x21, #0x48 ',
+                   'CALL26 queue_work_on', '1048:', 'ldr x0, [x8]', '1054:', 'mov w0, wzr')
+    detach = function_body(transport, 'pmic_glink_rpmsg_remove')
+    check_sequence(detach, '1108:', 'CALL26 down_write', 'str wzr, [x21, #16]',
+                   'str xzr, [x22]', 'CALL26 up_write')
+    require(not re.search(r'CALL26 (?:cancel_work_sync|flush_work|flush_scheduled_work)\b',
+                          detach), 'review RPMsg init work shutdown')
     check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
-                   '1208:', 'ldr x1, [x23, #280]', 'add x2, x23, #0xb8 ', 'CALL26 queue_work_on')
+                   '1208:', 'ldr x1, [x23, #280]', 'add x2, x23, #0xb8 ',
+                   'CALL26 queue_work_on', '1218:', 'mov w0, wzr')
     check_sequence(function_body(transport, 'pmic_glink_init_work'),
                    'cd0:', 'CALL26 mutex_lock', 'ldr x8, [x23, #16]', 'mov w1, #0x1 ',
                    'd08:', 'blr x8', 'CALL26 mutex_unlock', 'd50:', 'tbnz w8, #0, d74 ',
@@ -1673,7 +1681,8 @@ def transport_trace(driver, code):
                    'sub x22, x21, #0x130 ', 'str x22, [x19, #152]')
     check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
                    'cmp w2, #0xb ', 'b.ls 123c ', 'ldr x23, [x0, #152]', 'str x21, [x0, #16]',
-                   'add x0, x0, #0x18 ', 'CALL26 memcpy ', 'add x2, x23, #0xb8 ', 'CALL26 queue_work_on')
+                   'add x0, x0, #0x18 ', 'CALL26 memcpy ', 'add x2, x23, #0xb8 ',
+                   'CALL26 queue_work_on', '1218:', 'mov w0, wzr')
     check_sequence(function_body(transport, 'pmic_glink_rx_work'),
                    'ldr w1, [x28, #24]!', 'CALL26 idr_find ', 'mov x27, x0 ',
                    'ldr x8, [x27, #80]', 'ldp x0, x8, [x27, #72]', 'mov x1, x28 ',
@@ -2845,6 +2854,33 @@ def trace(driver):
     require(struct.unpack_from('<I4B3i', driver.read_bytes(), int(data_section[1], 16)+0x2178)
             == (4, 0, 0, 0, 0, 0, 0, 0)
             and table.get(('.data', 0x2190)) == ('.text', 0x388c8), 'VOOC item 4 callback')
+    # Static sysfs mode and operation bindings, not runtime accessibility.
+    require(struct.unpack_from('<H', driver.read_bytes(), int(data_section[1], 16)+0x19658)[0] == 0o660
+            and table.get(('.data', 0x19650)) == ('.rodata.str1.1', 0xebaff)
+            and table.get(('.data', 0x19660)) == ('.text', 0x221198)
+            and table.get(('.data', 0x19668)) == ('.text', 0x221274)
+            and table.get(('.data', 0x19310)) == ('.text', 0x220ac0)
+            and table.get(('.data', 0x19318)) == ('.text', 0x224f50)
+            and table.get(('.data', 0x194d8)) == ('.text', 0x227dd4)
+            and table.get(('.rodata', 0x8bf8 + 8*12)) == ('.rodata.str1.1', 0xbec82),
+            'SC8547D tracking attribute or IBUS report route')
+    check_sequence(function_body(disassembly, 'sc8547d_driver_probe'),
+                   '21da44:', '.data+0x19650', '21da50:', 'CALL26 device_create_file',
+                   '21da54:', 'ldr x0, [x19, #8]')
+    check_sequence(function_body(disassembly, 'sc8547d_retrieve_flags'),
+                   '227e04:', '<sc8547_voocphy_get_int_value>', '227e08:', 'add x1, sp, #0x4 ',
+                   '227e10:', '<sc8547_get_cp_error_type>', 'cbnz w0, 227e24 ',
+                   'ldr w1, [sp, #4]', '227e20:', '<sc8547_track_upload_cp_err_info>')
+    check_sequence(body_at(disassembly, 0x220ac0, 'sc8547_track_upload_cp_err_info'),
+                   '220b24:', '.rodata.str1.1+0x9a19e', '<oplus_mms_get_by_name>',
+                   '220bfc:', 'cmp w3, #0xb ', '220c2c:', 'str w9, [x8]',
+                   '220ca8:', '<track_cp_device_error_str>', '220d94:', 'mov w2, #0x1a ',
+                   '<oplus_mms_alloc_str_msg>', '<oplus_mms_publish_msg_sync>',
+                   'tbz w0, #31, 220dcc ', '220dc8:', 'CALL26 kfree', '220dcc:', 'mov w0, wzr')
+    check_sequence(function_body(disassembly, 'oplus_vooc_remove'),
+                   '306d0:', 'ldr x0, [x20, #2368]', 'CALL26 destroy_votable')
+    check_sequence(function_body(disassembly, 'oplus_ufcs_remove'),
+                   '5b4ec:', 'ldr x0, [x19, #192]', 'cbz x0, 5b4f8 ', 'CALL26 destroy_votable')
     require(table.get(('.data', 0x106d8)) == ('.text', 0x188590)
             and table.get(('.data', 0x191e8 + 144)) == ('.text', 0x224390),
             'monitor removal or SC8547D interrupt callback changed')

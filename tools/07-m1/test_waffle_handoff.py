@@ -1305,6 +1305,208 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(xbl_address_pairs(b'', indirect=True))
 
+    def test_sc8547d_version_probe_can_change_vote_even_on_mismatch(self):
+        run = Hal.replay_sc8547d_version
+        for compatible, ufcs in ((False, False), (True, False), (False, True)):
+            self.assertFalse(run(compatible=compatible, ufcs_phy=ufcs, result=None)['attempted'])
+        for sample in (-5, 0, 0x48, 0x49, 0xff):
+            row = run(compatible=True, ufcs_phy=True, result=sample)
+            self.assertEqual(row['registration_candidate'], sample == 0x49)
+            self.assertEqual(row['iic_withdraw_called'], sample >= 0)
+            self.assertEqual(row['error_handler_called'], sample < 0)
+            self.assertFalse(row['board_verified'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            run(compatible=False, ufcs_phy=True, result=0x49)
+
+    def test_ibus_report_failures_and_zero_return(self):
+        def report(*, count=10, elapsed=86400, allocated=None, publish=None, topic=True,
+                   result=10, tracking=0, previous=0, byte=8):
+            data = (bytes(9) + bytes([byte]))[:max(0, result)]
+            return Hal.replay_sc8547d_ibus_report(previous=previous, result=result, data=data,
+                    tracking=tracking, count=count, elapsed=elapsed, allocated=allocated,
+                    publish=publish, topic=topic)
+        for row in (report(allocated=True, publish=-5), report(count=11),
+                    report(allocated=True, publish=0)):
+            self.assertEqual(row['upload_status'], 0)
+            self.assertFalse(row['delivery_verified'] or row['independent_ocp_verified'])
+        self.assertTrue(report(allocated=True, publish=-5)['freed_after_failure'])
+        self.assertTrue(report(count=11)['limited'])
+        self.assertEqual(report(count=11, elapsed=86401, allocated=False)['count'], 1)
+        self.assertEqual(report(allocated=False)['count'], 11)
+        self.assertEqual(report(topic=False)['upload_status'], -22)
+        self.assertEqual(report(topic=False)['count'], 10)
+        self.assertIsNone(report(result=9)['upload_status'])
+        self.assertIsNone(report(byte=0x18)['upload_status'])
+        for row in (report(result=-5, previous=8, allocated=True, publish=0),
+                    report(byte=0, tracking=8, allocated=True, publish=0)):
+            self.assertEqual(row['item'], 26)
+            self.assertFalse(row['delivery_verified'])
+        with self.assertRaises(ValueError):
+            report(count=11, elapsed=-1, allocated=True, publish=0)
+
+    def test_mask_donation_ties_and_reused_addresses(self):
+        a, b, c = (1, 1), (2, 1), (3, 1)
+        chain = ((a, 3), (b, 6), (c, 9))
+        def donate(value, owner=c):
+            return Hal.replay_mask_reorder(chain=chain, owner=owner, inherited=value)
+        self.assertEqual(donate(10), chain)
+        self.assertEqual(donate(6), ((a, 3), (b, 6), (c, 6)))
+        self.assertEqual(donate(4), ((a, 3), (c, 4), (b, 6)))
+        self.assertEqual(donate(3), ((c, 3), (a, 3), (b, 6)))
+        for invalid in ((3, 2), (4, 1)):
+            with self.assertRaises(ValueError):
+                donate(1, invalid)
+        with self.assertRaises(ValueError):
+            Hal.replay_mask_reorder(chain=chain[::-1], owner=c, inherited=2)
+
+    def test_rx_pending_coalesces_and_rearms_while_running(self):
+        run = Hal.replay_fv_pending
+        pre = ('submit', 'timeout', 'append', 'append', 'start', 'rx_capture',
+               'append', 'rx_return', 'stop', 'callbacks_done', 'init_done')
+        row = run(pre)
+        self.assertEqual((row['accepted'], row['coalesced'], row['rx_linked']), (2, 1, 1))
+        self.assertTrue(row['pending'])
+        for invalid in (('rx_done',), ('start', 'empty_return'), ('rx_capture',)):
+            with self.assertRaises(ValueError):
+                run(pre + invalid)
+        self.assertEqual(run(pre + ('start', 'rx_capture', 'rx_return', 'rx_done',
+                                   'rebind'))['state'], 'ready')
+        # A second submission before tail capture may already have been consumed.
+        extra = ('append', 'start', 'append', 'rx_capture', 'rx_return')
+        self.assertTrue(run(extra)['pending'])
+        self.assertFalse(run(extra + ('start', 'empty_return'))['pending'])
+
+    def test_xbl_indirect_call_after_register_copy(self):
+        from ota_policy import xbl_slot_calls
+        def scan(move=0x28313, tail=0x13, target=0x300e7):
+            code = struct.pack('<IHIII', 0x01c52283, 1, move, tail, target)
+            return list(xbl_slot_calls(code, skip=2, transfer_at=1))
+        self.assertEqual(scan(), [(0, 10, 28, 6)])
+        self.assertFalse(scan(move=0x128313))
+        self.assertFalse(scan(tail=0x313))
+        self.assertFalse(scan(target=0x280e7))
+        code = struct.pack('<HHH', 0x554c, 0x832e, 0x9302)
+        self.assertEqual(list(xbl_slot_calls(code, transfer_at=0)), [(0, 10, 44, 6)])
+        for invalid in (-1, 1, True):
+            with self.assertRaises(ValueError):
+                list(xbl_slot_calls(code, transfer_at=invalid))
+
+    def test_sc8547d_ibus_origin_and_report_priority(self):
+        def run(length, byte=0, previous=0, tracking=0, probe=False, rank=14):
+            data = (bytes(9) + bytes([byte]))[:max(0, length)]
+            return Hal.replay_sc8547d_status_tail(result=length, data=data, previous=previous,
+                    tracking=tracking, probe_only=probe, priority=rank)
+        full = run(10, 8)
+        self.assertEqual(full['selected'], 12)
+        self.assertTrue(full['ibus_mirror'] and full['complete'])
+        self.assertFalse(full['independent_ocp_verified'] or full['shunt_verified'])
+        for length in range(10):
+            self.assertFalse(run(length, previous=8)['ibus_mirror'])
+            self.assertFalse(run(length)['complete'])
+        failed = run(-5, previous=8)
+        self.assertEqual(failed['selected'], 12)
+        self.assertFalse(failed['complete'])
+        injected = run(10, tracking=9)
+        self.assertEqual(injected['tracking_after'], 1)
+        self.assertTrue(injected['ibus_tracking'] and not injected['ibus_mirror'])
+        probe = run(10, tracking=9, probe=True)
+        self.assertEqual(probe['tracking_after'], 9)
+        self.assertIsNone(probe['selected'])
+        for byte, expected in ((0x88, 12), (0x48, 9), (0x18, 11), (0x20, None)):
+            self.assertEqual(run(10, byte)['selected'], expected)
+        self.assertIsNone(run(10, 8, rank=8)['selected'])
+
+    def test_integer_cleanup_does_not_withdraw_ratio_vote(self):
+        for protocol, pdo in (('ufcs', 0), ('vooc', None)):
+            def run(value, status):
+                return Hal.replay_ratio_clear(protocol, prior=2300, cached=value,
+                        override=2300, certified=True, vote_status=status, pdo_status=pdo)
+            self.assertEqual(run(0, None)['candidate'], 2300)
+            row = run(9100, 0)
+            self.assertFalse(row['withdrawn'] or row['freshness_verified'])
+            self.assertEqual((row['stored_override'], row['candidate']), (2300, 9100))
+            self.assertIsNone(run(9100, -5)['candidate'])
+        bypass = Hal.replay_ratio_clear('ufcs', prior=2300, cached=None, override=2300,
+                                       certified=True, vote_status=None, pdo_status=-5)
+        self.assertFalse(bypass['read'])
+        self.assertEqual(bypass['candidate'], 2300)
+
+    def test_project_byte_does_not_replace_upper_bytes(self):
+        for code in (33, 34, 38):
+            key = 'selector_match' if code == 38 else 'range_match'
+            self.assertTrue(Hal.replay_project_byte(prior=0, record=256+code)[key])
+            self.assertFalse(Hal.replay_project_byte(prior=256, record=code)[key])
+        row = Hal.replay_project_byte(prior=38, record=None)
+        self.assertTrue(row['selector_match'])
+        self.assertFalse(row['low_byte_updated'] or row['platform_verified'])
+
+    def test_resume_overwrite_requires_both_tags_and_negative_byte(self):
+        run = Hal.replay_trap_resume_slot
+        for entry in (0xfe004d01, 0xfe005075, 0xfe1030c8, 0xfe0013bc):
+            row = run(entry=entry, r28=8, elr=4, thread40=255)
+            self.assertEqual(row['slot64'], 4)
+            self.assertFalse(row['sampled'] or row['resume_verified'])
+        for r28, value, expected in ((0, 255, 4), (8, 127, 4), (8, 128, 8)):
+            row = run(entry=0x1003, r28=r28, elr=4, thread40=value)
+            self.assertEqual(row['slot64'], expected)
+
+    def test_mask_handoff_distinguishes_last_waiter_and_reused_owner(self):
+        def run(owner, successor=None):
+            return Hal.replay_mask_handoff(owner=owner, caller=(1, 2), head=(2, 1),
+                    successor=successor, priorities=(7, 6), saved_pc=8, running=(2, 1), pc=8)
+        self.assertIsNone(run((1, 1))['detached'])
+        self.assertIsNone(run((1, 2))['next_owner'])
+        row = run((1, 2), (3, 1))
+        self.assertEqual(row['next_owner'], (2, 1))
+        self.assertTrue(row['waiter_resumed'])
+        self.assertFalse(row['lock_verified'])
+
+    def test_mask_vector_replacement_invalidates_repeated_dispatch(self):
+        def run(epochs):
+            return Hal.replay_mask_redirects(ssr=0, inherited=1, before=(2, 9), after=(2, 9),
+                    reloads=((1 << 17, 2), (1 << 17, 0)), physical_word=0x800,
+                    vector_epochs=epochs)
+        self.assertEqual(run((4, 4, 4))['candidate'], 9)
+        self.assertIsNone(run((4, 5, 4))['candidate'])
+        self.assertTrue(run((4, 4, 5))['unresolved'])
+        with self.assertRaises(ValueError):
+            run((4, 4))
+
+    def test_rx_append_after_tail_capture_needs_another_pass(self):
+        run = Hal.replay_fv_isolation
+        for result in ('rx_accepted', 'rx_no_new_work'):
+            prefix = ('submit', 'timeout', 'rx_accepted', 'rx_capture', result,
+                      'rx_return', 'stop', 'callbacks_done', 'init_done')
+            self.assertEqual(run(prefix)['rx_linked'], 1)
+            with self.assertRaises(ValueError):
+                run(prefix + ('rx_done',))
+            self.assertEqual(run(prefix + ('rx_capture', 'rx_return', 'rx_done',
+                                           'rebind'))['state'], 'ready')
+
+    def test_dump_running_survives_irq_stop_and_requeue(self):
+        for chip in ('a', 'd'):
+            def run(*events):
+                return Hal.replay_sc8547_teardown(chip, ('handler', 'dump_start',
+                                                         'free_irq_return') + events)
+            self.assertTrue(run('devres_release')['unsafe_release'])
+            with self.assertRaises(ValueError):
+                run('drain')
+            self.assertTrue(run('cp_exit_queued', 'dump_return')['work_pending'])
+            self.assertFalse(run('dump_return', 'drain', 'devres_release')['unsafe_release'])
+
+    def test_xbl_dynamic_gap_rejects_clobber_or_branch(self):
+        from ota_policy import xbl_slot_calls
+        def scan(word, skip=2):
+            code = struct.pack('<IHIH', 0x01c52283, 1, word, 0x9282)
+            return list(xbl_slot_calls(code, skip=skip))
+        self.assertEqual(scan(0x13), [(0, 10, 28, 5)])
+        self.assertFalse(scan(0x293))
+        self.assertFalse(scan(0x63))
+        self.assertFalse(scan(0x13, 1))
+        for gap in (-1, True, 4):
+            with self.assertRaises(ValueError):
+                scan(0x13, gap)
+
     def test_ratio_override_bypasses_refresh_only_when_authorized(self):
         for enabled in (False, True):
             for certified in (False, True):
