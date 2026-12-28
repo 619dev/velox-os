@@ -155,6 +155,11 @@ def check_uefi_services(image, project_guid):
             (0x34d5a4, 0x34d674, '80960c28e4324d5a472fd4e7894c26838b470d27220d30462278c1ef4676c8a1'),
             (0x34d674, 0x34d7ec, '0823c5bb9d49762cb9d7109ab5216ce70a1a31e38fa0c27ca83de884aac6d580'),
             (0x34dc0c, 0x34de20, 'e6b12cdfa2dcf60688c94712aba52441d0ceba85cdc4b8aa687fe1e958515593'),
+            (0x34e24c, 0x34e4a0, 'f929b45c9683078f7e97fac493902ccf8094e97823e88ba5d82f8279b539b122'),
+            (0x34e4a0, 0x34e654, '78222b88e1c3ae0e9daf66bdda799a392a554e087fcd727f5725e3ca99c52775'),
+            (0x34e654, 0x34e6d0, 'f5ace6c3c3baf0785a2ed44db49ddfd710c513a96b477cc56b3154284d9ca01b'),
+            (0x34e924, 0x34e970, '8ce74ccbbd18d6546fab14eec56a4998636801601b801fb1b1254506ba351ce4'),
+            (0x34e6d0, 0x34e80c, 'd48900378994e6303d35fece442a8d0e8e8d88475eca3c0b7e265b516ff65179'),
             (0x34e198, 0x34e24c, '2fa0c22511a5ff39e26807d24cf469d375b8d1592bb88a6a5a76d2049ecffaf7'),
             (0x34d7ec, 0x34d8a0, 'c130c6f8c251cec27d812be59cbf1d09ad149b0a43a184059d92c5d4d48e7007'),
     ):
@@ -1073,9 +1078,19 @@ def remote_current(image):
     # Four modes land in b3. Verify file-backed instructions, not just a VA.
     require(struct.unpack_from('<4I', header, 52+3*32+8) ==
             (0xfe523000, 0x9e323000, 0x158a8, 0x16000), 'resume b3 mapping')
-    # First of the five 20-byte bootstrap mappings consumed by b3+131d0.
-    require(struct.unpack_from('<5I', retained[2], 0x1f0d8) ==
-            (0x30008, 0x100000, 0xfe010ef0, 1, 0), 'interrupt base mapping descriptor')
+    # b3+131dc starts at field +8. The fifth descriptor has no mapped length.
+    mappings = struct.iter_unpack('<5I', retained[2][0x1f0d8:0x1f0d8+5*20])
+    require(tuple(mappings) == (
+        (0x30008, 0x100000, 0xfe010ef0, 1, 0),
+        (0x10010, 0x10000, 0xfe1246c8, 0, 0),
+        (0x1000c, 0x3000, 0xfe1246cc, 0, 0),
+        (0x30028, 0x10000, 0xfe007088, 0, 0),
+        (0x1005c, 0, 0xfe12957c, 0, 0)), 'interrupt base mapping descriptors')
+    require(struct.unpack_from('<4I', tables, 0x9308) ==
+            (0x60190338, 0x6019033c, 0x60190340, 0x60190344)
+            and struct.unpack_from('<4I', tables, 0x9318) ==
+            (0x60008134, 0x60190574, 0x6000846c, 0x60190578),
+            'static and allocated synchronization tables')
     require(struct.unpack_from('<6I', retained[2], 0x1e168) ==
             (0xfe527e00, 0xfe1029c0, 0xfe102720, 0xfe5252d0, 0xfe5280dc, 0xfe5234f4),
             'review resume selector targets')
@@ -1185,6 +1200,11 @@ def remote_current(image):
                 'ADSP load segment')
     # Server registration and the operation-133 proxy live outside b17.
     server = retained[9]
+    # Method 257 closes the list, 258 inserts a record, 259 removes a matching range.
+    require(struct.unpack_from('<3I', server, 0x299bfc+4) ==
+            (0xf02df350, 0xf02df370, 0xf02df3dc)
+            and struct.unpack_from('<I', retained[14], 0x1b82c)[0] == 0xf02df240,
+            'GLINK client dispatch or teardown entry')
     require(struct.unpack_from('<4I', server, 0x22c0a8) ==
             (0xf012a748, 0xf0123864, 0xf0182050, 0xf01820ac), 'group allocator and release pairs')
     require(server.startswith(b'/dev/glink\0', 0x232931)
@@ -1639,6 +1659,38 @@ def remote_current(image):
             (3, 0x945c, 0x9484, 'b6ff35751ad5f69db3e882d3b7ad9cb62c51de9dcce82f25720cfc42387ae246'),
             (4, 0x193c, 0x19ac, '0d15d53ac007d72cc71341ff7f2073a17873d877ec5ea18f13419147cd445413'),
             (17, 0x2b4b61, 0x2b4b6d, 'c2fd6d494efc2155e204104993b84d3909c04417fc87a90fa1c2f8b782ab75ec'),
+            # GLINK client records, pair-register RMW and TEST_COMMON dispatch.
+            (9, 0x1db240, 0x1db280, 'af9bc46a5894fc9bbc413a70249819c959de50ea776e2bf8b425aca6e00938be'),
+            (9, 0x1db304, 0x1db400, 'd1ba5dc5d1f906effe8470145368f5a7da1af000b797a152eb63582759d577a2'),
+            (9, 0x1db420, 0x1db430, 'ffb9f0d90df1f29fcebf1c92f507fbb541efaaaa7dd2d801bc9833be2c880fc2'),
+            (9, 0x1db530, 0x1db580, 'e41bdb99ba4cf079905970b6bfbb7a7933e0b550f6c9987c3b61faa175598f79'),
+            (9, 0x1db5a0, 0x1db5ac, '190b73c79e99b3941a3e8f3737b2bfcb483763c3ac2a042716bd1da459266690'),
+            (9, 0x11f840, 0x11f858, '905319409dd4328bcb7bd7cfa85b0e70777dd35f44c52bbe46b4c4279505c3cc'),
+            (17, 0x1f3e54, 0x1f3e78, '9e86d12a32e049a50fafbfc4a020d906b76ddb9cb64b53d6b3cee8eb1a84bb12'),
+            (17, 0x1f45d0, 0x1f45e8, '351e22cb216a2952d70b5458cd121fe407abf224284e53354c5b7bcd6fdd7206'),
+            (17, 0x1f479c, 0x1f47b4, '819bc6a0410278cd9d46af7d3b87e304ffb03b81dadf450d04f1e19237844e10'),
+            (17, 0x1f53ac, 0x1f53c4, '70c5d799ab894ce96db6cad7bf5391ae5045e11df13fe7b2f28322b995cab674'),
+            (17, 0x22874, 0x22938, '831d8e98b08db49b9c30aa907e5e83fef58fdf31b371d047041fee3d4c3184ca'),
+            (17, 0x22b3c, 0x22c3c, '60017302d405d0397f0b80947a2ef59fa0d77cbfa1d5b939bf152a174330c573'),
+            (17, 0x22cc0, 0x22d0c, 'f80ec2938b1ee6e660dfd775ac56f9e6652ea25870ebf1a79bea192cdab8b305'),
+            # Captured GLINK arguments, block read paths and named object lookup.
+            (15, 0x7e34, 0x7ef8, '65175a89cc71ad1e9be2aa7bf49298d1ac3234b9ce37fb90f7b6bf6d6c905753'),
+            (15, 0x71ec, 0x7268, '414a3c8d2ebcef3d43f3f08cef3918829c94ce7af379d3a21005011adac19c2c'),
+            (9, 0xd7d0, 0xd810, '5aa4de7a30aee5ee7d0be66467f9672f8e0b63875da933979f38abb13bcd0e81'),
+            (17, 0x835a0, 0x83624, '89041c75d4f26d487156dc4868d8d4f2deea42073408d4fb484dd377e554f7ac'),
+            (17, 0x1ecc80, 0x1ecd90, 'cdd9456d08c1fd59d03790aa26768d72123bec264d14f2fd966050acebb4e2f4'),
+            (17, 0x1f77b0, 0x1f7838, '17c7738b4e4c8f344af4d1f338f13540d06a05cf78d5a420b49fe86752d2ffcf'),
+            (17, 0xb9a98, 0xb9c40, 'a720057bd3e7febf5b21c5cda99cb63cb1a181bcedc52001ce281aa16312049c'),
+            (17, 0xb9d04, 0xb9d44, '73859addff3a3b905051f02a670d2bdf908fba43469abcbd2abef4010ff580a3'),
+            (17, 0xb9e9c, 0xb9f2c, '2c8a6b8da0f27f7c6423e6c64a81e364cc5f6bab8ddf78df62bf49d31f22f85b'),
+            (17, 0x22620, 0x22780, '306e87cd359962a27f2a0f2490c143f81b23719e6cd51e03d6573ef90c1dcf3f'),
+            (17, 0x22974, 0x22a54, 'dee256f56d79b2d131331331d818e8a324e6f96960b300d0dfedbf4ae3e7695a'),
+            (17, 0x22d9c, 0x22df4, 'd1be0a622de69b3ba9a9723ce50f5224d25bb97b390daf545b7d685560716a03'),
+            (17, 0x190290, 0x19034c, '6082b9c144130eaec575e9a3cbce4bef50e4c76db5032964107f77230654ddf7'),
+            (17, 0x190534, 0x190578, '0ada6b863f5cc08358f5da3f3a2f9415a36ae9ed143764d274e8c2adabfa825a'),
+            (17, 0x8134, 0x8140, '735f199eaec4b3eaa377ab36e22c6cde4a8267f7832cc386a20a46eb059f456c'),
+            (17, 0x846c, 0x8478, '0d69d223f0ffde19021a0a66ae888da6bbb1ee71d9d35ecdb448d1d72080a97a'),
+            (4, 0x5b28, 0x5b68, '22d1326b13d8c9f38bfebc1d4a5cd6e5488ce1f860d0ee612cfd8e20d2fb23a2'),
             # Last channel put, outer RX loop, pair links and third-entry no-op.
             (9, 0x964d8, 0x96514, '3d8997ff31d73c742fb142ae9bebac2d20825fd2d4cacf8224a697df1571156b'),
             (9, 0x8e11c, 0x8e14c, '653ad6bcf51d01f913ae2cde3dc097e153c5a6c77772a831c14f42be2287f3e9'),
@@ -4488,6 +4540,13 @@ def module_matches(stream, manifest, base, staged):
     text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
     for begin, end, digest in (
             (0xe2fd0, 0xe3144, 'cafd8d5c7c81803d0fe223a1b5c0a564000bd01e237e9ecb20caa3f3138611e3'),
+            (0x12e398, 0x12e404, '6d24110176f79de788a266a47ab996ac4ab6f678d8939b85381c7e094c903a71'),
+            (0x23218c, 0x232200, '3730f4d61cfd215cbe44fbf8e426d583dcad31738866ecbec728cc59cb8db771'),
+            (0xe3490, 0xe3578, 'e571381969fbc86c88ef0c3f6f234b247be5b7c5690273bfbfce281193430da7'),
+            (0x231f34, 0x232000, '75dd090f401bbd352056a4ee7b68e3b182ff6ea7d831fd573debc7c8c40b4e62'),
+            (0x23286c, 0x2328a0, 'ed356217587385ebf2d1e85c686e551a3bcfe22e5c874e67d119196ea536d2e4'),
+            (0x232c58, 0x232c70, 'afadf078d31eaade86920ec1411c553c5a8bedf25be7566fd72f23efad4e3622'),
+            (0x232d84, 0x232db4, 'd0e7fdc9761174cce83aea9ac7920e9f9435d69a59e43c1d26b58c2cfa8a7e7f'),
             (0xe1384, 0xe14e8, 'ce055bf26f036b9d513cc04ffe7aac6eae9053389bd6f380898c7b1a8a80bf1f'),
             (0x79d40, 0x79d5c, '61a887bb85fd657a6a5c6d9c520dda9ef044849302df7c14785bef7e9bdb9f32'),
             (0x87660, 0x876b4, 'f37fe3599930984f3c98d97e625fc7da1ed33ad4f410b4e3dc6af304e50c6ce9'),

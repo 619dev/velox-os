@@ -504,7 +504,7 @@ class HandoffTests(unittest.TestCase):
         self.assertIsNone(run(bytes(record), 9)['value'])
         record[240] = 1
         row = run(bytes(record), 9)
-        self.assertEqual((row['value'], row['copied_length']), (123, 5120))
+        self.assertEqual((row['source_value'], row['copied_length']), (123, 5120))
         self.assertFalse(row['project_link_verified'])
         self.assertTrue(run(bytes(record), 15)['within_copy'])
         self.assertFalse(run(bytes(record), 16)['within_copy'])
@@ -545,6 +545,174 @@ class HandoffTests(unittest.TestCase):
                 match = owner == (4, 1) and pc == 0x600102ac
                 self.assertEqual(row['output'], 13 if match else None)
                 self.assertFalse(row['trap_return_verified'])
+
+    def test_glink_client_release_does_not_imply_slot_reuse(self):
+        owner = (5, 2)
+        for method in (257, 259):
+            def remove(slots, results, active=0):
+                return Hal.replay_glink_client_remove(method=method, owner=owner, slots=slots,
+                                                      results=results, in_flight=active)
+
+            for failure in range(3):
+                row = remove((owner,) * 3, (0,) * failure + (-1,))
+                self.assertTrue(row['record_unlinked'] and row['release_requested'])
+                self.assertEqual(row['forwarded_status'], -1 if method == 259 else None)
+                self.assertEqual(row['stale_arguments'], tuple(range(failure, 3)))
+                self.assertEqual(row['retry_preflight'], -4)
+                self.assertFalse(row['reuse_candidate'])
+            row = remove((None, owner), ())
+            self.assertEqual((row['status'], row['stale_arguments']), (-5, (1,)))
+            for slots, active in (((owner,), 1), (((5, 1),), 0)):
+                row = remove(slots, (0,), active)
+                self.assertEqual(row['retry_preflight'], 0)
+                self.assertFalse(row['reuse_candidate'])
+            self.assertTrue(remove((owner,), (0,))['reuse_candidate'])
+
+    def test_alternate_smem_header_and_lookup_errors(self):
+        run = Hal.replay_smem_alternate
+        for status in (-2, -3, -4):
+            for room in (119, 120, 121):
+                row = run(cursor=32, limit=32+room, lookup_status=status)
+                self.assertEqual(row['status'], 0 if room >= 120 else -3)
+                self.assertEqual(row['cursor'], 152 if room >= 120 else 32)
+                self.assertEqual(row['candidate'], room >= 120 and status == -4)
+                self.assertFalse(row['contents_verified'])
+        for length in (100, 104, 112):
+            row = run(cursor=152, limit=152, lookup_status=0, existing=(48, length))
+            self.assertEqual(row['status'], 0 if length == 104 else -6)
+            self.assertFalse(row['created'])
+        self.assertIsNone(run(cursor=152, limit=32, lookup_status=-4)['status'])
+        with self.assertRaises(ValueError):
+            run(cursor=152, limit=152, lookup_status=0)
+
+    def test_xbl_ninth_index_is_rebased_after_copy(self):
+        record = bytearray(392)
+        record[:4] = (0x20000).to_bytes(4, 'little')
+        record[4] = 10
+        record[232] = 42
+        record[240] = 1
+        for length in (0, 1, 5120, 5121):
+            record[256:264] = length.to_bytes(8, 'little')
+            row = Hal.replay_xbl_entry(bytes(record), 9)
+            self.assertEqual(row['source_value'], 42)
+            self.assertEqual(row['value'], 0x148f1a58 if length else None)
+            self.assertEqual(row['terminator_offset'], min(length, 5120) - 1)
+            self.assertEqual(record[232], 42)
+        record[232] = 0
+        self.assertIsNone(Hal.replay_xbl_entry(bytes(record), 9)['value'])
+
+    def test_vector_save_requires_both_bits_and_zero_ssr_byte(self):
+        for gate in (0, 128):
+            for flags in (0, 128):
+                for ssr in (0x80000, 1):
+                    row = Hal.replay_context_save(gate=gate, ssr=ssr, flags=flags, r0=12, r1=7)
+                    saved = gate and flags and not ssr & 255
+                    self.assertEqual(row['pair_at_184'], (7 << 32) + 12 if saved else None)
+                    self.assertEqual(row['target_at_256'], 0xfe0018c4 if saved else None)
+                    self.assertFalse(row['restore_verified'])
+
+    def test_test_common_dispatch_rechecks_gate_and_handle(self):
+        for kind in range(6):
+            for handle in (0, 1, 2):
+                for gate in (0, 1):
+                    row = Hal.replay_test_common_dispatch(kind=kind, first_handle=1,
+                                second_handle=handle, first_gate=0, second_gate=gate)
+                    self.assertEqual(row['slot0'], kind in (1, 3, 4))
+                    self.assertEqual(row['slot8'], kind in (1, 3, 4) and handle != 0 and gate == 0)
+                    self.assertEqual(row['handle_changed'], handle != 1)
+                    self.assertFalse(row['fcc_enabled_verified'])
+
+    def test_register_failure_leaves_an_occupied_prefix_on_retry(self):
+        run = Hal.replay_glink_client_register
+        old, new = (8, 1), (8, 2)
+        for failure in range(3):
+            for last, code in (((65535, None), -7), ((3, -1), -1)):
+                attempts = ((1, 0), (2, 0))[:failure] + (last,)
+                row = run(owner=old, slots=(None,) * 3, attempts=attempts)
+                self.assertEqual(row['status'], code)
+                self.assertTrue(row['record_unlinked'])
+                self.assertEqual(row['slots_after'], (old,) * (failure+1) + (None,) * (2-failure))
+                retry = run(owner=new, slots=row['slots_after'], attempts=())
+                self.assertEqual((retry['status'], retry['published']), (-4, 0))
+        with self.assertRaises(ValueError):
+            run(owner=new, slots=(None, old), attempts=((1, 0),))
+
+    def test_partial_removal_blocks_whole_range_but_leaves_prefix_available(self):
+        old, new = (9, 1), (9, 2)
+        row = Hal.replay_glink_client_remove(method=259, owner=old, slots=(old, old),
+                                            results=(0, -1), in_flight=1)
+        retry = Hal.replay_glink_client_register(owner=new, slots=row['slots_after'], attempts=())
+        self.assertEqual(retry['status'], -4)
+        prefix = Hal.replay_glink_client_register(owner=new, slots=row['slots_after'][:1],
+                                                 attempts=((3, 0),))
+        self.assertEqual(prefix['slots_after'], (new,))
+        self.assertFalse(row['reuse_candidate'] or prefix['drain_verified'])
+
+    def test_glink_snapshot_cannot_follow_reused_argument(self):
+        old, new = (8, 1), (8, 2)
+        for argument in (old, new):
+            for live in (old, new, None):
+                for flags in range(8):
+                    row = Hal.replay_glink_snapshot(function_owner=old, argument_owner=argument,
+                            live_owner=live, release_requested=bool(flags & 1),
+                            returned=bool(flags & 2), republished=bool(flags & 4))
+                    self.assertEqual(row['mixed'], argument != old)
+                    self.assertEqual(row['recycled'], live is not None and live != argument)
+                    self.assertEqual(row['dispatch_candidate'], old == argument == live and not flags)
+                    self.assertFalse(row['release_confirmed'] or row['drain_verified'])
+
+    def test_smem_opposing_frontiers_and_page_reservation(self):
+        run = Hal.replay_smem_frontiers
+        args = dict(size=12288, low=4096, high=12288, low_limit=4096, high_limit=12288,
+                    alignment=64, skew=0)
+        up = run(**args, reverse=False)
+        self.assertEqual((up['offset'], up['needed'], up['low_limit']), (4112, 120, 8192))
+        down = run(**dict(args, low=up['low'], low_limit=up['low_limit']), reverse=True)
+        self.assertEqual((down['offset'], down['needed'], down['high_limit']), (12096, 192, 8192))
+        for reverse in (True, False):
+            for skew in (0, 4095):
+                # Bytes fit but rounding the reservation would cross the opposite side.
+                row = run(**dict(args, high=4296, high_limit=4296, skew=skew), reverse=reverse)
+                self.assertFalse(row['candidate'])
+                self.assertIsNone(row['offset'])
+        with self.assertRaises(ValueError):
+            run(**dict(args, high_limit=4095), reverse=False)
+        with self.assertRaises(ValueError):
+            run(**dict(args, alignment=0), reverse=True)
+
+    def test_pair_block_requires_matching_owner_reply_and_complete_bytes(self):
+        args = dict(owner=(4, 1), reads=((4, 1),)*2, tails=((0, 0), (0, 0)), third_status=0,
+                    selector=53, write_status=0, sample_owner=(4, 1), phase='after', status=0,
+                    request=(1, 2), response=(1, 2), address=0x2636, length=2, payload=b'\0\x20')
+        run = Hal.replay_pair_block
+        self.assertTrue(run(**args)['mask_corroborated'])
+        for change in (dict(address=0x39f6), dict(length=3), dict(sample_owner=(4, 2)),
+                       dict(status=513), dict(response=(1, 1)), dict(phase='before'),
+                       dict(payload=b'\0\x40'), dict(address=0x2635)):
+            row = run(**dict(args, **change))
+            self.assertFalse(row['mask_corroborated'] or row['hardware_verified'])
+        for change in (dict(length=257), dict(address=65535), dict(length=1)):
+            with self.assertRaises(ValueError):
+                run(**dict(args, **change))
+
+    def test_common_fresh_table_is_not_a_lock_confirmation(self):
+        for kind in (1, 3, 4):
+            for alloc, init in ((False, None), (True, False), (True, True)):
+                row = Hal.replay_common_object(kind=kind, allocation_ok=alloc, init_ok=init)
+                self.assertEqual(row['argument'], 2 if kind == 3 else 0)
+                self.assertEqual(row['table'], 0x602f7318 if init else None)
+                self.assertFalse(row['lock_held_verified'] or row['fcc_enabled_verified'])
+
+    def test_p9415_cancel_does_not_drain_siblings_or_requeue(self):
+        for bits in range(8):
+            row = Hal.replay_p9415_cancel_window(owner=(7, 2), executing=(7, 1),
+                    requeued=bool(bits & 2), check_pending=bool(bits & 4),
+                    connect_returned=not bits & 1)
+            expected = tuple(offset for i, offset in enumerate((0x1e8, 0x270, 0x2f8))
+                             if bits & (1 << i))
+            self.assertEqual(row['observed_pending'], expected)
+            self.assertFalse(row['same_generation'] or row['work_drain_verified']
+                             or row['release_allowed'])
 
     def test_array_reset_is_not_reader_drainage(self):
         for platform in (8, 34, 1, 21, 11, 31):

@@ -3983,7 +3983,7 @@ class WaffleHal:
 
     @staticmethod
     def replay_xbl_entry(record, index):
-        """49438 reads the original 392-byte record. Reject offsets beyond
+        """49438 reads a patched 392-byte copy. Reject offsets beyond
         that copy even if the supplied entry count would allow the access.
         """
         if (type(record) is not bytes or len(record) != 392
@@ -3998,8 +3998,15 @@ class WaffleHal:
         initialized = word(0, 4) >= 0x20000
         accepted = (initialized and index < count and within
                     and record[start+24] != 0)
-        return dict(value=word(start+16, 8) if accepted else None,
-                    within_copy=within, copied_length=min(word(256, 8), 5120) if initialized else 0,
+        length = min(word(256, 8), 5120) if initialized else 0
+        source = word(start+16, 8) if accepted else None
+        # 49420 replaces +232. 49424 terminates at end - 1. Do not
+        # dereference the supplied address or index before the buffer.
+        value = source
+        if index == 9:
+            value = 0x148f1a58 if source and length else None
+        return dict(value=value, source_value=source, within_copy=within, copied_length=length,
+                    terminator_offset=length - 1 if initialized else None,
                     project_link_verified=False)
 
     @staticmethod
@@ -4021,6 +4028,10 @@ class WaffleHal:
         the mask. A read-modify-write preimage is never such a sample.
         """
         row = cls.replay_device7_binding(**pair)
+        return cls._match_pair_sample(row, sample, pair['owner'])
+
+    @classmethod
+    def _match_pair_sample(cls, row, sample, current_owner):
         matches = False
         if sample is not None:
             if type(sample) is not tuple or len(sample) != 5:
@@ -4033,7 +4044,7 @@ class WaffleHal:
                 raise ValueError('invalid pair sample fields')
             if row['configuration_candidate']:
                 target, mask = row['pair_write']
-                matches = (owner == pair['owner'] and register == target and phase == 'after'
+                matches = (owner == current_owner and register == target and phase == 'after'
                            and status == 0 and value & mask == mask)
         return dict(row, mask_corroborated=matches, hardware_verified=False)
 
@@ -4050,6 +4061,221 @@ class WaffleHal:
         selected = trapped == resumed and continuation == trap_pc + 4
         row = cls.replay_wait_diagnostic_return(saved_r0 if selected else None)
         return dict(row, selected=selected, trap_return_verified=False)
+
+    @classmethod
+    def replay_glink_client_remove(cls, *, method, owner, slots, results, in_flight):
+        """One matched client record, stable list links and normal returns.
+        b9+1db41c and 1db598 unlink even after a failed table operation.
+        The retry prediction covers only the same range's occupancy check.
+        """
+        if (type(method) is not int or method not in (257, 259)
+                or not cls._object_identity(owner) or type(slots) is not tuple):
+            raise ValueError('invalid GLINK client removal')
+        row = cls.replay_glink_unregister(slots, results, expected=(owner,) * len(slots),
+                                          in_flight=in_flight)
+        remaining = row['slots_after']
+        return dict(row, record_unlinked=True, release_requested=True,
+                    forwarded_status=row['status'] if method == 259 else None,
+                    stale_arguments=tuple(i for i, key in enumerate(remaining) if key == owner),
+                    retry_preflight=-4 if any(remaining) else 0)
+
+    @staticmethod
+    def replay_smem_alternate(*, cursor, limit, lookup_status, existing=None):
+        """Item 135 on the +6208 default partition, flags zero. Inputs are
+        offsets after initialization. Stop on inverted bounds in host replay.
+        """
+        if (any(type(n) is not int or not 0 <= n < 2**32 for n in (cursor, limit))
+                or type(lookup_status) is not int or lookup_status not in (0, -2, -3, -4)
+                or (lookup_status == 0) != (existing is not None)):
+            raise ValueError('invalid alternate SMEM observation')
+        if existing is not None:
+            if (type(existing) is not tuple or len(existing) != 2
+                    or any(type(n) is not int or not 0 <= n < 2**32 for n in existing)):
+                raise ValueError('invalid SMEM lookup')
+            offset, length = existing
+            # 34e3cc compares the returned aligned length to 104.
+            status = 0 if length == 104 else -6
+            return dict(status=status, cursor=cursor, created=False,
+                        candidate=status == 0 and offset + length <= cursor <= limit,
+                        contents_verified=False)
+        # 34e33c branches on zero only. Nonzero does not establish absence.
+        room = cursor <= limit and limit - cursor >= 120
+        return dict(status=(0 if room else -3) if cursor <= limit else None,
+                    cursor=cursor + 120 if room else cursor, created=room,
+                    candidate=room and lookup_status == -4, contents_verified=False)
+
+    @staticmethod
+    def replay_context_save(*, gate, ssr, flags, r0, r1):
+        """Conditional b4+1640 vector only. A save does not establish
+        that trap 39 selected this vector or restored this same object.
+        """
+        if (any(type(n) is not int or not 0 <= n < 2**32 for n in (gate, ssr, r0, r1))
+                or type(flags) is not int or not 0 <= flags <= 65535):
+            raise ValueError('invalid context observation')
+        if not gate & 128:
+            path = 'disabled'
+        elif ssr & 255:
+            path = 'redirect'
+        elif not flags & 128:
+            path = 'short_return'
+        else:
+            path = 'save'
+        saved = path == 'save'
+        return dict(path=path, pair_at_184=(r1 << 32 | r0) if saved else None,
+                    target_at_256=0xfe0018c4 if saved else None, restore_verified=False)
+
+    @staticmethod
+    def replay_test_common_dispatch(*, kind, first_handle, second_handle, first_gate, second_gate):
+        """Normal path after 22b9c, with stable kind. Handle and global
+        gate are reloaded before the second indirect dispatch.
+        """
+        if (type(kind) is not int or not 0 <= kind < 2**32
+                or any(type(n) is not int or not 0 <= n < 2**32
+                       for n in (first_handle, second_handle, first_gate, second_gate))):
+            raise ValueError('invalid TEST_COMMON observations')
+        eligible = kind in (1, 3, 4)
+        return dict(slot0=eligible and first_handle != 0 and first_gate == 0,
+                    slot8=eligible and second_handle != 0 and second_gate == 0,
+                    handle_changed=first_handle != second_handle, fcc_enabled_verified=False)
+
+    @classmethod
+    def replay_glink_client_register(cls, *, owner, slots, attempts):
+        """Method 258, one contiguous range after allocation. 11eea0
+        checks every slot before any write. 1db3cc drops the client
+        record on failure without undoing the already published prefix.
+        """
+        if (not cls._object_identity(owner) or type(slots) is not tuple or not slots
+                or any(key is not None and not cls._object_identity(key) for key in slots)
+                or type(attempts) is not tuple):
+            raise ValueError('invalid GLINK client registration')
+        status = -4 if any(slots) else 0
+        published = 0
+        for attempt in attempts:
+            if (status or published >= len(slots) or type(attempt) is not tuple
+                    or len(attempt) != 2):
+                raise ValueError('unexpected GLINK hook')
+            vector, result = attempt
+            row = cls.replay_rx_slot(instance=owner, occupied=None, vector=vector, hook_status=result)
+            published += 1
+            status = row['status']
+        if not status and published != len(slots):
+            raise ValueError('incomplete GLINK hook trace')
+        return dict(status=status, record_unlinked=status != 0,
+                    slots_after=(owner,) * published + slots[published:],
+                    published=published, drain_verified=False)
+
+    @classmethod
+    def replay_glink_snapshot(cls, *, function_owner, argument_owner, live_owner,
+                              release_requested, returned, republished):
+        """Type-zero b15+7e64/7e6c loads are separate. A same-address
+        registration must not validate an earlier captured argument.
+        """
+        if (any(not cls._object_identity(key) for key in (function_owner, argument_owner))
+                or live_owner is not None and not cls._object_identity(live_owner)
+                or any(type(v) is not bool for v in (release_requested, returned, republished))):
+            raise ValueError('invalid GLINK snapshot')
+        mixed = function_owner != argument_owner
+        recycled = (live_owner is not None and argument_owner != live_owner
+                    and argument_owner[0] == live_owner[0])
+        candidate = (not mixed and live_owner == argument_owner and not release_requested
+                     and not returned and not republished)
+        return dict(mixed=mixed, recycled=recycled, dispatch_candidate=candidate,
+                    release_confirmed=False, drain_verified=False)
+
+    @staticmethod
+    def replay_smem_frontiers(*, size, skew, low, high, low_limit, high_limit,
+                              alignment, reverse):
+        """Host-side check of a new item 135 after lookup miss. Offsets
+        +16/+20 are byte cursors, +24/+28 are page boundaries. Keep the
+        unwrapped arithmetic so invalid descriptor values never authorize reuse.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32
+                for x in (size, skew, low, high, low_limit, high_limit, alignment))
+                or type(reverse) is not bool or skew >= 4096 or not alignment):
+            raise ValueError('invalid SMEM frontier')
+        if not 32 <= low <= low_limit <= high_limit <= high <= size:
+            raise ValueError('inconsistent SMEM bounds')
+
+        def rounded(value, unit):
+            return (value + unit - 1) // unit * unit
+
+        header = rounded(16, alignment) if reverse else 16
+        payload = rounded(100, alignment) if reverse else 104
+        needed = header + payload
+        room = high - low_limit if reverse else high_limit - low
+        valid = (needed <= room and header - 16 <= 65535 and payload - 100 <= 65535)
+        start = None
+        if valid and reverse:
+            next_high = high - needed
+            gap = high_limit - next_high
+            if gap > 0:
+                high_limit -= rounded(gap + ((skew + next_high) & 4095), 4096)
+            high = start = next_high
+        elif valid:
+            start = low + header
+            low += needed
+            gap = low - low_limit
+            if gap > 0:
+                low_limit += rounded(gap + ((skew + low_limit) & 4095), 4096)
+        valid = valid and low <= low_limit <= high_limit <= high
+        return dict(needed=needed, low=low, high=high, low_limit=low_limit,
+                    high_limit=high_limit, offset=start if valid else None,
+                    candidate=valid, contents_verified=False)
+
+    @classmethod
+    def replay_pair_block(cls, *, request, response, address, length, payload, sample_owner, phase,
+                          status, **pair):
+        """Observe an already decoded block only. Require request and reply
+        generations and the 284-byte envelope's 28-byte prefix to agree.
+        """
+        if (not cls._object_identity(request) or not cls._object_identity(response)
+                or not cls._object_identity(sample_owner) or type(payload) is not bytes
+                or type(length) is not int or not 1 <= length <= 256 or len(payload) > length
+                or type(address) is not int or not 0 <= address < 65536
+                or address + length > 65536
+                or type(status) is not int or not -32768 <= status <= 65535
+                or phase not in ('before', 'after')):
+            raise ValueError('invalid block observation')
+        row = cls.replay_device7_binding(**pair)
+        write = row['pair_write']
+        covered = write is not None and address <= write[0] < address + len(payload)
+        sample = None
+        if covered and request == response and status == 0 and len(payload) == length:
+            sample = (sample_owner, write[0], phase, status, payload[write[0] - address])
+        return dict(cls._match_pair_sample(row, sample, pair['owner']), covered=covered)
+
+    @staticmethod
+    def replay_common_object(*, kind, allocation_ok, init_ok):
+        """Fresh named object on the b17+226dc path. Kinds 1, 3 and 4
+        map to constructor arguments 0, 2 and 0. Argument 1 selects stubs.
+        """
+        if (type(kind) is not int or kind not in (1, 3, 4)
+                or type(allocation_ok) is not bool
+                or (type(init_ok) is not bool if allocation_ok else init_ok is not None)):
+            raise ValueError('invalid synchronization object')
+        active = allocation_ok and init_ok
+        return dict(argument=2 if kind == 3 else 0, table=0x602f7318 if active else None,
+                    slots=(0x60008134, 0x6000846c) if active else None,
+                    lock_held_verified=False, fcc_enabled_verified=False)
+
+    @classmethod
+    def replay_p9415_cancel_window(cls, *, owner, executing, requeued, check_pending,
+                                   connect_returned):
+        """23287c waits for +270, then 23289c tries to queue it again.
+        A rejected queue attempt alone says nothing about existing work.
+        """
+        if (not cls._object_identity(owner) or not cls._object_identity(executing)
+                or any(type(x) is not bool for x in (requeued, check_pending, connect_returned))):
+            raise ValueError('invalid wireless cancel window')
+        pending = []
+        if not connect_returned:
+            pending.append(0x1e8)
+        if requeued:
+            pending.append(0x270)
+        if check_pending:
+            pending.append(0x2f8)
+        return dict(same_generation=owner == executing, observed_pending=tuple(pending),
+                    work_drain_verified=False, release_allowed=False)
 
     @classmethod
     def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
