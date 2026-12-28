@@ -1629,6 +1629,21 @@ def transport_trace(driver, code):
                    'a1c:', 'CALL26 __flush_workqueue', 'CALL26 destroy_workqueue',
                    'CALL26 idr_destroy', 'CALL26 of_platform_depopulate', 'a44:', 'CALL26 mutex_lock',
                    'a8c:', 'CALL26 __list_del_entry_valid')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_probe'),
+                   'fc0:', 'CALL26 mutex_lock', 'CALL26 strcmp', 'ffc:', 'CALL26 mutex_unlock',
+                   'cbz x22, 1078 ', 'CALL26 down_write', '1018:', 'str x22, [x19, #152]',
+                   'CALL26 up_write', '1038:', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_remove'),
+                   '10bc:', 'CALL26 mutex_lock', 'b.eq 1148 ', 'CALL26 strcmp',
+                   '10f8:', 'CALL26 mutex_unlock', 'CALL26 down_write',
+                   '1114:', 'str xzr, [x22]', 'CALL26 up_write',
+                   '1148:', 'CALL26 mutex_unlock', 'CALL26 _printk', 'b 1134 ')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
+                   '118c:', 'cmp w2, #0xb ', 'b.ls 123c ', '119c:', 'ldr x23, [x0, #152]',
+                   'CALL26 __kmalloc', 'cbz x0, 1220 ', 'CALL26 memcpy',
+                   '1208:', 'ldr x1, [x23, #280]', '1214:', 'CALL26 queue_work_on',
+                   '1218:', 'mov w0, wzr', '1220:', 'mov w0, #0xfffffff4 ',
+                   '1254:', 'mov w0, #0xffffffea ')
     check_sequence(function_body(transport, 'init_module'), '.data+0x138 ', 'CALL26 __register_rpmsg_driver')
     check_sequence(function_body(transport, 'pmic_glink_probe'), '.rodata.str1.1+0x1fa ',
                    'add x2, x19, #0x18 ', 'CALL26 of_property_read_string ',
@@ -2541,6 +2556,56 @@ def trace(driver):
                    'b.ge 146e40 ', 'mov w9, wzr', '146e40:', 'str w8, [x9, #104]',
                    'mov w9, #0x1 ', '146e54:', 'mov w19, w9 ', 'CALL26 _raw_write_unlock',
                    'mov w0, w19 ')
+    for chip, handler, request, drop, finish in (
+            ('a', '21b890', '2135f8', '213688', '2138a4'),
+            ('d', '228044', '21de08', '21df18', '21e2e8')):
+        check_sequence(function_body(disassembly, f'sc8547{chip}_driver_probe'),
+                       'ADD_ABS_LO12_NC .text+0x' + handler + ' ', 'mov x5, x19 ',
+                       request + ':', 'CALL26 request_threaded_irq',
+                       'CALL26 irq_to_desc', f'cbz x0, {drop} ', 'CALL26 set_cpus_allowed_ptr',
+                       f'b {finish} ', drop + ':', 'mov x1, x19 ', 'CALL26 free_irq')
+    check_sequence(function_body(disassembly, 'oplus_mms_set_item_enable'),
+                   '1468a4:', 'strb wzr, [x9, #44]')
+    check_sequence(function_body(disassembly, 'oplus_mms_set_item_disable'),
+                   '146980:', 'strb w8, [x9, #44]')
+    check_sequence(function_body(disassembly, 'oplus_mms_get_item_data'),
+                   '146aa0:', 'ldrb w10, [x9, #44]', 'cmp w10, #0x1 ', 'b.ne 146b14 ',
+                   '146ac4:', 'mov w0, #0xfffffdf4 ', '146c00:', 'mov w0, #0xfffffdf4 ')
+    check_sequence(function_body(disassembly, 'battery_chg_probe'),
+                   '1b7850:', 'mov w8, #0x300 ', 'str w8, [x0, #272]',
+                   'ADD_ABS_LO12_NC .rodata+0xf89c ', 'str x8, [x19, #600]',
+                   'str x8, [x19, #616]', 'mov w8, #0x31 ', 'str w8, [x19, #624]')
+    check_sequence(function_body(disassembly, 'battery_chg_callback'),
+                   '1bced0:', 'mov w9, #0x2880 ', 'add x20, x0, x9',
+                   '1bd01c:', 'cmp w9, #0x300 ', 'b.eq 1bd360 ',
+                   '1bd360:', 'cmp x2, #0x18 ', 'b.ne 1bd720 ', 'ldr w5, [x1, #20]',
+                   'cbz w5, 1bd584 ', '1bd574:', 'strb w8, [x20, #649]',
+                   '1bd584:', 'add x0, x0, #0x1e8 ', 'CALL26 complete')
+    check_sequence(function_body(disassembly, 'oplus_vooc_probe'),
+                   '2faa8:', 'ADD_ABS_LO12_NC .rodata+0x29d8 ', 'CALL26 devm_oplus_mms_register',
+                   '2fabc:', 'str x0, [x19, #16]')
+    check_sequence(function_body(disassembly, '__oplus_mms_register'),
+                   '148488:', 'mov x19, x1 ', '148534:', 'str x19, [x22]',
+                   '148698:', 'ldr x8, [x19, #16]', 'strb wzr, [x8, #44]',
+                   'stur xzr, [x8, #36]', 'CALL26 __mutex_init', 'add x24, x24, #0x80 ')
+    check_sequence(function_body(disassembly, 'battery_chg_write'),
+                   'ldr w8, [x0, #776]', 'cbz w8, 1b7714 ', 'mov w8, #0x19d8 ',
+                   'ldrb w9, [x8, #2]', 'cmp w9, #0x1 ', 'b.ne 1b76c4 ',
+                   'ldrb w8, [x8]', 'tbz w8, #0, 1b76c4 ', 'mov w0, wzr',
+                   'mov w22, #0x2b09 ', 'CALL26 mutex_lock', 'str wzr, [x19, #488]',
+                   'strb wzr, [x19, x22]', 'CALL26 pmic_glink_write',
+                   '1b7714:', 'mov w0, wzr', 'CALL26 wait_for_completion_timeout',
+                   'cbz w0, 1b7744 ', 'ldrb w8, [x19, x22]', 'b.ne 1b775c ',
+                   'mov w0, #0xffffffc3 ', '1b775c:', 'mov w0, wzr')
+    check_sequence(function_body(disassembly, 'oplus_chg_8350_set_fv'),
+                   '1cea90:', 'mov w19, w1 ', '1cead4:', 'tbz w21, #0, 1ceb28 ',
+                   '1ceaf8:', 'mov w0, wzr', 'b 1cebe4 ',
+                   '1ceb28:', 'add x21, x20, #0x1, lsl #12', 'ldrb w8, [x21, #2488]',
+                   'tbnz w8, #0, 1ceb3c ', 'ldr w8, [x20, #6580]', 'mul w19, w8, w19',
+                   '1ceb44:', 'ldr x10, [x20, #600]', 'cmp w11, #0x8 ', 'b.eq 1ceb78 ',
+                   '1ceb88:', 'ldr w10, [x20, #272]', 'mov x8, #0x6800000000 ',
+                   '1ceb94:', 'str w19, [sp, #20]', '1ceba8:', 'stp w8, w19, [sp, #16]',
+                   '1cebc8:', 'mov w2, #0x18 ', '<battery_chg_write>')
     check_sequence(function_body(disassembly, 'sc2201_driver_remove'),
                    '211398:', 'CALL26 ufcs_device_unregister', '2113b0:', 'CALL26 disable_irq',
                    '2113cc:', 'CALL26 devm_kfree')
@@ -2697,7 +2762,18 @@ def trace(driver):
                    'b 2244a0 ', '224490:', 'mov w0, #0xff ')
     direct, address, indirect = extract_edges(disassembly)
     table = pointer_table(command('readelf', '-Wr', str(driver)))
-    require(struct.unpack_from('<I', driver.read_bytes(), int(data_section[1], 16)+0x2178)[0] == 4
+    require(table.get(('.rodata', 0x29e8)) == ('.data', 0x1f78)
+            and 0x1f78 + 4*128 == 0x2178, 'VOOC descriptor item base')
+    require(table.get(('.data', 0x186b8)) == ('.text', 0x211378), 'SC2201 remove reference')
+    for name, base, shutdown in (('sc8547a_ufcs_i2c_driver_exit', 0x18a68, 0x213e90),
+                                 ('sc8547d_i2c_driver_exit', 0x190d0, 0x21e914)):
+        check_sequence(function_body(disassembly, name), f'ADD_ABS_LO12_NC .data+{base:#x} ',
+                       'CALL26 i2c_del_driver')
+        require(('.data', base+16) not in table
+                and struct.unpack_from('<Q', driver.read_bytes(), int(data_section[1], 16)+base+16)[0] == 0
+                and table.get(('.data', base+32)) == ('.text', shutdown), 'SC8547 removal slots')
+    require(struct.unpack_from('<I4B3i', driver.read_bytes(), int(data_section[1], 16)+0x2178)
+            == (4, 0, 0, 0, 0, 0, 0, 0)
             and table.get(('.data', 0x2190)) == ('.text', 0x388c8), 'VOOC item 4 callback')
     require(table.get(('.data', 0x106d8)) == ('.text', 0x188590)
             and table.get(('.data', 0x191e8 + 144)) == ('.text', 0x224390),
@@ -2718,6 +2794,9 @@ def trace(driver):
                        'CALL26 oplus_register_voocphy')
     # Each driver's OF table and VOOC operations must refer to the same variant.
     constants = rodata(driver)
+    require(struct.unpack_from('<I', constants, 0x29f0)[0] == 19, 'VOOC descriptor count')
+    fv = struct.unpack_from('<70I', constants, 0xf89c)
+    require(fv.count(8) == 1 and fv[8] == 8, 'FV property index')
     require(len(constants) > 0xdfd8+36 and 0x1a2ce4 + 4*constants[0xdfd8+36] == 0x1a2f18,
             'MMS error item 36 jump target')
     require(table.get(('.data', 0x177e0)) == ('.text', 0x2028e0)

@@ -1148,6 +1148,189 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_ufcs_block(register=0x0e, result=2, data=bytes(2), state=1)
 
+    def test_vooc_item_disable_and_replacement(self):
+        original = (0x2178, 1)
+        for listed in (original, None, (0x2178, 2)):
+            for disabled in (False, True):
+                row = Hal.replay_vooc_descriptor(captured=original, current=listed,
+                                                 disabled=disabled, cached=1)
+                self.assertEqual(row['candidate'], 1 if not disabled and listed == original else None)
+                self.assertEqual(row['rejection'], -524 if disabled else None)
+
+    def test_mask_defaults_and_later_writer(self):
+        run = Hal.replay_glink_mask
+        for word, value in ((0x3ff, None), (0x400, 0), (0x5ff, 0), (0x600, 1),
+                            (0x800, 3), (0x4400, None)):
+            self.assertEqual(run(physical_word=word)['initial'], value)
+        row = run(physical_word=0x800, replacement=0)
+        self.assertEqual((row['initial'], row['observed']), (3, 0))
+        self.assertFalse(row['runtime_verified'])
+
+    def test_endpoint_name_reuse_does_not_release_original(self):
+        original = (4, 1)
+        for listed in (None, original, (4, 2)):
+            row = Hal.replay_endpoint_unbind(captured=original, listed=listed,
+                                             callback_cleared=True, in_flight=True)
+            self.assertEqual(row['original_cleared'], listed == original)
+            self.assertFalse(row['transport_quiet'] or row['queue_drained'])
+        row = Hal.replay_endpoint_unbind(captured=original, listed=None,
+                                         callback_cleared=True, in_flight=False)
+        self.assertTrue(row['transport_quiet'])
+        self.assertFalse(row['private_reference_released'])
+
+    def test_fv_suppressed_shared_and_stale_completions(self):
+        from controller.link import Reply
+        def run(reply=None, **options):
+            args = dict(soccp=False, link_state=1, flag=0, gate=0)
+            return Hal.replay_fv_reply(reply=reply, **dict(args, **options))
+        for row in (run(link_state=0), run(flag=1, gate=1)):
+            self.assertFalse(row['submitted'])
+            self.assertEqual(row['status'], 0)
+            self.assertFalse(row['hardware_feedback'])
+        self.assertEqual(run()['status'], -110)
+        self.assertEqual(run(Reply(0x31, 8, 0, status=1))['status'], -61)
+        self.assertIsNone(run(Reply(0x31, 8, 0, size=16))['status'])
+        for opcode in (0x31, 0x33, 0x300):
+            row = run(Reply(opcode, 8, 0))
+            self.assertEqual(row['status'], 0)
+            self.assertEqual(row['matching_route'], opcode == 0x31)
+            self.assertFalse(row['generation_verified'] or row['hardware_feedback'])
+        self.assertFalse(run(Reply(0x31, 9, 0))['index_matches'])
+        self.assertIsNone(run(Reply(0x300, 104, 0), soccp=True)['index_matches'])
+        with self.assertRaises(ValueError):
+            run(Reply(0x31, 8, 0), link_state=0)
+
+    def test_delayed_copy_uses_original_pc_and_tracks_new_register(self):
+        from ota_policy import xbl_address_pairs
+        def scan(first, second):
+            code = struct.pack('<IIHII', 0x1197, first, 0x828e, second, 0xfff28293)
+            return list(xbl_address_pairs(code, skip=2, transfer=True, delay=1))
+        self.assertEqual(scan(0x293, 0x193), [(0, (4, 4), True, 4095)])
+        self.assertFalse(scan(0x193, 0x193))
+        self.assertFalse(scan(0x293, 0x293))
+        self.assertFalse(scan(0x63, 0x193))
+        with self.assertRaises(ValueError):
+            list(xbl_address_pairs(b'', skip=1, transfer=True, delay=2))
+
+    def test_startup_needed_bounds_and_termination(self):
+        from merged_policy import needed_libraries
+        data = bytearray(320)
+        data[:6] = b'\x7fELF\x02\x01'
+        struct.pack_into('<Q', data, 40, 64)
+        struct.pack_into('<HH', data, 58, 64, 3)
+        struct.pack_into('<I16xQQI12xQ', data, 132, 6, 256, 32, 2, 16)
+        struct.pack_into('<I16xQQI12xQ', data, 196, 3, 288, 9, 0, 0)
+        struct.pack_into('<QQ', data, 256, 1, 1)
+        data[289:297] = b'liba.so\0'
+        self.assertEqual(needed_libraries(data), {'liba.so'})
+        data[296] = 1
+        with self.assertRaises(ValueError):
+            needed_libraries(data)
+        data[296] = 0
+        data[272] = 2
+        with self.assertRaises(ValueError):
+            needed_libraries(data)
+
+    def test_fv_cache_epoch_rewrite_and_overflow(self):
+        def run(current, request=9, bypass=False, ok=True):
+            return Hal.replay_fv_cache('board7.dtbo', property_ok=ok, snapshot=(1, 2),
+                                       current=current, request=request, bypass=bypass)
+        self.assertEqual(run((1, 2))['candidate'], 18)
+        self.assertEqual(run((1, 2), bypass=True)['candidate'], 9)
+        for row in (run((1, 1)), run((2, 2)), run((1, 2), ok=False), run((1, 2), 2**30)):
+            self.assertIsNone(row['candidate'])
+            self.assertFalse(row['applied_verified'] or row['independent_ocp_verified'])
+        self.assertEqual(run((1, 3))['raw_word'], 27)
+
+    def test_captured_endpoint_is_not_rejected_by_unlink(self):
+        run = Hal.replay_platform_rx
+        self.assertEqual(run(size=11)['status'], -22)
+        self.assertEqual(run(size=12, allocated=False)['status'], -12)
+        row = run(size=12, allocated=True, unlinked=True, queued=False)
+        self.assertEqual(row['status'], 0)
+        self.assertTrue(row['after_unlink'])
+        self.assertFalse(row['delivery_verified'])
+        late = run(size=12, allocated=True, destroyed=True)
+        self.assertTrue(late['unsafe'])
+        self.assertIsNone(late['status'])
+        with self.assertRaises(ValueError):
+            run(size=12, allocated=True, destroyed=True, queued=True)
+
+    def test_vooc_zero_filters_do_not_suppress_equal_callback_output(self):
+        row = Hal.replay_vooc_item4(previous=1, sample=1, notify=True, message=(1, 2), scheduled=False)
+        self.assertTrue(row['updated'])
+        self.assertFalse(row['scheduled'] or row['same_message_retry_verified'])
+        row = Hal.replay_vooc_item4(previous=0, sample=1, notify=False, message=(1, 3))
+        self.assertEqual((row['cache'], row['reference'], row['updated']), (1, 0, False))
+
+    def test_glink_mask_skip_and_partial_tail(self):
+        run = Hal.replay_glink_chunks
+        args = dict(source=0xfe37bd40, destination=0xfe128368-0x80000,
+                    length=0x100000, limit=0x80000)
+        for mask, expected in ((0, 0), (1, 0), (2, 4), (3, 4)):
+            row = run(**args, mask=mask)
+            self.assertEqual(row['slot_page_bytes'], expected)
+            self.assertIsNone(row['unresolved_tail'])
+            self.assertFalse(row['copy_verified'] or row['zero_fill_verified'])
+        args['length'] = 0x80004
+        self.assertEqual(run(**args, mask=2)['unresolved_tail'], 4)
+        self.assertEqual(run(**args, mask=2)['slot_page_bytes'], 0)
+        self.assertIsNone(run(**args, mask=1)['unresolved_tail'])
+        with self.assertRaises(ValueError):
+            run(**dict(args, limit=0), mask=3)
+
+    def test_smem_capture_survives_replacement_only_as_raw_evidence(self):
+        table = (0x60d0, 1)
+        for slot, method in enumerate((0x2570, 0x2674, 0x278c, 0x2810)):
+            for current in (None, (0x6208, 2), (0x60d0, 2), table):
+                row = Hal.replay_smem_capture(loaded=table, current=current, slot=slot*8)
+                self.assertEqual(row['captured'], method)
+                self.assertEqual(row['candidate'], method if current == table else None)
+                self.assertFalse(row['synchronized'])
+
+    def test_diag_saturation_initialization_and_permanent_tag(self):
+        for word, acquired, after in ((0x510000, 0x510001, 0x510000),
+                                      (0x51fffd, None, 0x51fffd),
+                                      (0x51fffe, 0x510000, 0), (0x51ffff, 0x51ffff, 0x51ffff)):
+            row = Hal.replay_diag_borrow(word)
+            self.assertEqual((row['acquired'], row['after']), (acquired, after))
+            self.assertEqual(row['release_slot'], 8 if after == 0 else None)
+
+    def test_waiter_reused_address_needs_context_epoch(self):
+        caller, waiter = (1, 1), (2, 2)
+        for owner in (caller, (2, 1), waiter):
+            row = Hal.replay_waiter_capture(caller, waiter, (3, 2), running=waiter,
+                                            saved_pc=0x1000, pc=0x1000, saved_owner=owner)
+            self.assertEqual(row['waiter_resumed'], owner == waiter)
+            self.assertFalse(row['wake_verified'])
+
+    def test_xbl_copied_base_including_compressed_move(self):
+        from ota_policy import xbl_address_pairs
+        base = struct.pack('<I', 0x1197)  # AUIPC x3, 1
+        low = struct.pack('<I', 0xfff28293)  # ADDI x5, x5, -1
+        for move in (struct.pack('<H', 0x828e), struct.pack('<I', 0x18293),
+                     struct.pack('<I', 0x182b3), struct.pack('<I', 0x3062b3)):
+            code = base + move + low
+            self.assertIn((0, (4, 4), True, 4095), list(xbl_address_pairs(code, transfer=True)))
+        for move in (0x118293, 0x18193, 0x182e7):
+            code = base + struct.pack('<I', move) + low
+            self.assertFalse(list(xbl_address_pairs(code, transfer=True)))
+
+    def test_earlier_allocator_definition_is_rejected(self):
+        from merged_policy import check_new_override
+        data = bytearray(320)
+        data[:6] = b'\x7fELF\x02\x01'
+        struct.pack_into('<Q', data, 40, 64)
+        struct.pack_into('<HH', data, 58, 64, 3)
+        struct.pack_into('<I16xQQI12xQ', data, 132, 11, 256, 24, 2, 24)
+        struct.pack_into('<I16xQQI12xQ', data, 196, 3, 280, 7, 0, 0)
+        data[281:287] = b'_Znwm\0'
+        struct.pack_into('<I', data, 256, 1)
+        check_new_override(data)
+        struct.pack_into('<H', data, 262, 1)
+        with self.assertRaises(ValueError):
+            check_new_override(data)
+
     def test_glink_chunk_bounds_do_not_confirm_zero_fill(self):
         slot = 0xfe128368
         for dest, size, expected in ((slot-8, 8, 0), (slot-8, 10, 2), (slot, 4, 4),

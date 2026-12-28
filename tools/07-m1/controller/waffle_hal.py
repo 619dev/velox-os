@@ -12504,6 +12504,195 @@ class WaffleHal:
             table = 0x60d0 if version >> 16 == 0xb else 0x6208
         return dict(table=table, written=state != 3, synchronized=False)
 
+    @classmethod
+    def replay_vooc_descriptor(cls, *, captured, current, disabled, cached):
+        """Host snapshot at the +44 check, independent of the notification bit.
+        A cached word remains observable even after a descriptor is retired.
+        """
+        if (not cls._object_identity(captured)
+                or (current is not None and not cls._object_identity(current))
+                or type(disabled) is not bool or type(cached) is not int or cached not in (0, 1)):
+            raise ValueError('invalid VOOC descriptor')
+        return dict(raw=cached, rejection=-524 if disabled else None,
+                    candidate=cached if not disabled and captured == current else None,
+                    replacement_excluded=False)
+
+    @staticmethod
+    def replay_glink_mask(*, physical_word, replacement=None):
+        """Pinned IDs 105 and 183. Model only positive bounded division and
+        shifts below 32. The b3+9030 writer can supersede the initial mask.
+        """
+        if any(type(v) is not int or not 0 <= v < 2**32
+               for v in ((physical_word,) if replacement is None else (physical_word, replacement))):
+            raise ValueError('invalid GLINK mask input')
+        count = (physical_word - 0x400) // (0x80000 >> 10)
+        initial = (1 << count) - 1 if 0 <= count < 32 else None
+        return dict(initial=initial, observed=initial if replacement is None else replacement,
+                    runtime_verified=False)
+
+    @classmethod
+    def replay_endpoint_unbind(cls, *, captured, listed, callback_cleared, in_flight):
+        """The name lookup and the transport callback lock are distinct.
+        Equal names need not identify the original platform instance.
+        """
+        if (not cls._object_identity(captured)
+                or (listed is not None and not cls._object_identity(listed))
+                or type(callback_cleared) is not bool or type(in_flight) is not bool):
+            raise ValueError('invalid endpoint removal')
+        return dict(clear_target=listed, original_cleared=listed == captured,
+                    transport_quiet=callback_cleared and not in_flight,
+                    private_reference_released=False, queue_drained=False)
+
+    @staticmethod
+    def replay_fv_reply(*, soccp, link_state, flag, gate, reply=None):
+        """One FV request reaching battery_chg_write. Model a successful
+        transport submission when not suppressed and a single callback.
+        No callback field supplies a host epoch or hardware readback.
+        """
+        if (type(soccp) is not bool or type(link_state) is not int or not 0 <= link_state < 2**32
+                or any(type(v) is not int or not 0 <= v < 256 for v in (flag, gate))
+                or (reply is not None and (not isinstance(reply, Reply)
+                    or any(type(v) is not int for v in
+                           (reply.opcode, reply.index, reply.status, reply.size, reply.owner))))):
+            raise ValueError('invalid FV response trace')
+        opcode = 0x300 if soccp else 0x31
+        skipped = link_state == 0 or (gate == 1 and bool(flag & 1))
+        if skipped and reply is not None:
+            raise ValueError('response attached to suppressed write')
+        # 0x33 also signals +488. Other cases and malformed lengths need
+        # a separate trace, rather than inferring a timeout from the packet.
+        recognized = reply is not None and reply.opcode in (0x31, 0x33, 0x300) and reply.size == 24
+        if skipped:
+            status = 0
+        elif reply is None:
+            status = -110
+        elif recognized:
+            status = -61 if reply.status else 0
+        else:
+            status = None
+        matches = (recognized and reply.opcode == opcode and reply.owner == 0x800a
+                   and reply.channel == 'PMIC_RTR_ADSP_APPS')
+        return dict(opcode=opcode, submitted=not skipped, status=status,
+                    matching_route=matches,
+                    index_matches=None if soccp or not matches else reply.index == 8,
+                    generation_verified=False,
+                    hardware_feedback=False, independent_ocp_verified=False)
+
+    @classmethod
+    def replay_fv_cache(cls, overlay, *, property_ok, snapshot, current, request, bypass):
+        """Conditional on reaching 1ceb28. Both snapshots are (epoch, count).
+        Model the low word before message selection, never a hardware setting.
+        """
+        if (any(type(pair) is not tuple or len(pair) != 2 or type(pair[0]) is not int
+                or not 0 < pair[0] < 2**32 or type(pair[1]) is not int or not 0 <= pair[1] < 2**32
+                for pair in (snapshot, current)) or type(bypass) is not bool
+                or type(request) is not int or not 0 <= request < 2**31):
+            raise ValueError('invalid FV cache observation')
+        board = cls.replay_board_pcc(overlay, property_ok=property_ok, status=0, output=snapshot[1])
+        product = request if bypass else request * current[1]
+        coherent = snapshot == current and board['candidate'] is not None
+        return dict(raw_word=product & 0xffffffff, coherent=coherent,
+                    candidate=product if coherent and product < 2**31 else None,
+                    applied_verified=False, independent_ocp_verified=False)
+
+    @staticmethod
+    def replay_platform_rx(*, size, allocated=None, queued=None, unlinked=False, destroyed=False):
+        """Existing endpoint callback, not a fresh probe. Withdrawal of the
+        platform list entry does not revoke an already captured pointer.
+        """
+        if (type(size) is not int or not 0 <= size < 2**31
+                or type(unlinked) is not bool or type(destroyed) is not bool
+                or (type(allocated) is not bool if size >= 12 else allocated is not None)
+                or (type(queued) is not bool if allocated and not destroyed else queued is not None)):
+            raise ValueError('invalid RPMsg observation')
+        attempt = size >= 12 and allocated is True
+        status = -22 if size < 12 else -12 if not allocated else None if destroyed else 0
+        return dict(status=status, attempted=attempt, queued=queued,
+                    after_unlink=attempt and unlinked, unsafe=attempt and destroyed,
+                    delivery_verified=False)
+
+    @classmethod
+    def replay_vooc_item4(cls, *, previous, sample, notify, message, scheduled=None):
+        """Apply the initial numeric descriptor to an asynchronous publication.
+        The keep setter may already have suppressed an identical request.
+        """
+        if any(type(x) is not int or x not in (0, 1) for x in (previous, sample)):
+            raise ValueError('invalid VOOC item 4 bit')
+        update = cls.replay_mms_numeric(previous=previous, sample=sample, notify=notify)
+        publication = cls.replay_mms_async(message=message, updated=update['updated'],
+                                           scheduled=scheduled)
+        return dict(update, **publication)
+
+    @classmethod
+    def replay_glink_chunks(cls, *, source, destination, length, limit, mask):
+        """b1+ffc consumes one mask bit per chunk. Only model full pages.
+        A selected tail has no verified byte-copy path. Do not advance past it.
+        """
+        if (type(mask) is not int or not 0 <= mask < 2**32
+                or any(type(x) is not int or not 0 < x < 2**32
+                       for x in (source, destination, length, limit))
+                or max(source, destination) + length > 2**32):
+            raise ValueError('invalid copy bounds')
+        offset = covered = 0
+        selected_tail = None
+        # After 32 shifts all remaining chunks skip the copy loop.
+        for bit in range(32):
+            if offset == length or not (mask >> bit):
+                break
+            size = min(limit, length - offset)
+            if mask & (1 << bit):
+                pages, extra = divmod(size, 4096)
+                if pages:
+                    window = cls.replay_glink_copy_window(
+                        source=source + offset, destination=destination + offset,
+                        length=pages * 4096, limit=limit)
+                    covered += window['slot_bytes']
+                if extra:
+                    selected_tail = extra
+                    break
+            offset += size
+        return dict(slot_page_bytes=covered, unresolved_tail=selected_tail,
+                    copy_verified=False, zero_fill_verified=False)
+
+    @classmethod
+    def replay_smem_capture(cls, *, loaded, current, slot):
+        """RVA plus host epoch identifies the table observed by a reader.
+        A later publication cannot redirect a method already loaded into x8.
+        """
+        methods = {0x60d0: (0x2570, 0x2674, 0x278c, 0x2810),
+                   0x6208: (0x2afc, 0x2b5c, 0x2bb0, 0x2e04)}
+        if (type(slot) is not int or slot not in (0, 8, 16, 24)
+                or not cls._object_identity(loaded) or loaded[0] not in methods
+                or (current is not None and
+                    (not cls._object_identity(current) or current[0] not in methods))):
+            raise ValueError('invalid SMEM reader snapshot')
+        target = methods[loaded[0]][slot // 8]
+        return dict(captured=target, candidate=target if loaded == current else None,
+                    synchronized=False)
+
+    @classmethod
+    def replay_diag_borrow(cls, word):
+        """One b15+5e98 get followed by a put only if the get succeeded."""
+        if type(word) is not int or not 0x510000 <= word <= 0x51ffff:
+            raise ValueError('invalid tagged count')
+        if word == 0x51fffd:
+            return dict(status=-1, acquired=None, after=word, release_slot=None)
+        acquired = {0x51fffe: 0x510000, 0x51ffff: word}.get(word, word + 1)
+        result = cls.replay_dal_put(acquired)
+        return dict(status=0, acquired=acquired, after=result['after'],
+                    release_slot=result['release_slot'])
+
+    @classmethod
+    def replay_waiter_capture(cls, caller, waiter, priorities, *, saved_owner, **dispatch):
+        """A matching continuation address alone cannot identify its owner."""
+        if not cls._object_identity(saved_owner):
+            raise ValueError('invalid saved context owner')
+        row = cls.replay_trap_dispatch(caller, waiter, priorities, **dispatch)
+        row['owner_matches'] = row['selected'] == saved_owner
+        row['continuation_matches'] &= row['owner_matches']
+        row['waiter_resumed'] &= row['owner_matches']
+        return row
+
     @staticmethod
     def replay_mms_numeric(*, previous, sample, notify, rising=None, falling=0, delta=None):
         """Numeric descriptor (+4 zero), with boolean +5/+7 fields.

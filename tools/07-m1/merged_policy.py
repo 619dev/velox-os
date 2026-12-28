@@ -322,6 +322,94 @@ def check_allocator_imports(data):
     require(position() == 0x337b5 and seen == slots.keys(), 'allocator import coverage')
 
 
+# Regular files under system/lib64 preceding libc++ in init's DT_NEEDED.
+# This scope excludes the three later runtime links, preloads and transitive imports.
+EARLY_LIBS = (
+    ('libbase.so', 234856), ('libcutils.so', 118296), ('libext4_utils.so', 51376),
+    ('libfs_mgr.so', 663544), ('libgsi.so', 35760), ('libkeyutils.so', 35224),
+    ('liblog.so', 102400), ('liblogwrap.so', 51504), ('liblp.so', 217448),
+    ('libprocessgroup.so', 383440), ('libprocessgroup_setup.so', 53128),
+    ('libselinux.so', 135424), ('libunwindstack.so', 754832), ('libutils.so', 168312),
+    ('libvendorsupport.so', 35376))
+
+
+# Regular system/lib64 objects reached through the pinned direct imports.
+TRANSITIVE_LIBS = (
+    ('libcrypto.so', 1659136), ('libcrypto_utils.so', 35400), ('libext2_uuid.so', 51448),
+    ('libfec.so', 101744), ('libjsoncpp.so', 216896), ('liblzma.so', 200160),
+    ('libpackagelistparser.so', 51624), ('libpcre2.so', 429088), ('libsparse.so', 52384),
+    ('libvndksupport.so', 51424), ('libz.so', 117968), ('libsquashfs_utils.so', 35376))
+RUNTIME_LINKS = frozenset(('libc.so', 'libm.so', 'libdl.so', 'libdl_android.so'))
+
+
+def needed_libraries(data):
+    """Read DT_NEEDED names without loading any target code."""
+    sections = dependency_sections(data)
+    dynamic = [entry for entry in sections if entry[0] == 6]
+    require(len(dynamic) == 1, 'dependency dynamic table')
+    _, start, length, link, stride = dynamic[0]
+    require(link < len(sections), 'dynamic string table index')
+    kind, strings, size, _, _ = sections[link]
+    require(kind == 3 and strings + size <= len(data) and stride == 16 and length
+            and length % stride == 0 and start + length <= len(data), 'dynamic table bounds')
+    names = set()
+    for pos in range(start, start + length, stride):
+        tag, value = struct.unpack_from('<QQ', data, pos)
+        if tag == 0:
+            return names
+        if tag == 1:
+            end = data.find(b'\0', strings + value, strings + size)
+            require(end > strings + value, 'dependency name bounds')
+            names.add(data[strings + value:end].decode('ascii'))
+    raise ValueError('unterminated dynamic table')
+
+
+def check_dependency_graph(chunks):
+    # Never form a filesystem path from a dependency name. Runtime APEX
+    # links are explicit leaves outside the regular-file evidence.
+    regular = dict(EARLY_LIBS + TRANSITIVE_LIBS)
+    pending = {name for name, _ in EARLY_LIBS}
+    scanned = set()
+    while pending:
+        name = min(pending)
+        pending.remove(name)
+        require(name in regular, 'review new startup dependency')
+        data = ext4_file(chunks, [('system', 4096), ('lib64', 4096), (name, 24576)], regular[name])
+        check_new_override(data)
+        scanned.add(name)
+        pending.update(needed_libraries(data) - scanned - RUNTIME_LINKS - {'libc++.so'})
+    require(scanned == set(regular), 'review startup dependency closure')
+
+
+def dependency_sections(data):
+    require(data.startswith(b'\x7fELF\x02\x01') and len(data) >= 64, 'dependency ELF')
+    table, = struct.unpack_from('<Q', data, 40)
+    width, count = struct.unpack_from('<HH', data, 58)
+    require(width == 64 and count and table + count*width <= len(data), 'dependency sections')
+
+    def section(index):
+        require(index < count, 'dependency section link')
+        return struct.unpack_from('<I16xQQI12xQ', data, table + index*width + 4)
+
+    return tuple(section(i) for i in range(count))
+
+
+def check_new_override(data):
+    """Reject an earlier direct dependency defining the scalar allocator."""
+    sections = dependency_sections(data)
+    symbols = [entry for entry in sections if entry[0] == 11]
+    require(len(symbols) == 1, 'dependency dynsym')
+    _, start, length, link, stride = symbols[0]
+    require(link < len(sections), 'dependency string index')
+    kind, strings, size, _, _ = sections[link]
+    require(kind == 3 and strings + size <= len(data) and stride == 24 and length
+            and length % stride == 0 and start + length <= len(data), 'dependency symbol bounds')
+    for pos in range(start, start + length, stride):
+        name, index = struct.unpack_from('<I2xH', data, pos)
+        require(name < size and (not index or not data.startswith(
+            b'_Znwm\0', strings + name, strings + size)), 'review operator new override')
+
+
 def check_new_binding(data, *, provider):
     """Match the pinned init import and libc++ candidate by ELF symbol name.
     Static bindings cannot exclude an earlier definition in the runtime scope.
@@ -331,6 +419,10 @@ def check_new_binding(data, *, provider):
         slot, info = 0x3f8 + 175*24, (0x22, 0, 17, 0x106880, 128)
     else:
         tag, needed, dynstr = 0x2b5268, (1, 0x721c), 0x498c  # DT_NEEDED
+        for i, (library, _) in enumerate(EARLY_LIBS):
+            kind, name = struct.unpack_from('<QQ', data, 0x2b5178 + i*16)
+            require(kind == 1 and data.startswith(library.encode() + b'\0', dynstr + name),
+                    'init dependency order')
         slot, info = 0x338 + 11*24, (0x12, 0, 0, 0, 0)
         require(struct.unpack_from('<QQq', data, 0xc090) ==
                 (0x2b5a70, (11 << 32) | 1026, 0), 'init allocation jump slot')
@@ -385,6 +477,7 @@ def check_worker_tls(data):
 
 
 def fatal_dispatch(chunks):
+    check_dependency_graph(chunks)
     check_worker_tls(ext4_file(chunks, [('system', 4096), ('lib64', 4096),
                                        ('libc++.so', 24576)], 1109112))
     data = ext4_file(chunks, [('system', 4096), ('lib64', 4096), ('libbase.so', 24576)], 234856)

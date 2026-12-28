@@ -155,8 +155,8 @@ def check_uefi_services(image, project_guid):
             ((0x34d6e8-smem) & ~4095) + 6*4096 + 0x204 + 20 == 0x8218
             and struct.unpack_from('<I', first, smem+0x8218)[0] == 0,
             'SMEM initial state word')
-    require(struct.unpack_from('<2Q', first, smem+0x60d0) == (0x2570, 0x2674)
-            and struct.unpack_from('<2Q', first, smem+0x6208) == (0x2afc, 0x2b5c),
+    require(struct.unpack_from('<4Q', first, smem+0x60d0) == (0x2570, 0x2674, 0x278c, 0x2810)
+            and struct.unpack_from('<4Q', first, smem+0x6208) == (0x2afc, 0x2b5c, 0x2bb0, 0x2e04),
             'SMEM backend allocation and lookup slots')
     require(first[smem+0x8058:smem+0x8068] == second[project+0x90b8:project+0x90c8]
             and struct.unpack_from('<3Q', first, smem+0x8098) == (0x10001, 0x143c, 0x1468),
@@ -164,12 +164,13 @@ def check_uefi_services(image, project_guid):
     for begin, end, digest in (
             (0x34d268, 0x34d2d0, '91a28cd5fb0c3c0ad7e5d447379d14209b397d5c83aa1432e2bf9b66e01e5a02'),
             (0x34eafc, 0x34eb2c, '2d53297002dd3ecd4e5b9c9cd01ee81c0a13ca77267657c1f6e1eb98e62068c4'),
-            (0x34d8ec, 0x34d900, '74829da56e770452871265b135832701345f5818091d41fb7615e4697022587b'),
+            (0x34d8ec, 0x34d938, '322ff2d69ae85e076ec35a1df52697f1137c9fac175824d9a19346390778e53e'),
             (0x34d9dc, 0x34dae0, '704e097ba97788decea635c27b3315fd624ad43c9014266103acf07d0fc6efa7'),
             (0x34ec9c, 0x34ed04, '12e22f4baa13a72ea9bc572e0d9d6edffff78290af18f448336a4190966804b3'),
             (0x34ec04, 0x34ec9c, '34fc86976e09d2a74133065315317ceb0bdfef9273278fdc0256595a366adcad'),
             (0x34eb2c, 0x34ebac, '75e517eabd37b3c5f8e97648d904237b1a4e6d2b42acf44f95421daa650396c9'),
             (0x34ed18, 0x34eeac, 'd48495c7f7144723041968208425dc511a4c3cb07c7952c615d94647d1bc4a01'),
+            (0x34cb48, 0x34cb94, '07e52370fcbbf883d31c843ce570252ea985efc40a1398d36ea9fbcf40afd907'),
             (0x34ca90, 0x34cb48, '830ea23a7390f8cb8a44cdd0bfbe5b5f02a780df9d14012112c5346393e68484'),
             (0x34d5a4, 0x34d674, '80960c28e4324d5a472fd4e7894c26838b470d27220d30462278c1ef4676c8a1'),
             (0x35074c, 0x3507c8, '8f40549218ecfa45f355ec702378d718231d60949f1bfcb90282be29d1f30424'),
@@ -286,31 +287,22 @@ def check_xbl_sense(image):
                     'XBL sense field ' + key.decode())
 
 
-def xbl_address_pairs(code, *, skip=0):
+def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0):
     """RV32 address materializations scanned at halfword alignment.
-    Skip a bounded number of fall-through instructions preserving the base.
+    Skip up to three fall-through instructions preserving the tracked base.
+    An optional copy transfers the base after delay of the skipped instructions.
     Yield offset, instruction widths, PC-relative flag and signed-add result.
     A matching encoding alone does not establish an instruction boundary.
     """
-    if type(skip) is not int or not 0 <= skip <= 3:
+    if (type(skip) is not int or not 0 <= skip <= 3 or type(transfer) is not bool
+            or type(delay) is not int or not 0 <= delay <= skip or (delay and not transfer)):
         raise ValueError('invalid XBL instruction gap')
 
     def immediate(half):
         return ((half >> 2) & 31) - ((half >> 12) & 1) * 32
 
-    for offset in range(0, len(code)-3, 2):
-        word = struct.unpack_from('<I', code, offset)[0]
-        reg = (word >> 7) & 31
-        if not reg:
-            continue
-        if word & 127 in (0x17, 0x37):
-            high, width = word & 0xfffff000, 4
-        elif word & 0xe003 == 0x6001 and reg != 2 and immediate(word):
-            high, width = immediate(word) << 12, 2  # C.LUI excludes C.ADDI16SP
-        else:
-            continue
-        nxt = offset + width
-        remaining = skip
+    def advance(nxt, reg, count):
+        remaining = count
         while remaining:
             if nxt + 2 > len(code):
                 break
@@ -328,8 +320,46 @@ def xbl_address_pairs(code, *, skip=0):
                     break
                 nxt += 4
             remaining -= 1
-        if remaining:
+        return None if remaining else nxt
+
+    for offset in range(0, len(code)-3, 2):
+        word = struct.unpack_from('<I', code, offset)[0]
+        reg = (word >> 7) & 31
+        if not reg:
             continue
+        if word & 127 in (0x17, 0x37):
+            high, width = word & 0xfffff000, 4
+        elif word & 0xe003 == 0x6001 and reg != 2 and immediate(word):
+            high, width = immediate(word) << 12, 2  # C.LUI excludes C.ADDI16SP
+        else:
+            continue
+        nxt = advance(offset + width, reg, delay if transfer else skip)
+        if nxt is None:
+            continue
+        if transfer:
+            if nxt + 2 > len(code):
+                continue
+            move = struct.unpack_from('<H', code, nxt)[0]
+            dest = (move >> 7) & 31
+            if not dest or dest == reg:
+                continue
+            if move & 0xf003 == 0x8002 and (move >> 2) & 31 == reg:
+                nxt += 2  # C.MV
+            elif nxt + 4 <= len(code):
+                move = struct.unpack_from('<I', code, nxt)[0]
+                # ADDI rd, rs, 0 or ADD/OR with the other operand x0.
+                operands = ((move >> 15) & 31, (move >> 20) & 31)
+                if not ((move & 0xfff0707f == 0x13 and operands[0] == reg)
+                        or (move & 0xfe00707f in (0x33, 0x6033)
+                            and operands in ((0, reg), (reg, 0)))):
+                    continue
+                nxt += 4
+            else:
+                continue
+            reg = dest
+            nxt = advance(nxt, reg, skip - delay)
+            if nxt is None:
+                continue
         if nxt + 2 > len(code):
             continue
         half = struct.unpack_from('<H', code, nxt)[0]
@@ -396,6 +426,9 @@ def check_platform_publisher(image):
                         'review XBL PC-relative table reference')
             else:
                 require(value not in refs, 'review XBL absolute table reference')
+        for delay in range(gap + 1):
+            require(not any(xbl_address_pairs(code, skip=gap, transfer=True, delay=delay)),
+                    'review XBL copied base address pairs')
         require(counts == expected, 'review XBL address pairs')
     # Distinct RISC-V paths for a1 == 2 and the default handoff.
     require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
@@ -1292,6 +1325,14 @@ def remote_current(image):
                            (2, (0xfe106000, 0x9df06000, 0x201cc, 0x41d000))):
         require(struct.unpack_from('<4I', header, 52+index*32+8) == mapping,
                 'review selector or resume flag ELF mapping')
+    # Follow the initial directory in b2, not the runtime pointer at +0x1e660.
+    groups, = struct.unpack_from('<I', retained[2], 0x1e638)
+    require(groups == 0xfe1261b8, 'GLINK initial group root')
+    table, = struct.unpack_from('<I', retained[2], groups - 0xfe106000)
+    require(table == 0xfe124700 and
+            tuple(struct.unpack_from('<I', retained[2], table - 0xfe106000 + key*4)[0]
+                  for key in (170, 183, 184, 185, 190)) ==
+            (0xfe37bd40, 0x80000, 0, 0x100000, 0xfe47bd40), 'GLINK copy defaults')
     # The packet at b1+4104 stores query 119's previous result.
     require(struct.unpack_from('<I', retained[2], 0x201b8)[0] == 0xfe124700
             and struct.unpack_from('<I', retained[2], 0x1e700+119*4)[0] == 8,
@@ -2714,6 +2755,11 @@ def remote_current(image):
             (1, 0xfd8, 0x1088, 'e7392c62a0788fa8616abd0ef41d3fc33b6f5e3754c6273a674ca6242b0c2a0a'),
             (1, 0x1128, 0x1170, 'ab4775260b017552819da2111ebeb1c9cead6ed95f4e9b68d4db1218bc10eb51'),
             (15, 0x14658, 0x14760, '7395ea8cd6363fa3c9a1f83914164a5e3434e9e987b389df8c6127a0c0367c26'),
+            (1, 0x3e00, 0x3e40, '5810c07a8238b0b75061b738557beedb1246b2466c54f7966a12dc3fdd3f1c8e'),
+            (3, 0x8fa0, 0x905c, '608a095db87f85f793bcf696b0183a718ca7fdaaefc71e6669e32beaf9e1d31b'),
+            (3, 0x9080, 0x913c, '89e2828fba2a9fc658925a74f1ff5b6c59d6eb4a4f62659d1315952d1292eec6'),
+            (3, 0x8e48, 0x8e8c, 'a45a7736fee5062fb3856e854b603d5767e5b1e2699576dcc53e7e4aa2f8703d'),
+            (3, 0x91d4, 0x91f8, '02dc864ac9b80f09874060d3a8bfe2c563baebba70702b199ed2bac0f977e964'),
             (3, 0x9214, 0x92ac, '306007afbeb9714802830c9ce6572ff8898a4da5f75fd1fb21f0afa31863db6d'),
             (9, 0x2e360, 0x2e3bc, 'e65807691a88011d71e43f3b87ae07da7972934d96d7da4ac82238443e6e0e67'),
             (9, 0x24c5c, 0x24c98, 'b987d7d948210d6621aea4f919c8128cfd6a9cb3b61a2ee4c0f7c0e5eb71f4b7'),
@@ -5087,7 +5133,11 @@ def read_odm(stream, staged):
         stream, manifest, base, b'system', {0, 0x13e00000, 0x15c00000, 0x15200000, 0x15400000}))
     service['merged_policy']['selection']['loader']['fatal'] = fatal_dispatch(read_chunks(
         stream, manifest, base, b'system', {0, 0x31e00000, 0x28e00000, 0x29c00000, 0x2a800000,
-                                           0x2e200000, 0x34600000, 0x2dc00000, 0x2e400000}))
+                                           0x2e200000, 0x34600000, 0x2dc00000, 0x2e400000,
+                                           0x2f200000, 0x2f600000, 0x2f800000, 0x2fa00000,
+                                           0x32000000, 0x33400000, 0x33e00000, 0x35000000,
+                                           0x2f000000, 0x31600000, 0x32200000, 0x32c00000,
+                                           0x34800000, 0x35200000, 0x35400000}))
     return found, module_matches(stream, manifest, base, staged), service, remote
 
 
