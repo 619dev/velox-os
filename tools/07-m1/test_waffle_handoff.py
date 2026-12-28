@@ -1073,6 +1073,114 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_rx_lifetime(registration=identity, events=(('find', (8, 2)),))
 
+    def test_wireless_source_clear_order(self):
+        args = dict(owner=(3, 1), current=(3, 1), counter=0xffffffff, state=1)
+        for source, complete, order in (('wired', None, ('clear', 'queue')),
+                                        ('store', True, ('queue', 'clear'))):
+            row = Hal.replay_wls_producer(**args, source=source, accepted=False,
+                                          fragments_complete=complete)
+            self.assertEqual((row['actions'], row['state'], row['counter']), (order, 0, 0xffffffff))
+            self.assertFalse(row['drained'])
+        row = Hal.replay_wls_producer(**args, source='store', fragments_complete=False, accepted=None)
+        self.assertEqual((row['actions'], row['state']), ((), 1))
+        with self.assertRaises(ValueError):
+            Hal.replay_wls_producer(**args, source='wired', accepted=None)
+        args.update(current=(3, 2), state=2)
+        self.assertFalse(Hal.replay_wls_producer(**args, source='store', accepted=True)['current_submission'])
+        with self.assertRaises(ValueError):
+            Hal.replay_wls_producer(**args, source='wired', accepted=True)
+
+    def test_diag276_early_pointer_copy(self):
+        for step in range(4):
+            row = Hal.replay_diag276(copy_status=0, subsequent_allocations=(True,)*step + (False,))
+            self.assertTrue(row['copy_ok'] and row['allocation_failure'])
+            self.assertFalse(row['object_lifetime_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_diag276(copy_status=0, subsequent_allocations=(False, True))
+        with self.assertRaises(ValueError):
+            Hal.replay_diag276(copy_status=-1, subsequent_allocations=(True,)*4)
+        self.assertTrue(Hal.replay_diag276(copy_status=1, subsequent_allocations=(True,)*4)['copy_ok'])
+        row = Hal.replay_diag276(copy_status=-1, subsequent_allocations=())
+        self.assertFalse(row['copy_ok'] or row['callback_verified'])
+
+    def test_operation5_failed_wake_is_not_repeated(self):
+        for raw, mapped in ((2, 0), (0, 1), (-1, 1)):
+            row = Hal.replay_operation5_notifications(backlog=0, results=(raw, None, None))
+            self.assertEqual((row['queued'], row['signal_results']), (3, (mapped,)))
+            self.assertFalse(row['delivery_confirmed'])
+        with self.assertRaises(ValueError):
+            Hal.replay_operation5_notifications(backlog=1, results=(2,))
+
+    def test_upgrade_retry_threshold_and_reset_are_separate(self):
+        run = Hal.replay_wls_upgrade_count
+        a = (10, 1)
+        for start, count, retry in ((3, 4, True), (4, 5, False), (0x7fffffff, 0x80000000, True),
+                                    (0xffffffff, 0, True)):
+            events = ((a, 'load'), (a, 'store'), (a, 'local'))
+            row = run(initial=start, events=events)
+            self.assertEqual(row['decisions'], ((a, count, retry),))
+            self.assertEqual(row['counter'], count)
+            self.assertFalse(row['requeue_verified'])
+            if not retry:
+                self.assertEqual(row['unfinished'], (a,))
+                reset = run(initial=start, events=events + ((a, 'clear_limit'),))
+                self.assertEqual(reset['counter'], 0)
+        for step in ('store', 'local', 'reload', 'clear_limit'):
+            with self.assertRaises(ValueError):
+                run(initial=0, events=((a, step),))
+
+    def test_upgrade_counter_shared_store_and_log_reload(self):
+        run = Hal.replay_wls_upgrade_count
+        a, b = (10, 1), (11, 1)
+        race = ((a, 'load'), (b, 'load'), (b, 'store'), (a, 'store'))
+        row = run(initial=3, events=race)
+        self.assertTrue(row['stale_store'])
+        self.assertEqual(row['counter'], 4)
+        prefix = ((a, 'load'), (a, 'store'), (b, 'clear_837ac'))
+        for test, expected in (('local', (a, 5, False)), ('reload', (a, 0, True))):
+            row = run(initial=4, events=prefix + ((a, test),))
+            self.assertEqual(row['decisions'], (expected,))
+            self.assertFalse(row['release_allowed'])
+
+    def test_waiter_priority_changes_only_with_matching_delivery(self):
+        run = Hal.replay_waiter_priority
+        for head, previous, priority, store in ((0, 4, 0, True), (9, 4, 4, False),
+                                                 (None, 0, 4, True), (None, 4, 4, False)):
+            row = run(handles=(23,), base=4, head=head, previous=previous, waiter=True)
+            self.assertEqual((row['priority'], row['direct_context_store']), (priority, store))
+            self.assertEqual(row['remaining'], () if head is None else (23,))
+            self.assertFalse(row['resume_verified'])
+        self.assertFalse(run(handles=(), base=4, head=None, previous=2,
+                             waiter=True)['direct_context_store'])
+        with self.assertRaises(ValueError):
+            run(handles=(), base=256, head=None, previous=2, waiter=True)
+
+    def test_smem_guard_detects_replacement_even_if_bytes_are_restored(self):
+        buf = bytearray(256)
+        struct.pack_into('<5I', buf, 0, 0x54525024, 0, 256, 152, 256)
+        struct.pack_into('<HHIH', buf, 32, 0xa5a5, 135, 104, 4)
+        sample = ((20, 1), 64, bytes(buf))
+        args = dict(before=sample, after=sample, acquired=(3, 1))
+        for depth, writers, generation in ((0, 0, 1), (1, 0, 1), (0, 2, 1), (0, 0, 2)):
+            row = Hal.replay_smem_guard(depth=depth, writers=writers,
+                                        released=(3, generation), **args)
+            self.assertEqual(row['clear_on_exit'], depth == 0)
+            self.assertEqual(row['offset'], 48 if generation == 1 and not writers else None)
+            self.assertFalse(row['exclusion_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_smem_guard(depth=0xffffffff, writers=0, released=(3, 1), **args)
+
+    def test_upgrade_sync_cancel_does_not_stop_an_init_producer(self):
+        run = Hal.replay_wls_system_work
+        history = (('enter', 0xed0), ('queue', 0x320), ('cancel_sync', 0x320))
+        self.assertNotIn(0x320, run(history)['outstanding'])
+        late = history + (('queue', 0x320), ('return', 0xed0), 'producers_stopped',
+                          ('drain', 0x14a8), 'private_destroyed')
+        self.assertEqual(run(late)['outstanding'], (0x320,))
+        self.assertFalse(run(late)['host_quiescent'])
+        with self.assertRaises(ValueError):
+            run(history[:2] + (('enter', 0x320), ('cancel_sync', 0x320)))
+
     def test_wireless_upgrade_retry_survives_private_queue_shutdown(self):
         run = Hal.replay_wls_system_work
         start = (('enter', 0xed0), ('queue', 0x320), ('queue', 0x10f0), ('queue', 0x430),

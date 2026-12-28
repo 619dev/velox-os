@@ -2300,6 +2300,44 @@ def check_soccp_and_ic_lifetime(code):
                    'mov x2, x19 ', 'mov w3, #0x19 ', 'CALL26 queue_delayed_work_on',
                    'sub x2, x19, #0xaa0 ', 'system_wq', 'CALL26 queue_delayed_work_on',
                    'system_wq', 'sub x2, x19, #0xbb0 ', 'CALL26 queue_delayed_work_on')
+    # upgrade_fw_work receives device +800. Its deferred byte at work
+    # +5905+21 is consumed at device +6718+8 on the wired callback path.
+    check_sequence(function_body(code, 'oplus_chg_wls_upgrade_fw_work'),
+                   '837b8:', 'mov w9, #0x1711 ', 'sub x20, x19, #0x320 ',
+                   'add x21, x19, x9 ', '837f8:', 'tbz w8, #0, 83a08 ',
+                   '83c5c:', 'mov w8, #0x1 ', 'strb w8, [x21, #21]')
+    check_sequence(function_body(code, 'oplus_chg_wls_wired_subs_callback'),
+                   '913e0:', 'ldr x19, [x0, #136]', 'mov w9, #0x1a3e ',
+                   'add x21, x19, x9 ', '9147c:', 'CALL26 queue_delayed_work_on',
+                   '91630:', 'system_wq', '91648:', 'ldrb w8, [x21, #8]',
+                   'b.ne 916a4 ', 'strb wzr, [x21, #8]', 'add x2, x19, #0x320 ',
+                   'mov x3, xzr ', 'b 9147c ')
+    check_sequence(function_body(code, 'oplus_chg_wls_upgrade_fw_store'),
+                   '6bc44:', 'CALL26 oplus_mms_get_drvdata', '6bc58:', 'cmp w8, #0x2 ',
+                   'b.eq 6bcc4 ', '6bca8:', 'LDST32_ABS_LO12_NC .bss+0x3a94 ',
+                   'LDST32_ABS_LO12_NC .bss+0x3a98 ', 'cmp w8, w9 ', 'b.lt 6be10 ',
+                   '6bcc8:', 'add x2, x0, #0x320 ', 'strb w8, [x23, #988]',
+                   'system_wq', '6bce0:', 'CALL26 queue_delayed_work_on',
+                   '6bce8:', 'LDST32_ABS_LO12_NC .bss+0x3a90 ')
+    # Offset +800 also appears in an unrelated wired worker. Keep the
+    # owning function in the evidence along with the cancellation target.
+    check_sequence(function_body(code, 'oplus_wired_plugin_work'),
+                   '8c6c:', 'add x0, x19, #0x430 ', 'CALL26 cancel_delayed_work_sync',
+                   '8c74:', 'add x0, x19, #0x320 ', 'CALL26 cancel_delayed_work_sync')
+    check_sequence(function_body(code, 'battery_chg_remove'),
+                   'CALL26 debugfs_remove', 'CALL26 class_unregister',
+                   'CALL26 unregister_reboot_notifier', 'ldr x0, [x20, #432]',
+                   '1b8d70:', 'CALL26 pmic_glink_unregister_client')
+    retry = function_body(code, 'oplus_chg_wls_upgrade_fw_work')
+    check_sequence(retry, '83748:', 'CALL26 get_boot_mode', '837ac:', 'str wzr, [x8]',
+                   'LDST32_ABS_LO12_NC .bss+0xb5c8 ', '8398c:', 'mov w21, w0 ',
+                   '83a90:', 'tbnz w21, #31, 83ac4 ', '83abc:', 'str wzr, [x23, #104]',
+                   '83acc:', 'ldr w9, [x22]', 'LDST32_ABS_LO12_NC .bss+0xb5c8 ',
+                   'add w3, w9, #0x1 ', '83adc:', 'str w3, [x22]',
+                   'LDST32_ABS_LO12_NC .bss+0xb5c8 ', 'b.ge 83cd0 ', 'b.lt 83cf8 ',
+                   '83af8:', 'str wzr, [x22]', 'LDST32_ABS_LO12_NC .bss+0xb5c8 ',
+                   '83ce8:', 'CALL26 _printk', '83cec:', 'ldr w3, [x22]',
+                   'LDST32_ABS_LO12_NC .bss+0xb5c8 ', 'b.ge 83aec ')
     # The +0xed0 initializer queues three other works on system_wq.
     # The +0x320 worker can reach an upgrade helper and requeue itself.
     check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),

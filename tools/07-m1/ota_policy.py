@@ -143,6 +143,10 @@ def check_uefi_services(image, project_guid):
             == '439ab3c1fd4a61dc97d1258f3e3e2877bcd46448e02311d8f32d162897774bc3',
             'UEFI project cache and repeated getter loads')
     # SmemDxe supplies the protocol that OplusProject queries for item 135.
+    # 34ec28 reads a 32-bit base followed by eight offsets and two address words.
+    require(struct.unpack_from('<11I', first, 0x3529cc) ==
+            (0x1f00000, 0, 0, 0x42000, 0x43000, 0, 0, 0, 0, 0xd4000, 0xd4004),
+            'SMEM lock address seeds')
     smem = 0x34b69c
     require(struct.unpack_from('<2Q', first, smem+0x60d0) == (0x2570, 0x2674)
             and struct.unpack_from('<2Q', first, smem+0x6208) == (0x2afc, 0x2b5c),
@@ -151,6 +155,10 @@ def check_uefi_services(image, project_guid):
             and struct.unpack_from('<3Q', first, smem+0x8098) == (0x10001, 0x143c, 0x1468),
             'SMEM protocol GUID or storage slots')
     for begin, end, digest in (
+            (0x34d268, 0x34d2d0, '91a28cd5fb0c3c0ad7e5d447379d14209b397d5c83aa1432e2bf9b66e01e5a02'),
+            (0x34ec04, 0x34ec9c, '34fc86976e09d2a74133065315317ceb0bdfef9273278fdc0256595a366adcad'),
+            (0x34eb2c, 0x34ebac, '75e517eabd37b3c5f8e97648d904237b1a4e6d2b42acf44f95421daa650396c9'),
+            (0x34ed18, 0x34eeac, 'd48495c7f7144723041968208425dc511a4c3cb07c7952c615d94647d1bc4a01'),
             (0x34ca90, 0x34cb48, '830ea23a7390f8cb8a44cdd0bfbe5b5f02a780df9d14012112c5346393e68484'),
             (0x34d5a4, 0x34d674, '80960c28e4324d5a472fd4e7894c26838b470d27220d30462278c1ef4676c8a1'),
             (0x34d674, 0x34d7ec, '0823c5bb9d49762cb9d7109ab5216ce70a1a31e38fa0c27ca83de884aac6d580'),
@@ -279,6 +287,13 @@ def check_platform_publisher(image):
             and struct.unpack_from('<III', image, 0x1334+5*32) == (1, 0xd00, 0x20412d00)
             and hashlib.sha256(image[0x2000:0x204c]).hexdigest() ==
             "02da36d2d2e7932b1ffc38fcd0342bf4f6c01a150fc50969c41f7d9ea5acda74", 'XBL outer layout')
+    # Distinct RISC-V paths for a1 == 2 and the default handoff.
+    require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
+            'bb527ad6802b5307d29e4a4774eecf0ab1dffb2387eeb56c4fd47660e1d03a06', 'XBL argument path')
+    require(hashlib.sha256(image[0x3658:0x36ae]).hexdigest() ==
+            '2539fb4023cefdc9b95db3bdb9641147b17ee550080466645d317a117b841c1a', 'XBL argument path')
+    require(hashlib.sha256(image[0x24fa:0x257c]).hexdigest() ==
+            '9d049bce7f2e224f6eeeb0222d2f46566c7f8511d471dd3a3a5a7e3a8c7091d8', 'XBL downstream fields')
     # e_entry maps to file 0x33f18. Both branches preserve incoming x0.
     require(struct.unpack_from('<Q', image, 0x31f70+24)[0] == 0x14825fa8
             and struct.unpack_from('<QQ', image, 0x31f70+64+2*56+8) == (0x1000, 0x14825000)
@@ -1275,6 +1290,12 @@ def remote_current(image):
     require(server.startswith(b'/dev/diag\0', 0x2558b0)
             and struct.unpack_from('<I', server, 0x254f94 + (265-257)*4)[0] == 0xf01f0a8c,
             'diagnostic server operation 265')
+    # The timers service also uses number 276. Match the concrete
+    # diagnostic open and method table before following the allocation.
+    require(segment.startswith(b'/dev/diag\0', 0x2bb346)
+            and segment.startswith(b'/dev/timers\0', 0x25bb36)
+            and struct.unpack_from('<I', server, 0x254f94 + (276-257)*4)[0] == 0xf01f0a98,
+            'diagnostic service route 276')
     # Both transport tables have the state-4 callback at +24. Events 1, 3
     # and 8 select distinct client-side ownership transitions.
     require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
@@ -1745,6 +1766,18 @@ def remote_current(image):
             (4, 0x260c, 0x2628, '0f118556546a3d85302a5ea73dabe3574890a93096209ddee0d5463241bd1455'),
             (17, 0x23608, 0x23620, '8e5aa34b607d0b931d2c4da3b6a5ee558029e8f2bf2f127dc8732f9c2d941f69'),
             (17, 0x197b30, 0x197b7c, '5fabd8736770e48926fc871b16c91a35599588bcdcff53af1cf493e21bae015e'),
+            # TLB free list, priority changes and diagnostic method 276.
+            (3, 0x9a90, 0x9bc4, '076cc1df7d30545f6f9671413de6494774b15a99fa7fe5a74cc4be48198e72c3'),
+            (3, 0x1a4c, 0x1a70, 'df24ae2a7d04008783a8a706ff266287d3f10ed7df9c7f4e14db382d54453e6c'),
+            (4, 0x55c0, 0x56ec, 'a18df25fc751e9ddbeda0883ac9c9932627e809aab3248559a35c454943ed4fa'),
+            (9, 0xeca98, 0xecaac, '28b8e648512768b087f98bf9d43090816bcf7853de73e9d4e0b85c156fb0bbdf'),
+            (9, 0xecc9c, 0xeced0, 'a3e34b0945f320a1b3102ec1bae903e4883c1203e218980f985e596889e41171'),
+            (9, 0xed61c, 0xed630, '9cef1107a5efe6ae992472e271b33fa72a7f61c338181d7df8f0ad1aa5d9d151'),
+            (17, 0x25070, 0x25098, 'b616c4edc32c954348e0a1f8bb75abffb3707e6d07415d4bae810e9bc3d15276'),
+            # TLB slot release, queue selection and method 276 handoff.
+            (3, 0x9e40, 0x9ef0, '930b41f41a2ab95f92971f68ab9f44359f4d90be1b35cbc431feece6fb95aede'),
+            (9, 0x284e0, 0x28528, '3177589150b976841da18ff1c86df548a4ebe0cf89d932e002eb6192e1bf71d9'),
+            (17, 0x19567c, 0x1956ac, '461f2f4e35295735eb908baf94b97359225123ce10ec0146c9d74da047fd3097'),
             # Context selection, conditional delivery, TLB lookup and thread entry dispatch.
             (4, 0x17b0, 0x180c, '3d92f35b8242fd9451e43fa7ec4c79eaa5700f0e4a2177f195db1a559f02e123'),
             (4, 0x1834, 0x1884, '39675f7ddde2cb51005520dfd08d574105e8978b1572efc25c53d64d91cd14df'),
@@ -4667,6 +4700,7 @@ def module_matches(stream, manifest, base, staged):
     # The IDR lookup and remove paths both unlock before their last client access.
     provider = (staged/'pmic_glink.ko').read_bytes()[0x1358:]
     for start, end, digest in (
+            (0x9f4, 0xa30, '8230032ff22edd1cbdfb39cc4b5d0c5c5f717dd570ab06bf851e790272e9d071'),
             (0x414, 0x4c8, '350e3db4f5513d853ffe91802b1de88841554386b8ffcfa62abb07269826c950'),
             (0xb14, 0xbd8, 'a5ee7f6e5cced372dc09ba3bd0b2b94acd5d2ce4293ebaf7be69b76dcb4a912e'),
             (0x1208, 0x1218, '8b52348d9fb5c49eef85d5ec4ed43f78df4012b532d3c1d1bf956bd74357e748'),

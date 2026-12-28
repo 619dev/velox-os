@@ -4723,6 +4723,21 @@ class WaffleHal:
                     submission_verified=False)
 
     @classmethod
+    def replay_smem_guard(cls, *, before, after, depth, acquired, released, writers):
+        """Host observations around one slot-3 lookup. An unchanged image or
+        a register already reading 1 cannot identify the current lock owner.
+        Writers counts observed updates, including replacement and restoration.
+        """
+        if (type(depth) is not int or not 0 <= depth < 0xffffffff
+                or type(writers) is not int or writers < 0
+                or not cls._object_identity(acquired) or not cls._object_identity(released)):
+            raise ValueError('invalid SMEM guard trace')
+        row = cls.replay_smem_snapshots(before=before, after=after)
+        consistent = row['stable'] and acquired == released and writers == 0
+        return dict(row, offset=row['offset'] if consistent else None, consistent=consistent,
+                    clear_on_exit=depth == 0, exclusion_verified=False)
+
+    @classmethod
     def replay_smem_snapshots(cls, *, before, after):
         """Require a stable, complete region across the two observations.
         Identity includes the host generation, even for byte-identical reuse.
@@ -12442,6 +12457,125 @@ class WaffleHal:
         return dict(host_retired=retired, producers=producers, rejected=rejected, pending=pending, running=running,
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
+    @classmethod
+    def replay_wls_producer(cls, *, owner, current, source, state, counter, accepted,
+                            fragments_complete=None):
+        """Replay only the observed queue edge. A rejection cannot prove idle."""
+        if (not cls._object_identity(owner) or not cls._object_identity(current)
+                or type(counter) is not int or not 0 <= counter < 2**32
+                or type(state) is not int or type(source) is not str):
+            raise ValueError('invalid producer trace')
+        if source == 'wired' and 0 <= state <= 255 and fragments_complete is None:
+            attempt = state == 1
+        elif source == 'store' and state == 1 and type(fragments_complete) is bool:
+            attempt = fragments_complete
+        elif source == 'store' and state == 2 and fragments_complete is None:
+            attempt = True
+        else:
+            raise ValueError('unsupported producer state')
+        if (attempt and type(accepted) is not bool) or (not attempt and accepted is not None):
+            raise ValueError('missing or unexpected queue result')
+        order = ('clear', 'queue') if source == 'wired' else ('queue', 'clear')
+        return {'actions': order if attempt else (), 'state': 0 if attempt else state,
+                'counter': counter, 'accepted': accepted, 'stale_owner': owner != current,
+                'current_submission': owner == current and accepted is True,
+                'drained': False}
+
+    @staticmethod
+    def replay_diag276(*, copy_status, subsequent_allocations):
+        """After the 148-byte allocation, track copy and each reached allocation."""
+        if type(copy_status) is not int or not -(2**31) <= copy_status < 2**31 or type(subsequent_allocations) is not tuple:
+            raise ValueError('invalid method 83 trace')
+        if copy_status < 0:
+            if subsequent_allocations:
+                raise ValueError('allocation after failed copy')
+            return {'copy_ok': False, 'allocation_failure': False,
+                    'callback_verified': False, 'object_lifetime_verified': False}
+        if (not 1 <= len(subsequent_allocations) <= 4
+                or any(type(ok) is not bool for ok in subsequent_allocations)
+                or not all(subsequent_allocations[:-1])
+                or (len(subsequent_allocations) < 4 and subsequent_allocations[-1])):
+            raise ValueError('invalid diagnostic allocation trace')
+        return {'copy_ok': True, 'allocation_failure': not subsequent_allocations[-1],
+                'callback_verified': False, 'object_lifetime_verified': False}
+
+    @staticmethod
+    def replay_operation5_notifications(*, backlog, results):
+        """Each successful append supplies trap 17's result or None for no call."""
+        if type(backlog) is not int or backlog < 0 or type(results) is not tuple:
+            raise ValueError('invalid operation 5 queue')
+        signals = []
+        for result in results:
+            if backlog == 0:
+                if type(result) is not int:
+                    raise ValueError('missing first signal')
+                signals.append(0 if result == 2 else 1)
+            elif result is not None:
+                raise ValueError('unexpected signal on nonempty queue')
+            backlog += 1
+        return {'queued': backlog, 'signal_results': tuple(signals),
+                'delivery_confirmed': False}
+
+    @classmethod
+    def replay_wls_upgrade_count(cls, *, initial, events):
+        """Replay the shared retry_num word, separating load, store and test.
+        'local' compares w3. 'reload' models the load after _printk.
+        Events identify the calling work instance, not a per-instance counter.
+        """
+        if (type(initial) is not int or not 0 <= initial < 2**32 or type(events) is not tuple):
+            raise ValueError('invalid wireless retry trace')
+        word = initial
+        version = 0
+        active = {}
+        decisions = []
+        stale = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or not cls._object_identity(event[0])
+                    or type(event[1]) is not str):
+                raise ValueError('invalid wireless retry event')
+            key, action = event
+            phase, value, observed = active.get(key, ('idle', None, None))
+            if action == 'load' and phase == 'idle':
+                active[key] = ('loaded', word, version)
+            elif action == 'store' and phase == 'loaded':
+                stale |= observed != version
+                word = (value + 1) & 0xffffffff
+                version += 1
+                active[key] = ('stored', word, version)
+            elif action in ('local', 'reload') and phase == 'stored':
+                compared = word if action == 'reload' else value
+                retry = compared < 5 or bool(compared & 0x80000000)
+                decisions.append((key, compared, retry))
+                if retry:
+                    del active[key]
+                else:
+                    active[key] = ('limit', compared, version)
+            elif ((action == 'clear_limit' and phase == 'limit')
+                  or (action == 'clear_837ac' and phase == 'idle')):
+                active.pop(key, None)
+                word = 0
+                version += 1
+            else:
+                raise ValueError('invalid wireless retry ordering')
+        return dict(counter=word, stale_store=stale, decisions=tuple(decisions),
+                    unfinished=tuple(active), requeue_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_waiter_priority(cls, *, handles, base, previous, head, waiter):
+        """b3+4510 seeds two words. Only type 3 supplies a priority byte.
+        The +4854 store belongs to the direct receive path, not +3030.
+        """
+        if any(type(p) is not int or not 0 <= p <= 255
+               for p in (base, previous) + (() if head is None else (head,))):
+            raise ValueError('invalid waiter priority')
+        row = cls.replay_retirement_notice(handles, priority_pending=head is not None,
+                                          waiter=waiter)
+        priority = min(base, head) if head is not None else base
+        delivery = waiter and (head is not None or row['notice'] is not None)
+        return dict(row, priority=priority, priority_changed=priority != previous,
+                    direct_context_store=delivery and priority != previous,
+                    resume_verified=False)
+
     @staticmethod
     def replay_wls_system_work(events):
         """Host trace starting at probe, with both probe works outstanding.
@@ -12472,6 +12606,9 @@ class WaffleHal:
                     pending.add(work)
                 elif action == 'retry' and work == upgrade and work in active and not stopped:
                     pending.add(work)
+                elif action == 'cancel_sync' and work in pending and work not in active:
+                    # Observed return for this instance. Producers can still enqueue again.
+                    pending.remove(work)
                 elif action == 'drain' and stopped and work in pending and work not in active:
                     pending.remove(work)
                 else:
