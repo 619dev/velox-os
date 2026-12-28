@@ -322,6 +322,25 @@ def check_allocator_imports(data):
     require(position() == 0x337b5 and seen == slots.keys(), 'allocator import coverage')
 
 
+def check_new_binding(data, *, provider):
+    """Match the pinned init import and libc++ candidate by ELF symbol name.
+    Static bindings cannot exclude an earlier definition in the runtime scope.
+    """
+    if provider:
+        tag, needed, dynstr = 0x10af50, (14, 0x1b9dd), 0x14020  # DT_SONAME
+        slot, info = 0x3f8 + 175*24, (0x22, 0, 17, 0x106880, 128)
+    else:
+        tag, needed, dynstr = 0x2b5268, (1, 0x721c), 0x498c  # DT_NEEDED
+        slot, info = 0x338 + 11*24, (0x12, 0, 0, 0, 0)
+        require(struct.unpack_from('<QQq', data, 0xc090) ==
+                (0x2b5a70, (11 << 32) | 1026, 0), 'init allocation jump slot')
+    require(struct.unpack_from('<QQ', data, tag) == needed
+            and data.startswith(b'libc++.so\0', dynstr + needed[1]), 'allocator dependency')
+    name, *fields = struct.unpack_from('<IBBHQQ', data, slot)
+    require(tuple(fields) == info and data.startswith(b'_Znwm\0', dynstr + name),
+            'operator new binding')
+
+
 def check_worker_tls(data):
     # Pinned libc++ uses padded PLT entries. Match GOT relocations by address.
     require(hashlib.sha256(data).hexdigest() ==
@@ -331,6 +350,7 @@ def check_worker_tls(data):
             (0x33958, 0x113728, b'__cxa_allocate_exception'),
             (0x33e38, 0x1138c8, b'malloc'),
             (0x33988, 0x113738, b'__cxa_throw'),
+            (0x33e98, 0x1138e8, b'_Unwind_RaiseException'),
             (0x345d0, 0x113b50, b'_ZNSt3__112system_errorC1ENS_10error_codeEPKc'),
             (0x339d0, 0x113750, b'_ZSt9terminatev'),
             (0x34900, 0x113c60, b'pthread_key_create'),
@@ -341,14 +361,21 @@ def check_worker_tls(data):
         require((address, info & 0xffffffff, addend) == (got, 1026, 0)
                 and data.startswith(symbol+b'\0', 0x14020+name), 'review worker TLS linkage')
     check_allocator_imports(data)
+    check_new_binding(data, provider=True)
     # A nonempty thread object branches to terminate, including after thread exit
     # if its handle has not been cleared by join or detach.
     require(struct.unpack_from('<3I', data, 0xafd78-0x4000) ==
             (0xf9400008, 0xb5000048, 0xd65f03c0), 'review joinable thread destructor')
     require(struct.unpack_from('<4I', data, 0x106ab0-0x4000) ==
             (0xb0000070, 0xf943aa11, 0x911d4210, 0xd61f0220), 'review terminate GOT slot')
+    # Weak operator new reloads the handler after another failed allocation.
+    require(struct.unpack_from('<3I', data, 0x1068ac-0x4000) ==
+            (0xc8dffe88, 0xb4000128, 0xd63f0100)
+            and struct.unpack_from('<I', data, 0x1068c0-0x4000) == (0xb4ffff60,),
+            'review allocation handler retry')
     # Text file offset is virtual address minus 0x4000.
-    for pc, target in ((0x10689c, 0x106f18), (0x1068bc, 0x106f18),
+    for pc, target in ((0x8245c, 0x106f78), (0x82464, 0x82468),
+                       (0x10689c, 0x106f18), (0x1068bc, 0x106f18),
                        (0x1068d8, 0x106a38), (0x1068fc, 0x106a68), (0xace8c, 0x1076b0), (0xacea4, 0x106a68),
                        (0xafd90, 0x106ab0), (0xaff28, 0xaff58), (0xaff6c, 0x1079e0),
                        (0xb02ec, 0x107968), (0xb0304, 0x106c18)):
@@ -408,6 +435,8 @@ def init_selection(chunks):
     data = ext4_file(chunks, [('system', 4096), ('bin', 4096), ('init', 8192)], 2920928)
     digest = hashlib.sha256(data).hexdigest()
     require(digest == '4f816082c2520163e8d5639faf1bc57839223e3b48170a373b285059b5cad238', 'init image')
+
+    check_new_binding(data, provider=False)
 
     def word(pc):
         return struct.unpack_from('<I', data, pc)[0]

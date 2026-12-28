@@ -151,6 +151,7 @@ def check_uefi_services(image, project_guid):
     # ADRP is relative to PE pages. Volume offsets straddle a different
     # boundary. Both the guard and the store resolve to image RVA 0x8218.
     require(((0x34d680-smem) & ~4095) + 7*4096 + 536 ==
+            ((0x34d9f0-smem) & ~4095) + 6*4096 + 536 ==
             ((0x34d6e8-smem) & ~4095) + 6*4096 + 0x204 + 20 == 0x8218
             and struct.unpack_from('<I', first, smem+0x8218)[0] == 0,
             'SMEM initial state word')
@@ -164,7 +165,7 @@ def check_uefi_services(image, project_guid):
             (0x34d268, 0x34d2d0, '91a28cd5fb0c3c0ad7e5d447379d14209b397d5c83aa1432e2bf9b66e01e5a02'),
             (0x34eafc, 0x34eb2c, '2d53297002dd3ecd4e5b9c9cd01ee81c0a13ca77267657c1f6e1eb98e62068c4'),
             (0x34d8ec, 0x34d900, '74829da56e770452871265b135832701345f5818091d41fb7615e4697022587b'),
-            (0x34da18, 0x34da2c, '8704d4267905bb0e62a734d8c16c0e533b27d55ac2f4aff4cb238db8ff7a3907'),
+            (0x34d9dc, 0x34dae0, '704e097ba97788decea635c27b3315fd624ad43c9014266103acf07d0fc6efa7'),
             (0x34ec9c, 0x34ed04, '12e22f4baa13a72ea9bc572e0d9d6edffff78290af18f448336a4190966804b3'),
             (0x34ec04, 0x34ec9c, '34fc86976e09d2a74133065315317ceb0bdfef9273278fdc0256595a366adcad'),
             (0x34eb2c, 0x34ebac, '75e517eabd37b3c5f8e97648d904237b1a4e6d2b42acf44f95421daa650396c9'),
@@ -285,6 +286,65 @@ def check_xbl_sense(image):
                     'XBL sense field ' + key.decode())
 
 
+def xbl_address_pairs(code, *, skip=0):
+    """RV32 address materializations scanned at halfword alignment.
+    Skip a bounded number of fall-through instructions preserving the base.
+    Yield offset, instruction widths, PC-relative flag and signed-add result.
+    A matching encoding alone does not establish an instruction boundary.
+    """
+    if type(skip) is not int or not 0 <= skip <= 3:
+        raise ValueError('invalid XBL instruction gap')
+
+    def immediate(half):
+        return ((half >> 2) & 31) - ((half >> 12) & 1) * 32
+
+    for offset in range(0, len(code)-3, 2):
+        word = struct.unpack_from('<I', code, offset)[0]
+        reg = (word >> 7) & 31
+        if not reg:
+            continue
+        if word & 127 in (0x17, 0x37):
+            high, width = word & 0xfffff000, 4
+        elif word & 0xe003 == 0x6001 and reg != 2 and immediate(word):
+            high, width = immediate(word) << 12, 2  # C.LUI excludes C.ADDI16SP
+        else:
+            continue
+        nxt = offset + width
+        remaining = skip
+        while remaining:
+            if nxt + 2 > len(code):
+                break
+            middle = struct.unpack_from('<H', code, nxt)[0]
+            if middle & 3 != 3:
+                # C.ADDI / NOP only. Other compressed forms may change control.
+                if middle & 0xe003 != 1 or (middle >> 7) & 31 == reg:
+                    break
+                nxt += 2
+            else:
+                # Integer ALU, LUI, AUIPC, load or store. A store has no rd.
+                op = middle & 127
+                if op != 0x23 and (op not in (3, 0x13, 0x17, 0x33, 0x37)
+                                   or (middle >> 7) & 31 == reg):
+                    break
+                nxt += 4
+            remaining -= 1
+        if remaining:
+            continue
+        if nxt + 2 > len(code):
+            continue
+        half = struct.unpack_from('<H', code, nxt)[0]
+        if half & 0xe003 == 1 and (half >> 7) & 31 == reg and immediate(half):
+            low, size = immediate(half), 2  # C.ADDI updates its own source
+        elif half & 0x707f == 0x13 and (half >> 7) & 31 and nxt + 4 <= len(code):
+            add = struct.unpack_from('<I', code, nxt)[0]
+            if (add >> 15) & 31 != reg:
+                continue
+            low, size = (add >> 20) - ((add >> 31) << 12), 4
+        else:
+            continue
+        yield offset, (width, size), word & 127 == 0x17, (high + low) & 0xffffffff
+
+
 def check_platform_publisher(image):
     # The embedded AArch64 ELF maps file 0xb8f70 to 0x148ab000.
     # The ADRP/ADD at 5c834/5c83c therefore addresses 0x148b010a.
@@ -322,19 +382,21 @@ def check_platform_publisher(image):
     refs = {pos-0x2000+base for pos in candidates for base in (0, 0xd00, 0x20412d00)}
     require(len(candidates) == 23 and all(word not in refs for word, in
             struct.iter_unpack('<I', image[0x26a50:0x2f44c])), 'XBL relative table candidates')
-    # Only adjacent 32-bit RV32 instructions, on halfword boundaries.
-    # AUIPC uses the first instruction PC. LUI supplies an absolute high part.
-    for pc in range(0x2000, 0x26a50-7, 2):
-        hi, lo = struct.unpack_from('<II', image, pc)
-        opcode, reg = hi & 127, (hi >> 7) & 31
-        if (opcode not in (0x17, 0x37) or not reg or lo & 0x707f != 0x13
-                or (lo >> 15) & 31 != reg or not (lo >> 7) & 31):
-            continue
-        value = (hi & 0xfffff000) + (lo >> 20) - ((lo >> 31) << 12)
-        if opcode == 0x17:
-            require((pc+value) & 0xffffffff not in candidates, 'XBL PC-relative candidate')
-        else:
-            require(value & 0xffffffff not in refs, 'XBL absolute candidate')
+    code = image[0x2000:0x26a50]
+    for gap, expected in enumerate((
+            {(4, 4): 1059, (2, 4): 546, (4, 2): 127, (2, 2): 115},
+            {(4, 4): 10, (2, 4): 4},
+            {(4, 4): 7, (2, 2): 1, (2, 4): 1},
+            {(4, 4): 3, (2, 4): 1})):
+        counts = {}
+        for off, widths, relative, value in xbl_address_pairs(code, skip=gap):
+            counts[widths] = counts.get(widths, 0) + 1
+            if relative:
+                require((0x2000 + off + value) & 0xffffffff not in candidates,
+                        'review XBL PC-relative table reference')
+            else:
+                require(value not in refs, 'review XBL absolute table reference')
+        require(counts == expected, 'review XBL address pairs')
     # Distinct RISC-V paths for a1 == 2 and the default handoff.
     require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
             'bb527ad6802b5307d29e4a4774eecf0ab1dffb2387eeb56c4fd47660e1d03a06', 'XBL argument path')
@@ -2652,6 +2714,7 @@ def remote_current(image):
             (1, 0xfd8, 0x1088, 'e7392c62a0788fa8616abd0ef41d3fc33b6f5e3754c6273a674ca6242b0c2a0a'),
             (1, 0x1128, 0x1170, 'ab4775260b017552819da2111ebeb1c9cead6ed95f4e9b68d4db1218bc10eb51'),
             (15, 0x14658, 0x14760, '7395ea8cd6363fa3c9a1f83914164a5e3434e9e987b389df8c6127a0c0367c26'),
+            (3, 0x9214, 0x92ac, '306007afbeb9714802830c9ce6572ff8898a4da5f75fd1fb21f0afa31863db6d'),
             (9, 0x2e360, 0x2e3bc, 'e65807691a88011d71e43f3b87ae07da7972934d96d7da4ac82238443e6e0e67'),
             (9, 0x24c5c, 0x24c98, 'b987d7d948210d6621aea4f919c8128cfd6a9cb3b61a2ee4c0f7c0e5eb71f4b7'),
             (9, 0x2ac80, 0x2ad40, '37a51508542c4e19cda0fed8f66b8fbfe3ef3867055160489c4c00e9350962d7'),

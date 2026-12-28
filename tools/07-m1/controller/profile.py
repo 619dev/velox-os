@@ -167,6 +167,8 @@ def check_gauge_group(t, overlay):
     group, = t.resolve(virtual, 'oplus,gauge_ic_func_group', 1)
     functions = t.cells(t.node(group), 'functions')
     expected = gauge_functions(overlay)
+    charger = t.node('/soc/qcom,pmic_glink/qcom,battery_charger')
+    require(t.cells(charger, 'oplus,batt_num') == [2], 'ADSP gauge battery count ' + overlay)
     require(group == '/soc/oplus_chg_core/oplus-gauge/oplus,gauge_groups'
             and all(functions.count(n) == int(n in expected) for n in REVIEWED),
             'virtual gauge child function group ' + overlay)

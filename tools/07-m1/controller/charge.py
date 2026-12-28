@@ -1551,7 +1551,7 @@ def check_gauge_dispatch(driver, code):
                    'ADD_ABS_LO12_NC .rodata+0xef82 ', 'adr x10, 1c3538 ', 'ldrb w11, [x9, x8]',
                    'add x10, x10, x11, lsl #2', 'br x10')
     for number, branch, caller, reg in (
-            (439, 0x1c3850, 'bcc_prams', 21), (458, 0x1c3748, 'reg_info', 27),
+            (433, 0x1c3838, 'batt_num', 21), (439, 0x1c3850, 'bcc_prams', 21), (458, 0x1c3748, 'reg_info', 27),
             (460, 0x1c37b4, 'battinfo_sn', 22), (465, 0x1c3760, 'sili_simulate_term_volt', 21),
             (472, 0x1c38c8, 'sili_lifetime_info', 28), (499, 0x1c38f8, 'gauge_r_info', 27)):
         require(0x1c3538 + 4 * table[number] == branch, 'gauge branch ' + caller)
@@ -1623,6 +1623,12 @@ def transport_trace(driver, code):
     require(pointers.get(('.data', 0x200)) == ('.text', 0x1174), 'RPMsg callback')
     require(re.search(r'\[\s*1fa\]\s+qcom,pmic-glink-channel\s*$',
                       command('readelf', '-p', '.rodata.str1.1', str(glink)), re.M), 'channel property')
+    check_sequence(function_body(transport, 'cleanup_module'),
+                   '18:', 'CALL26 unregister_rpmsg_driver', '24:', 'CALL26 platform_driver_unregister')
+    check_sequence(function_body(transport, 'pmic_glink_remove'),
+                   'a1c:', 'CALL26 __flush_workqueue', 'CALL26 destroy_workqueue',
+                   'CALL26 idr_destroy', 'CALL26 of_platform_depopulate', 'a44:', 'CALL26 mutex_lock',
+                   'a8c:', 'CALL26 __list_del_entry_valid')
     check_sequence(function_body(transport, 'init_module'), '.data+0x138 ', 'CALL26 __register_rpmsg_driver')
     check_sequence(function_body(transport, 'pmic_glink_probe'), '.rodata.str1.1+0x1fa ',
                    'add x2, x19, #0x18 ', 'CALL26 of_property_read_string ',
@@ -2525,6 +2531,50 @@ def trace(driver):
                    'mov w2, #0x4 ', 'CALL26 __kfifo_in', 'CALL26 _raw_spin_unlock',
                    'cmp w19, #0x4 ', 'b.ne 6634 ', 'add x2, x20, #0xe8 ',
                    'CALL26 queue_work_on', 'mov w0, #0xfffffff2')
+    check_sequence(function_body(disassembly, 'oplus_mms_item_update'),
+                   '146cc8:', 'mov w23, w2 ', '146cf4:', 'blr x8', 'CALL26 mutex_unlock',
+                   '146d0c:', 'str x8, [x20, #96]', 'tbz w23, #0, 146e34 ',
+                   '146d98:', 'ldrb w9, [x9, #5]', '146dc4:', 'b.le 146df4 ',
+                   '146dd4:', 'cbz w11, 146dfc ', '146dfc:', 'eor w9, w9, #0x1 ',
+                   '146e0c:', 'ldrb w10, [x10, #7]', 'b.ne 146e50 ',
+                   'subs w10, w8, w10 ', 'cneg w10, w10, mi', 'cmp w10, w11 ',
+                   'b.ge 146e40 ', 'mov w9, wzr', '146e40:', 'str w8, [x9, #104]',
+                   'mov w9, #0x1 ', '146e54:', 'mov w19, w9 ', 'CALL26 _raw_write_unlock',
+                   'mov w0, w19 ')
+    check_sequence(function_body(disassembly, 'sc2201_driver_remove'),
+                   '211398:', 'CALL26 ufcs_device_unregister', '2113b0:', 'CALL26 disable_irq',
+                   '2113cc:', 'CALL26 devm_kfree')
+    check_sequence(function_body(ufcs, 'ufcs_device_unregister'),
+                   '594:', 'CALL26 complete_all', 'CALL26 kthread_stop',
+                   'CALL26 kthread_destroy_worker', 'CALL26 device_del', 'CALL26 put_device')
+    check_sequence(function_body(disassembly, 'oplus_chg_8350_gauge_get_func'),
+                   '1c3838:', 'ADD_ABS_LO12_NC .text+0x1c51dc ', 'b 1c3538 ')
+    check_sequence(function_body(disassembly, 'battery_chg_probe'),
+                   '1b88ec:', 'ldr x0, [x20, #760]', 'mov w21, #0x19b4 ',
+                   '.rodata.str1.1+0x3af75', 'add x2, x19, x21', 'mov w3, #0x1 ',
+                   'CALL26 of_property_read_variable_u32_array', 'tbz w0, #31, 1b8924 ',
+                   '1b891c:', 'mov w8, #0x1 ', 'str w8, [x19, x21]')
+    for provider, offset in (('sm8350', 6580), ('bq27541', 312), ('bq27z561', 296)):
+        check_sequence(function_body(disassembly, 'oplus_' + provider + '_get_batt_num'),
+                       'mov w0, wzr', 'ldr x8, [x8, #8]', 'ldr x8, [x8, #152]',
+                       f'ldr w8, [x8, #{offset}]', 'str w8, [x1]', 'ret')
+    check_sequence(function_body(disassembly, 'oplus_gauge_get_batt_num'),
+                   '150ec0:', 'cbz x8, 150f28 ', 'str wzr, [sp, #4]', 'mov w1, #0x1b1 ',
+                   'CALL26 oplus_chg_ic_debug_get_func', 'cbz x0, 150f14 ', '150f04:',
+                   'blr x8', 'tbnz w0, #31, 150f54 ', 'ldr w0, [sp, #4]', '150f28:',
+                   'mov w0, #0x1 ', '150f58:', 'b 150f18 ', '150f74:', 'b 150f28 ')
+    check_sequence(function_body(disassembly, 'oplus_voocphy_notify_fastchg_work'),
+                   '1ff06c:', 'ldr x0, [x19, #2560]', 'cbz x0, 1ff328 ',
+                   '<oplus_chg_strategy_init>', 'ldur w8, [x19, #-240]', 'cmp w8, #0x2 ',
+                   'b.ne 1ff314 ', '<oplus_gauge_get_batt_num>', 'mov w8, #0x1 ',
+                   'cmp w0, #0x1 ', 'cinc x2, x8, eq', 'b 1ff318 ', '1ff314:',
+                   'mov w2, #0x1 ', '1ff318:', 'ldr x0, [x19, #2560]',
+                   '.rodata.str1.1+0xe1c54', '<oplus_chg_strategy_set_process_data>', '1ff328:')
+    check_sequence(function_body(ufcs, 'ufcs_handshake'),
+                   '592c:', 'CALL26 devm_kmalloc', 'cbz x0, 5a58 ', '5958:',
+                   'CALL26 mutex_lock', 'CALL26 mutex_lock', '<ufcs_event_reset>',
+                   'ldr x8, [x20, #912]', 'ldr x8, [x8, #56]', '5990:', 'blr x8',
+                   '59a8:', 'str wzr, [x20, #968]', 'str xzr, [x20, #944]', 'CALL26 __wake_up')
     check_sequence(function_body(ufcs, 'ufcs_get_error_flag'),
                    '66dc:', 'add x0, x0, #0x3b0 ', 'mov w2, #0x4 ', 'CALL26 __kfifo_out',
                    'cmp w0, #0x4 ', 'b.ne 6710 ', '6720:', 'mov w0, #0xfffffff2')
@@ -2580,6 +2630,7 @@ def trace(driver):
     require(flag == (8, b'IBUS_OCP'.ljust(32, b'\0'), 1), 'SC8547 IBUS flag')
     # Separate IRQ path. A nonnegative transfer need not contain byte 1.
     irq_strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    require(re.search(r'\[\s*3af75\]\s+oplus,batt_num$', irq_strings, re.M), 'battery count key')
     require(re.search(r'\[\s*e1c54\]\s+cp_ratio$', irq_strings, re.M), 'PCC ratio key')
     for offset, name in (('88bbe', 'OCP_VOTER'), ('74fa2', 'hw_ocp')):
         require(re.search(r'\[\s*' + offset + r'\]\s+' + name + r'$', irq_strings, re.M),

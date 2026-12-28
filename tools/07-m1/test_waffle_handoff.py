@@ -1148,6 +1148,146 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_ufcs_block(register=0x0e, result=2, data=bytes(2), state=1)
 
+    def test_glink_chunk_bounds_do_not_confirm_zero_fill(self):
+        slot = 0xfe128368
+        for dest, size, expected in ((slot-8, 8, 0), (slot-8, 10, 2), (slot, 4, 4),
+                                     (slot+3, 4, 1), (0xfffffffe, 4, None)):
+            row = Hal.replay_glink_copy_window(source=1, destination=dest, length=65, limit=size)
+            self.assertEqual(row['slot_bytes'], expected)
+            self.assertFalse(row['zero_fill_verified'])
+        row = Hal.replay_glink_copy_window(source=0, destination=slot, length=80, limit=256)
+        self.assertEqual(row['requested'], 0)
+
+    def test_smem_table_selection_and_retention(self):
+        run = Hal.replay_smem_table
+        self.assertEqual(run(state=0, version=0xbffff)['table'], 0x60d0)
+        self.assertEqual(run(state=2, version=0xc0000, previous=0x60d0)['table'], 0x6208)
+        self.assertEqual(run(state=3, previous=0x60d0)['table'], 0x60d0)
+        self.assertIsNone(run(state=3)['table'])
+        with self.assertRaises(ValueError):
+            run(state=3, version=0xb0000)
+
+    def test_xbl_gap_preserves_pc_and_rejects_base_clobber(self):
+        from ota_policy import xbl_address_pairs
+        for skip in (1, 2, 3):
+            prefix = struct.pack('<I', 0x197)
+            tail = struct.pack('<H', 0x11fd)
+            buf = prefix + struct.pack('<H', 1)*skip + tail
+            self.assertEqual(list(xbl_address_pairs(buf, skip=skip)),
+                             [(0, (4, 2), True, 0xffffffff)])
+        for middle in (0x193, 0x6f, 0x63, 0x67):
+            self.assertFalse(list(xbl_address_pairs(prefix + struct.pack('<I', middle) + tail, skip=1)))
+        self.assertTrue(list(xbl_address_pairs(prefix + struct.pack('<I', 0x293) + tail, skip=1)))
+        with self.assertRaises(ValueError):
+            list(xbl_address_pairs(buf, skip=4))
+
+    def test_mms_reference_and_notification_can_diverge(self):
+        run = Hal.replay_mms_numeric
+        for sample, opts, bit, reference in (
+                (6, {}, True, 5), (6, dict(rising=7), False, 5),
+                (7, dict(rising=7), True, 7), (3, dict(falling=3), False, 5),
+                (2, dict(falling=3), True, 2), (8, dict(rising=9, delta=3), True, 8),
+                (8, dict(rising=7, delta=9), True, 8), (4, dict(delta=2), False, 5),
+                (5-2**31, dict(delta=1), False, 5)):
+            row = run(previous=5, sample=sample, notify=True, **opts)
+            self.assertEqual((row['cache'], row['reference'], row['updated']), (sample, reference, bit))
+        row = run(previous=5, sample=10, notify=False, rising=6)
+        self.assertEqual((row['cache'], row['reference'], row['updated']), (10, 5, False))
+        self.assertTrue(Hal.replay_mms_async(message=(5, 1), updated=row['updated'])['freed_by_publisher'])
+
+    def test_board_count_probe_failure_precedes_successful_query(self):
+        for index in range(3, 24, 4):
+            board = f'board{index}.dtbo'
+            good = Hal.replay_board_pcc(board, property_ok=True, status=0, output=2)
+            self.assertEqual(good['candidate'], 1)
+            for ok, status, value, override, attempted in (
+                    (False, 0, 1, False, 2), (True, -5, 2, False, 2),
+                    (True, 0, 1, False, 2), (True, 0, 2, True, 1)):
+                row = Hal.replay_board_pcc(board, property_ok=ok, status=status,
+                                           output=value, overridden=override)
+                self.assertEqual(row['attempted'], attempted)
+                self.assertIsNone(row['candidate'])
+                self.assertFalse(row['independent_ocp_verified'] or row['shunt_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_board_pcc('board0.dtbo', property_ok=True, status=0, output=2)
+
+    def test_worker_stop_alone_cannot_drain_irq(self):
+        def run(*events):
+            return Hal.replay_ufcs_teardown(events=events, previous_epoch=1, epoch=2,
+                                            stores=(968, 944), fifo=((2, 8),), cache=(2, 0))
+        irq, done = ('irq', 1), ('return', 1)
+        mask, stop, put = ('mask', 0), ('stop_worker', 0), ('put', 0)
+        self.assertEqual(run(irq, mask, done, stop, put)['candidate'], 8)
+        for events in ((stop, put, mask), (irq, mask, stop, done), (mask,), (stop, irq, done)):
+            self.assertTrue(run(*events)['history_gap'])
+        with self.assertRaises(ValueError):
+            run(mask, irq)
+
+    def test_async_status_and_worker_reschedule_do_not_confirm_retry(self):
+        run = Hal.replay_mms_async
+        msg = (12, 1)
+        dropped = run(message=msg, updated=False, serviced=(12, 2), rescheduled=True)
+        self.assertTrue(dropped['freed_by_publisher'])
+        self.assertFalse(dropped['worker_popped'])
+        for popped in (msg, (13, 1)):
+            row = run(message=msg, updated=True, scheduled=False, serviced=popped, rescheduled=True)
+            self.assertEqual(row['wrapper_status'], dropped['wrapper_status'])
+            self.assertEqual(row['worker_popped'], popped == msg)
+            self.assertFalse(row['same_message_retry_verified'])
+        with self.assertRaises(ValueError):
+            run(message=msg, updated=False, serviced=msg, rescheduled=False)
+
+    def test_xbl_address_pairs_and_register_boundaries(self):
+        from ota_policy import xbl_address_pairs
+        lui, dec = 0x6185, 0x11fd  # C.LUI x3,1 and C.ADDI x3,-1
+        for fmt, high, low, relative, result in (
+                ('HH', lui, dec, False, 4095), ('HI', lui, 0xfff18293, False, 4095),
+                ('IH', 0x197, dec, True, 0xffffffff), ('II', 0x11b7, 0xfff18293, False, 4095),
+                ('HH', 0x71fd, dec, False, 0xffffefff)):
+            buf = struct.pack('<'+fmt, high, low)
+            widths = tuple(struct.calcsize(c) for c in fmt)
+            self.assertEqual(list(xbl_address_pairs(buf)), [(0, widths, relative, result)])
+            self.assertFalse(list(xbl_address_pairs(buf[:-1])))
+        for hi, lo in ((0x6105, 0x117d), (lui, 0x127d), (0x6181, dec), (lui, 0x181)):
+            self.assertFalse(list(xbl_address_pairs(struct.pack('<HH', hi, lo))))
+
+    def test_vooc_fallback_can_mimic_single_battery(self):
+        run = Hal.replay_pcc_ratio
+        for status, value, attempted, candidate in (
+                (None, None, 2, None), (-5, 2, 2, None), (0, None, 1, None),
+                (0, 0, 1, None), (0, 1, 2, 2), (0, 2, 1, 1)):
+            row = run(mode=2, gauge_status=status, batteries=value)
+            self.assertEqual((row['attempted'], row['candidate']), (attempted, candidate))
+            self.assertFalse(row['applied_verified'] or row['shunt_verified'])
+        self.assertEqual(run(mode=1)['attempted'], 1)
+        with self.assertRaises(ValueError):
+            run(mode=1, gauge_status=0, batteries=1)
+
+    def test_gap_survives_partial_reset_and_stale_producers(self):
+        args = dict(previous_epoch=2, epoch=3, drained=True, stores=(968, 944),
+                    fifo=((3, 1),), cache=(3, 2))
+        row = Hal.replay_ufcs_restart(**args)
+        self.assertEqual(row['candidate'], 3)
+        self.assertFalse(row['history_gap'] or row['independent_ocp_verified'])
+        for change in (dict(stores=()), dict(stores=(968,)), dict(drained=False),
+                       dict(previous_epoch=3), dict(cache=(2, 2)), dict(fifo=()),
+                       dict(fifo=((2, 1),)), dict(fifo=((3, 1),)*6)):
+            row = Hal.replay_ufcs_restart(**{**args, **change})
+            self.assertTrue(row['history_gap'])
+            self.assertIsNone(row['candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_ufcs_restart(**{**args, 'stores': (944, 968)})
+
+    def test_diag_trap_failure_and_slot_replacement(self):
+        obj = (123, 1)
+        for current in (obj, (123, 2), None):
+            run = Hal.replay_diag_writeback
+            self.assertEqual(run(captured=obj, current=current, trap_status=-1)['steps'], ())
+            row = run(captured=obj, current=current, trap_status=0)
+            self.assertEqual(row['steps'], (('store', obj, 0xf01234b0), ('call', obj, 0xf01234b0)))
+            self.assertEqual(row['same_registration'], current == obj)
+            self.assertFalse(row['next_dispatch_verified'])
+
     def test_pcc_table_cannot_supply_a_current_sample(self):
         for delta, step in ((-1, 0), (0, 200), (119, 200), (120, 300), (199, 300),
                             (200, 400), (299, 400), (300, 600), (399, 600), (400, 800)):

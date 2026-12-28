@@ -12472,6 +12472,188 @@ class WaffleHal:
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_glink_copy_window(*, source, destination, length, limit):
+        """First requested fd8 chunk only. Absolute addresses must already
+        be in the same address space. Overlap never establishes zero-fill.
+        """
+        if any(type(x) is not int or not 0 <= x < 2**32
+               for x in (source, destination, length, limit)):
+            raise ValueError('invalid GLINK copy window')
+        size = min(length, limit) if source else 0
+        bounded = (destination != 0 and size > 0
+                   and max(source, destination) + size <= 2**32)
+        overlap = None
+        if bounded:
+            overlap = max(0, min(destination + size, 0xfe12836c)
+                          - max(destination, 0xfe128368))
+        return dict(requested=size, slot_bytes=overlap, zero_fill_verified=False)
+
+    @staticmethod
+    def replay_smem_table(*, state, version=None, previous=None):
+        """At the SMEM backend selection point, after a valid record read.
+        Pointers use PE-relative offsets. A skipped reload retains unknowns.
+        """
+        if (type(state) is not int or not 0 <= state < 2**32
+                or (previous is not None and (type(previous) is not int
+                                               or not 0 <= previous < 2**32))
+                or (version is not None if state == 3 else
+                    type(version) is not int or not 0 <= version < 2**32)):
+            raise ValueError('invalid SMEM selection')
+        table = previous
+        if state != 3:
+            table = 0x60d0 if version >> 16 == 0xb else 0x6208
+        return dict(table=table, written=state != 3, synchronized=False)
+
+    @staticmethod
+    def replay_mms_numeric(*, previous, sample, notify, rising=None, falling=0, delta=None):
+        """Numeric descriptor (+4 zero), with boolean +5/+7 fields.
+        previous is the comparison word at +104, separate from cache +96.
+        sample is the signed output seen after the callback, even on failure.
+        """
+        if (type(notify) is not bool
+                or any(type(v) is not int or not -2**31 <= v < 2**31
+                       for v in (previous, sample, falling)
+                       + tuple(x for x in (rising, delta) if x is not None))):
+            raise ValueError('invalid MMS numeric descriptor')
+        reference = previous
+        if not notify:
+            updated = False
+        elif ((rising is not None and previous < rising <= sample)
+              or (falling != 0 and sample < falling < previous)):
+            updated = True
+            reference = sample
+        elif delta is not None:
+            # SUBS / CNEG MI and a signed compare, including INT_MIN.
+            distance = (sample - previous) & 0xffffffff
+            if distance >= 2**31:
+                distance = (-distance) & 0xffffffff
+            if distance == 2**31:
+                distance = -2**31
+            updated = distance >= delta
+            if updated:
+                reference = sample
+        else:
+            updated = rising is None and falling == 0
+        return dict(cache=sample, reference=reference, updated=updated,
+                    callback_success_verified=False)
+
+    @classmethod
+    def replay_board_pcc(cls, overlay, *, property_ok, status, output, overridden=False):
+        """Mode 2 on the single ADSP child. Track probe fallback even when
+        function 433 later succeeds and returns the cached word.
+        """
+        if (433 not in gauge_functions(overlay) or type(property_ok) is not bool
+                or type(overridden) is not bool):
+            raise ValueError('invalid board gauge observation')
+        configured = 2 if property_ok else 1
+        row = cls.replay_pcc_ratio(mode=2, gauge_status=status, batteries=output)
+        matches = output == configured
+        if not property_ok or overridden or not matches:
+            row['candidate'] = None
+        return dict(row, probe_default=not property_ok, matches_cache=matches,
+                    independent_ocp_verified=False)
+
+    @classmethod
+    def replay_ufcs_teardown(cls, *, events, **observation):
+        """One old IRQ producer and a worker. A late stop cannot repair an
+        earlier release while a callback could still reach the old object.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid UFCS lifecycle')
+        active = set()
+        seen = set()
+        masked = stopped = released = unsafe = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[0]) is not str
+                    or type(event[1]) is not int or event[1] < 0):
+                raise ValueError('invalid UFCS producer')
+            op, token = event
+            if op == 'irq' and token and token not in seen and not masked:
+                seen.add(token)
+                active.add(token)
+            elif op == 'return' and token in active:
+                active.remove(token)
+            elif op == 'mask' and not token and not masked:
+                masked = True
+            elif op == 'stop_worker' and not token and not stopped:
+                stopped = True
+                unsafe |= not masked or bool(active)
+            elif op == 'put' and not token and not released:
+                released = True
+                unsafe |= not stopped or not masked or bool(active)
+            else:
+                raise ValueError('invalid UFCS teardown order')
+        drained = masked and stopped and not active and not unsafe
+        return dict(cls.replay_ufcs_restart(drained=drained, **observation),
+                    drained=drained, premature_shutdown=unsafe)
+
+    @classmethod
+    def replay_mms_async(cls, *, message, updated, scheduled=None, serviced=None,
+                         rescheduled=None):
+        """Non-null async publication on the item-update path. A worker can
+        already be pending and may pop a different message from the head.
+        """
+        if (not cls._object_identity(message) or type(updated) is not bool
+                or (type(scheduled) is not bool if updated else scheduled is not None)
+                or (serviced is None and rescheduled is not None)
+                or (serviced is not None and (not cls._object_identity(serviced)
+                    or type(rescheduled) is not bool or (not updated and serviced == message)))):
+            raise ValueError('invalid asynchronous MMS observation')
+        return dict(wrapper_status=0, internal=int(updated), scheduled=scheduled,
+                    freed_by_publisher=not updated, worker_popped=serviced == message,
+                    next_work=rescheduled, same_message_retry_verified=False)
+
+    @staticmethod
+    def replay_pcc_ratio(*, mode, gauge_status=None, batteries=None):
+        """VOOC fast-charge work with a strategy present. None denotes a
+        missing gauge path or an unwritten output. Track the attempted setter
+        argument separately from a candidate based on a successful query.
+        """
+        if (type(mode) is not int or not 0 <= mode < 2**32
+                or (mode != 2 and gauge_status is not None)
+                or (gauge_status is not None and
+                    (type(gauge_status) is not int or not -2**31 <= gauge_status < 2**31))
+                or (batteries is not None and (gauge_status is None or
+                    type(batteries) is not int or not -2**31 <= batteries < 2**31))):
+            raise ValueError('invalid PCC gauge observation')
+        fallback = mode == 2 and (gauge_status is None or gauge_status < 0)
+        count = None if mode != 2 else (1 if fallback else batteries or 0)
+        ratio = 2 if count == 1 else 1
+        return dict(returned_count=count, fallback=fallback, attempted=ratio,
+                    candidate=None if fallback or (mode == 2 and count <= 0) else ratio,
+                    applied_verified=False, shunt_verified=False)
+
+    @classmethod
+    def replay_ufcs_restart(cls, *, previous_epoch, drained, stores, epoch, fifo, cache):
+        """Requalify after a gap only with a new observation. Stores are
+        ordered offsets observed after stopping old producers. A partial
+        reset or empty peek cannot establish fresh history.
+        """
+        if (type(previous_epoch) is not int or not 0 < previous_epoch < 2**32
+                or type(drained) is not bool or type(stores) is not tuple
+                or any(type(x) is not int for x in stores)
+                or stores not in ((), (968,), (968, 944))):
+            raise ValueError('invalid UFCS reset observation')
+        complete = drained and len(stores) == 2 and epoch != previous_epoch and bool(fifo)
+        row = cls.replay_ufcs_flags(epoch=epoch, fifo=fifo, cache=cache, history_gap=not complete)
+        row['history_gap'] = row['candidate'] is None
+        return row
+
+    @classmethod
+    def replay_diag_writeback(cls, *, captured, current, trap_status):
+        """b15+14714, provided the captured object remains alive.
+        A later slot observation can disagree even at the same address.
+        """
+        if (not cls._object_identity(captured)
+                or (current is not None and not cls._object_identity(current))
+                or type(trap_status) is not int or not -2**31 <= trap_status < 2**32):
+            raise ValueError('invalid diagnostic writeback')
+        steps = () if trap_status else (('store', captured, 0xf01234b0),
+                                        ('call', captured, 0xf01234b0))
+        return dict(steps=steps, same_registration=captured == current,
+                    next_dispatch_verified=False)
+
+    @staticmethod
     def replay_pcc_voltage_step(*, difference, ratio, previous, target):
         """Only the rising, table-driven branch at 1873a8, in raw units."""
         if (any(type(v) is not int or not -2**31 <= v < 2**31
