@@ -412,6 +412,11 @@ def init_selection(chunks):
     def word(pc):
         return struct.unpack_from('<I', data, pc)[0]
 
+    # Normal init reads other properties with an empty default, then
+    # handles a nonempty wildcard or compares length and bytes.
+    require(hashlib.sha256(data[0x81690:0x81854]).hexdigest() ==
+            '102f3c25437fe3cf07e8069da695ed235288fe320872465586be07e95a761758', 'normal init property match')
+
     # Action filtering, alias construction, match and independent ownership/mode calls.
     require(data.startswith(b'/sys/bus/\0', 0x1a3d2) and data.startswith(b'/devices/\0', 0x18a63)
             and data.startswith(b'/sys/class/\0', 0x19669), 'uevent path fragments')

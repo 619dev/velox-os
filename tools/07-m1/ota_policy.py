@@ -156,6 +156,8 @@ def check_uefi_services(image, project_guid):
             'SMEM protocol GUID or storage slots')
     for begin, end, digest in (
             (0x34d268, 0x34d2d0, '91a28cd5fb0c3c0ad7e5d447379d14209b397d5c83aa1432e2bf9b66e01e5a02'),
+            (0x34eafc, 0x34eb2c, '2d53297002dd3ecd4e5b9c9cd01ee81c0a13ca77267657c1f6e1eb98e62068c4'),
+            (0x34ec9c, 0x34ed04, '12e22f4baa13a72ea9bc572e0d9d6edffff78290af18f448336a4190966804b3'),
             (0x34ec04, 0x34ec9c, '34fc86976e09d2a74133065315317ceb0bdfef9273278fdc0256595a366adcad'),
             (0x34eb2c, 0x34ebac, '75e517eabd37b3c5f8e97648d904237b1a4e6d2b42acf44f95421daa650396c9'),
             (0x34ed18, 0x34eeac, 'd48495c7f7144723041968208425dc511a4c3cb07c7952c615d94647d1bc4a01'),
@@ -292,6 +294,13 @@ def check_platform_publisher(image):
             'bb527ad6802b5307d29e4a4774eecf0ab1dffb2387eeb56c4fd47660e1d03a06', 'XBL argument path')
     require(hashlib.sha256(image[0x3658:0x36ae]).hexdigest() ==
             '2539fb4023cefdc9b95db3bdb9641147b17ee550080466645d317a117b841c1a', 'XBL argument path')
+    # Entry check and the nested record's +28 publication and first reader.
+    require(hashlib.sha256(image[0x23c2:0x242a]).hexdigest() ==
+            'dc807032bfaf7e3117ccd9723d3229d85def3ac8b27a27a98f3089a876e125cf', 'XBL record handoff')
+    require(hashlib.sha256(image[0x154ac:0x1555e]).hexdigest() ==
+            'de5147bc69e9ecd2d8f2e6a59b968f733ac7896271513807ceb4280eb2088a71', 'XBL nested table consumers')
+    require(hashlib.sha256(image[0x15422:0x154ac]).hexdigest() ==
+            '28ab08a0bcabe83f7255742293c29f8267dd13541a6adec96aa51b4c3b072091', 'XBL record handoff')
     require(hashlib.sha256(image[0x24fa:0x257c]).hexdigest() ==
             '9d049bce7f2e224f6eeeb0222d2f46566c7f8511d471dd3a3a5a7e3a8c7091d8', 'XBL downstream fields')
     # e_entry maps to file 0x33f18. Both branches preserve incoming x0.
@@ -1296,6 +1305,8 @@ def remote_current(image):
             and segment.startswith(b'/dev/timers\0', 0x25bb36)
             and struct.unpack_from('<I', server, 0x254f94 + (276-257)*4)[0] == 0xf01f0a98,
             'diagnostic service route 276')
+    require(struct.unpack_from('<i', tables, 0x9328)[0] == -1,
+            'initial diagnostic handle')
     # Both transport tables have the state-4 callback at +24. Events 1, 3
     # and 8 select distinct client-side ownership transitions.
     require(all(struct.unpack_from('<I', retained[10], base + 24)[0] == 0xf0193d74
@@ -1767,6 +1778,9 @@ def remote_current(image):
             (17, 0x23608, 0x23620, '8e5aa34b607d0b931d2c4da3b6a5ee558029e8f2bf2f127dc8732f9c2d941f69'),
             (17, 0x197b30, 0x197b7c, '5fabd8736770e48926fc871b16c91a35599588bcdcff53af1cf493e21bae015e'),
             # TLB free list, priority changes and diagnostic method 276.
+            (3, 0xce98, 0xcfc8, '4b56a5d19bb2bb45e18b72c60e7dfd272738156cada44ff981ece344923828c8'),
+            (3, 0x3170, 0x3300, '40aec23cde8dc10130a901604873a9f3c5ba19a14be76bf0afd7ddd4c5741ff0'),
+            (4, 0x31d8, 0x31e4, '2d33ec9e7e602019497533a11ce402fffa3730b0d5f7829b1d4c9a2fa14b85d9'),
             (3, 0x9a90, 0x9bc4, '076cc1df7d30545f6f9671413de6494774b15a99fa7fe5a74cc4be48198e72c3'),
             (3, 0x1a4c, 0x1a70, 'df24ae2a7d04008783a8a706ff266287d3f10ed7df9c7f4e14db382d54453e6c'),
             (4, 0x55c0, 0x56ec, 'a18df25fc751e9ddbeda0883ac9c9932627e809aab3248559a35c454943ed4fa'),
@@ -4750,6 +4764,17 @@ def module_matches(stream, manifest, base, staged):
             and hashlib.sha256(transport).hexdigest() ==
             '5c596a0dbaac314db9997ebbd5e751a231571c14fbdcc0b6ec943af0c988a698',
             'review opcode 55 host transport')
+    # Probe stores the managed allocation in the descriptor. Remove passes
+    # its first word to unregister, distinct from the private pointer.
+    for pc, word in ((0x5c, 0xaa0003f5), (0x16c, 0xa90223f5), (0x178, 0xf90002a0),
+                     (0x584, 0xf9400260), (0x588, 0x94000000)):
+        require(struct.unpack_from('<I', transport, 0x1278+pc)[0] == word,
+                'debug private object and client pointer')
+    # Array allocation failures branch to -ENOMEM after registration.
+    require(hashlib.sha256(transport[0x1278+0x190:0x1278+0x1c8]).hexdigest() ==
+            '77b066564116b9e928293088df58964859df86c57429d2cfcc5a959317e59654'
+            and struct.unpack_from('<I', transport, 0x1278+0x3a8)[0] == 0x12800160,
+            'review RX post-registration probe failures')
     for pc, word in ((0x5c0, 0x7100dd1f), (0x5c8, 0xf104705f), (0x804, 0xd29001fb),
                      (0x80c, 0x528006fc), (0x854, 0x94000000), (0x864, 0x94000000)):
         require(struct.unpack_from('<I', transport, 0x1278+pc)[0] == word,
@@ -4845,6 +4870,9 @@ def check_debug_startup(vendor, odm):
             and b'service vendor.modprobe /vendor/bin/vendor_modprobe.sh' in rc
             and b'property:ro.vendor.qti.load_dlkm.service=native' in rc,
             'review early-init module loader selection')
+    require(b'on early-init && property:ro.vendor.qti.load_dlkm.service=""\n'
+            b'    exec_start gki.modprobe\n    start vendor.modprobe\n' in rc,
+            'review quoted empty loader condition and service order')
     root_odm, = struct.unpack_from('<H', odm[0], 1038)
     inode = child(odm[0], child(odm[0], root_odm, 'etc'), 'build.prop')
     page = odm[0x200000]

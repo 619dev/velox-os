@@ -2300,6 +2300,32 @@ def check_soccp_and_ic_lifetime(code):
                    'mov x2, x19 ', 'mov w3, #0x19 ', 'CALL26 queue_delayed_work_on',
                    'sub x2, x19, #0xaa0 ', 'system_wq', 'CALL26 queue_delayed_work_on',
                    'system_wq', 'sub x2, x19, #0xbb0 ', 'CALL26 queue_delayed_work_on')
+    # VOOC policy counters use cached words. A threshold crossing is
+    # neither independent current feedback nor confirmation of a write.
+    check_sequence(function_body(code, 'oplus_voocphy_interrupt_handler'),
+                   '1f13e8:', 'ldr x8, [x8, #48]', '1f140c:', 'blr x8',
+                   'ldr w8, [x19, #388]', 'str w8, [x19, #392]',
+                   '1f16cc:', 'ldr x8, [x8, #120]', '1f16ec:', 'blr x8',
+                   'str w0, [x19, #412]', 'add w2, w8, w0 ', 'str w2, [x19, #388]')
+    check_sequence(function_body(code, 'voocphy_service'),
+                   '1fea10:', 'ldr w9, [x19, #2000]', '1fea20:', 'str w9, [x19, #2244]')
+    # Both notification lists reach the same callback field at +192.
+    check_sequence(function_body(code, 'oplus_chg_wls_subscribe_wired_topic'),
+                   '88acc:', 'ADD_ABS_LO12_NC .text+0x913b8 ', '88af0:',
+                   '<oplus_mms_subscribe>', 'str x0, [x19, #176]')
+    check_sequence(function_body(code, 'oplus_mms_subscribe'),
+                   '147c3c:', 'mov x23, x2 ', '147da8:', 'str x23, [x20, #192]',
+                   'stp x19, x22, [x20, #128]')
+    check_sequence(function_body(code, 'oplus_mms_notify_caller'),
+                   '148ef0:', 'ldr x8, [x20, #16]', '148f24:', 'blr x8',
+                   '148f90:', 'ldr x8, [x20, #32]', '148fc4:', 'blr x8')
+    check_sequence(function_body(code, 'oplus_chg_wls_wired_subs_callback'),
+                   '913d8:', 'cmp w1, #0x1 ', '913e8:', 'b.ne 916a4 ',
+                   '91408:', 'cmp w2, #0x1 ', '91420:', '<oplus_mms_get_item_data>',
+                   'ldr w9, [sp]', '91434:', 'cbz w9, 91604 ', '91738:', 'b 91610 ')
+    check_sequence(function_body(code, 'oplus_mms_msg_work'),
+                   '149128:', 'mov x2, x19 ', '14912c:', '.bss+0xbbf0 ',
+                   '149134:', 'CALL26 queue_delayed_work_on', 'b 149168 ')
     # upgrade_fw_work receives device +800. Its deferred byte at work
     # +5905+21 is consumed at device +6718+8 on the wired callback path.
     check_sequence(function_body(code, 'oplus_chg_wls_upgrade_fw_work'),
@@ -2309,7 +2335,10 @@ def check_soccp_and_ic_lifetime(code):
     check_sequence(function_body(code, 'oplus_chg_wls_wired_subs_callback'),
                    '913e0:', 'ldr x19, [x0, #136]', 'mov w9, #0x1a3e ',
                    'add x21, x19, x9 ', '9147c:', 'CALL26 queue_delayed_work_on',
-                   '91630:', 'system_wq', '91648:', 'ldrb w8, [x21, #8]',
+                   '9161c:', 'b.ne 9162c ', 'mov w8, #0x4b8 ', 'b 91630 ',
+                   '9162c:', 'mov w8, #0x430 ', '91630:', 'system_wq',
+                   'add x2, x19, x8 ', '91644:', 'CALL26 queue_delayed_work_on',
+                   '91648:', 'ldrb w8, [x21, #8]',
                    'b.ne 916a4 ', 'strb wzr, [x21, #8]', 'add x2, x19, #0x320 ',
                    'mov x3, xzr ', 'b 9147c ')
     check_sequence(function_body(code, 'oplus_chg_wls_upgrade_fw_store'),
@@ -2427,6 +2456,18 @@ def trace(driver):
     require(data_section and int(data_section[2], 16) >= 0x18f68, 'SC8547 flag section')
     flag = struct.unpack_from('<I32sI', driver.read_bytes(), int(data_section[1], 16) + 0x18f40)
     require(flag == (8, b'IBUS_OCP'.ljust(32, b'\0'), 1), 'SC8547 IBUS flag')
+    # The two update callbacks read larger blocks than the two-byte
+    # standalone current getters. Keep their transfer lengths separate.
+    check_sequence(body_at(disassembly, 0x2171c8, 'sc8547_voocphy_update_data'),
+                   '21732c:', 'mov w1, #0x13 ', 'mov w2, #0x4 ',
+                   '217368:', 'CALL26 i2c_smbus_read_i2c_block_data',
+                   'tbnz w0, #31, 2173bc ', '217418:', 'rev16 w8, w8 ',
+                   '217450:', 'lsr x8, x8, #36', 'str w8, [x19, #388]')
+    check_sequence(body_at(disassembly, 0x2226f8, 'sc8547_voocphy_update_data'),
+                   '22276c:', 'mov w1, #0x13 ', 'mov w2, #0xa ',
+                   '222774:', 'CALL26 i2c_smbus_read_i2c_block_data',
+                   'tbnz w21, #31, 22280c ', '222850:', 'bfi w9, w8, #8, #4',
+                   '2228a8:', 'lsr x3, x9, #33', 'str w3, [x19, #388]')
     check_sequence(body_at(disassembly, 0x2171c8, 'sc8547_voocphy_update_data'),
                    'strb wzr, [sp, #16]', 'CALL26 mutex_lock', 'add x2, sp, #0x10 ',
                    'mov w1, #0xf ', 'bl 215b84 ', 'CALL26 mutex_unlock',

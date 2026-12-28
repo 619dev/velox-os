@@ -4754,7 +4754,7 @@ class WaffleHal:
         return dict(offset=first if stable else None, stable=stable, contents_verified=False)
 
     @classmethod
-    def replay_rx_lifetime(cls, *, registration, events):
+    def replay_rx_lifetime(cls, *, registration, events, probe_failure=None):
         """Interleave one RX lookup and unregister on the shared client mutex.
         The event stream labels accesses after unlock. It cannot establish an
         external reference or prove that vendor callbacks are safe to invoke.
@@ -4762,9 +4762,17 @@ class WaffleHal:
         if not cls._object_identity(registration) or type(events) is not tuple:
             raise ValueError('invalid RX trace')
         paths = {'rx': ('find', 'unlock_rx', 'load', 'invoke', 'return'),
-                 'remove': ('unlink', 'unlock_remove', 'free')}
+                 'remove': ('unlink', 'unlock_remove', 'free', 'remove_return', 'release_private')}
+        # The two managed-array failures occur after successful registration.
+        # No driver remove is seen on those direct exits. An independent
+        # provider teardown would require a different trace.
+        if probe_failure is not None:
+            if type(probe_failure) is not int or probe_failure not in (0x1a8, 0x1c4):
+                raise ValueError('unknown RX allocation failure')
+            paths['remove'] = ('probe_error', 'release_private')
         steps = dict(rx=0, remove=0)
-        risk = False
+        # release_private is a separate host observation of device cleanup.
+        risk = private_risk = False
         for event in events:
             if (type(event) is not tuple or len(event) != 2 or type(event[0]) is not str
                     or not cls._object_identity(event[1]) or event[1] != registration):
@@ -4773,13 +4781,19 @@ class WaffleHal:
             actor = 'rx' if action in paths['rx'] else 'remove'
             step = steps[actor]
             if (step == len(paths[actor]) or paths[actor][step] != action
-                    or (action == 'find' and steps['remove'])
+                    or (action == 'find' and probe_failure is None and steps['remove'])
                     or (action == 'unlink' and steps['rx'] == 1)):
                 raise ValueError('invalid RX ordering')
-            if action == 'free' and 0 < steps['rx'] < len(paths['rx']):
-                risk = True
+            if action == 'invoke' and steps['remove'] == len(paths['remove']):
+                private_risk = True
+            if 0 < steps['rx'] < len(paths['rx']):
+                risk |= action == 'free'
+                private_risk |= action == 'release_private'
             steps[actor] += 1
-        return dict(release_overlap=risk, callback_finished=steps['rx'] == len(paths['rx']),
+        return dict(release_overlap=risk, private_overlap=private_risk,
+                    unlink_observed=probe_failure is None and steps['remove'] > 0,
+                    private_released=steps['remove'] == len(paths['remove']),
+                    callback_finished=steps['rx'] == len(paths['rx']),
                     external_hold_verified=False)
 
     @classmethod
@@ -12457,6 +12471,194 @@ class WaffleHal:
         return dict(host_retired=retired, producers=producers, rejected=rejected, pending=pending, running=running,
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
+    @staticmethod
+    def replay_ibus_update(*, entry, payload, transferred):
+        """Raw first field of the larger register 0x13 update blocks.
+        Reject partial transfers even if both bytes of this field arrived.
+        """
+        if (type(entry) is not int or entry not in (0x2171c8, 0x2226f8)
+                or type(payload) is not bytes or type(transferred) is not int):
+            raise ValueError('invalid IBUS update')
+        length = 4 if entry == 0x2171c8 else 10
+        value = None
+        if transferred == len(payload) == length:
+            word = int.from_bytes(payload[:2], 'big')
+            code = word if length == 4 else word & 0xfff
+            value = code * 15 // 8
+        return dict(candidate_value=value, requested=length, units_verified=False,
+                    physical_shunt_verified=False, protection_verified=False)
+
+    @classmethod
+    def replay_smem_readers(cls, *, state, **publication):
+        """Only follow 34d69c on a non-skipped, valid publication."""
+        if type(state) is not int or not 0 <= state < 2**32:
+            raise ValueError('invalid SMEM state')
+        if state == 3:
+            if publication:
+                raise ValueError('publication on skipped branch')
+            return None
+        words = cls.replay_smem_publication(**publication)['candidate']
+        if words is None or not words[1]:
+            return None
+        return dict(address=words[1], field=words[0] >> 32, count=(words[2] & 0xffff) or 498,
+                    synchronized=False)
+
+    @staticmethod
+    def replay_loader_property(value):
+        """Normal init GetProperty result, conditional on reaching early-init.
+        None means no observation. Empty bytes mean an observed empty result.
+        """
+        if value is not None and (type(value) is not bytes or b'\0' in value):
+            raise ValueError('invalid loader property')
+        services = {b'native': ('load_dlkm',), b'': ('gki.modprobe', 'vendor.modprobe')}
+        return dict(observed=value is not None,
+                    actions=None if value is None else services.get(value, ()),
+                    started_verified=False)
+
+    @classmethod
+    def replay_wired_item(cls, *, status, written, deferred, accepted):
+        """Type 1, item 1. The zeroed stack word survives a failed lookup.
+        The queue outcome refers to +800 only, after +1072 or +1208.
+        """
+        if (type(status) is not int or not -(2**31) <= status <= 0
+                or (written is not None and (type(written) is not int or not 0 <= written < 2**32))
+                or (status == 0 and written is None) or type(deferred) is not bool):
+            raise ValueError('invalid wired item observation')
+        word = 0 if written is None else written
+        events = ('defer',) if deferred else ()
+        if word == 0:
+            events += ((0, 'read'),)
+        if word == 0 and deferred:
+            if type(accepted) is not bool:
+                raise ValueError('missing upgrade outcome')
+            events += ((0, 'clear'), (0, 'accepted' if accepted else 'rejected'))
+        elif accepted is not None:
+            raise ValueError('unexpected upgrade outcome')
+        return dict(word=word, read_failed=status < 0, fresh_input_verified=False,
+                    work=cls.replay_wls_deferred(events))
+
+    @staticmethod
+    def replay_operation5_consumer(*, wait_result, lock_result, queue):
+        """One b9+2e378 iteration. Queue is the observation at +2e388,
+        not a snapshot from before the wait. Record IDs label host events.
+        """
+        if (type(wait_result) is not int or not -(2**31) <= wait_result < 2**31
+                or type(lock_result) is not int or lock_result not in (0, 47)
+                or type(queue) is not tuple or any(type(x) is not int or x <= 0 for x in queue)
+                or len(set(queue)) != len(queue)):
+            raise ValueError('invalid operation 5 consumer')
+        head = queue[0] if queue else None
+        return dict(wait_status_discarded=True, lock_acquired=lock_result == 0,
+                    observed_head=head, candidate=head if lock_result == 0 else None,
+                    unprotected_access=lock_result == 47 and bool(queue),
+                    consumption_verified=False)
+
+    @staticmethod
+    def replay_diag_handle(*, handle, limit=-1, group_limit=-1, slot_limit=-1, occupied=False):
+        """b17+48ec signed bounds. Classify dispatch without invoking a target."""
+        if (any(type(x) is not int or not -1 <= x < 2**31
+                for x in (handle, limit, group_limit, slot_limit)) or type(occupied) is not bool):
+            raise ValueError('invalid diagnostic table')
+        if handle == -1:
+            raise ValueError('no successful diagnostic open')
+        group, slot = divmod(handle, 65536)
+        if handle > limit:
+            route = 'trap2'
+        elif (group and group > group_limit) or slot > slot_limit or not occupied:
+            route = 'missing'
+        else:
+            route = 'local'
+        return dict(route=route, group=group, slot=slot, server_verified=False)
+
+    @staticmethod
+    def replay_wls_deferred(events):
+        """One device, starting idle. Split the load, clear and queue at 91648.
+        Reader IDs and write generations are host observations. Queue outcomes
+        are supplied, never inferred from the flag or the preceding work.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid deferred trace')
+        readers = {}
+        version = attempts = accepted = 0
+        flag = pending = running = overwritten = duplicate = False
+        for event in events:
+            if type(event) is str:
+                if event == 'defer':
+                    version += 1
+                    flag = True
+                elif event == 'enter' and pending and not running:
+                    pending, running = False, True
+                elif event == 'return' and running:
+                    running = False
+                else:
+                    raise ValueError('invalid upgrade transition')
+                continue
+            if (type(event) is not tuple or len(event) != 2 or type(event[0]) is not int
+                    or event[0] < 0 or type(event[1]) is not str):
+                raise ValueError('invalid wired callback')
+            reader, action = event
+            phase, sampled = readers.get(reader, ('idle', None))
+            if action == 'read' and phase == 'idle':
+                if flag:
+                    readers[reader] = ('loaded', version)
+            elif action == 'clear' and phase == 'loaded':
+                overwritten |= version != sampled and flag
+                duplicate |= not flag
+                flag = False
+                readers[reader] = ('cleared', sampled)
+            elif action in ('accepted', 'rejected') and phase == 'cleared':
+                if pending and action == 'accepted':
+                    raise ValueError('already pending')
+                attempts += 1
+                if action == 'accepted':
+                    accepted += 1
+                    pending = True
+                del readers[reader]
+            else:
+                raise ValueError('invalid deferred producer order')
+        return dict(deferred=flag, readers=len(readers), pending=pending, running=running,
+                    attempts=attempts, accepted=accepted, overwritten=overwritten,
+                    repeated_clear=duplicate, drain_verified=False)
+
+    @staticmethod
+    def replay_tlb_prefix(*, head, start, links, reserved, minimum):
+        """b3+9abc through 9b94, with an initially empty available count.
+        The first inserted halfword aliases the head. Stop at the first
+        non-sentinel, even if later slots also look free.
+        """
+        if (type(links) is not tuple or len(links) != 256
+                or any(type(v) is not int or not 0 <= v <= 0xffff for v in links)
+                or any(type(v) is not int or not 0 <= v < 2**32
+                       for v in (head, start, reserved, minimum))):
+            raise ValueError('invalid TLB initialization')
+        chain = list(links)
+        count = 0
+        if head == 0xffff:
+            for slot in range(start, 256):
+                if chain[slot] <= 0xfffd:
+                    break
+                chain[slot] = chain[start]
+                chain[start] = slot
+                count += 1
+        valid = head == 0xffff and start < 256 and count >= reserved + minimum
+        return dict(links=tuple(chain), scanned=count, available=count-reserved if valid else None,
+                    candidate=chain[start] if valid and count > reserved else None,
+                    mapping_verified=False)
+
+    @staticmethod
+    def replay_smem_publication(*, pointer, words, previous):
+        """UEFI 34ec70 branches on null before writing the three cached words."""
+        def record(value):
+            return (type(value) is tuple and len(value) == 3
+                    and all(type(x) is int and 0 <= x < 2**64 for x in value))
+        if (type(pointer) is not int or not 0 <= pointer < 2**64
+                or not record(previous) or (pointer == 0 and words is not None)
+                or (pointer != 0 and not record(words))):
+            raise ValueError('invalid SMEM table observation')
+        match = pointer != 0 and words[0] & 0xffffffff == 0x49494953
+        return dict(cache=words if pointer else previous, signature_match=match,
+                    candidate=words if match else None, synchronized=False)
+
     @classmethod
     def replay_wls_producer(cls, *, owner, current, source, state, counter, accepted,
                             fragments_complete=None):
@@ -12489,14 +12691,17 @@ class WaffleHal:
         if copy_status < 0:
             if subsequent_allocations:
                 raise ValueError('allocation after failed copy')
-            return {'copy_ok': False, 'allocation_failure': False,
+            return {'copy_ok': False, 'continued': False, 'allocation_failure': False,
                     'callback_verified': False, 'object_lifetime_verified': False}
         if (not 1 <= len(subsequent_allocations) <= 4
                 or any(type(ok) is not bool for ok in subsequent_allocations)
                 or not all(subsequent_allocations[:-1])
                 or (len(subsequent_allocations) < 4 and subsequent_allocations[-1])):
             raise ValueError('invalid diagnostic allocation trace')
-        return {'copy_ok': True, 'allocation_failure': not subsequent_allocations[-1],
+        # The caller accepts any nonnegative result. The traced +5294
+        # implementation only returns -1 or 0.
+        return {'copy_ok': copy_status == 0, 'continued': True,
+                'allocation_failure': not subsequent_allocations[-1],
                 'callback_verified': False, 'object_lifetime_verified': False}
 
     @staticmethod

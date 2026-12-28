@@ -1053,6 +1053,21 @@ class HandoffTests(unittest.TestCase):
         bad = ((7, 1), 64, bytes(buf))
         self.assertFalse(run(before=bad, after=bad)['stable'])
 
+    def test_rx_probe_rollback_does_not_imply_unlink(self):
+        identity = (8, 1)
+        rollback = ('probe_error', 'release_private')
+        callback = ('find', 'unlock_rx', 'load', 'invoke', 'return')
+        for pc in (0x1a8, 0x1c4):
+            for order, overlap in ((callback + rollback, False), (rollback + callback, True),
+                                   (callback[:3] + rollback + callback[3:], True)):
+                row = Hal.replay_rx_lifetime(registration=identity, probe_failure=pc,
+                                             events=tuple((name, identity) for name in order))
+                self.assertTrue(row['private_released'])
+                self.assertFalse(row['unlink_observed'] or row['release_overlap'])
+                self.assertEqual(row['private_overlap'], overlap)
+        with self.assertRaises(ValueError):
+            Hal.replay_rx_lifetime(registration=identity, probe_failure=0x170, events=())
+
     def test_rx_unregister_can_overlap_after_mutex_unlock(self):
         identity = (8, 1)
         rx = ('find', 'unlock_rx', 'load', 'invoke', 'return')
@@ -1062,6 +1077,15 @@ class HandoffTests(unittest.TestCase):
             return Hal.replay_rx_lifetime(registration=identity,
                                           events=tuple((name, identity) for name in names))
 
+        cleanup = remove + ('remove_return', 'release_private')
+        row = run(rx[:4] + cleanup + rx[4:])
+        self.assertTrue(row['private_overlap'] and row['private_released'])
+        row = run(rx[:4] + remove + rx[4:] + cleanup[3:])
+        self.assertTrue(row['release_overlap'])
+        self.assertFalse(row['private_overlap'])
+        self.assertFalse(run(remove)['private_released'])
+        with self.assertRaises(ValueError):
+            run(remove + ('release_private',))
         for pos in range(2, 6):
             row = run(rx[:pos] + remove + rx[pos:])
             self.assertEqual(row['release_overlap'], pos < 5)
@@ -1072,6 +1096,117 @@ class HandoffTests(unittest.TestCase):
                 run(bad)
         with self.assertRaises(ValueError):
             Hal.replay_rx_lifetime(registration=identity, events=(('find', (8, 2)),))
+
+    def test_ibus_update_requires_the_whole_register_block(self):
+        for entry, length, mask in ((0x2171c8, 4, 0xffff), (0x2226f8, 10, 0xfff)):
+            for size in range(length + 1):
+                data = (b'\xf0\x08' + bytes(length-2))[:size]
+                row = Hal.replay_ibus_update(entry=entry, payload=data, transferred=size)
+                expected = (0xf008 & mask) * 15 // 8 if size == length else None
+                self.assertEqual(row['candidate_value'], expected)
+                self.assertFalse(row['protection_verified'] or row['physical_shunt_verified'])
+            for status in (-5, 2, length+1):
+                row = Hal.replay_ibus_update(entry=entry, payload=bytes(length), transferred=status)
+                self.assertIsNone(row['candidate_value'])
+
+    def test_smem_readers_skip_invalid_cache(self):
+        self.assertIsNone(Hal.replay_smem_readers(state=3))
+        args = dict(state=0, pointer=8, previous=(0, 0, 0))
+        for low, expected in ((0, 498), (1, 1), (65535, 65535)):
+            words = (0x1249494953, 16, 0x10000 | low)
+            row = Hal.replay_smem_readers(**args, words=words)
+            self.assertEqual((row['field'], row['address'], row['count']), (18, 16, expected))
+            self.assertFalse(row['synchronized'])
+        for words in ((0, 16, 8), (0x49494953, 0, 8)):
+            self.assertIsNone(Hal.replay_smem_readers(**args, words=words))
+
+    def test_loader_result_is_not_service_start(self):
+        for value, expected in ((None, None), (b'', ('gki.modprobe', 'vendor.modprobe')),
+                                (b'native', ('load_dlkm',)), (b'Native', ()), (b'""', ())):
+            row = Hal.replay_loader_property(value)
+            self.assertEqual(row['actions'], expected)
+            self.assertFalse(row['started_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_loader_property(b'native\0')
+
+    def test_unwritten_wired_item_uses_stack_zero(self):
+        for status, written in ((-22, None), (0, 0)):
+            row = Hal.replay_wired_item(status=status, written=written, deferred=True, accepted=False)
+            self.assertEqual(row['work']['attempts'], 1)
+            self.assertFalse(row['work']['deferred'] or row['fresh_input_verified'])
+            self.assertEqual(row['read_failed'], status < 0)
+        row = Hal.replay_wired_item(status=0, written=1, deferred=True, accepted=None)
+        self.assertTrue(row['work']['deferred'])
+        with self.assertRaises(ValueError):
+            Hal.replay_wired_item(status=-22, written=None, deferred=True, accepted=None)
+
+    def test_operation5_wait_and_mutex_are_distinct(self):
+        for result in (0, 47):
+            row = Hal.replay_operation5_consumer(wait_result=result, lock_result=0, queue=(7, 9))
+            self.assertEqual(row['candidate'], 7)
+            self.assertFalse(row['consumption_verified'])
+            row = Hal.replay_operation5_consumer(wait_result=result, lock_result=47, queue=(7,))
+            self.assertTrue(row['unprotected_access'])
+            self.assertIsNone(row['candidate'])
+        row = Hal.replay_operation5_consumer(wait_result=0, lock_result=0, queue=())
+        self.assertIsNone(row['candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_operation5_consumer(wait_result=0, lock_result=False, queue=(7,))
+
+    def test_diagnostic_initial_and_replaced_tables(self):
+        for handle in (0, 4, 65537):
+            self.assertEqual(Hal.replay_diag_handle(handle=handle)['route'], 'trap2')
+        args = dict(limit=65537, slot_limit=1, occupied=True)
+        self.assertEqual(Hal.replay_diag_handle(handle=1, **args)['route'], 'local')
+        self.assertEqual(Hal.replay_diag_handle(handle=2, **args)['route'], 'missing')
+        self.assertEqual(Hal.replay_diag_handle(handle=65537, **args)['route'], 'missing')
+        row = Hal.replay_diag_handle(handle=65537, group_limit=1, **args)
+        self.assertEqual(row['route'], 'local')
+        self.assertFalse(row['server_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_diag_handle(handle=-1)
+
+    def test_wired_callbacks_share_a_deferred_byte(self):
+        prefix = ('defer', (1, 'read'), (2, 'read'), (1, 'clear'), (2, 'clear'))
+        row = Hal.replay_wls_deferred(prefix + ((1, 'accepted'), (2, 'rejected')))
+        self.assertEqual((row['attempts'], row['accepted']), (2, 1))
+        self.assertTrue(row['repeated_clear'] and row['pending'])
+        with self.assertRaises(ValueError):
+            Hal.replay_wls_deferred(prefix + ((1, 'accepted'), (2, 'accepted')))
+        row = Hal.replay_wls_deferred(prefix + ((1, 'accepted'), 'enter', (2, 'accepted'), 'return'))
+        self.assertTrue(row['pending'])
+        self.assertFalse(row['running'] or row['drain_verified'])
+
+    def test_deferred_reassertion_either_side_of_clear(self):
+        prefix = ('defer', (3, 'read'))
+        lost = Hal.replay_wls_deferred(prefix + ('defer', (3, 'clear'), (3, 'rejected')))
+        self.assertTrue(lost['overwritten'])
+        self.assertFalse(lost['deferred'] or lost['pending'] or lost['drain_verified'])
+        kept = Hal.replay_wls_deferred(prefix + ((3, 'clear'), 'defer', (3, 'rejected')))
+        self.assertTrue(kept['deferred'])
+        with self.assertRaises(ValueError):
+            Hal.replay_wls_deferred(((3, 'read'), (3, 'clear')))
+
+    def test_tlb_initial_sentinels_and_reserved_slots(self):
+        args = dict(head=65535, start=251, reserved=1, minimum=2,
+                    links=(0,)*251 + (65534, 65535, 65534, 65533, 65535))
+        row = Hal.replay_tlb_prefix(**args)
+        self.assertEqual(row['links'][251:], (253, 251, 252, 65533, 65535))
+        self.assertEqual((row['scanned'], row['available'], row['candidate']), (3, 2, 253))
+        for change in (dict(head=65534), dict(reserved=4), dict(minimum=3), dict(start=256)):
+            self.assertIsNone(Hal.replay_tlb_prefix(**{**args, **change})['candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_tlb_prefix(**{**args, 'links': (True,)*256})
+
+    def test_smem_bad_signature_after_cache_store(self):
+        old = (0x149494953, 2, 3)
+        bad = (0, 5, 6)
+        for ptr, words, cached, candidate in ((0, None, old, None), (8, bad, bad, None), (8, old, old, old)):
+            row = Hal.replay_smem_publication(pointer=ptr, words=words, previous=old)
+            self.assertEqual((row['cache'], row['candidate']), (cached, candidate))
+            self.assertFalse(row['synchronized'])
+        with self.assertRaises(ValueError):
+            Hal.replay_smem_publication(pointer=0, words=bad, previous=old)
 
     def test_wireless_source_clear_order(self):
         args = dict(owner=(3, 1), current=(3, 1), counter=0xffffffff, state=1)
@@ -1099,7 +1234,9 @@ class HandoffTests(unittest.TestCase):
             Hal.replay_diag276(copy_status=0, subsequent_allocations=(False, True))
         with self.assertRaises(ValueError):
             Hal.replay_diag276(copy_status=-1, subsequent_allocations=(True,)*4)
-        self.assertTrue(Hal.replay_diag276(copy_status=1, subsequent_allocations=(True,)*4)['copy_ok'])
+        row = Hal.replay_diag276(copy_status=1, subsequent_allocations=(True,)*4)
+        self.assertTrue(row['continued'])
+        self.assertFalse(row['copy_ok'])
         row = Hal.replay_diag276(copy_status=-1, subsequent_allocations=())
         self.assertFalse(row['copy_ok'] or row['callback_verified'])
 
