@@ -529,6 +529,11 @@ def stage_kernel(kernel, dest):
         (0x1eedd8, 0x1eee38, '9d8caf18953a0f2fabea929300a43e50dba71a335c5f8627599124d5bcbb84b0'),
         # device_release_driver enters the common unbind path.
         (0x8ae51c, 0x8ae528, 'f4b3a6264048de8c9c2294d0ac766bb984c9adb20d7d36fdaefc7813797c4e4f'),
+        # Probe error returns through the platform wrapper and device core.
+        (0x8b2450, 0x8b24b4, '18276e8a49c6f45c7e70119019ff0143b56fe38a399f47ea6fc61c7a199420d7'),
+        (0x8af090, 0x8af0c4, 'a80d5ef9269514a055c4293dca9f40c25d25f4cd775f9647438fcde03c76842b'),
+        (0x8af110, 0x8af154, 'f1fba8bbb4c00670b87a881301a605d61b93cb413a6b2b53c67893d211ebeea7'),
+        (0x8aee58, 0x8aee70, '3aab21e476fc604779473f026dddfee97ec2b593a1220d4e55cbbc1b0c804a0d'),
         # Bus +80 call at 0x8ae3bc precedes resource cleanup at 0x8ae434.
         (0x8ae390, 0x8ae438, '3d97981ada2d0f5fc067ce6051a5c7c020f7dfdf6854db188ccc9482d2fbd4cb'),
         # Platform remove tries driver -32 then -40, the latter at 0x8b251c.

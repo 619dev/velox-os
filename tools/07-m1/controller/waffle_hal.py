@@ -12472,6 +12472,143 @@ class WaffleHal:
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_wired_online(*, cached, present_rc, present_byte, vooc_rc, item4, reread):
+        """Plugin cache path after the wired topic check. None means no provider.
+        item4 is the observed output word even on error. reread is the later
+        byte at work+1405, also writable by the VOOC subscription callback.
+        """
+        if (any(type(x) is not int or x not in (0, 1) for x in (cached, reread))
+                or any(x is not None and (type(x) is not int or not -2**31 <= x < 2**31)
+                       for x in (present_rc, vooc_rc))
+                or type(present_byte) is not int or not 0 <= present_byte < 256
+                or type(item4) is not int or not -2**31 <= item4 < 2**31
+                or (vooc_rc is None and item4 != 0)
+                or (present_rc is None and present_byte != 0)):
+            raise ValueError('invalid wired online observation')
+        present = present_rc is not None and present_rc >= 0 and bool(present_byte & 1)
+        online = present or bool(reread)
+        changed = bool(cached) != online
+        stable = bool(item4) == bool(reread)
+        valid = present_rc == 0 and vooc_rc == 0 and stable
+        return dict(cache=int(online), publication_branch=changed,
+                    fallback_changed=not stable, candidate=online if valid else None,
+                    delivery_verified=False, input_verified=False)
+
+    @staticmethod
+    def replay_sc8547a_ufcs(*, result, data, state):
+        """Already gated on +218/+210. Model the 0x41 block independently
+        of 0x0e. Negative results leave the old bytes unobserved.
+        """
+        if (type(state) is not int or not 0 <= state < 2**32
+                or type(result) is not int or not -2**31 <= result <= 3
+                or type(data) is not bytes or len(data) != max(0, result)):
+            raise ValueError('invalid UFCS block observation')
+        raw = data.ljust(3, bytes(1)) if result >= 0 else None
+        if raw is not None and state == 1:
+            if raw[1] & 0xc0 == 0x40:
+                state = 2
+            elif raw[1] & 0x80:
+                state = 3
+        return dict(cache_write=raw, state=state, complete=result == 3,
+                    handler_attempt=True, independent_ocp_verified=False)
+
+    @staticmethod
+    def replay_smem_rebuild(*, state, result):
+        """34d674, conditional on reaching the final backend call."""
+        if (type(state) is not int or not 0 <= state < 2**32
+                or (state == 3 and result is not None)
+                or (state != 3 and (type(result) is not int or not 0 <= result < 2**32))):
+            raise ValueError('invalid SMEM rebuild observation')
+        return dict(skipped=state == 3, last_store=None if state == 3 else 3,
+                    diagnostic=result is not None and not (result & 255),
+                    reset_verified=False, synchronized=False)
+
+    @classmethod
+    def replay_wired_publishers(cls, *, flag, synchronous, asynchronous, listener):
+        """Plugin work reloads its topic between the separate publish calls.
+        None labels an allocation miss. Topic identities include host epochs.
+        """
+        if (type(flag) is not int or not 0 <= flag <= 255 or not cls._object_identity(listener)
+                or any(x is not None and not cls._object_identity(x)
+                       for x in (synchronous, asynchronous))):
+            raise ValueError('invalid wired publication')
+        calls = []
+        if synchronous is not None:
+            calls.append((synchronous, 19 if flag else 3, 'sync'))
+        if asynchronous is not None:
+            calls.append((asynchronous, 1, 'async'))
+        return dict(calls=tuple(calls), item1_attempt=asynchronous == listener,
+                    replaced=None if len(calls) < 2 else synchronous != asynchronous,
+                    delivery_verified=False)
+
+    @staticmethod
+    def replay_sc8547a_irq(*, enabled, result, data):
+        """Model a prefix-only transfer at 0x0e. Never infer vote success."""
+        if (type(enabled) is not int or not 0 <= enabled <= 255
+                or type(result) is not int or not -2**31 <= result <= 2
+                or type(data) is not bytes or len(data) != max(0, result)):
+            raise ValueError('invalid SC8547A IRQ transfer')
+        bit = bool(data[1] & 8) if result == 2 else None
+        return dict(status_bit=bit, report_attempt=enabled == 1 and bit is True,
+                    independent_input_verified=False)
+
+    @staticmethod
+    def replay_ibus_cache(*, generation, snapshot, reread, secondary):
+        """Host observations (epoch, raw word) at +392, +388 and slot 120.
+        Track the literal 32-bit addition even when a sample must be rejected.
+        """
+        if type(generation) is not int or not 0 < generation < 2**32:
+            raise ValueError('invalid current generation')
+        observations = (snapshot, reread, secondary)
+        for i, pair in enumerate(observations):
+            if (type(pair) is not tuple or len(pair) != 2 or type(pair[0]) is not int
+                    or not 0 < pair[0] < 2**32 or type(pair[1]) is not int
+                    or not (-(2**31) if i == 2 else 0) <= pair[1] < 2**31):
+                raise ValueError('invalid current observation')
+        summed = reread[1] + secondary[1]
+        consistent = (all(epoch == generation for epoch, _ in observations)
+                      and snapshot == reread and secondary[1] >= 0 and summed < 2**31)
+        return dict(saved=snapshot[1], aggregate=summed & 0xffffffff,
+                    candidate=summed if consistent else None, units_verified=False,
+                    protection_verified=False, write_allowed=False)
+
+    @classmethod
+    def replay_loader_trigger(cls, *, event, key, value, lookup):
+        """Replay only the early-init loader actions from this vendor script."""
+        if (type(event) is not bytes or type(key) is not bytes or b'\0' in event or b'\0' in key
+                or (event and (key or value is not None)) or (not event and not key)):
+            raise ValueError('invalid init event')
+        if not event:
+            cls.replay_loader_property(value)
+        row = cls.replay_loader_property(lookup)
+        # 81968 rejects a property-change event for an action with an event name.
+        return row if event == b'early-init' else dict(observed=False, actions=(), started_verified=False)
+
+    @classmethod
+    def replay_diag_trap2(cls, *, handle, context, groups):
+        """Conditional b15+5c08 lookup. Groups contain (inclusive slot limit, slot map).
+        Object identities label host observations, never callable pointers.
+        """
+        if (type(handle) is not int or not 0 <= handle < 2**31
+                or type(context) is not int or not 0 <= context < 2**32
+                or type(groups) is not tuple or len(groups) > 256):
+            raise ValueError('invalid trap 2 lookup')
+        for entry in groups:
+            if (type(entry) is not tuple or len(entry) != 2 or type(entry[0]) is not int
+                    or not -1 <= entry[0] <= 65535 or type(entry[1]) is not dict
+                    or any(type(i) is not int or not 0 <= i <= entry[0]
+                           or not cls._object_identity(obj) for i, obj in entry[1].items())):
+                raise ValueError('invalid trap 2 group')
+        group, low = (handle >> 16) & 255, handle & 65535
+        obj = None
+        if group < len(groups) and (handle <= 4 or group == context):
+            bound, slots = groups[group]
+            if low <= bound:
+                obj = slots.get(low)
+        return dict(group=group, slot=low, candidate=obj, fallback=obj is None,
+                    server_verified=False)
+
+    @staticmethod
     def replay_ibus_update(*, entry, payload, transferred):
         """Raw first field of the larger register 0x13 update blocks.
         Reject partial transfers even if both bytes of this field arrived.
@@ -12536,6 +12673,25 @@ class WaffleHal:
             raise ValueError('unexpected upgrade outcome')
         return dict(word=word, read_failed=status < 0, fresh_input_verified=False,
                     work=cls.replay_wls_deferred(events))
+
+    @classmethod
+    def replay_operation5_record(cls, *, wait_result, lock_result, queue, captured, resolved):
+        """Separate queue node identity from its +4 handle and later lookup.
+        captured and resolved are host (handle, epoch) observations. A miss
+        or an unlocked pop cannot establish ownership of the target.
+        """
+        row = cls.replay_operation5_consumer(wait_result=wait_result, lock_result=lock_result,
+                                             queue=queue)
+        if ((not queue and (captured is not None or resolved is not None))
+                or (queue and not cls._object_identity(captured))
+                or (resolved is not None and (not cls._object_identity(resolved)
+                                              or captured[0] != resolved[0]))):
+            raise ValueError('invalid operation 5 record')
+        return dict(node=row['observed_head'], release_path=bool(queue),
+                    lookup_miss=bool(queue) and resolved is None,
+                    reused=resolved is not None and captured != resolved,
+                    target=resolved if row['lock_acquired'] and captured == resolved else None,
+                    consumption_verified=False)
 
     @staticmethod
     def replay_operation5_consumer(*, wait_result, lock_result, queue):

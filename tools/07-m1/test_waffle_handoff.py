@@ -1097,6 +1097,128 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_rx_lifetime(registration=identity, events=(('find', (8, 2)),))
 
+    def test_sc8547a_short_transfer_is_unknown(self):
+        for enabled, result, data, expected, attempt in (
+                (1, 2, bytes([0, 8]), True, True), (2, 2, bytes([0, 8]), True, False),
+                (1, 2, bytes([8, 0]), False, False), (1, 1, bytes([8]), None, False),
+                (1, 0, b'', None, False), (1, -5, b'', None, False)):
+            row = Hal.replay_sc8547a_irq(enabled=enabled, result=result, data=data)
+            self.assertIs(row['status_bit'], expected)
+            self.assertIs(row['report_attempt'], attempt)
+            self.assertFalse(row['independent_input_verified'])
+        for result, data in ((1, bytes(2)), (3, bytes(3)), (True, bytes(1)), (-5, bytes(1))):
+            with self.assertRaises(ValueError):
+                Hal.replay_sc8547a_irq(enabled=1, result=result, data=data)
+
+    def test_node_release_does_not_prove_operation5_target_ownership(self):
+        for lock in (0, 47):
+            for target in (None, (12, 1), (12, 2)):
+                row = Hal.replay_operation5_record(wait_result=0, lock_result=lock, queue=(8, 9),
+                                                   captured=(12, 1), resolved=target)
+                self.assertEqual(row['node'], 8)
+                self.assertTrue(row['release_path'])
+                self.assertEqual(row['lookup_miss'], target is None)
+                self.assertEqual(row['reused'], target == (12, 2))
+                self.assertEqual(row['target'], target if not lock and target == (12, 1) else None)
+                self.assertFalse(row['consumption_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_operation5_record(wait_result=0, lock_result=0, queue=(),
+                                         captured=None, resolved=(12, 1))
+
+    def test_online_changes_and_failed_queries(self):
+        for old in (0, 1):
+            for present in (0, 1):
+                for fallback in (0, 1):
+                    row = Hal.replay_wired_online(cached=old, present_rc=0, present_byte=present,
+                                                  vooc_rc=0, item4=fallback, reread=fallback)
+                    self.assertEqual(row['candidate'], bool(present or fallback))
+                    self.assertEqual(row['publication_branch'], old != (present or fallback))
+                    self.assertFalse(row['delivery_verified'])
+        for rc, value, status, word, later in ((-5, 1, 0, 0, 0), (0, 0, -5, 1, 1),
+                                                (0, 0, 0, 0, 1), (None, 0, None, 0, 0)):
+            row = Hal.replay_wired_online(cached=1, present_rc=rc, present_byte=value,
+                                          vooc_rc=status, item4=word, reread=later)
+            self.assertIsNone(row['candidate'])
+            self.assertEqual(row['cache'], later)
+            self.assertEqual(row['fallback_changed'], word != later)
+        with self.assertRaises(ValueError):
+            Hal.replay_wired_online(cached=0, present_rc=None, present_byte=1,
+                                    vooc_rc=0, item4=0, reread=0)
+
+    def test_ufcs_handler_can_run_without_a_complete_block(self):
+        for result, data, state, after in ((-5, b'', 1, 1), (0, b'', 1, 1),
+                                           (1, bytes([128]), 1, 1), (2, bytes([0, 64]), 1, 2),
+                                           (3, bytes([0, 128, 0]), 1, 3),
+                                           (3, bytes([0, 192, 8]), 2, 2)):
+            row = Hal.replay_sc8547a_ufcs(result=result, data=data, state=state)
+            self.assertEqual(row['state'], after)
+            self.assertEqual(row['cache_write'], None if result < 0 else data.ljust(3, bytes(1)))
+            self.assertTrue(row['handler_attempt'])
+            self.assertEqual(row['complete'], result == 3)
+            self.assertFalse(row['independent_ocp_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_sc8547a_ufcs(result=2, data=bytes(3), state=1)
+
+    def test_smem_publication_precedes_result(self):
+        for result in (0, 1, 256, 257):
+            row = Hal.replay_smem_rebuild(state=0, result=result)
+            self.assertEqual(row['last_store'], 3)
+            self.assertEqual(row['diagnostic'], result in (0, 256))
+            self.assertFalse(row['reset_verified'])
+        self.assertTrue(Hal.replay_smem_rebuild(state=3, result=None)['skipped'])
+        with self.assertRaises(ValueError):
+            Hal.replay_smem_rebuild(state=3, result=1)
+
+    def test_wired_item_one_is_the_second_publish(self):
+        topic, replacement = (24, 1), (24, 2)
+        for flag, item in ((0, 3), (1, 19), (255, 19)):
+            row = Hal.replay_wired_publishers(flag=flag, synchronous=topic,
+                                              asynchronous=replacement, listener=topic)
+            self.assertEqual(row['calls'], ((topic, item, 'sync'), (replacement, 1, 'async')))
+            self.assertTrue(row['replaced'])
+            self.assertFalse(row['item1_attempt'])
+        row = Hal.replay_wired_publishers(flag=0, synchronous=None, asynchronous=topic, listener=topic)
+        self.assertTrue(row['item1_attempt'])
+        self.assertFalse(row['delivery_verified'])
+        self.assertIsNone(row['replaced'])
+
+    def test_current_snapshot_rejects_reused_values_and_mixed_epochs(self):
+        args = dict(generation=7, snapshot=(7, 320), reread=(7, 320), secondary=(7, 310))
+        good = Hal.replay_ibus_cache(**args)
+        self.assertEqual((good['saved'], good['candidate']), (320, 630))
+        self.assertFalse(good['protection_verified'] or good['write_allowed'])
+        for bad in (dict(snapshot=(6, 320)), dict(reread=(8, 320)), dict(reread=(7, 321)),
+                    dict(secondary=(6, 310)), dict(secondary=(7, -5)), dict(secondary=(7, 2**31-1))):
+            self.assertIsNone(Hal.replay_ibus_cache(**{**args, **bad})['candidate'])
+        row = Hal.replay_ibus_cache(**{**args, 'secondary': (7, -321)})
+        self.assertEqual(row['aggregate'], 0xffffffff)
+        with self.assertRaises(ValueError):
+            Hal.replay_ibus_cache(**{**args, 'generation': True})
+
+    def test_event_name_and_property_change_are_distinct(self):
+        key = b'ro.vendor.qti.load_dlkm.service'
+        for event, name, value in ((b'', key, b'native'), (b'init', b'', None)):
+            row = Hal.replay_loader_trigger(event=event, key=name, value=value, lookup=b'native')
+            self.assertEqual(row['actions'], ())
+        args = dict(event=b'early-init', key=b'', value=None)
+        self.assertIsNone(Hal.replay_loader_trigger(**args, lookup=None)['actions'])
+        self.assertEqual(Hal.replay_loader_trigger(**args, lookup=b'native')['actions'], ('load_dlkm',))
+        with self.assertRaises(ValueError):
+            Hal.replay_loader_trigger(event=b'early-init', key=key, value=b'native', lookup=None)
+
+    def test_trap2_group_is_eight_bits_and_small_handles_skip_context(self):
+        obj = (7, 1)
+        groups = ((5, {4: obj, 5: obj}), (1, {1: obj}))
+        for handle, context, hit in ((4, 1, True), (5, 1, False), (5, 0, True),
+                                     (65537, 1, True), (65538, 1, False),
+                                     (0x1010001, 1, True), (0x20001, 2, False)):
+            row = Hal.replay_diag_trap2(handle=handle, context=context, groups=groups)
+            self.assertEqual(row['candidate'], obj if hit else None)
+            self.assertFalse(row['server_verified'])
+        self.assertTrue(Hal.replay_diag_trap2(handle=0, context=0, groups=())['fallback'])
+        with self.assertRaises(ValueError):
+            Hal.replay_diag_trap2(handle=1, context=0, groups=((0, {1: obj}),))
+
     def test_ibus_update_requires_the_whole_register_block(self):
         for entry, length, mask in ((0x2171c8, 4, 0xffff), (0x2226f8, 10, 0xfff)):
             for size in range(length + 1):

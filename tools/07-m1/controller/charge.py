@@ -2303,12 +2303,55 @@ def check_soccp_and_ic_lifetime(code):
     # VOOC policy counters use cached words. A threshold crossing is
     # neither independent current feedback nor confirmation of a write.
     check_sequence(function_body(code, 'oplus_voocphy_interrupt_handler'),
+                   '1f13ac:', 'ldr x8, [x19, #16]', 'ldr x8, [x8, #48]', '1f13d0:', 'blr x8',
+                   'ldrb w8, [x19, #152]', 'b.ne 1f1410 ', 'ldr x8, [x19, #40]',
                    '1f13e8:', 'ldr x8, [x8, #48]', '1f140c:', 'blr x8',
                    'ldr w8, [x19, #388]', 'str w8, [x19, #392]',
                    '1f16cc:', 'ldr x8, [x8, #120]', '1f16ec:', 'blr x8',
-                   'str w0, [x19, #412]', 'add w2, w8, w0 ', 'str w2, [x19, #388]')
+                   'str w0, [x19, #412]', 'add w2, w8, w0 ', 'str w2, [x19, #388]',
+                   '1f1768:', 'ldr w9, [x19, #388]', 'cmp w9, #0x259 ',
+                   '1f1794:', 'blr x8', '1f1be4:', 'ldr w8, [x19, #388]',
+                   'ldr w9, [x19, #3132]', '1f1bf4:', 'CALL26 oplus_dual_chan_buck_reset')
     check_sequence(function_body(code, 'voocphy_service'),
                    '1fea10:', 'ldr w9, [x19, #2000]', '1fea20:', 'str w9, [x19, #2244]')
+    # Wired init work is at device +280. The plugin work is at +1416.
+    # Both reach the topic at +24, distinct from state_keep's own +240.
+    check_sequence(function_body(code, 'oplus_mms_wired_update_online'),
+                   '16cb74:', '<oplus_mms_get_drvdata>', 'mov w0, wzr',
+                   'ldrb w8, [x8, #2817]', 'str w8, [x19]')
+    check_sequence(body_at(code, 0x16e308, 'oplus_wired_vooc_subs_callback'),
+                   '16e350:', 'cmp w2, #0x4 ', 'ldr x0, [x19, #40]',
+                   '<oplus_mms_get_item_data>', 'add x2, x19, #0x588 ',
+                   'strb w9, [x19, #2821]', 'b 16e418 ', '16e41c:', 'CALL26 queue_work_on')
+    check_sequence(function_body(code, 'oplus_mms_wired_init_work'),
+                   '1666d8:', 'sub x19, x0, #0x118 ', 'mov x20, x0 ',
+                   '166c60:', '.rodata+0xda60 ', '<devm_oplus_mms_register>',
+                   'stur x0, [x20, #-256]')
+    check_sequence(function_body(code, 'oplus_mms_wired_plugin_handler_work'),
+                   '1685ac:', 'sub x26, x0, #0x570 ', 'str xzr, [sp, #8]',
+                   'sub x8, x0, #0x560 ', 'mov w1, #0x4 ', 'mov w3, wzr',
+                   '<oplus_mms_get_item_data>', '1685ec:', 'ldr w8, [sp, #8]',
+                   'cset w8, ne', '168628:', 'strb w8, [x19, #1405]',
+                   'mov w1, #0xc8 ', '<oplus_chg_ic_debug_get_func>', '168678:', 'blr x8',
+                   'tbnz w0, #31, 168b4c ', 'tbz w8, #0, 1686cc ', 'mov w20, #0x1 ',
+                   '168740:', 'mov w20, wzr', '1687c4:', 'tbnz w20, #0, 1687e0 ',
+                   'ldrb w8, [x19, #1405]', '1687e8:', 'and w21, w8, #0x1',
+                   '168834:', 'ldrb w8, [x19, #1401]', 'cmp w8, w21', 'b.ne 1688d4 ',
+                   '1688d0:', 'b 168a3c ', '1688e4:', 'strb w21, [x19, #1401]',
+                   '168920:', 'strb w21, [x19, #1401]', 'strb w21, [x19, #1408]',
+                   '168994:', 'ldrb w8, [x19, #1573]',
+                   'mov w9, #0x13 ', 'mov w8, #0x3 ', 'csel w2, w9, w8, ne',
+                   '<oplus_mms_alloc_msg>', 'ldr x0, [x26]', '1689c4:',
+                   '<oplus_mms_publish_msg_sync>', '1689f0:', 'mov w0, #0x1 ',
+                   'mov w1, #0x1 ', 'mov w2, #0x1 ', '<oplus_mms_alloc_msg>',
+                   'ldr x0, [x26]', '168a10:', '<oplus_mms_publish_msg>',
+                   'tbz w0, #31, 168a3c ', '168a28:', 'CALL26 kfree')
+    check_sequence(function_body(code, 'state_keep_init'),
+                   '1abe38:', '.rodata+0xe630 ', '<devm_oplus_mms_register>',
+                   'str x0, [x19, #240]')
+    check_sequence(function_body(code, 'state_keep_set_wired_keep'),
+                   '1af088:', 'mov w2, #0x1 ', '<oplus_mms_alloc_msg>',
+                   'ldr x0, [x19, #240]', '1af0a0:', '<oplus_mms_publish_msg_sync>')
     # Both notification lists reach the same callback field at +192.
     check_sequence(function_body(code, 'oplus_chg_wls_subscribe_wired_topic'),
                    '88acc:', 'ADD_ABS_LO12_NC .text+0x913b8 ', '88af0:',
@@ -2456,6 +2499,28 @@ def trace(driver):
     require(data_section and int(data_section[2], 16) >= 0x18f68, 'SC8547 flag section')
     flag = struct.unpack_from('<I32sI', driver.read_bytes(), int(data_section[1], 16) + 0x18f40)
     require(flag == (8, b'IBUS_OCP'.ljust(32, b'\0'), 1), 'SC8547 IBUS flag')
+    # Separate IRQ path. A nonnegative transfer need not contain byte 1.
+    irq_strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    for offset, name in (('88bbe', 'OCP_VOTER'), ('74fa2', 'hw_ocp')):
+        require(re.search(r'\[\s*' + offset + r'\]\s+' + name + r'$', irq_strings, re.M),
+                'SC8547A IRQ label ' + name)
+    check_sequence(body_at(disassembly, 0x21b890, 'sc8547_interrupt_handler'),
+                   '21b8c0:', 'strh wzr, [sp]', 'mov w1, #0xe ', 'mov w2, #0x2 ',
+                   'CALL26 i2c_smbus_read_i2c_block_data', 'mov w21, w0',
+                   '21b8fc:', 'tbnz w21, #31, 21b9b0 ', 'ldrb w8, [x19, #221]',
+                   'cmp w8, #0x1 ', 'b.ne 21b9bc ', 'ldrb w8, [sp, #1]',
+                   'tbz w8, #3, 21b9bc ', '.rodata.str1.1+0x88bbe', 'CALL26 vote',
+                   '.rodata.str1.1+0x74fa2', 'CALL26 oplus_chg_ic_creat_err_msg',
+                   'CALL26 oplus_chg_ic_virq_trigger', 'CALL26 oplus_chg_ic_clean_err_msg',
+                   '21b9bc:', 'ldrb w8, [x19, #218]', 'b.ne 21bad0 ',
+                   'ldrb w8, [x19, #210]', 'b.ne 21bad0 ', 'strb wzr, [sp, #6]',
+                   'strh wzr, [sp, #4]', 'mov w1, #0x41 ', 'mov w2, #0x3 ',
+                   'CALL26 i2c_smbus_read_i2c_block_data', 'tbnz w20, #31, 21bb94 ',
+                   'ldrb w5, [sp, #6]', 'ldrb w4, [sp, #5]', 'strh w13, [x19, #368]',
+                   'strb w5, [x19, #370]', 'str w1, [x10, #968]', 'ldr w9, [x8, #936]',
+                   'and w9, w4, #0xc0', 'cmp w9, #0x40 ', 'str w9, [x8, #936]',
+                   '21bba4:', 'CALL26 ufcs_msg_handler', '21bbf0:', 'ldrb w8, [x19, #221]',
+                   'b 21b938 ')
     # The two update callbacks read larger blocks than the two-byte
     # standalone current getters. Keep their transfer lengths separate.
     check_sequence(body_at(disassembly, 0x2171c8, 'sc8547_voocphy_update_data'),

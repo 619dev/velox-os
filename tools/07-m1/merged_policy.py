@@ -412,6 +412,21 @@ def init_selection(chunks):
     def word(pc):
         return struct.unpack_from('<I', data, pc)[0]
 
+    require(hashlib.sha256(data[0xe7f4c:0xe7f7c]).hexdigest() ==
+            '2a4de3fd49e1f1f88aa9bd8783da72f99b0078c273d1371573005584b6d0e2c7', 'early-init queue producer')
+    require(hashlib.sha256(data[0xc50a8:0xc519c]).hexdigest() ==
+            '6ec02e4e6516c101850959a79f329672473384431c703270d5d85ff5ae24836a', 'early-init queue producer')
+    # Event variant at +48 selects event-name, property or action matching.
+    require(struct.unpack_from('<3Q', data, 0x2b3100) == (0xc6d14, 0xc6d24, 0xc6d34),
+            'init action visitor slots')
+    require(hashlib.sha256(data[0xc5960:0xc59e4]).hexdigest() ==
+            'c75e9c6790d8eab56b91fc360f21dab0ed7b9841f954d2aca7b570aa6f071c3c', 'init trigger key selection')
+    require(hashlib.sha256(data[0xc6d14:0xc6d50]).hexdigest() ==
+            'a0f7e4a68d853914719fa562b1ed1487f6600c68e9d12ad468073788bf19440a', 'init trigger key selection')
+    require(hashlib.sha256(data[0x81888:0x8197c]).hexdigest() ==
+            '948b70f8e0dbc8f4dba8f4404822f7bd9f20ec8c5845025b296fdc8fada4ad81', 'init trigger key selection')
+    require(hashlib.sha256(data[0x814b0:0x81504]).hexdigest() ==
+            '610f99ccc014c6a36c895e7bd2a10941bc1c88962c658abb435be8ee2db4485b', 'init trigger key selection')
     # Normal init reads other properties with an empty default, then
     # handles a nonempty wildcard or compares length and bytes.
     require(hashlib.sha256(data[0x81690:0x81854]).hexdigest() ==

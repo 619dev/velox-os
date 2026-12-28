@@ -148,6 +148,12 @@ def check_uefi_services(image, project_guid):
             (0x1f00000, 0, 0, 0x42000, 0x43000, 0, 0, 0, 0, 0xd4000, 0xd4004),
             'SMEM lock address seeds')
     smem = 0x34b69c
+    # ADRP is relative to PE pages. Volume offsets straddle a different
+    # boundary. Both the guard and the store resolve to image RVA 0x8218.
+    require(((0x34d680-smem) & ~4095) + 7*4096 + 536 ==
+            ((0x34d6e8-smem) & ~4095) + 6*4096 + 0x204 + 20 == 0x8218
+            and struct.unpack_from('<I', first, smem+0x8218)[0] == 0,
+            'SMEM initial state word')
     require(struct.unpack_from('<2Q', first, smem+0x60d0) == (0x2570, 0x2674)
             and struct.unpack_from('<2Q', first, smem+0x6208) == (0x2afc, 0x2b5c),
             'SMEM backend allocation and lookup slots')
@@ -157,6 +163,8 @@ def check_uefi_services(image, project_guid):
     for begin, end, digest in (
             (0x34d268, 0x34d2d0, '91a28cd5fb0c3c0ad7e5d447379d14209b397d5c83aa1432e2bf9b66e01e5a02'),
             (0x34eafc, 0x34eb2c, '2d53297002dd3ecd4e5b9c9cd01ee81c0a13ca77267657c1f6e1eb98e62068c4'),
+            (0x34d8ec, 0x34d900, '74829da56e770452871265b135832701345f5818091d41fb7615e4697022587b'),
+            (0x34da18, 0x34da2c, '8704d4267905bb0e62a734d8c16c0e533b27d55ac2f4aff4cb238db8ff7a3907'),
             (0x34ec9c, 0x34ed04, '12e22f4baa13a72ea9bc572e0d9d6edffff78290af18f448336a4190966804b3'),
             (0x34ec04, 0x34ec9c, '34fc86976e09d2a74133065315317ceb0bdfef9273278fdc0256595a366adcad'),
             (0x34eb2c, 0x34ebac, '75e517eabd37b3c5f8e97648d904237b1a4e6d2b42acf44f95421daa650396c9'),
@@ -289,6 +297,19 @@ def check_platform_publisher(image):
             and struct.unpack_from('<III', image, 0x1334+5*32) == (1, 0xd00, 0x20412d00)
             and hashlib.sha256(image[0x2000:0x204c]).hexdigest() ==
             "02da36d2d2e7932b1ffc38fcd0342bf4f6c01a150fc50969c41f7d9ea5acda74", 'XBL outer layout')
+    # Nested ELF32 file offsets use 0x1300 as their origin. Test only
+    # explicit address domains, without assuming a runtime load bias.
+    loads = [struct.unpack_from('<6I', image, 0x1334+i*32) for i in range(5, 9)]
+    require(all(kind == 1 and va == pa == 0x20412000+off and size == mem
+                for kind, off, va, pa, size, mem in loads)
+            and [(x[1], x[4]) for x in loads] == [(0xd00, 0x24a50), (0x25750, 0x5a14),
+                                                   (0x2b164, 0x1414), (0x2c578, 0x19d4)],
+            'XBL executable and data ranges')
+    for pos in range(0x26a50, 0x2f44c-52, 4):
+        slots = struct.unpack_from('<I8xI8xI', image, pos+28)
+        for base in (0xd00, 0x2000, 0x20412d00):
+            require(not all(base <= v < base+0x24a50 and v % 2 == 0 for v in slots),
+                    'review XBL callback table candidate')
     # Distinct RISC-V paths for a1 == 2 and the default handoff.
     require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
             'bb527ad6802b5307d29e4a4774eecf0ab1dffb2387eeb56c4fd47660e1d03a06', 'XBL argument path')
@@ -1778,6 +1799,7 @@ def remote_current(image):
             (17, 0x23608, 0x23620, '8e5aa34b607d0b931d2c4da3b6a5ee558029e8f2bf2f127dc8732f9c2d941f69'),
             (17, 0x197b30, 0x197b7c, '5fabd8736770e48926fc871b16c91a35599588bcdcff53af1cf493e21bae015e'),
             # TLB free list, priority changes and diagnostic method 276.
+            (3, 0x9550, 0x95a8, 'e8410d454903407e98d23cb222eda40f6ef0410bbfa262ad46682670bc9a2632'),
             (3, 0xce98, 0xcfc8, '4b56a5d19bb2bb45e18b72c60e7dfd272738156cada44ff981ece344923828c8'),
             (3, 0x3170, 0x3300, '40aec23cde8dc10130a901604873a9f3c5ba19a14be76bf0afd7ddd4c5741ff0'),
             (4, 0x31d8, 0x31e4, '2d33ec9e7e602019497533a11ce402fffa3730b0d5f7829b1d4c9a2fa14b85d9'),
@@ -4771,6 +4793,9 @@ def module_matches(stream, manifest, base, staged):
         require(struct.unpack_from('<I', transport, 0x1278+pc)[0] == word,
                 'debug private object and client pointer')
     # Array allocation failures branch to -ENOMEM after registration.
+    require(hashlib.sha256(transport[0x1278+0x3a8:0x1278+0x3e4]).hexdigest() ==
+            '26c0acfaeaba91f3eaf0bd3b32f1c98b2af27abee11705c83ffe3a7ba55b7025',
+            'RX allocation failure epilogue')
     require(hashlib.sha256(transport[0x1278+0x190:0x1278+0x1c8]).hexdigest() ==
             '77b066564116b9e928293088df58964859df86c57429d2cfcc5a959317e59654'
             and struct.unpack_from('<I', transport, 0x1278+0x3a8)[0] == 0x12800160,
