@@ -12472,6 +12472,227 @@ class WaffleHal:
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
 
     @staticmethod
+    def replay_pcc_voltage_step(*, difference, ratio, previous, target):
+        """Only the rising, table-driven branch at 1873a8, in raw units."""
+        if (any(type(v) is not int or not -2**31 <= v < 2**31
+                for v in (difference, ratio, previous, target))
+                or ratio < 1 or not 0 <= previous < target):
+            raise ValueError('invalid PCC voltage step')
+        steps = ((400, 800), (300, 600), (200, 400), (120, 300), (0, 200))
+        increment = next((step for low, step in steps if difference >= low), 0) // ratio
+        total = previous + increment
+        return dict(increment=increment, control=min(total, target) if total < 2**31 else None,
+                    input_sample=None, shunt_verified=False)
+
+    @staticmethod
+    def replay_ufcs_overflow(*, inserted, scheduled=None, notified=False,
+                             report_queued=None, publish=None):
+        """One 4-byte insertion and optional observed event 7 report.
+        Enqueue success never implies that a worker ran. A rejected enqueue
+        cannot be credited with a report from an already pending worker.
+        """
+        if (type(inserted) is not int or not 0 <= inserted <= 4
+                or type(notified) is not bool
+                or (inserted < 4 and type(scheduled) is not bool)
+                or (inserted == 4 and scheduled is not None)
+                or (notified and scheduled is not True)
+                or (notified and type(report_queued) is not bool)
+                or (not notified and report_queued is not None)
+                or (publish is not None and (report_queued is not True or type(publish) is not int
+                                             or not -2**31 <= publish < 2**31))):
+            raise ValueError('invalid UFCS overflow trace')
+        return dict(result=0 if inserted == 4 else -14, missing_bytes=4-inserted,
+                    event=7 if notified else None, report_item=11 if publish is not None else None,
+                    report_accepted=publish is not None and publish >= 0,
+                    history_gap=inserted < 4, recovery_verified=False)
+
+    @staticmethod
+    def replay_rx_shutdown(events):
+        """One provider lifetime. Stop and drain are independent host evidence.
+        A captured producer may still submit after stop or a completed flush.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid RX shutdown trace')
+        active, seen = set(), set()
+        stopped = flushed = destroyed = unsafe = late = False
+        for entry in events:
+            if (type(entry) is not tuple or len(entry) != 2 or type(entry[0]) is not str
+                    or type(entry[1]) is not int or entry[1] < 0):
+                raise ValueError('invalid RX producer event')
+            action, token = entry
+            if action == 'enter' and token and token not in seen and not stopped:
+                active.add(token)
+                seen.add(token)
+            elif action in ('submit', 'drop') and token in active:
+                active.remove(token)
+                if action == 'submit':
+                    late |= flushed or destroyed
+                    unsafe |= destroyed
+                    flushed = False
+            elif action == 'stop' and not token and not stopped:
+                stopped = True
+            elif action == 'flush' and not token and not destroyed:
+                flushed = True
+            elif action == 'destroy' and not token and not destroyed:
+                unsafe = not stopped or bool(active) or not flushed
+                destroyed = True
+            else:
+                raise ValueError('invalid RX shutdown order')
+        return dict(active=len(active), submitted_after_flush=late, unsafe_destroy=unsafe,
+                    ordered=destroyed and not unsafe, driver_sync_verified=False)
+
+    @staticmethod
+    def replay_init_map(*, capacity, begin, end):
+        """c6b90 pointer append after front block removal, in pointer units."""
+        if (any(type(x) is not int for x in (capacity, begin, end))
+                or not 0 <= begin <= end <= capacity < 2**61):
+            raise ValueError('invalid init map')
+        count = end - begin
+        if end < capacity:
+            mode, dest = 'append', begin
+        elif begin:
+            mode, dest = 'memmove', begin // 2
+        else:
+            capacity = max(1, 2 * capacity)
+            if capacity >= 2**61:
+                return dict(mode='length_abort', begin=None, end=None, moved=0)
+            mode, dest = 'allocate', capacity // 4
+        return dict(mode=mode, begin=dest, end=dest+count+1,
+                    moved=0 if mode == 'append' else count)
+
+    @classmethod
+    def replay_operation5_wakes(cls, *, initial, attempts):
+        """Append observations for two distinct contexts, without dequeues.
+        Only a locked append is usable as the next observed backlog.
+        """
+        if (type(initial) is not tuple or len(initial) != 2
+                or any(type(n) is not int or n < 0 for n in initial)
+                or type(attempts) is not tuple):
+            raise ValueError('invalid operation 5 contexts')
+        pending = list(initial)
+        wakes = []
+        for attempt in attempts:
+            if type(attempt) is not tuple or len(attempt) != 4:
+                raise ValueError('invalid operation 5 append')
+            mapped, field, lock, trap = attempt
+            index = 0 if mapped and field else 1
+            if pending[index] is None:
+                raise ValueError('queue needs a new observation after lock failure')
+            row = cls.replay_operation5_producer(mapped=mapped, field76=field, lock_result=lock,
+                                                 backlog=pending[index], trap=trap)
+            if row['first']:
+                wakes.append((row['head'], row['signal_result']))
+            pending[index] = pending[index]+1 if row['lock_acquired'] else None
+        return dict(pending=tuple(pending), wake_attempts=tuple(wakes), resumed_verified=False)
+
+    @staticmethod
+    def replay_vooc_keep(*, cached, request, allocated=None, publish=None,
+                         observed=None, queued=None):
+        """One setter attempt, optionally followed by an observed item 4 callback.
+        A delayed callback reads current topic data, not the original request.
+        """
+        def bit(x):
+            return type(x) is int and x in (0, 1)
+
+        if not bit(cached) or not bit(request):
+            raise ValueError('invalid VOOC keep bit')
+        changed = cached != request
+        if ((changed and type(allocated) is not bool) or (not changed and allocated is not None)
+                or (allocated and (type(publish) is not int or not -2**31 <= publish < 2**31))
+                or (not allocated and publish is not None)):
+            raise ValueError('invalid VOOC publication path')
+        accepted = publish is not None and publish >= 0
+        if ((observed is None and queued is not None)
+                or (observed is not None and (not accepted or not bit(observed)
+                                              or type(queued) is not bool))):
+            raise ValueError('invalid VOOC subscription path')
+        return dict(cache=request, changed=changed, published=accepted,
+                    callback_byte=observed, requeue_result=queued,
+                    changed_before_callback=observed is not None and observed != request,
+                    worker_finished=False)
+
+    @classmethod
+    def replay_rx_drain(cls, *, registration, external, events):
+        """Model post-probe-failure withdrawal for one exact client epoch.
+        Track captured readers independently from lookup removal.
+        """
+        if (not cls._object_identity(registration) or not cls._object_identity(external)
+                or type(events) is not tuple):
+            raise ValueError('invalid RX drain')
+        active = set()
+        seen = set()
+        linked = True
+        released = unsafe = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[0]) is not str
+                    or type(event[1]) is not int or event[1] < 0):
+                raise ValueError('invalid RX event')
+            action, reader = event
+            if action == 'capture' and reader and reader not in seen and linked:
+                seen.add(reader)
+                active.add(reader)
+            elif action == 'return' and reader in active:
+                active.remove(reader)
+            elif action == 'unlink' and reader == 0 and linked:
+                linked = external != registration
+            elif action == 'release' and reader == 0 and not released:
+                unsafe = linked or bool(active)
+                released = True
+            else:
+                raise ValueError('invalid RX drain ordering')
+        return dict(linked=linked, outstanding=len(active), premature_release=unsafe,
+                    drained=not linked and not active and not unsafe,
+                    external_cleanup_verified=False)
+
+    @staticmethod
+    def replay_ufcs_flags(*, epoch, fifo, cache, history_gap=False):
+        """Host observations of complete FIFO words (oldest first) and +968.
+        The 20-byte peek consumes nothing. Each pair carries a host epoch.
+        Propagate any observed short write until a new complete history is available.
+        """
+        if (type(epoch) is not int or not 0 < epoch < 2**32 or type(fifo) is not tuple
+                or any(type(pair) is not tuple or len(pair) != 2 or type(pair[0]) is not int
+                       or not 0 < pair[0] < 2**32 or type(pair[1]) is not int
+                       or not 0 <= pair[1] < 2**32 for pair in (*fifo, cache))):
+            raise ValueError('invalid UFCS flag observation')
+        if type(history_gap) is not bool:
+            raise ValueError('invalid UFCS gap marker')
+        flags = cache[1]
+        same = not history_gap and cache[0] == epoch
+        for generation, word in fifo[:5]:
+            flags |= word
+            same &= generation == epoch
+        return dict(flags=flags, peeked=min(5, len(fifo)), consumed=0,
+                    candidate=flags if same and len(fifo) <= 5 else None,
+                    independent_ocp_verified=False)
+
+    @staticmethod
+    def replay_init_growth(*, blocks, start, count, capacity):
+        """c50c8 checks the last usable deque position before writing an event."""
+        if (any(type(x) is not int or not 0 <= x < 2**60 for x in (blocks, start, count, capacity))
+                or blocks > capacity or start + count > max(0, blocks * 73 - 1)):
+            raise ValueError('invalid init deque')
+        full = start + count == max(0, blocks * 73 - 1)
+        reuse = full and start >= 73
+        allocate = full and not reuse
+        return dict(recycle_front=reuse, block_bytes=4088 if allocate else 0,
+                    grow_map=allocate and blocks == capacity,
+                    next_start=start - 73 if reuse else start, enqueue_verified=False)
+
+    @staticmethod
+    def replay_operation5_producer(*, mapped, field76, lock_result, backlog, trap=None):
+        """284e0 selection after successful eligibility and node allocation."""
+        if (type(mapped) is not bool or type(field76) is not int or not 0 <= field76 < 2**32
+                or type(lock_result) is not int or lock_result not in (0, 47)
+                or type(backlog) is not int or backlog < 0
+                or (backlog and trap is not None) or (not backlog and type(trap) is not int)):
+            raise ValueError('invalid operation 5 producer')
+        base = 0xf04ab678 if mapped and field76 else 0xf04ab6b0
+        return dict(head=base + 16, lock=base + 32, first=not backlog,
+                    signal_result=None if backlog else (0 if trap == 2 else 1),
+                    reported=0, ownership_verified=False, lock_acquired=lock_result == 0)
+
+    @staticmethod
     def replay_wired_online(*, cached, present_rc, present_byte, vooc_rc, item4, reread):
         """Plugin cache path after the wired topic check. None means no provider.
         item4 is the observed output word even on error. reread is the later
@@ -12494,20 +12715,25 @@ class WaffleHal:
                     fallback_changed=not stable, candidate=online if valid else None,
                     delivery_verified=False, input_verified=False)
 
+    @classmethod
+    def replay_sc8547a_ufcs(cls, *, result, data, state):
+        """Already gated on +218/+210 in the 0x41 handler."""
+        return cls.replay_ufcs_block(register=0x41, result=result, data=data, state=state)
+
     @staticmethod
-    def replay_sc8547a_ufcs(*, result, data, state):
-        """Already gated on +218/+210. Model the 0x41 block independently
-        of 0x0e. Negative results leave the old bytes unobserved.
-        """
-        if (type(state) is not int or not 0 <= state < 2**32
+    def replay_ufcs_block(*, register, result, data, state):
+        """Prefix-only transport. Negative results leave old bytes unobserved."""
+        if (type(register) is not int or register not in (0x41, 0x43)
+                or type(state) is not int or not 0 <= state < 2**32
                 or type(result) is not int or not -2**31 <= result <= 3
                 or type(data) is not bytes or len(data) != max(0, result)):
             raise ValueError('invalid UFCS block observation')
         raw = data.ljust(3, bytes(1)) if result >= 0 else None
         if raw is not None and state == 1:
-            if raw[1] & 0xc0 == 0x40:
+            status = raw[1 if register == 0x41 else 0]
+            if status & 0xc0 == 0x40:
                 state = 2
-            elif raw[1] & 0x80:
+            elif status & 0x80:
                 state = 3
         return dict(cache_write=raw, state=state, complete=result == 3,
                     handler_attempt=True, independent_ocp_verified=False)

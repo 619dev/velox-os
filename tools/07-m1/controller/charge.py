@@ -1655,6 +1655,9 @@ def transport_trace(driver, code):
                    'CALL26 _raw_spin_unlock_irqrestore', 'ldr x1, [x23, #280]',
                    'add x2, x23, #0xb8 ', 'mov w0, #0x20 ', 'CALL26 queue_work_on',
                    'mov w0, wzr ', 'b 1224 ')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_remove'),
+                   '1108:', 'CALL26 down_write', 'str wzr, [x21, #16]',
+                   'str xzr, [x22]', 'CALL26 up_write')
     check_sequence(function_body(transport, 'pmic_glink_remove'),
                    'ldr x0, [x21, #280]', 'CALL26 __flush_workqueue',
                    'ldr x0, [x21, #280]', 'CALL26 destroy_workqueue', 'CALL26 idr_destroy',
@@ -2322,7 +2325,8 @@ def check_soccp_and_ic_lifetime(code):
     check_sequence(body_at(code, 0x16e308, 'oplus_wired_vooc_subs_callback'),
                    '16e350:', 'cmp w2, #0x4 ', 'ldr x0, [x19, #40]',
                    '<oplus_mms_get_item_data>', 'add x2, x19, #0x588 ',
-                   'strb w9, [x19, #2821]', 'b 16e418 ', '16e41c:', 'CALL26 queue_work_on')
+                   'strb w9, [x19, #2821]', 'b 16e418 ', '16e41c:', 'CALL26 queue_work_on',
+                   '16e420:', 'b 16e448 ')
     check_sequence(function_body(code, 'oplus_mms_wired_init_work'),
                    '1666d8:', 'sub x19, x0, #0x118 ', 'mov x20, x0 ',
                    '166c60:', '.rodata+0xda60 ', '<devm_oplus_mms_register>',
@@ -2492,6 +2496,81 @@ def trace(driver):
     # their relocations before reporting any possible callback connections.
     disassembly = command('objdump', '-dr', str(driver))
     check_sender_and_ic_callers(disassembly)
+    # Direct callers of the keep setter pass a literal bit in w1.
+    calls = [(int(pc, 16), bit) for bit, pc in re.findall(
+        r'mov\s+w1, (wzr|#0x1)\b[^\n]*\n(?:[^\n]*\n)?\s*([0-9a-f]+):\s+\w+\s+bl\s+3c238 <oplus_vooc_set_online_keep>',
+        disassembly)]
+    require(len(calls) == disassembly.count('3c238 <oplus_vooc_set_online_keep>\n') == 11
+            and [pc for pc, bit in calls if bit == 'wzr'] ==
+            [0x2e7ec, 0x32730, 0x33498, 0x35aac, 0x36ed4, 0x3a88c, 0x3ab94, 0x3c08c, 0x3c740]
+            and [pc for pc, bit in calls if bit == '#0x1'] == [0x32d3c, 0x33838],
+            'VOOC keep setter callers')
+    check_sequence(function_body(disassembly, 'oplus_vooc_set_online_keep'),
+                   '3c238:', 'ldrb w9, [x0, #2723]', 'and w8, w1, #0x1', 'cmp w9, w8',
+                   'b.eq 3c314 ', 'strb w8, [x0, #2723]', 'mov w2, #0x4 ',
+                   '<oplus_mms_alloc_msg>', 'cbz x0, 3c2f4 ', 'ldr x0, [x20, #16]',
+                   '<oplus_mms_publish_msg>', 'tbz w0, #31, 3c2a8 ', 'CALL26 kfree',
+                   '3c314:', 'ret')
+    check_sequence(function_body(disassembly, 'oplus_vooc_update_online_keep'),
+                   '<oplus_mms_get_drvdata>', 'ldrb w8, [x0, #2723]', 'b 38904 ',
+                   '38904:', 'mov w0, wzr', 'str w8, [x19]')
+    ufcs = command('objdump', '-dr', str(driver.with_name('ufcs_class.ko')))
+    check_sequence(function_body(disassembly, 'battery_chg_probe'),
+                   '1b8464:', 'CALL26 pmic_glink_register_client', 'str x0, [x19, #432]',
+                   '1b89a8:', 'ldr x0, [x19, #432]', 'CALL26 pmic_glink_unregister_client')
+    check_sequence(function_body(disassembly, 'battery_chg_remove'),
+                   '1b8d6c:', 'ldr x0, [x20, #432]', 'CALL26 pmic_glink_unregister_client')
+    check_sequence(function_body(ufcs, 'ufcs_set_error_flag'),
+                   '65ec:', 'CALL26 _raw_spin_lock', 'add x0, x19, #0x3b0 ',
+                   'mov w2, #0x4 ', 'CALL26 __kfifo_in', 'CALL26 _raw_spin_unlock',
+                   'cmp w19, #0x4 ', 'b.ne 6634 ', 'add x2, x20, #0xe8 ',
+                   'CALL26 queue_work_on', 'mov w0, #0xfffffff2')
+    check_sequence(function_body(ufcs, 'ufcs_get_error_flag'),
+                   '66dc:', 'add x0, x0, #0x3b0 ', 'mov w2, #0x4 ', 'CALL26 __kfifo_out',
+                   'cmp w0, #0x4 ', 'b.ne 6710 ', '6720:', 'mov w0, #0xfffffff2')
+    check_sequence(function_body(ufcs, 'ufcs_recv_work'),
+                   '2074:', '.bss+0x1c', '20a0:', 'CALL26 ufcs_get_error_flag',
+                   'tbnz w0, #31, 27d0 ', '20dc:', 'CALL26 ufcs_get_error_flag',
+                   'tbnz w0, #31, 27d0 ')
+    # The strategy step is a control quantity. The divisor is cp_ratio.
+    require(struct.unpack_from('<10i', rodata(driver), 0xdd4c) ==
+            (400, 800, 300, 600, 200, 400, 120, 300, 0, 200), 'PCC voltage step table')
+    check_sequence(body_at(disassembly, 0x186d38, 'pcc_strategy_set_process_data'),
+                   '187258:', '.rodata.str1.1+0xe1c54', 'CALL26 sysfs_streq',
+                   '<pcc_strategy_update_cp_ratio>', '187308:', 'ldp w9, w8, [x19, #140]',
+                   'ldr w10, [x19, #128]', '1873a8:', 'ldr w11, [x19, #136]',
+                   'ldr w12, [x19, #148]', 'sub w11, w11, w12', 'cmp w11, #0x18f',
+                   'cmp w11, #0x12b', 'cmp w11, #0xc7', 'cmp w11, #0x77',
+                   '1874c8:', 'ldr w11, [x11, #4]', 'sdiv w10, w11, w10',
+                   'add w9, w10, w9', 'csel w8, w9, w8, lt', 'str w8, [x19, #140]')
+    check_sequence(body_at(disassembly, 0x18762c, 'pcc_strategy_update_cp_ratio'),
+                   'mov w20, w1', 'CALL26 mutex_lock', 'str w20, [x19, #128]', 'CALL26 mutex_unlock')
+    check_sequence(function_body(ufcs, 'ufcs_event_init'),
+                   '1714:', 'str x8, [x0, #232]', '.text+0x283c', 'str x8, [x0, #256]')
+    check_sequence(function_body(ufcs, 'ufcs_fifo_overflow_work'),
+                   'mov w0, #0x7 ', 'mov x1, xzr', '<ufcs_send_state>', 'ret')
+    check_sequence(function_body(ufcs, 'ufcs_send_state'),
+                   'mov x2, x1', 'mov w1, w0', 'CALL26 atomic_notifier_call_chain')
+    check_sequence(function_body(disassembly, 'oplus_ufcs_probe'),
+                   '5a20c:', '.text+0x62838', 'str x8, [x19, #1872]',
+                   '5a7e4:', '.text+0x685a4', 'stur x8, [x19, #168]', 'CALL26 ufcs_reg_event_notifier')
+    check_sequence(function_body(disassembly, 'oplus_ufcs_event_notifier_call'),
+                   'mov x3, x1', 'cmp x3, #0x7', 'b.eq 68808 ', '6880c:',
+                   'add x2, x0, #0x690 ', 'b 688b4 ', '688bc:', 'CALL26 queue_work_on',
+                   '688d4:', 'mov w0, #0x1 ')
+    check_sequence(function_body(disassembly, 'oplus_ufcs_fifo_overflow_push_work'),
+                   '62868:', '<oplus_mms_get_by_name>', '62884:', 'CALL26 kmalloc_trace',
+                   '62b60:', 'mov w2, #0xb ', '<oplus_mms_alloc_str_msg>', 'CALL26 kfree',
+                   '<oplus_mms_publish_msg_sync>', 'tbz w0, #31, 62ba0 ', 'CALL26 kfree')
+    check_sequence(function_body(ufcs, 'ufcs_check_error_flag_all'),
+                   '67a8:', 'add x0, x0, #0x3b0 ', 'mov w2, #0x14 ', 'CALL26 __kfifo_out_peek',
+                   'cmp w0, #0x4 ', 'b.cc 681c ', 'lsr w9, w0, #2', 'ldr w8, [sp]',
+                   'ldr w10, [sp, #16]', 'orr w8, w8, w10', '681c:', 'ldr w9, [x20, #968]',
+                   'orr w8, w8, w9', 'str w8, [x19]')
+    check_sequence(function_body(ufcs, 'err_flag_show'), '748:', 'CALL26 ufcs_check_error_flag_all',
+                   'tbnz w0, #31, 768 ', 'ldr w3, [sp, #4]', 'CALL26 snprintf')
+    for name, reg in (('ufcs_handshake', 'x20'), ('ufcs_clr_error_flag', 'x0')):
+        check_sequence(function_body(ufcs, name), f'str wzr, [{reg}, #968]', f'str xzr, [{reg}, #944]')
     # Candidate charge-pump flag only. Neither board selection nor latch
     # freshness follows from the compiled SC8547 table.
     data_section = re.search(r'\]\s+\.data\s+PROGBITS\s+\w+\s+(\w+)\s+(\w+)',
@@ -2501,9 +2580,19 @@ def trace(driver):
     require(flag == (8, b'IBUS_OCP'.ljust(32, b'\0'), 1), 'SC8547 IBUS flag')
     # Separate IRQ path. A nonnegative transfer need not contain byte 1.
     irq_strings = command('readelf', '-p', '.rodata.str1.1', str(driver))
+    require(re.search(r'\[\s*e1c54\]\s+cp_ratio$', irq_strings, re.M), 'PCC ratio key')
     for offset, name in (('88bbe', 'OCP_VOTER'), ('74fa2', 'hw_ocp')):
         require(re.search(r'\[\s*' + offset + r'\]\s+' + name + r'$', irq_strings, re.M),
                 'SC8547A IRQ label ' + name)
+    # The other handler starts at 0x43. State tests byte zero, unlike
+    # the 0x41 layout. Do not treat the two +968 writes as separate sensors.
+    check_sequence(body_at(disassembly, 0x228044, 'sc8547_interrupt_handler'),
+                   '2280a0:', 'mov w1, #0x43 ', 'mov w2, #0x3 ',
+                   'CALL26 i2c_smbus_read_i2c_block_data', 'tbnz w20, #31, 228208 ',
+                   'ldrb w3, [sp, #4]', 'strb w5, [x19, #634]', 'strh w11, [x19, #632]',
+                   'ldr x10, [x19, #40]', 'str w1, [x10, #968]', 'and w9, w3, #0xc0',
+                   'CALL26 ufcs_set_error_flag', '228214:', 'ldr x0, [x19, #40]',
+                   'CALL26 ufcs_msg_handler')
     check_sequence(body_at(disassembly, 0x21b890, 'sc8547_interrupt_handler'),
                    '21b8c0:', 'strh wzr, [sp]', 'mov w1, #0xe ', 'mov w2, #0x2 ',
                    'CALL26 i2c_smbus_read_i2c_block_data', 'mov w21, w0',
@@ -2557,6 +2646,8 @@ def trace(driver):
                    'b 2244a0 ', '224490:', 'mov w0, #0xff ')
     direct, address, indirect = extract_edges(disassembly)
     table = pointer_table(command('readelf', '-Wr', str(driver)))
+    require(struct.unpack_from('<I', driver.read_bytes(), int(data_section[1], 16)+0x2178)[0] == 4
+            and table.get(('.data', 0x2190)) == ('.text', 0x388c8), 'VOOC item 4 callback')
     require(table.get(('.data', 0x106d8)) == ('.text', 0x188590)
             and table.get(('.data', 0x191e8 + 144)) == ('.text', 0x224390),
             'monitor removal or SC8547D interrupt callback changed')

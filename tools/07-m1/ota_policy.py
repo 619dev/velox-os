@@ -171,6 +171,8 @@ def check_uefi_services(image, project_guid):
             (0x34ed18, 0x34eeac, 'd48495c7f7144723041968208425dc511a4c3cb07c7952c615d94647d1bc4a01'),
             (0x34ca90, 0x34cb48, '830ea23a7390f8cb8a44cdd0bfbe5b5f02a780df9d14012112c5346393e68484'),
             (0x34d5a4, 0x34d674, '80960c28e4324d5a472fd4e7894c26838b470d27220d30462278c1ef4676c8a1'),
+            (0x35074c, 0x3507c8, '8f40549218ecfa45f355ec702378d718231d60949f1bfcb90282be29d1f30424'),
+            (0x350bc4, 0x350bf8, '830cd8764c61f9db89cb250d6d322ffc4eba48a93da60fab6d487cc7b98e384f'),
             (0x34d674, 0x34d7ec, '0823c5bb9d49762cb9d7109ab5216ce70a1a31e38fa0c27ca83de884aac6d580'),
             (0x34dc0c, 0x34de20, 'e6b12cdfa2dcf60688c94712aba52441d0ceba85cdc4b8aa687fe1e958515593'),
             (0x34e24c, 0x34e4a0, 'f929b45c9683078f7e97fac493902ccf8094e97823e88ba5d82f8279b539b122'),
@@ -305,11 +307,34 @@ def check_platform_publisher(image):
             and [(x[1], x[4]) for x in loads] == [(0xd00, 0x24a50), (0x25750, 0x5a14),
                                                    (0x2b164, 0x1414), (0x2c578, 0x19d4)],
             'XBL executable and data ranges')
+    # Zero-based triples are ambiguous. Count them separately and
+    # check for aligned direct consumers in the same data segments.
+    candidates = set()
     for pos in range(0x26a50, 0x2f44c-52, 4):
         slots = struct.unpack_from('<I8xI8xI', image, pos+28)
+        if (all(0 < v < 0x24a50 and v % 2 == 0 for v in slots)
+                and all(struct.unpack_from('<II', image, pos+4))
+                and all(image[0x2000+v:0x2002+v] not in (bytes(2), b'\xff\xff') for v in slots)):
+            candidates.add(pos)
         for base in (0xd00, 0x2000, 0x20412d00):
             require(not all(base <= v < base+0x24a50 and v % 2 == 0 for v in slots),
                     'review XBL callback table candidate')
+    refs = {pos-0x2000+base for pos in candidates for base in (0, 0xd00, 0x20412d00)}
+    require(len(candidates) == 23 and all(word not in refs for word, in
+            struct.iter_unpack('<I', image[0x26a50:0x2f44c])), 'XBL relative table candidates')
+    # Only adjacent 32-bit RV32 instructions, on halfword boundaries.
+    # AUIPC uses the first instruction PC. LUI supplies an absolute high part.
+    for pc in range(0x2000, 0x26a50-7, 2):
+        hi, lo = struct.unpack_from('<II', image, pc)
+        opcode, reg = hi & 127, (hi >> 7) & 31
+        if (opcode not in (0x17, 0x37) or not reg or lo & 0x707f != 0x13
+                or (lo >> 15) & 31 != reg or not (lo >> 7) & 31):
+            continue
+        value = (hi & 0xfffff000) + (lo >> 20) - ((lo >> 31) << 12)
+        if opcode == 0x17:
+            require((pc+value) & 0xffffffff not in candidates, 'XBL PC-relative candidate')
+        else:
+            require(value & 0xffffffff not in refs, 'XBL absolute candidate')
     # Distinct RISC-V paths for a1 == 2 and the default handoff.
     require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
             'bb527ad6802b5307d29e4a4774eecf0ab1dffb2387eeb56c4fd47660e1d03a06', 'XBL argument path')
@@ -2623,6 +2648,10 @@ def remote_current(image):
             (4, 0x1740, 0x1770, '746d27481dfb57816d32d5fb7a81c421878be56f099d63543ba0194af37d3149'),
             (4, 0x18c4, 0x19b0, '8a3d1e9bce1fc0de1cb27cea6c09cb71cf967ae9a420ba8f47c5e3fa278daaaf'),
             (9, 0x7ee80, 0x7ef38, '477606c0b9c66d8de6fd04ac2a0a42604a20d469835c80ea18c6af2034d000cf'),
+            (1, 0xa40, 0xa68, '9456d7c07da71774d8c6b00eed5572efe21760b9bd8def28741440983b650452'),
+            (1, 0xfd8, 0x1088, 'e7392c62a0788fa8616abd0ef41d3fc33b6f5e3754c6273a674ca6242b0c2a0a'),
+            (1, 0x1128, 0x1170, 'ab4775260b017552819da2111ebeb1c9cead6ed95f4e9b68d4db1218bc10eb51'),
+            (15, 0x14658, 0x14760, '7395ea8cd6363fa3c9a1f83914164a5e3434e9e987b389df8c6127a0c0367c26'),
             (9, 0x2e360, 0x2e3bc, 'e65807691a88011d71e43f3b87ae07da7972934d96d7da4ac82238443e6e0e67'),
             (9, 0x24c5c, 0x24c98, 'b987d7d948210d6621aea4f919c8128cfd6a9cb3b61a2ee4c0f7c0e5eb71f4b7'),
             (9, 0x2ac80, 0x2ad40, '37a51508542c4e19cda0fed8f66b8fbfe3ef3867055160489c4c00e9350962d7'),

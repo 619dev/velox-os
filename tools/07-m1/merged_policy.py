@@ -416,6 +416,10 @@ def init_selection(chunks):
             '2a4de3fd49e1f1f88aa9bd8783da72f99b0078c273d1371573005584b6d0e2c7', 'early-init queue producer')
     require(hashlib.sha256(data[0xc50a8:0xc519c]).hexdigest() ==
             '6ec02e4e6516c101850959a79f329672473384431c703270d5d85ff5ae24836a', 'early-init queue producer')
+    require(hashlib.sha256(data[0xc6794:0xc6b90]).hexdigest() ==
+            'aaeb5994b6d3b134be2822a6faf104d63ce513e762365863e41c853fc4a2e4dd', 'init event queue growth')
+    require(hashlib.sha256(data[0xc6b90:0xc6d14]).hexdigest() ==
+            '253666a006a120d657ff78367ec0bee150846e56269e0eae5677f2f0d8d7bdd6', 'init deque pointer movement')
     # Event variant at +48 selects event-name, property or action matching.
     require(struct.unpack_from('<3Q', data, 0x2b3100) == (0xc6d14, 0xc6d24, 0xc6d34),
             'init action visitor slots')

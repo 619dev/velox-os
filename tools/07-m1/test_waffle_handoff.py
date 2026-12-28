@@ -1125,6 +1125,157 @@ class HandoffTests(unittest.TestCase):
             Hal.replay_operation5_record(wait_result=0, lock_result=0, queue=(),
                                          captured=None, resolved=(12, 1))
 
+    def test_rx_unlink_needs_client_epoch_and_last_reader(self):
+        def replay(events, external=(1, 2)):
+            return Hal.replay_rx_drain(registration=(1, 2), external=external, events=events)
+
+        before = (('capture', 1), ('capture', 2), ('unlink', 0), ('return', 2))
+        self.assertEqual(replay(before)['outstanding'], 1)
+        self.assertTrue(replay(before + (('return', 1), ('release', 0)))['drained'])
+        late = replay(before + (('release', 0), ('return', 1)))
+        self.assertTrue(late['premature_release'])
+        self.assertFalse(late['drained'])
+        for other in ((1, 1), (2, 2)):
+            self.assertTrue(replay((('unlink', 0), ('release', 0)), other)['linked'])
+        with self.assertRaises(ValueError):
+            replay(before + (('capture', 3),))
+
+    def test_ufcs_handlers_take_state_from_different_bytes(self):
+        for reg, state in ((0x41, 3), (0x43, 2)):
+            row = Hal.replay_ufcs_block(register=reg, result=3, data=bytes([64, 128, 0]), state=1)
+            self.assertEqual(row['state'], state)
+            self.assertFalse(row['independent_ocp_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_ufcs_block(register=0x0e, result=2, data=bytes(2), state=1)
+
+    def test_pcc_table_cannot_supply_a_current_sample(self):
+        for delta, step in ((-1, 0), (0, 200), (119, 200), (120, 300), (199, 300),
+                            (200, 400), (299, 400), (300, 600), (399, 600), (400, 800)):
+            row = Hal.replay_pcc_voltage_step(difference=delta, ratio=3, previous=100, target=250)
+            self.assertEqual(row['increment'], step // 3)
+            self.assertEqual(row['control'], min(250, 100 + step // 3))
+            self.assertIsNone(row['input_sample'])
+            self.assertFalse(row['shunt_verified'])
+        row = Hal.replay_pcc_voltage_step(difference=400, ratio=1, previous=2**31-2, target=2**31-1)
+        self.assertIsNone(row['control'])
+        with self.assertRaises(ValueError):
+            Hal.replay_pcc_voltage_step(difference=100, ratio=0, previous=1, target=2)
+
+    def test_ufcs_overflow_notification_cannot_repair_missing_bytes(self):
+        for inserted in range(4):
+            row = Hal.replay_ufcs_overflow(inserted=inserted, scheduled=False)
+            self.assertEqual(row['result'], -14)
+            self.assertIsNone(row['event'])
+            for result in (-12, 0):
+                row = Hal.replay_ufcs_overflow(inserted=inserted, scheduled=True,
+                                               notified=True, report_queued=True, publish=result)
+                self.assertEqual((row['event'], row['report_item']), (7, 11))
+                self.assertEqual(row['report_accepted'], result == 0)
+                self.assertEqual(row['missing_bytes'], 4-inserted)
+                self.assertTrue(row['history_gap'])
+                self.assertFalse(row['recovery_verified'])
+                read = Hal.replay_ufcs_flags(epoch=3, fifo=((3, 8),), cache=(3, 0),
+                                             history_gap=row['history_gap'])
+                self.assertEqual(read['flags'], 8)
+                self.assertIsNone(read['candidate'])
+        self.assertFalse(Hal.replay_ufcs_overflow(inserted=4)['history_gap'])
+        with self.assertRaises(ValueError):
+            Hal.replay_ufcs_overflow(inserted=0, scheduled=False, notified=True, report_queued=True)
+
+    def test_rx_stop_can_precede_late_producer(self):
+        prefix = (('enter', 1), ('enter', 2), ('stop', 0), ('drop', 2), ('flush', 0))
+        submit, destroy = ('submit', 1), ('destroy', 0)
+        for tail in ((submit, destroy), (destroy, submit)):
+            row = Hal.replay_rx_shutdown(prefix + tail)
+            self.assertTrue(row['unsafe_destroy'])
+            self.assertTrue(row['submitted_after_flush'])
+        row = Hal.replay_rx_shutdown(prefix + (submit, ('flush', 0), destroy))
+        self.assertTrue(row['ordered'])
+        self.assertFalse(row['driver_sync_verified'])
+        self.assertFalse(Hal.replay_rx_shutdown((('flush', 0), destroy))['ordered'])
+        with self.assertRaises(ValueError):
+            Hal.replay_rx_shutdown(prefix + (('enter', 3),))
+
+    def test_init_recycled_pointer_map(self):
+        for capacity, begin, end, mode, left, right, moved in (
+                (4, 1, 3, 'append', 1, 4, 0), (5, 3, 5, 'memmove', 1, 4, 2),
+                (5, 2, 5, 'memmove', 1, 5, 3), (4, 0, 4, 'allocate', 2, 7, 4),
+                (2**60, 0, 2**60, 'length_abort', None, None, 0)):
+            row = Hal.replay_init_map(capacity=capacity, begin=begin, end=end)
+            self.assertEqual(row, dict(mode=mode, begin=left, end=right, moved=moved))
+        with self.assertRaises(ValueError):
+            Hal.replay_init_map(capacity=1, begin=1, end=2)
+
+    def test_operation5_failed_wake_only_affects_one_queue(self):
+        first, second = (True, 1, 0, -1), (False, 1, 0, 2)
+        row = Hal.replay_operation5_wakes(initial=(0, 0), attempts=(
+            first, second, (True, 1, 0, None), (True, 0, 0, None)))
+        self.assertEqual(row['wake_attempts'], ((0xf04ab688, 1), (0xf04ab6c0, 0)))
+        self.assertEqual(row['pending'], (2, 2))
+        self.assertFalse(row['resumed_verified'])
+        failed = (True, 1, 47, 2)
+        self.assertEqual(Hal.replay_operation5_wakes(initial=(0, 0),
+                         attempts=(failed, second))['pending'], (None, 1))
+        with self.assertRaises(ValueError):
+            Hal.replay_operation5_wakes(initial=(0, 0), attempts=(failed, first))
+
+    def test_vooc_keep_failure_suppresses_same_bit_retry(self):
+        for allocated, result in ((False, None), (True, -5)):
+            row = Hal.replay_vooc_keep(cached=0, request=1, allocated=allocated, publish=result)
+            self.assertFalse(row['published'])
+            retry = Hal.replay_vooc_keep(cached=row['cache'], request=1)
+            self.assertFalse(retry['changed'])
+            self.assertFalse(retry['published'])
+        for queued in (False, True):
+            row = Hal.replay_vooc_keep(cached=1, request=0, allocated=True, publish=0,
+                                       observed=1, queued=queued)
+            self.assertTrue(row['changed_before_callback'])
+            self.assertIs(row['requeue_result'], queued)
+            self.assertFalse(row['worker_finished'])
+        with self.assertRaises(ValueError):
+            Hal.replay_vooc_keep(cached=1, request=1, allocated=True, publish=0)
+        with self.assertRaises(ValueError):
+            Hal.replay_vooc_keep(cached=0, request=1, allocated=False, observed=1, queued=True)
+
+    def test_ufcs_peek_retains_history_and_ignores_sixth_word(self):
+        for length in range(7):
+            fifo = tuple((3, 1 << i) for i in range(length))
+            row = Hal.replay_ufcs_flags(epoch=3, fifo=fifo, cache=(3, 128))
+            self.assertEqual(row['flags'], 128 | ((1 << min(length, 5)) - 1))
+            self.assertEqual(row['consumed'], 0)
+            self.assertEqual(row['candidate'], row['flags'] if length <= 5 else None)
+            self.assertFalse(row['independent_ocp_verified'])
+        for fifo, cache in ((((2, 8),), (3, 8)), ((), (2, 0))):
+            self.assertIsNone(Hal.replay_ufcs_flags(epoch=3, fifo=fifo, cache=cache)['candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_ufcs_flags(epoch=3, fifo=((3, -1),), cache=(3, 8))
+
+    def test_init_deque_front_reuse_and_growth(self):
+        for blocks, start, count, capacity, reuse, size, grow in (
+                (0, 0, 0, 0, False, 4088, True), (1, 0, 71, 1, False, 0, False),
+                (1, 0, 72, 1, False, 4088, True), (1, 1, 71, 2, False, 4088, False),
+                (2, 73, 72, 2, True, 0, False)):
+            row = Hal.replay_init_growth(blocks=blocks, start=start, count=count, capacity=capacity)
+            self.assertEqual((row['recycle_front'], row['block_bytes'], row['grow_map']),
+                             (reuse, size, grow))
+            self.assertEqual(row['next_start'], 0 if reuse else start)
+        with self.assertRaises(ValueError):
+            Hal.replay_init_growth(blocks=1, start=1, count=72, capacity=1)
+
+    def test_operation5_contexts_and_failed_signal(self):
+        for mapped, field, base in ((False, 1, 0xf04ab6b0), (True, 0, 0xf04ab6b0),
+                                    (True, 1, 0xf04ab678)):
+            for count, trap, expected in ((0, 2, 0), (0, -1, 1), (1, None, None)):
+                row = Hal.replay_operation5_producer(mapped=mapped, field76=field, lock_result=47,
+                                                     backlog=count, trap=trap)
+                self.assertEqual((row['head'], row['lock']), (base+16, base+32))
+                self.assertEqual(row['signal_result'], expected)
+                self.assertFalse(row['ownership_verified'])
+                self.assertFalse(row['lock_acquired'])
+                self.assertEqual(row['reported'], 0)
+        with self.assertRaises(ValueError):
+            Hal.replay_operation5_producer(mapped=False, field76=0, lock_result=0, backlog=1, trap=2)
+
     def test_online_changes_and_failed_queries(self):
         for old in (0, 1):
             for present in (0, 1):
