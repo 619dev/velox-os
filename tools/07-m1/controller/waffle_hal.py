@@ -3833,6 +3833,225 @@ class WaffleHal:
                     contents_verified=False)
 
     @classmethod
+    def replay_rx_cleanup(cls, *, diagnostic_returned, service_present=True, **registration):
+        """Last instance of the 11ee44 branch. A failed hook reaches a
+        diagnostic at 926f4. Only missing service returns zero at 926a8.
+        """
+        if type(service_present) is not bool:
+            raise ValueError('invalid service observation')
+        if not service_present:
+            if registration or diagnostic_returned is not None:
+                raise ValueError('unexpected diagnostic without service')
+            return dict(helper_result=0, descriptor_cleared=True, loop_result=0,
+                        slot_cleanup_verified=False)
+        row = cls.replay_rx_slot(**registration)
+        failed = row['status'] != 0
+        if (type(diagnostic_returned) is not bool if failed else diagnostic_returned is not None):
+            raise ValueError('invalid RX diagnostic observation')
+        return dict(row, descriptor_cleared=False,
+                    helper_result=None if failed and not diagnostic_returned else 1,
+                    loop_result=None if failed and not diagnostic_returned else 0,
+                    slot_cleanup_verified=False)
+
+    @classmethod
+    def replay_tx_put(cls, *, remaining, count, tag_valid, acquired, released):
+        """Normal 204d8 dequeue branch. Keep the +212 observation separate
+        from proof that a matching reference was acquired at 1f24c.
+        """
+        if (any(type(n) is not int or not 0 <= n < 2**32 for n in (remaining, count))
+                or type(tag_valid) is not bool or not cls._object_identity(released)
+                or acquired is not None and not cls._object_identity(acquired)):
+            raise ValueError('invalid channel put')
+        put = remaining == 0
+        diagnostic = put and (not count or not tag_valid)
+        after = None if diagnostic else count - int(put)
+        return dict(put=put, diagnostic=diagnostic, after=after,
+                    last_put=put and after == 0,
+                    matched=put and not diagnostic and acquired == released,
+                    reclamation_verified=False)
+
+    @classmethod
+    def replay_device7_binding(cls, *, selector, write_status, **pair):
+        """Roles 4 and 5 with the 1f2fb0 and 1f4d30 slots intact.
+        1f5c50 selects on byte zero of the second record, not its +5
+        address. No bus transaction is performed by this replay.
+        """
+        if type(selector) is not int or not 0 <= selector <= 255:
+            raise ValueError('invalid pair selector')
+        write = {53: (0x2637, 32), 57: (0x2652, 2), 89: (0x2352, 2)}.get(selector)
+        if write is None:
+            if write_status is not None:
+                raise ValueError('unexpected pair write')
+        elif type(write_status) is not int or not -32768 <= write_status <= 65535:
+            raise ValueError('missing pair result')
+        row = cls.replay_device7_exit(bind_status=write_status or 0, mode_status=0, **pair)
+        return dict(row, pair_write=write, links_stored=True,
+                    configuration_candidate=write is not None and row['startup_candidate'],
+                    third_reset_verified=False)
+
+    @classmethod
+    def replay_smem_record(cls, *, allocated, queried, length, previous, install_status):
+        """SmemDxe normal returns. Null allocation stops the host trace
+        before the copy. Query status zero also permits a null output.
+        """
+        if allocated is None:
+            if (queried is not None or length is not None or install_status is not None
+                    or previous is not None and not cls._object_identity(previous)):
+                raise ValueError('unexpected observation after null allocation')
+            return dict(copy_candidate=False, pointer=previous, update_candidate=False,
+                        contents_verified=False)
+        if (not cls._object_identity(allocated)
+                or queried is not None and not cls._object_identity(queried)
+                or length is not None and (type(length) is not int or not 0 <= length < 2**32)):
+            raise ValueError('invalid SMEM result')
+        # 206c takes the zero-status branch even when the pointer is null.
+        row = cls.replay_project_record(previous=previous, current=queried,
+                                        publication_status=0, install_status=install_status)
+        candidate = row['query_candidate'] and allocated == queried and length is not None and length >= 100
+        return dict(row, copy_candidate=True, update_candidate=candidate, contents_verified=False)
+
+    @staticmethod
+    def replay_interrupt_mapping(*, previous, page, map_status, unmap_status=None):
+        """Record 8 with a non-null handle at 1326c. Observe the slot
+        independently of whether a mapping is usable by the interrupt code.
+        """
+        words = (previous, page, map_status)
+        if unmap_status is not None:
+            words += (unmap_status,)
+        if any(type(n) is not int or not 0 <= n < 2**32 for n in words) or previous & 4095:
+            raise ValueError('invalid interrupt mapping')
+        published = previous if map_status else (page << 12) & 0xffffffff
+        return dict(published=published, stale=bool(previous and map_status),
+                    after=0 if unmap_status == 0 else published,
+                    handle_retained=unmap_status != 0, base_verified=False)
+
+    @staticmethod
+    def replay_wait_diagnostic_return(post_trap):
+        """Optional normal return to 35a0. 3678 stores the incoming r0
+        in the same packet that sets the wrapper return value to zero.
+        """
+        if post_trap is None:
+            return dict(wrapper=None, output=None, bit0=None)
+        if type(post_trap) is not int or not 0 <= post_trap < 2**32:
+            raise ValueError('invalid wait diagnostic result')
+        return dict(wrapper=0, output=post_trap, bit0=bool(post_trap & 1))
+
+    @classmethod
+    def replay_glink_unregister(cls, slots, results, *, expected, in_flight):
+        """b9+11efa4 table branch after bounds checks. Each slot is the
+        observed callback owner and generation. The binary checks presence,
+        while the HAL also compares identity and outstanding callbacks.
+        """
+        if (type(slots) is not tuple or not slots or type(results) is not tuple
+                or type(expected) is not tuple or len(expected) != len(slots)
+                or any(not cls._object_identity(x) for x in expected)
+                or any(x is not None and not cls._object_identity(x) for x in slots)
+                or type(in_flight) is not int or in_flight < 0):
+            raise ValueError('invalid callback range')
+        status = -5 if None in slots else 0
+        cleared = calls = 0
+        if status == 0:
+            for result in results:
+                if (calls == len(slots) or status or type(result) is not int
+                        or not -2**31 <= result < 2**31):
+                    raise ValueError('unexpected unregister result')
+                calls += 1
+                if result:
+                    status = -1
+                else:
+                    cleared += 1
+        if calls != len(results) or not status and calls != len(slots):
+            raise ValueError('unregister trace length')
+        return dict(status=status, slots_after=(None,) * cleared + slots[cleared:],
+                    cleared=cleared, identity_match=slots == expected,
+                    reuse_candidate=status == 0 and slots == expected and not in_flight,
+                    drain_verified=False)
+
+    @staticmethod
+    def replay_smem_backend(*, version, ready, item_limit, state, allocate, lookup):
+        """SmemDxe 34d674 initial setup, then normal item 135 access.
+        Slots describe runtime observations, not file-backed pointers.
+        """
+        if (any(type(n) is not int or not 0 <= n < 2**32 for n in (version, ready, state))
+                or type(item_limit) is not int or not 0 <= item_limit <= 65535
+                or type(allocate) is not bool or type(lookup) is not bool):
+            raise ValueError('invalid SMEM backend')
+        table = None if ready != 1 else (0x60d0 if version >> 16 == 11 else 0x6208)
+        valid = table is not None and state == 3 and item_limit > 135
+        return dict(table=table, allocate_candidate=valid and allocate,
+                    lookup_candidate=valid and lookup, contents_verified=False)
+
+    @staticmethod
+    def replay_xbl_entry(record, index):
+        """49438 reads the original 392-byte record. Reject offsets beyond
+        that copy even if the supplied entry count would allow the access.
+        """
+        if (type(record) is not bytes or len(record) != 392
+                or type(index) is not int or not 0 <= index < 2**64):
+            raise ValueError('invalid XBL handoff')
+        def word(offset, size):
+            return int.from_bytes(record[offset:offset+size], 'little')
+
+        count = word(4, 4)
+        start = index * 24
+        within = start + 24 < len(record)
+        initialized = word(0, 4) >= 0x20000
+        accepted = (initialized and index < count and within
+                    and record[start+24] != 0)
+        return dict(value=word(start+16, 8) if accepted else None,
+                    within_copy=within, copied_length=min(word(256, 8), 5120) if initialized else 0,
+                    project_link_verified=False)
+
+    @staticmethod
+    def replay_smem_existing(*, length, flags, offset, capacity):
+        """Version 11 only, existing active entry 135 at 34dc70. Length
+        from lookup alone does not establish successful allocation reuse.
+        """
+        if any(type(n) is not int or not 0 <= n < 2**32
+               for n in (length, flags, offset, capacity)):
+            raise ValueError('invalid SMEM descriptor')
+        return dict(reuse_candidate=length == 104 and flags <= 3 and offset + length <= capacity,
+                    lookup_length=length if flags <= 3 else 0,
+                    span_valid=offset + length <= capacity,
+                    contents_verified=False)
+
+    @classmethod
+    def replay_pair_feedback(cls, *, sample, **pair):
+        """Only a separate, successful post-write sample can corroborate
+        the mask. A read-modify-write preimage is never such a sample.
+        """
+        row = cls.replay_device7_binding(**pair)
+        matches = False
+        if sample is not None:
+            if type(sample) is not tuple or len(sample) != 5:
+                raise ValueError('invalid pair sample')
+            owner, register, phase, status, value = sample
+            if (not cls._object_identity(owner) or type(register) is not int
+                    or not 0 <= register <= 65535 or phase not in ('before', 'after')
+                    or type(status) is not int or not -32768 <= status <= 65535
+                    or type(value) is not int or not 0 <= value <= 255):
+                raise ValueError('invalid pair sample fields')
+            if row['configuration_candidate']:
+                target, mask = row['pair_write']
+                matches = (owner == pair['owner'] and register == target and phase == 'after'
+                           and status == 0 and value & mask == mask)
+        return dict(row, mask_corroborated=matches, hardware_verified=False)
+
+    @classmethod
+    def replay_resume_result(cls, *, trapped, resumed, trap_pc, continuation, saved_r0):
+        """Conditional b4+193c restore. Track a context by address AND
+        generation because +184 doubles as the b3 free-list node.
+        """
+        if (not cls._object_identity(trapped) or not cls._object_identity(resumed)
+                or type(trap_pc) is not int or trap_pc not in (0x600102a8, 0x600102b4)
+                or type(continuation) is not int or type(saved_r0) is not int
+                or not 0 <= saved_r0 < 2**32):
+            raise ValueError('invalid trap restore')
+        selected = trapped == resumed and continuation == trap_pc + 4
+        row = cls.replay_wait_diagnostic_return(saved_r0 if selected else None)
+        return dict(row, selected=selected, trap_return_verified=False)
+
+    @classmethod
     def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
                               sample_guard, release_guard, trap_hit):
         """Track the separate array loads around the b17 teardown calls."""

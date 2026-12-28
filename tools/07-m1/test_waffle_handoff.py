@@ -380,6 +380,172 @@ class HandoffTests(unittest.TestCase):
             self.assertFalse(row['contents_verified'])
             self.assertEqual(row['pointer'], target or (7, 1))
 
+    def test_outer_rx_failure_does_not_undo_slot_publication(self):
+        for returned in (True, False):
+            row = Hal.replay_rx_cleanup(instance=(9, 1), occupied=None, vector=4,
+                                        hook_status=-1, diagnostic_returned=returned)
+            self.assertFalse(row['descriptor_cleared'])
+            self.assertEqual(row['helper_result'], 1 if returned else None)
+            self.assertEqual(row['loop_result'], 0 if returned else None)
+            self.assertEqual(row['slot_after'], (9, 1))
+            self.assertFalse(row['slot_cleanup_verified'])
+        row = Hal.replay_rx_cleanup(instance=(9, 1), occupied=(9, 2), vector=4,
+                                    hook_status=None, diagnostic_returned=True)
+        self.assertEqual(row['slot_after'], (9, 2))
+
+        missing = Hal.replay_rx_cleanup(service_present=False, diagnostic_returned=None)
+        self.assertTrue(missing['descriptor_cleared'])
+        self.assertEqual(missing['helper_result'], 0)
+
+    def test_last_put_does_not_prove_matching_acquire(self):
+        for count in (0, 1, 2):
+            for acquired in (None, (7, 1), (7, 2)):
+                for valid in (True, False):
+                    row = Hal.replay_tx_put(remaining=0, count=count, tag_valid=valid,
+                                            acquired=acquired, released=(7, 2))
+                    self.assertEqual(row['last_put'], valid and count == 1)
+                    self.assertEqual(row['matched'], valid and count > 0 and acquired == (7, 2))
+                    self.assertFalse(row['reclamation_verified'])
+        row = Hal.replay_tx_put(remaining=1, count=1, tag_valid=True, acquired=(7, 1), released=(7, 1))
+        self.assertEqual(row['after'], 1)
+        self.assertFalse(row['put'])
+
+    def test_pair_links_precede_configuration_and_third_slot_is_noop(self):
+        run = Hal.replay_device7_binding
+        args = dict(owner=(4, 1), reads=((4, 1),)*2, tails=((0, 0), (0, 0)), third_status=0)
+        for selector, write in ((53, (0x2637, 32)), (57, (0x2652, 2)), (89, (0x2352, 2))):
+            for result in (0, 513):
+                row = run(selector=selector, write_status=result, **args)
+                self.assertEqual(row['pair_write'], write)
+                self.assertEqual(row['configuration_candidate'], result == 0)
+                self.assertTrue(row['links_stored'])
+                self.assertFalse(row['rollback_verified'] or row['third_reset_verified'])
+        row = run(selector=84, write_status=None, **args)
+        self.assertEqual(row['returned'], 0)
+        self.assertFalse(row['configuration_candidate'])
+        with self.assertRaises(ValueError):
+            run(selector=84, write_status=0, **args)
+
+    def test_smem_zero_return_does_not_validate_record_135(self):
+        run = Hal.replay_smem_record
+        old, new = (7, 1), (7, 2)
+        row = run(allocated=None, previous=old, queried=None, length=None, install_status=None)
+        self.assertFalse(row['copy_candidate'])
+        for query in (None, old, new):
+            for length in (None, 0, 99, 100, 104):
+                row = run(allocated=new, previous=old, queried=query, length=length, install_status=0)
+                self.assertEqual(row['pointer'], query)
+                self.assertEqual(row['update_candidate'], query == new and length in (100, 104))
+                self.assertFalse(row['contents_verified'])
+
+    def test_interrupt_mapping_failure_retains_previous_base_until_unmap(self):
+        for status in (0, 12):
+            for cleanup in (None, 0, 1):
+                row = Hal.replay_interrupt_mapping(previous=0x1000, page=0xabcde,
+                                                   map_status=status, unmap_status=cleanup)
+                base = 0x1000 if status else 0xabcde000
+                self.assertEqual(row['published'], base)
+                self.assertEqual(row['stale'], bool(status))
+                self.assertEqual(row['after'], 0 if cleanup == 0 else base)
+                self.assertEqual(row['handle_retained'], cleanup != 0)
+                self.assertFalse(row['base_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_interrupt_mapping(previous=1, page=0, map_status=0)
+
+    def test_reentrant_wait_output_is_not_the_wrapper_status(self):
+        run = Hal.replay_wait_diagnostic_return
+        self.assertIsNone(run(None)['wrapper'])
+        for result in (0, 1, 12, 13):
+            self.assertEqual(run(result), dict(wrapper=0, output=result, bit0=bool(result & 1)))
+        with self.assertRaises(ValueError):
+            run(True)
+
+    def test_glink_unregister_preflight_and_partial_failure(self):
+        run = Hal.replay_glink_unregister
+        slots = ((5, 1), (6, 1), (7, 1))
+        for i in range(3):
+            hole = slots[:i] + (None,) + slots[i+1:]
+            row = run(hole, (), expected=slots, in_flight=0)
+            self.assertEqual((row['status'], row['slots_after']), (-5, hole))
+            row = run(slots, (0,) * i + (-5,), expected=slots, in_flight=0)
+            self.assertEqual(row['status'], -1)
+            self.assertEqual(row['slots_after'], (None,) * i + slots[i:])
+            self.assertFalse(row['reuse_candidate'])
+        for owners in (slots, ((5, 2),) + slots[1:]):
+            for active in (0, 1):
+                row = run(owners, (0, 0, 0), expected=slots, in_flight=active)
+                self.assertEqual(row['reuse_candidate'], owners == slots and not active)
+                self.assertFalse(row['drain_verified'])
+        for invalid in ((), (-1, 0), (0, 0, False), (0, 0, 0, 0)):
+            with self.assertRaises(ValueError):
+                run(slots, invalid, expected=slots, in_flight=0)
+
+    def test_smem_backend_selection_and_item_limit(self):
+        for version, table in ((0xbffff, 0x60d0), (0xc0000, 0x6208)):
+            for ready in (0, 1):
+                for limit in (135, 136):
+                    for state in (2, 3):
+                        for alloc in (False, True):
+                            row = Hal.replay_smem_backend(version=version, ready=ready,
+                                item_limit=limit, state=state, allocate=alloc, lookup=not alloc)
+                            self.assertEqual(row['table'], table if ready else None)
+                            valid = ready == 1 and state == 3 and limit > 135
+                            self.assertEqual(row['allocate_candidate'], valid and alloc)
+                            self.assertEqual(row['lookup_candidate'], valid and not alloc)
+                            self.assertFalse(row['contents_verified'])
+
+    def test_xbl_handoff_bounds_and_nested_pointer(self):
+        record = bytearray(392)
+        record[:4] = (0x20000).to_bytes(4, 'little')
+        record[4:8] = (17).to_bytes(4, 'little')
+        record[232:240] = (123).to_bytes(8, 'little')
+        record[256:264] = (5121).to_bytes(8, 'little')
+        run = Hal.replay_xbl_entry
+        self.assertIsNone(run(bytes(record), 9)['value'])
+        record[240] = 1
+        row = run(bytes(record), 9)
+        self.assertEqual((row['value'], row['copied_length']), (123, 5120))
+        self.assertFalse(row['project_link_verified'])
+        self.assertTrue(run(bytes(record), 15)['within_copy'])
+        self.assertFalse(run(bytes(record), 16)['within_copy'])
+        record[4] = 9
+        self.assertIsNone(run(bytes(record), 9)['value'])
+        with self.assertRaises(ValueError):
+            run(bytes(record[:-1]), 9)
+
+    def test_smem_v11_existing_block_alignment_and_span(self):
+        for length in (99, 100, 104, 112):
+            for flags in (0, 3, 4):
+                row = Hal.replay_smem_existing(length=length, flags=flags, offset=8, capacity=112)
+                self.assertEqual(row['reuse_candidate'], length == 104 and flags <= 3)
+                self.assertEqual(row['lookup_length'], length if flags <= 3 else 0)
+                self.assertEqual(row['span_valid'], length <= 104)
+        row = Hal.replay_smem_existing(length=104, flags=0, offset=0xfffffff8, capacity=0xffffffff)
+        self.assertFalse(row['span_valid'] or row['reuse_candidate'])
+
+    def test_pair_preimage_cannot_confirm_write(self):
+        args = dict(owner=(4, 1), reads=((4, 1),)*2, tails=((0, 0), (0, 0)), third_status=0,
+                    selector=53, write_status=0)
+        sample = ((4, 1), 0x2637, 'after', 0, 0x21)
+        run = Hal.replay_pair_feedback
+        self.assertTrue(run(sample=sample, **args)['mask_corroborated'])
+        for i, replacement in enumerate(((4, 2), 0x2652, 'before', 1, 1)):
+            altered = sample[:i] + (replacement,) + sample[i+1:]
+            row = run(sample=altered, **args)
+            self.assertFalse(row['mask_corroborated'] or row['hardware_verified'])
+        self.assertFalse(run(sample=None, **args)['mask_corroborated'])
+        args['write_status'] = 513
+        self.assertFalse(run(sample=sample, **args)['mask_corroborated'])
+
+    def test_smb_restore_rejects_recycled_context_and_wrong_pc(self):
+        for owner in ((4, 1), (4, 2), (3, 1)):
+            for pc in (0x600102ac, 0x600102b8, 0x600102a8):
+                row = Hal.replay_resume_result(trapped=(4, 1), resumed=owner,
+                                              trap_pc=0x600102a8, continuation=pc, saved_r0=13)
+                match = owner == (4, 1) and pc == 0x600102ac
+                self.assertEqual(row['output'], 13 if match else None)
+                self.assertFalse(row['trap_return_verified'])
+
     def test_array_reset_is_not_reader_drainage(self):
         for platform in (8, 34, 1, 21, 11, 31):
             for guard in (False, True):

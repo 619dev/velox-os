@@ -142,6 +142,24 @@ def check_uefi_services(image, project_guid):
             and hashlib.sha256(second[charger+0x68b8:charger+0x695c]).hexdigest()
             == '439ab3c1fd4a61dc97d1258f3e3e2877bcd46448e02311d8f32d162897774bc3',
             'UEFI project cache and repeated getter loads')
+    # SmemDxe supplies the protocol that OplusProject queries for item 135.
+    smem = 0x34b69c
+    require(struct.unpack_from('<2Q', first, smem+0x60d0) == (0x2570, 0x2674)
+            and struct.unpack_from('<2Q', first, smem+0x6208) == (0x2afc, 0x2b5c),
+            'SMEM backend allocation and lookup slots')
+    require(first[smem+0x8058:smem+0x8068] == second[project+0x90b8:project+0x90c8]
+            and struct.unpack_from('<3Q', first, smem+0x8098) == (0x10001, 0x143c, 0x1468),
+            'SMEM protocol GUID or storage slots')
+    for begin, end, digest in (
+            (0x34ca90, 0x34cb48, '830ea23a7390f8cb8a44cdd0bfbe5b5f02a780df9d14012112c5346393e68484'),
+            (0x34d5a4, 0x34d674, '80960c28e4324d5a472fd4e7894c26838b470d27220d30462278c1ef4676c8a1'),
+            (0x34d674, 0x34d7ec, '0823c5bb9d49762cb9d7109ab5216ce70a1a31e38fa0c27ca83de884aac6d580'),
+            (0x34dc0c, 0x34de20, 'e6b12cdfa2dcf60688c94712aba52441d0ceba85cdc4b8aa687fe1e958515593'),
+            (0x34e198, 0x34e24c, '2fa0c22511a5ff39e26807d24cf469d375b8d1592bb88a6a5a76d2049ecffaf7'),
+            (0x34d7ec, 0x34d8a0, 'c130c6f8c251cec27d812be59cbf1d09ad149b0a43a184059d92c5d4d48e7007'),
+    ):
+        require(hashlib.sha256(first[begin:end]).hexdigest() == digest,
+                'SMEM allocation or lookup wrapper changed')
     # Stable protocol functions can reload a different record 135 on every call.
     require(tuple(struct.unpack_from('<Q', second, project+0xa6e0+slot)[0]
                   for slot in (8, 24, 40)) == (0x14dc, 0x1508, 0x1540),
@@ -299,7 +317,7 @@ def check_platform_publisher(image):
             'XBL entry and task 2 final callback')
     # Request 4 reads a cached 64-bit entry. Service 34 is a separate
     # directory lookup whose slot +0x90 leads to the SPMI stage gate.
-    require(struct.unpack_from('<Q', image, 0xcccf0)[0] == 0x1483b4c8
+    require(struct.unpack_from('<2Q', image, 0xccce8) == (0x1483b440, 0x1483b4c8)
             and [row for row in services if row[0] == 34] == [(34, 0, 0x148c23d8, 0)]
             and struct.unpack_from('<Q', image, 0xcd348+0x90)[0] == 0x1483212c,
             'XBL request 4 and SPMI dispatch')
@@ -1055,6 +1073,9 @@ def remote_current(image):
     # Four modes land in b3. Verify file-backed instructions, not just a VA.
     require(struct.unpack_from('<4I', header, 52+3*32+8) ==
             (0xfe523000, 0x9e323000, 0x158a8, 0x16000), 'resume b3 mapping')
+    # First of the five 20-byte bootstrap mappings consumed by b3+131d0.
+    require(struct.unpack_from('<5I', retained[2], 0x1f0d8) ==
+            (0x30008, 0x100000, 0xfe010ef0, 1, 0), 'interrupt base mapping descriptor')
     require(struct.unpack_from('<6I', retained[2], 0x1e168) ==
             (0xfe527e00, 0xfe1029c0, 0xfe102720, 0xfe5252d0, 0xfe5280dc, 0xfe5234f4),
             'review resume selector targets')
@@ -1602,6 +1623,40 @@ def remote_current(image):
             (17, 0x10394, 0x103c8, '29e383b5fb35b66dbd9edad129bed454f3da3583dfc54ae99a664388d7b49583'),
             (3, 0x2c44, 0x2c78, '6bbc0f8f0f8fa90dae793330977444ba674dd0c65eebd96ada6dbadcdf706e67'),
             (4, 0x4210, 0x4250, '1107d5ff4707a4557ac39d206a162f4deab5ab510175548ec5a2bece75c5019f'),
+            (3, 0x1a70, 0x1a80, '26a91a3985c22e8eb63288ebcec5f645dfbbb7561258aaf6efd70e85bdd2cbcf'),
+            (3, 0x13160, 0x13290, 'e5ad03664c0e946fdaf0c4bec7fcfe661b4ed0fbb73fc16afd4a072bac25e480'),
+            (9, 0x96594, 0x965d4, '478417ea3ea05a1dac4d518357b04a051e95fd743056d964469d0da19a10c16c'),
+            # Callback range removal, trap 39, recycled contexts and TEST_COMMON.
+            (9, 0x11e9e0, 0x11eab0, '11d6c8fa73f331e67d70563e3eaa98d14bd1fe21f49d37ce69eeb20a6efc7b4e'),
+            (9, 0x11efa4, 0x11f0bc, 'cfe23d4373faaf66fbb62026377c619477d12ab7e630463b93564a3569233339'),
+            (9, 0x11fa94, 0x11fb54, '870e8bd677283d0c69139df6cd6e90fa83259f5e7dcdf2768759ca9083e3210e'),
+            (9, 0x1db400, 0x1db420, '481d9a219e4b198e6e415d7c5f63a5f110256df4d0d19a30005a8a2a6692bb90'),
+            (9, 0x1db580, 0x1db5a0, '8df4a9fbab60f82954621912436de46a91c54d8681fab60f7740e135a88cb5fa'),
+            (15, 0x11260, 0x1126c, 'dcd37c4ac9c6aea4da9a4a981fce1918d46601a3b5a228d5aa5ea201e6309cc0'),
+            (15, 0x4778, 0x47c0, '758c47b2f8c83ae32aa792def0dce1d739bdc572addd2c09048a4fe38c069447'),
+            (3, 0x2c10, 0x2c78, 'a222e9a37aa3229286cf98ad3803c5ba0d886d941e5309a1cf9aa86caa8b2b17'),
+            (3, 0x71c8, 0x71f8, 'f2cf03e1036953696836d605e5e715d76aef044851d08495eb52cabd00182444'),
+            (3, 0x945c, 0x9484, 'b6ff35751ad5f69db3e882d3b7ad9cb62c51de9dcce82f25720cfc42387ae246'),
+            (4, 0x193c, 0x19ac, '0d15d53ac007d72cc71341ff7f2073a17873d877ec5ea18f13419147cd445413'),
+            (17, 0x2b4b61, 0x2b4b6d, 'c2fd6d494efc2155e204104993b84d3909c04417fc87a90fa1c2f8b782ab75ec'),
+            # Last channel put, outer RX loop, pair links and third-entry no-op.
+            (9, 0x964d8, 0x96514, '3d8997ff31d73c742fb142ae9bebac2d20825fd2d4cacf8224a697df1571156b'),
+            (9, 0x8e11c, 0x8e14c, '653ad6bcf51d01f913ae2cde3dc097e153c5a6c77772a831c14f42be2287f3e9'),
+            (9, 0x204d0, 0x2052c, '5e9e2db48d3fa8b2930e611245bae1435fda736e772ee1e18e252ff19c4bc149'),
+            (9, 0x2067c, 0x206a0, 'bd283661c3f197dd9257bf444ee57b7dd8211fc324a4ed4d7733d06c2cf4720c'),
+            (17, 0x1f2fb0, 0x1f314c, 'a8378c22787c0f32130f4418d37b58bc3d561dc4fbb46527a68470b6f80b1343'),
+            (17, 0x1f5c50, 0x1f5d14, '982c5aad27d5cfae6c40d2157593857952163e73aeb5d5003ef64b98b34b0c3e'),
+            (17, 0x1f4d30, 0x1f4d50, 'e29f48f80c47d608c622a7d155357b5ba3bb6962dd59fd829a697ae18bb0d20b'),
+            (17, 0x1f09b0, 0x1f09b8, '15f9fbea740b6c9695483a34491a4aec8a5da36290f1c43d3f548601aaa6292b'),
+            (17, 0x1f0a98, 0x1f0aa8, '0a9c986a812636e9f0643de8623e35c04b70ad663737e19403a6f482bf123f6a'),
+            (17, 0x1f0500, 0x1f05d4, '243f4fa4ea032f4ad25c7a57e32943cf900dc6f6d0de89a77f2ee653c1d81c06'),
+            (17, 0x1fa9a0, 0x1faa08, 'b7629ff52a48e6433308cdb7ea8e2526b04161a1e4ebfdf27268c10f1a8f0aab'),
+            (17, 0x1f9ff0, 0x1fa054, '5ddf4ef27bc9e5abe28e488c71f0ea0a7583e4b79136c5050cc0a824453676bc'),
+            (17, 0x2b278, 0x2b2c0, 'a440ccf474322cd963ae139562187150012a67526571d3c9a5fc6ba73271f80e'),
+            (17, 0x2ff0, 0x2ffc, 'a8e145543b63d905bb7b984fb4567d9dab1295ae706419c719de7736d9ae2658'),
+            (17, 0x5cc0, 0x5d00, 'afd5ebad1ae90a768adbf865d2a9a9b05b0a8c3f2bcc6a2f18207fe0cac2c000'),
+            (3, 0x9484, 0x95a8, 'ce7e4dafbee0f5ae03b5ac5053ae9b11873336e957a76547afa28ea4f2658ec7'),
+            (4, 0x20, 0x54, '07c2824a68daaedf8e858e4232a6113ef9a8fc683f2f8a2137c1905462c621b9'),
             # Normal TX worker, shared read cursor, blocked sender and wake callback.
             (9, 0x8e390, 0x8e408, 'e256f50a1c671ada913d38d11f1f90362930d6c3217597eebffe2bc11cf22eb2'),
             (9, 0x92790, 0x92888, 'bd8c472523cf83c18be4fa031aaa82a78db6367cfd4e504097e8e246a7a5c4bd'),
@@ -4432,6 +4487,8 @@ def module_matches(stream, manifest, base, staged):
     # Pinned .text and work-relative accesses to the wireless child at +0x1908.
     text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
     for begin, end, digest in (
+            (0xe2fd0, 0xe3144, 'cafd8d5c7c81803d0fe223a1b5c0a564000bd01e237e9ecb20caa3f3138611e3'),
+            (0xe1384, 0xe14e8, 'ce055bf26f036b9d513cc04ffe7aac6eae9053389bd6f380898c7b1a8a80bf1f'),
             (0x79d40, 0x79d5c, '61a887bb85fd657a6a5c6d9c520dda9ef044849302df7c14785bef7e9bdb9f32'),
             (0x87660, 0x876b4, 'f37fe3599930984f3c98d97e625fc7da1ed33ad4f410b4e3dc6af304e50c6ce9'),
             (0x7b6a8, 0x7b6d0, 'cfe72257e135c5b5c530d908f2e04a59db35ad0105ad0ad2dd4fd9e660b887bd'),
