@@ -136,14 +136,30 @@ def check_platform_publisher(image):
     # from the ADRP page and segment six, not the adjacent ready byte.
     require(struct.unpack_from('<QQ', image, 0xcbbe0) == (0x148262ec, 0x148ac14d)
             and image.startswith(b'sbl1_hw_platform_pre_ddr\0', 0xba0bd)
-            and struct.unpack_from('<Q', image, 0xcc518)[0] == 0x148c0c70
-            and struct.unpack_from('<Q', image, 0xcc5a0)[0] == 0x148c0fc0
             and struct.unpack_from('<Q', image, 0xbe108)[0] == 0x1484ee24,
             'XBL early platform callback')
     offset, va, _, size = struct.unpack_from('<4Q', image, 0x31f70+64+56*6+8)
     require((offset, va, size) == (0xc9000, 0x148f0000, 0x13000)
             and image.startswith(bytes(2), 0x31f70+offset+0x148f8134-va),
             'XBL SPMI selector and ready flag')
+    # 350ac visits 136-byte records. The first callback list (+56)
+    # is passed to service zero, then consumed in 16-byte steps at 53834.
+    for index, task, pointer in ((6, 7, 0x148c0c70), (7, 29, 0x148c0fc0)):
+        require(struct.unpack_from('<II48xQ64xI', image, 0xcc1b0+136*index)
+                == (31, task, pointer, 0), 'XBL task list order')
+    require(image[0xbe348:0xbe351] == bytes((0, 3, 7, 10, 16, 10, 10, 10, 19)),
+            'XBL media selector table')
+    # 82908 follows the writable pointer at VA 148e0ac8. Both 72-byte
+    # controllers have the same initial base but different channel limits.
+    require(struct.unpack_from('<Q', image, 0xeba38)[0] == 0x148e0aa8
+            and struct.unpack_from('<B5xQ', image, 0xeba18+18) == (2, 0x148e0a18),
+            'SPMI controller directory')
+    for index, limit in enumerate((896, 128)):
+        record = 0xeb988 + 72*index
+        base, bus, caps = struct.unpack_from('<Q8xB31xQ', image, record)
+        require((base, bus, caps) == (0xc400000, index, 0x148e09dc+36*index)
+                and struct.unpack_from('<H', image, 0xeb94c+36*index)[0] == limit,
+                'SPMI initial channel geometry')
     # Static service records point into the writable segment. Check the
     # callback name and the slots separately from the runtime lookup.
     require(struct.unpack_from('<QQ', image, 0xcbf50) == (0x14826474, 0x148ac5b4)
@@ -174,6 +190,26 @@ def check_platform_publisher(image):
             (0x436fc, 0x438d4, 'a5e95e0e2b0a1273228d375edea9a96d435d63b7c40b2199070d4126249df597'),
             (0x73068, 0x73080, 'f234f2eb738ce6b67c66b5a865e2a3951871cc81c4391e1cd609007e31d2c438'),
             (0x730d0, 0x73120, '8c91b85eec7291dcaeeee566b84438cf31aff04d35f8e95a05a20db7ca04bd2f'),
+            (0x37fe4, 0x38070, 'a3de16649fb0e0d6b16a1def8933c5cfa40cf0ef7daf60385dffdcb5c161619f'),
+            (0x3824c, 0x382e4, '5552accd2c9ca13136ce76beb8d85fda8baf76b029e0fe6f8138e9f25bbcfefb'),
+            (0x3847c, 0x384b8, '197b8a8f2023b82090a61e2f418c836745ec756d2a639b6d532cdb2699c2cef3'),
+            (0x38598, 0x385f4, '0b6011676be67a40ae9495e5e39f1804feede7f797eade1ce4b307d8300735d8'),
+            (0x5ff08, 0x5ff44, '72fc0c0023392a47d0952c08bab7d5fbf0c7683999740083b10acc5de0659764'),
+            (0x802c0, 0x80388, '62b0ec41c84f4e930bf694f0239d5e16d52a3b4633b5e6c1a224973abf942618'),
+            (0x80a38, 0x80bb8, 'ebac77502a6ceffc420ba55012edcc9397b69bfcefb3f61dd00ee4cbb3b2d1b3'),
+            (0x82908, 0x82938, '4887b3dc32ca257048bc54a17165388032c2d61616e049293b80aae4048a7ca8'),
+            (0x350ac, 0x35158, '821120ac1ddcd407ce7a6a113fbba1320ee61e5363700fbde3c79263b08164eb'),
+            (0x354c8, 0x354dc, 'ddfc46a68148212505d04563bc29cddf0a7f189edcb65c0832ac50a77b5979da'),
+            (0x534d4, 0x5353c, '8cc709247ff65bfa3272f3211070a79bf5954456e6aa4c003c69277c5cfe4a34'),
+            (0x53800, 0x53880, '2f0dbfbb5d269a9788a7dcf4a32f64463698fe297ddbbb4c60d2fedc0f04136d'),
+            (0x393dc, 0x3944c, 'c8470e331ac7a3200b73485093cf0eb331db46ef60c4baa7540f60f01acda490'),
+            (0x39560, 0x39574, '83c8fd4aae67685393e1e92e085f610856179b7238865522aeeac42f2e907e0d'),
+            (0x5fa20, 0x5fa8c, '2fbf5514696e0845b4376c99a9e4ba5d4f4c457ff49ede964bbcb7f2d992220d'),
+            (0x5fd0c, 0x5fe58, '717f109367636762860c77c0f9b5c1b8fce2f5d42566afbb9890288391e1f9b5'),
+            (0x5ffc0, 0x60084, '0d8e7a46c39a6430d14da1a031a18b06b19e42c6759c8126944ec3742706833f'),
+            (0x60664, 0x60704, 'afa71ac5a34ee395ef4dea786837a7d4c5b5cdfc13e01b4675a37b7506f49c05'),
+            (0x73240, 0x732b8, '2e9de87f0b80197365ab433c1af6178c925452aea71ac030ce91a73678fe31ba'),
+            (0x73368, 0x73378, '39036ad82564b5bcf022c213acd2451eaaf045b4e9024ed0a169dcf01e7be1fb'),
             (0x3425c, 0x343e4, 'ce1cc8be0cf05911ea3344c9319f4d49e347f61d59fc6d83df57fe0dbad93cf3'),
             (0x3be4c, 0x3bfe4, 'cedcabee415262eed38a4b56170a6b2232f7a1c6e50941fe56f3050f814e27f4'),
             (0x3c144, 0x3c31c, '44f8a5d785e634837445d9a960dcb4fc6119ad9d9b056d68ec03665ef3d0910f'),
@@ -779,6 +815,11 @@ def remote_current(image):
     require(entry == 0x1e560 and digest.hexdigest() ==
             '394cb146aa7daa5a1bab6f6263b60d627034a937545a61ab4b06a5df8d0d3b75', 'ADSP file segments')
     segment, tables = retained[17], retained[18]
+    require(struct.unpack_from('<6I', segment, 0x25baa0) ==
+            tuple(0x60000000+x for x in (0x1c8c, 0x726c, 0x1c9c, 0x7278, 0x1cc8, 0x1cac)),
+            'method 295 client dispatch')
+    require(all(struct.pack('<I', 0x60302938) not in part for part in (segment, tables)),
+            'review FCC copy address literals')
     # Neither the TLS key nor the startup flag has a file-backed initial value.
     check_startup_segment(header)
     require(struct.unpack_from('<I', header, 52+18*32)[0] == 1 and
@@ -1266,6 +1307,18 @@ def remote_current(image):
             (9, 0x12f50, 0x12fa4, '469d7389dcc456f458b3094c8df35983859399600475b9b255f1cee5ea31fc3e'),
             (3, 0xedb4, 0xee48, 'c5734d5990d6043e957d8e6310739485362fae1b71c7367af8392aea5653ebaa'),
             (9, 0x181dc, 0x181f0, '79e5585d123a8ea931cd36343f031b06dd75a95c8824616c921722120aa71a9d'),
+            (3, 0x83b4, 0x844c, 'ca4d6b7d6fe8261d653f54c7d81ce2c66a71f3faff3df3f9dfde79edaf7d4eaa'),
+            (3, 0xd9d8, 0xda4c, '1884aed15f78a2a60e4ace1f9b1b90076a5ebe8a94b9fd0848f6ca1150777620'),
+            (3, 0xdb2c, 0xdc14, '697689aba413af35c2929304798119b00657954931f16a2bb7c3c33d5e25e7d6'),
+            (3, 0xeee0, 0xef3c, '3ebd2526fdc4014d783fb4eaeefa8d763f5f34bdfecb13f471ab463a408746dc'),
+            (9, 0x12204, 0x12230, '82d9aedf6d9161af9257d023db207b8fcc4ad733135525888e9748e794bc2c00'),
+            (9, 0x13018, 0x13020, '84a9e25724e33ee8f034f4c0d8b71acb90f7e9463e586c0cecc6cb25e71b8c43'),
+            (17, 0x7234, 0x7284, 'b3fc518d061e121590c83967543b580f30d08fa0b43867e262985ac6044a814e'),
+            (17, 0x1c8c, 0x1cdc, 'd943b87c776b4edc381ba597e83ed4cd757e036ea6a7a4b9ea5a437abf0b615f'),
+            (17, 0x25188, 0x25264, '067f378fdff975ecbaca5242650156f99c30c1d32d71364bf098418879a550d9'),
+            (3, 0xecdc, 0xedb4, '8dbae33c5ac522a7ad759a5fab24b14f540830ce313099dbbd1e466c0ec22558'),
+            (9, 0x767fc, 0x76824, 'f1bb7c9c8dff34f927609642e9dabdb2a3e6593d49835cb345bba6a603fb0e98'),
+            (9, 0x863d8, 0x86400, '6c7d4ebe37f05ff8223abb6fb440a3c92f2f222e919ebd75d9ab178fd948a89f'),
             (9, 0x14ef4, 0x14f80, 'cad59839c29bc46c57593d696d1a315b12732cd4340c0e563e753d3dbfe02aa5'),
             (9, 0x101264, 0x101328, '5f9024e7762c4a338240e428c1acd9dffb5650a392da4f0a582e118f30b4d464'),
             (9, 0x766d8, 0x76710, 'adcbe1ad4e0479f3407d26bba98e86bc9a95d3f1e07bd67e231c9871687462c9'),
@@ -2469,6 +2522,8 @@ def remote_current(image):
                 'trace trap wrapper changed')
     for vector, irq in zip(vectors, (0xfe537b41, 0xfe537b41, 0xfe0013bc)):
         base = vector - 0xfe106000
+        require(struct.unpack_from('<I', retained[2], base+20*4)[0] ==
+                (0xfe0013bc if vector == vectors[2] else 0xfe52b3c9), 'trap 20 dispatch')
         require(struct.unpack_from('<I', retained[2], base+67*4)[0] == 0xfe005075,
                 'trap 67 tagged lock entry')
         require(struct.unpack_from('<I', retained[2], base+28*4)[0] == 0xfe004521,

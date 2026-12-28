@@ -105,6 +105,13 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(result['direct_olc_literals'], ['init.rc'])
         self.assertEqual(result['modules'], 1)
 
+    def test_review_warning_and_input_literals_before_module_skip(self):
+        for name, token in ((b'init.rc', b'kernel.panic_on_warn'), (b'init', b'WARN_LIMIT'),
+                            (b'a.ko', b'panic_on_taint'), (b'a.ko', b'IBUS_OCP_IRQ'),
+                            (b'config', b'ibus_rsns')):
+            with self.assertRaisesRegex(ValueError, 'review'):
+                inspect(newc(name, token) + newc(b'TRAILER!!!'))
+
     def test_review_new_sense_and_unparsed_archive(self):
         for archive in (newc(b'a.ko', b'vbus_shunt') + newc(b'TRAILER!!!'),
                         newc(b'a.rc')[:-1], newc(b'TRAILER!!!') + newc(b'b.rc')):

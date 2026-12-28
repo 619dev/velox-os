@@ -7,6 +7,50 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_task_replacement_waits_for_release_success(self):
+        run = Hal.replay_cdt_publish
+        for status, expected in ((0, 20), (5, 10)):
+            row = run(old=10, new=20, state=2, owned=True, release_status=status)
+            self.assertEqual((row['pointer'], row['owned']), (expected, status != 0))
+            self.assertFalse(row['executed_verified'])
+        self.assertFalse(run(old=10, new=10, state=2, owned=True, release_status=None)['published'])
+        self.assertTrue(run(old=10, new=20, state=2, owned=False, release_status=None)['published'])
+        with self.assertRaises(ValueError):
+            run(old=10, new=20, state=2, owned=True, release_status=None)
+
+    def test_spmi_bulk_updates_are_not_samples(self):
+        args = dict(source=0x55aa, destination=0x1234, entry=7, current_owner=3)
+        for bus, limit in enumerate((896, 128)):
+            for owner, mapping, expected in ((35, 256, 6), (32, 256, 7), (3, 256, 7), (35, 1, 7)):
+                row = Hal.replay_spmi_channel(bus=bus, channel=limit-1, bitmap=1 << 31,
+                                              owner=owner, mapping=mapping, **args)
+                self.assertEqual((row['destination'], row['entry']), (0x12aa, expected))
+                self.assertFalse(row['input_feedback_verified'])
+            with self.assertRaises(ValueError):
+                Hal.replay_spmi_channel(bus=bus, channel=limit, bitmap=0, owner=3, mapping=0, **args)
+        row = Hal.replay_spmi_channel(bus=0, channel=32, bitmap=2, owner=35, mapping=256, **args)
+        self.assertEqual((row['destination'], row['entry']), (0x1234, 6))
+
+    def test_timer_indirect_argument_order_and_epoch(self):
+        now, old = (8, 2), (8, 1)
+        for kind, args in ((4, (7,)), (5, (11, 7))):
+            for queued, registered, callback in ((now, now, 9), (old, now, 9), (now, old, 9), (now, now, 0)):
+                row = Hal.replay_timer_callback(owner=now, queued=queued, registered=registered,
+                                                kind=kind, callback=callback, data=7, elapsed=11)
+                accepted = queued == registered == now and callback != 0
+                self.assertEqual(row['args'], args if accepted else ())
+                self.assertEqual(row['callback'], 9 if accepted else None)
+                self.assertFalse(row['delivered_verified'])
+
+    def test_glink_automatic_reuse_consumes_saved_halfword(self):
+        for count, link, expected in ((61441, 65535, 65535), (61441, 8, 8), (61442, 8, 3)):
+            row = Hal.replay_glink_reopen(slot=8, head=3, count=count, retained_link=link)
+            self.assertEqual((row['handle'], row['successor']), (9, expected))
+            self.assertEqual(row['count'], 61441 + int(expected != 65535))
+            self.assertFalse(row['generation_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_glink_reopen(slot=8, head=3, count=61441, retained_link=65536)
+
     def test_pre_ddr_and_smem_do_not_imply_execution_order(self):
         cdt = struct.pack('<4s10xHH7s', b'CDT', 18, 7, b'profile')
         early, late = (96, None, True), (104, cdt, True)
@@ -55,14 +99,73 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(0, None, True)
 
+    def test_media_table_installation_and_pass_through(self):
+        for key, args in ((4, (1, 0)), (5, (1, 1)), (6, (4, 1)), (8, (2, 1))):
+            row = Hal.replay_cdt_media(key)
+            self.assertEqual(row['open_args'], args)
+            self.assertTrue(row['installs_table'])
+            self.assertFalse(row['medium_verified'])
+        for key in (0, 7, 11, 12, 16, 17):
+            row = Hal.replay_cdt_media(key)
+            self.assertFalse(row['installs_table'])
+            self.assertEqual(row['unchanged_success'], key in (11, 16))
+        with self.assertRaises(ValueError):
+            Hal.replay_cdt_media(True)
+
+    def test_timer_client_retries_next_record_after_copy_failure(self):
+        old, now = (12, 1), (12, 2)
+        lost = Hal.replay_timer_client(owner=now, queue=(old, now), copy_status=-1, kind=None)
+        self.assertTrue(lost['retry'])
+        self.assertIsNone(lost['target'])
+        wait = Hal.replay_timer_client(owner=now, queue=(), copy_status=None, kind=None, wait_status=37)
+        self.assertEqual((wait['return_status'], wait['retry'], wait['freed']), (2, True, None))
+        with self.assertRaises(ValueError):
+            Hal.replay_timer_client(owner=now, queue=(old,), copy_status=None, kind=None, wait_status=37)
+        for kind, target in enumerate((None, 0x1c8c, 0x726c, 0x1c9c, 0x7278, 0x1cc8, 0x1cac, None)):
+            row = Hal.replay_timer_client(owner=now, queue=lost['remaining'], copy_status=0, kind=kind)
+            self.assertEqual(row['target'], target)
+            self.assertEqual(row['dispatch_candidate'], target is not None)
+            self.assertFalse(row['delivered_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_timer_client(owner=now, queue=(now,), copy_status=-1, kind=4)
+
+    def test_glink_special_slot_does_not_link_old_head(self):
+        for cleared in (False, True):
+            for count in (61440, 61441, 61442):
+                row = Hal.replay_glink_recycle(slot=8, head=3, count=count, first_owner_cleared=cleared)
+                self.assertEqual(row['head'], 8 if cleared else 3)
+                self.assertEqual(row['next_slot'], 3 if cleared and count != 61441 else None)
+                self.assertEqual(row['count'], count + int(cleared and count == 61441))
+                self.assertFalse(row['generation_verified'])
+
+    def test_old_worker_can_overwrite_new_retry_budget(self):
+        for phase, expected in (('before_load', 2), ('between', 0xffffffff), ('after_store', 3)):
+            row = Hal.replay_tracker_retry_store(worker=(5, 1), active=(5, 2), loaded=0, reset=phase)
+            self.assertEqual(row['final'], expected)
+            self.assertEqual(row['old_store_after_reset'], phase != 'after_store')
+        with self.assertRaises(ValueError):
+            Hal.replay_tracker_retry_store(worker=(5, 1), active=(6, 2), loaded=0, reset='between')
+
+    def test_spmi_indirect_overlap_preserves_unwritten_byte(self):
+        base = 0x148f8134
+        run = Hal.replay_spmi_flags
+        row = run(((base+1, b'\x01'), (base-1, b'\x00\x02')))
+        self.assertTrue(row['ready'])
+        self.assertTrue(row['alternate'])
+        self.assertFalse(row['input_feedback_verified'])
+        self.assertFalse(run(((base, b'\x01\x00'),))['ready'])
+        self.assertFalse(run(((base, b'\x01\x01'), (base-2, bytes(4))))['alternate'])
+        with self.assertRaises(ValueError):
+            run(((2**64-1, bytes(2)),))
+
     def test_glink_close_only_replaces_status(self):
-        for head in (40, 44):
+        for head in (32, 36, 40, 44):
             row = Hal.replay_glink_close_wake(head=head, prior_word=17, selected=True)
-            self.assertEqual(row['restored'], (44, 17))
+            self.assertEqual(row['restored'], (9 if head < 40 else 44, 17))
             self.assertFalse(row['handle_valid'])
         self.assertIsNone(Hal.replay_glink_close_wake(head=40, prior_word=0, selected=False)['restored'])
         with self.assertRaises(ValueError):
-            Hal.replay_glink_close_wake(head=32, prior_word=0, selected=True)
+            Hal.replay_glink_close_wake(head=39, prior_word=0, selected=True)
 
     def test_platform_callback_passes_cdt_zero_or_null(self):
         def run(start, size, parsed=False, present=True):

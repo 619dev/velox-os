@@ -29,7 +29,9 @@ def entries(data):
 
 SENSE = re.compile(rb'input_rsns|ibus_calibration|vbus_current_sense|current_shunt|usbin_shunt|'
                    rb'usbin_current_scale|i_in_sense|rsns_uohms|rsense_uohms|vbus_shunt|'
-                   rb'input_shunt|ibus_sense_resistor', re.I)
+                   rb'input_shunt|ibus_sense_resistor|ibus_shunt|usb_ocp_gpio|ibus_rsns|usb_in_imon|'
+                   rb'ibus_adc_scale|usbin_ocp|ibus_ocp_irq', re.I)
+WARNING = re.compile(rb'panic_on_warn|warn_limit|panic_on_taint', re.I)
 
 
 def inspect(data):
@@ -39,6 +41,7 @@ def inspect(data):
     for name, payload in entries(data):
         files += 1
         require(not SENSE.search(payload), 'review input feedback in ' + name.decode())
+        require(not WARNING.search(payload), 'review warning policy in ' + name.decode())
         if name.endswith(b'.ko'):
             modules += 1
             continue

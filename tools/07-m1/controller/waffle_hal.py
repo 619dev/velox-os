@@ -3358,6 +3358,150 @@ class WaffleHal:
                     signal_helper=wait_status != 37 and bool(signal & 1),
                     cleanup_method=283, drain_verified=False)
 
+    @staticmethod
+    def replay_cdt_publish(*, old, new, owned, state, release_status):
+        """Key zero after validation, via 3824c. No callback is executed."""
+        if (any(type(v) is not int or not 0 <= v < 2**64 for v in (old, new))
+                or type(owned) is not bool or type(state) is not int or not 0 <= state < 2**32):
+            raise ValueError('invalid task record')
+        unchanged = old == new and owned
+        release = not unchanged and state == 2 and owned
+        if ((release and (type(release_status) is not int or not 0 <= release_status < 2**32))
+                or (not release and release_status is not None)):
+            raise ValueError('inconsistent task release')
+        publish = not unchanged and not release_status
+        return dict(pointer=new if publish else old, owned=False if publish else owned,
+                    state=2 if publish else state, published=publish, executed_verified=False)
+
+    @staticmethod
+    def replay_spmi_channel(*, bus, channel, bitmap, source, destination, mapping, owner, current_owner, entry):
+        """Synthetic 80aac and 80b40 word updates, after table selection.
+        No hardware read, write, or current conversion is performed.
+        """
+        if (type(bus) is not int or bus not in (0, 1)
+                or type(channel) is not int or not 0 <= channel < (896, 128)[bus]
+                or any(type(v) is not int or not 0 <= v < 2**32
+                       for v in (bitmap, source, destination, mapping, entry))
+                or any(type(v) is not int or not 0 <= v < 256 for v in (owner, current_owner))):
+            raise ValueError('invalid SPMI channel')
+        copy = bool(bitmap & (1 << (channel % 32)))
+        # The conditional compare falls through to error 4 on owner mismatch.
+        clear = bool(mapping & 0xfff00 and (owner & 31) == current_owner and owner & 32)
+        return dict(copy_low_byte=copy, destination=(destination & ~255 | source & 255) if copy else destination,
+                    clear_bit=clear, entry=entry & ~1 if clear else entry, input_feedback_verified=False)
+
+    @classmethod
+    def replay_timer_callback(cls, *, owner, queued, registered, kind, callback, data, elapsed):
+        """Follow the b9+1923c producer through method 295. Host epochs
+        are independent of the six copied words. Never invoke a pointer.
+        """
+        if (type(kind) is not int or kind not in (4, 5) or not cls._object_identity(registered)
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in (callback, data, elapsed))):
+            raise ValueError('invalid timer callback')
+        row = cls.replay_timer_client(owner=owner, queue=(queued,), copy_status=0, kind=kind)
+        candidate = row['dispatch_candidate'] and registered == owner and callback != 0
+        return dict(callback=callback if candidate else None,
+                    args=((data,) if kind == 4 else (elapsed, data)) if candidate else (),
+                    delivered_verified=False)
+
+    @classmethod
+    def replay_glink_reopen(cls, *, slot, head, count, retained_link):
+        """Close both owners, then take the da30 automatic allocation path.
+        A special close leaves +48 untouched. Only its low half is read.
+        """
+        if type(retained_link) is not int or not 0 <= retained_link < 2**16:
+            raise ValueError('invalid saved link')
+        recycled = cls.replay_glink_recycle(slot=slot, head=head, count=count, first_owner_cleared=True)
+        link = recycled['next_slot']
+        successor = retained_link if link is None else link
+        return dict(handle=slot+1, successor=successor, retained=link is None,
+                    count=61441 + int(successor != 65535), generation_verified=False)
+
+    @staticmethod
+    def replay_spmi_flags(writes):
+        """Overlay synthetic byte ranges on the two pinned initial bytes.
+        Virtual addresses are only compared, never dereferenced.
+        """
+        base = 0x148f8134
+        flags = bytearray(2)
+        if type(writes) is not tuple:
+            raise ValueError('invalid SPMI trace')
+        for item in writes:
+            if type(item) is not tuple or len(item) != 2:
+                raise ValueError('invalid SPMI write')
+            address, data = item
+            if (type(address) is not int or type(data) is not bytes or not data
+                    or not 0 <= address <= 2**64-len(data)):
+                raise ValueError('invalid SPMI range')
+            start, end = max(base, address), min(base+2, address+len(data))
+            if start < end:
+                flags[start-base:end-base] = data[start-address:end-address]
+        return dict(ready=flags[1] == 1, alternate=bool(flags[0]), input_feedback_verified=False)
+
+    @staticmethod
+    def replay_cdt_media(selector):
+        """393dc chooses the interface. 60664 uses a second selector
+        lookup at open. Model a stable value without assuming live media.
+        """
+        if type(selector) is not int or not 0 <= selector < 2**32:
+            raise ValueError('invalid CDT media selector')
+        args = {4: (1, 0), 5: (1, 1), 6: (4, 1), 8: (2, 1)}
+        return dict(installs_table=selector in args, open_args=args.get(selector),
+                    unchanged_success=selector in (11, 16), medium_verified=False)
+
+    @classmethod
+    def replay_timer_client(cls, *, owner, queue, copy_status, kind, wait_status=None):
+        """b17+724c loops on returns 1 and 2. A failed copy has already
+        consumed the node. Never dispatch a stale stack value on retry.
+        """
+        if wait_status is not None:
+            if (type(wait_status) is not int or wait_status != 37 or not cls._object_identity(owner)
+                    or type(queue) is not tuple or queue or copy_status is not None):
+                raise ValueError('invalid empty timer wait')
+            row = dict(return_status=2, freed=None, remaining=(), current_candidate=False,
+                       delivered_verified=False)
+        else:
+            row = cls.replay_timer_dequeue(owner=owner, queue=queue, copy_status=copy_status)
+        retry = row['return_status'] in (1, 2)
+        if ((retry and kind is not None)
+                or (not retry and (type(kind) is not int or not 0 <= kind < 2**32))):
+            raise ValueError('invalid timer reply')
+        targets = (0x1c8c, 0x726c, 0x1c9c, 0x7278, 0x1cc8, 0x1cac)
+        target = targets[kind-1] if not retry and 1 <= kind <= 6 else None
+        return dict(row, retry=retry, target=target,
+                    dispatch_candidate=target is not None and row['current_candidate'])
+
+    @staticmethod
+    def replay_glink_recycle(*, slot, head, count, first_owner_cleared):
+        """After a matching second owner closes, a live first owner
+        prevents return to the free list. 61441 has a separate path.
+        """
+        if (type(slot) is not int or not 0 <= slot < 65535
+                or type(head) is not int or not 0 <= head <= 65535
+                or type(count) is not int or not 0 <= count < 2**32
+                or type(first_owner_cleared) is not bool):
+            raise ValueError('invalid GLINK recycle observation')
+        special = first_owner_cleared and count == 61441
+        linked = first_owner_cleared and not special
+        return dict(head=slot if first_owner_cleared else head,
+                    next_slot=head if linked else None, count=count+int(special),
+                    generation_verified=False)
+
+    @classmethod
+    def replay_tracker_retry_store(cls, *, worker, active, loaded, reset):
+        """199208–199210 can straddle the thread's reset to three.
+        Epochs are supplied by the host. The work item stores no epoch.
+        """
+        if (not cls._object_identity(worker) or not cls._object_identity(active)
+                or worker[0] != active[0] or type(loaded) is not int or not 0 <= loaded < 2**32
+                or reset not in ('before_load', 'between', 'after_store')):
+            raise ValueError('invalid tracker counter trace')
+        value = 3 if reset == 'before_load' else loaded
+        stored = (value-1) & 0xffffffff
+        return dict(stored=stored, final=3 if reset == 'after_store' else stored,
+                    old_store_after_reset=active != worker and reset != 'after_store',
+                    worker_drained_verified=False)
+
     @classmethod
     def replay_platform_tasks(cls, calls):
         """Observed (method, CDT image or None, reached parse flag).
@@ -3631,13 +3775,14 @@ class WaffleHal:
 
     @staticmethod
     def replay_glink_close_wake(*, head, prior_word, selected):
-        """edf4 and ee28 store a single word, unlike db0c. If the
+        """ed34, ed68, edf4 and ee28 store one word, unlike db0c. If the
         same context reaches 193c unchanged, r1 still holds the prior word.
         """
-        if (type(head) is not int or head not in (40, 44) or type(selected) is not bool
+        if (type(head) is not int or head not in (32, 36, 40, 44) or type(selected) is not bool
                 or type(prior_word) is not int or not 0 <= prior_word < 2**32):
             raise ValueError('invalid close wake')
-        return dict(restored=(44, prior_word) if selected else None, handle_valid=False)
+        status = 9 if head in (32, 36) else 44
+        return dict(restored=(status, prior_word) if selected else None, handle_valid=False)
 
     @classmethod
     def replay_glink_waiter(cls, *, waiter_channel, current_channel, flags_match,

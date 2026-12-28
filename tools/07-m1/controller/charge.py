@@ -787,10 +787,23 @@ def check_gauge_dispatch(driver, code):
                             ('oplus_chg_reverse_remove', 'acee4:')):
         check_sequence(function_body(code, caller), address, 'CALL26 kthread_stop')
     require(len(re.findall(r'R_AARCH64_CALL26\s+kthread_stop\b', code)) == 3, 'review tracker stop callers')
+    # devres matching compares pointers, not registration epochs.
+    check_sequence(function_body(code, 'devm_oplus_chg_ic_match'),
+                   'ldr x8, [x1]', 'ldr x9, [x2]', 'cmp x8, x9', 'cset w0, eq', 'ret')
+    # The next link is loaded after the release request. A grace period
+    # alone does not establish that the pointer remains live at e32e4.
+    check_sequence(function_body(code, 'devm_oplus_chg_ic_release'),
+                   'ldr w9, [x8, #240]', 'mov w23, #0x50 ', 'ldr x8, [x8, #232]',
+                   'add x0, x24, #0x18 ', 'CALL26 mutex_lock', 'CALL26 synchronize_rcu',
+                   'mov x1, x20', 'e32e0:', 'CALL26 devm_kfree', 'e32e4:', 'ldr x20, [x20]',
+                   'CALL26 __list_del_entry_valid', 'tbz w0, #0, e32cc ',
+                   'ldp x9, x8, [x20]', 'str x8, [x9, #8]', 'str x9, [x8]', 'b e32cc ')
     # Release unlinks the IC under the list lock only after device teardown.
     check_sequence(function_body(code, 'devm_oplus_chg_ic_release'),
                    'e3414:', 'CALL26 device_destroy', 'e3428:', 'CALL26 ida_free',
                    'e3434:', 'CALL26 mutex_lock', 'CALL26 __list_del_entry_valid',
+                   'tbz w0, #0, e3454 ', 'ldp x9, x8, [x20, #40]', 'str x8, [x9, #8]',
+                   'str x9, [x8]', 'stp x8, x21, [x20, #40]',
                    'e3464:', 'CALL26 mutex_unlock', 'e346c:', 'CALL26 kfree')
     check_sequence(function_body(code, 'ic_register_callback_work'),
                    'e3594: R_AARCH64_ADD_ABS_LO12_NC .data+0x7098', 'CALL26 mutex_lock',
@@ -969,7 +982,8 @@ def check_gauge_dispatch(driver, code):
                    'b.lt 1991f0 ', '1991d0:', 'ldur x1, [x19, #-16]', 'mov x2, x19',
                    'mov w3, #0x7d ', '1991e0:', 'CALL26 queue_delayed_work_on',
                    'b 1991f0 ', '1991e8:', 'sub x0, x19, #0x48 ', 'CALL26 complete',
-                   '199208:', 'ldr w8, [x19, #184]', 'sub w8, w8, #0x1 ', 'str w8, [x19, #184]')
+                   '199208:', 'ldr w8, [x19, #184]', 'sub w8, w8, #0x1 ', 'str w8, [x19, #184]',
+                   '199238:', 'ldr w3, [x19, #184]', '199250:', 'b 199208 ')
     # A matching live list can transfer work beyond the sysfs callback.
     check_sequence(function_body(code, 'virq_store'),
                    'e3dbc:', 'CALL26 kstrtoint', 'e3dfc:', 'b.eq e3e24 ', 'add x21, x21, #0x50 ',
