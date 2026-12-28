@@ -158,6 +158,9 @@ def check_uefi_services(image, project_guid):
             (0x34e24c, 0x34e4a0, 'f929b45c9683078f7e97fac493902ccf8094e97823e88ba5d82f8279b539b122'),
             (0x34e4a0, 0x34e654, '78222b88e1c3ae0e9daf66bdda799a392a554e087fcd727f5725e3ca99c52775'),
             (0x34e654, 0x34e6d0, 'f5ace6c3c3baf0785a2ed44db49ddfd710c513a96b477cc56b3154284d9ca01b'),
+            (0x34eeac, 0x34eec4, '006419c4f870d5d38c9d7710afaa7bef930e0eaca982b378b9b79ae942e3a1ea'),
+            (0x34e80c, 0x34e924, '12c343ad1518e97daa0f38b8294b50eaf61aedaeb50c45f5a48366693ec43519'),
+            (0x34e970, 0x34eafc, 'd61575d1a1dff72cd5491e6e2b16b0df967c5dd333d404bd36351a0b035576c7'),
             (0x34e924, 0x34e970, '8ce74ccbbd18d6546fab14eec56a4998636801601b801fb1b1254506ba351ce4'),
             (0x34e6d0, 0x34e80c, 'd48900378994e6303d35fece442a8d0e8e8d88475eca3c0b7e265b516ff65179'),
             (0x34e198, 0x34e24c, '2fa0c22511a5ff39e26807d24cf469d375b8d1592bb88a6a5a76d2049ecffaf7'),
@@ -386,6 +389,12 @@ def check_platform_publisher(image):
             (0x350cc, 0x35148, '166609a464f234e64821d1b50e27cd8fd60126f150581d04991e9177ee876cfc'),
             (0x354d0, 0x354d8, 'c844d748d2c6d0cf2c1ff3e38d60bee1e1f6644b4121974c674d4d7168a9f0e1'),
             (0x34d10, 0x34d3c, 'd9b6fa3ed501c64255485bf1ec531149508f8e769a42fbe8c5918caf279ae982'),
+            (0x387a0, 0x38810, '9f0087abac93cfe064028f847dc098b7f43d0e23e705095b4c3820a540d99288'),
+            (0x38ef0, 0x39228, '0d143ab579cf43a76d348d99e85c66dd9e90cd807bb1e127d274805baca051d3'),
+            (0x35b1c, 0x35b54, 'afa143efb781ae75a3bd6ba838369aff6bc4692d265afbc506348b70904f536c'),
+            (0x4936c, 0x49390, 'e9ed64b5b1e20dda1ae7f1dcfee5ac7e854f6312137f240108535235a6ccbbb1'),
+            (0x35c18, 0x35c20, '6078b20767be45133a005bed80b962ff9bd5e177fbdc50c7811c3ee4e69fa6f9'),
+            (0x3874c, 0x387a0, '8c77f096cfc0ccf2690c620fa20679808fb1709af39de5c147255da63093535f'),
             (0x493b0, 0x49490, '6044ea0b65bd31a0498b0e0bc1bdd060ec6be69b8043ac957320030643d0764a'),
             (0x3cfb4, 0x3d000, '7f1182dd9266f5ca6022831659217743acce5501ab938c8db53f38741f0e478e'),
             (0x3d298, 0x3d2a0, '221ba48a1156b94e7bbe04d3f7d7b33e4f7ac0293bf0ee99bf29be6f056c960f'),
@@ -1691,6 +1700,32 @@ def remote_current(image):
             (17, 0x8134, 0x8140, '735f199eaec4b3eaa377ab36e22c6cde4a8267f7832cc386a20a46eb059f456c'),
             (17, 0x846c, 0x8478, '0d69d223f0ffde19021a0a66ae888da6bbb1ee71d9d35ecdb448d1d72080a97a'),
             (4, 0x5b28, 0x5b68, '22d1326b13d8c9f38bfebc1d4a5cd6e5488ce1f860d0ee612cfd8e20d2fb23a2'),
+            # Trap 28 operation 5, physical mapping reads and named-object aliases.
+            (3, 0x6540, 0x6584, '056c13e192c547af0fb82195cd80d51f58a8d8bf4b3b93e5cc628932287c5bf2'),
+            (3, 0x67a0, 0x67c4, 'f441b713fba1c70f9577649b98492a247c7d06a0311b991a64b1e55f29521551'),
+            (3, 0x69e0, 0x69fc, '91b2de006a4f82f98c517e835f2aa2fb31b01f96de6392fdd05c02177bcd8e35'),
+            (17, 0x197b80, 0x197c64, 'a2e2a6c4118887d89fecc5923b5449d55fbd42b9a60fa845bbede20fdd52ac68'),
+            (17, 0x197e2c, 0x197e58, '6a74ca451beb856a5a2dc9ee4be9d0c389f6da3effab3b1c2515eae174ab64a5'),
+            (17, 0x19944c, 0x1994a4, 'b26202d696375273ed658a5b0c8c8c591ddd4b2b32d7b1c0acd5fb7e70a6fad0'),
+            (17, 0xb9ee4, 0xb9f34, 'a69138a2075f9187374ead82fd6ec02a0a34aa2d096de517ae8cfb6f5cb56db4'),
+            # GLINK revoke waits, request worker, named objects and thread flags.
+            (9, 0x8853c, 0x88590, 'e6599fc9ab679322a59a47e99d27c34bc6b33ae757cf6f72a9f2b74d0ad1e6f1'),
+            (9, 0x8ab6c, 0x8ab7c, '2b93a37a252c4acb60488f1b180a9cb7b298b8f838f891b8308c5723e3cd0b89'),
+            (9, 0x8aa58, 0x8aa70, '254c76a5503f4e8278503204f9b844b0e650cd338339e40cf9186205e1e2af4e'),
+            (9, 0x2e52c, 0x2e544, '2ce9c58f044afab0a226aebb198db16d5498fc8f93622def3317bf9dc8ded347'),
+            (9, 0x891f4, 0x89264, 'b9b576fe7939c8a4e856c2ff17fa3e7b69b73dffdf38c88df76df4328ed0e68f'),
+            (17, 0xb8c40, 0xb8d68, 'fd4558186dbbc68cadf595de07dfd0cd715a558d70fb2b68942696744f5b49af'),
+            (17, 0xbabc4, 0xbabe8, '33e6171f231d6f38f7cf206f464331666ddab85b7d4d9cf51b5fabf0b627a83a'),
+            (17, 0xba920, 0xbaa20, '27da961e1301578a53e212faeda5922cce958e903c094863cd4f9eca2ada8482'),
+            (17, 0x22df4, 0x22e78, '582dbc39a6b49c5d23fac5af78d65ae34e3fb4a72c2a6605bff107cfa05459ba'),
+            (17, 0x23640, 0x236e8, '69c6b8934bc2d19d7e7a1f957d0f41a7b5cb88f1104d13d4a646993db119f01d'),
+            (17, 0x247b0, 0x24850, 'd9f2191afe3ff6b2770a95c5195adaab23e4ef580648af7cfa110b18d99bc5e3'),
+            (3, 0x3dac, 0x3f1c, 'd25ca346cce049966ea0aa4d8bb23c8d2d3f9a65e7efc7fd21b0e2b317df0a8d'),
+            (3, 0x6584, 0x65d8, '1b33cb58ba4f4b688e7b20a9f50d55f8759ba04f8d6018ca59c7de0d90f37350'),
+            (3, 0x12fc4, 0x12fe0, 'd83748bbc2538429f1511cfbe79b0501691215309763b7c61b5d9162e2298f64'),
+            (3, 0x132e0, 0x13314, 'f20a16643d7d1685a654027d0e3d77393eef87959a1b644428ed573318accff1'),
+            (3, 0x13790, 0x137a4, '295b795cd2d4bd380897cbb9d51fa07d9de6c4964a1bc06bf4ab2add7ac0656d'),
+            (3, 0x14964, 0x1496c, 'd53b0dca79e226033dbf60a45e680f1419524caf1b727c58c2eee407da573a69'),
             # Last channel put, outer RX loop, pair links and third-entry no-op.
             (9, 0x964d8, 0x96514, '3d8997ff31d73c742fb142ae9bebac2d20825fd2d4cacf8224a697df1571156b'),
             (9, 0x8e11c, 0x8e14c, '653ad6bcf51d01f913ae2cde3dc097e153c5a6c77772a831c14f42be2287f3e9'),
@@ -2448,6 +2483,7 @@ def remote_current(image):
             (4, 0x4598, 0x45c4, '477713b29cf61b2976e580b9ba3387e41b0b2ca5d48436cdc080b7de4d07ea26'),
             (3, 0xfe8, 0x105c, 'c9cd7508b1cb523385cc69fe3a16d381fb533014ea9887176646088108bc7599'),
             (3, 0x6470, 0x6540, 'c65e1b60d0546e1c0de69275ee9b3849d3dd1b239f2012c606a1aeb9f82cca15'),
+            # Trap 28 operation 5, physical mapping reads and named-object aliases.
             (3, 0x6540, 0x6660, 'b6db9d2d236ea8f678d0f92c33103de0bcff8243041bcd05b866e38070a6d48f'),
             (3, 0x6660, 0x67c4, 'ba8d5afdfa7fdee9e86e2d0029e073f0f7362c70f40095fffaeb0cf6a9fbd990'),
             (3, 0x69ac, 0x6a14, '6dd66c0f2e6c2f2d45e8309554cd9b639a8f49d5916ec5d34b74cd9203f3ff81'),
@@ -4547,6 +4583,9 @@ def module_matches(stream, manifest, base, staged):
             (0x23286c, 0x2328a0, 'ed356217587385ebf2d1e85c686e551a3bcfe22e5c874e67d119196ea536d2e4'),
             (0x232c58, 0x232c70, 'afadf078d31eaade86920ec1411c553c5a8bedf25be7566fd72f23efad4e3622'),
             (0x232d84, 0x232db4, 'd0e7fdc9761174cce83aea9ac7920e9f9435d69a59e43c1d26b58c2cfa8a7e7f'),
+            (0x2328a0, 0x2328ac, '395671e07ace7415a4bd1ec8df2a10f872a07aba876d32513ef65401a0466a07'),
+            (0x232c70, 0x232cc0, '29fb1aecc02b6ca59113c01b8cfe37b0cdbcac5274383a8e5025b8ae5cd6fb04'),
+            (0x232db4, 0x232dc8, '2a9e78535ec8924ce57c140847f856938ac98ccad5a36d8d93e3361d36f4c084'),
             (0xe1384, 0xe14e8, 'ce055bf26f036b9d513cc04ffe7aac6eae9053389bd6f380898c7b1a8a80bf1f'),
             (0x79d40, 0x79d5c, '61a887bb85fd657a6a5c6d9c520dda9ef044849302df7c14785bef7e9bdb9f32'),
             (0x87660, 0x876b4, 'f37fe3599930984f3c98d97e625fc7da1ed33ad4f410b4e3dc6af304e50c6ce9'),
@@ -4564,6 +4603,18 @@ def module_matches(stream, manifest, base, staged):
         require(digest.digest() == hashlib.sha256((staged/name).read_bytes()).digest(),
                 'different DLKM driver ' + name)
         matches[Path(name).name] = digest.hexdigest()
+    # Pinned pmic_glink_debug ELF through the end of its section table.
+    # The last 929 bytes are in the uncompressed tail, before block padding.
+    transport = (b''.join(inflate(bytes(image[i*4096:(i+1)*4096])) for i in (0x1847, 0x1848))
+                 + bytes(image[0x1849*4096:0x1849*4096+0x3a1]))
+    require(len(transport) == 0x6498 and b'name=pmic_glink_debug\0' in transport
+            and hashlib.sha256(transport).hexdigest() ==
+            '5c596a0dbaac314db9997ebbd5e751a231571c14fbdcc0b6ec943af0c988a698',
+            'review opcode 55 host transport')
+    for pc, word in ((0x5c0, 0x7100dd1f), (0x5c8, 0xf104705f), (0x804, 0xd29001fb),
+                     (0x80c, 0x528006fc), (0x854, 0x94000000), (0x864, 0x94000000)):
+        require(struct.unpack_from('<I', transport, 0x1278+pc)[0] == word,
+                'opcode 55 callback, request or completion changed')
     debug = b''.join(inflate(bytes(image[i*4096:(i+1)*4096])) for i in range(0x29c5, 0x29c8))
     require(hashlib.sha256(debug).hexdigest() ==
             'dcd741d76b4248c10392b30eb3abe6a4ac44b170bb906c95c7b7619231f0f9cc' and

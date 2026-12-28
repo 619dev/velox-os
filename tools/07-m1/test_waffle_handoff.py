@@ -714,6 +714,135 @@ class HandoffTests(unittest.TestCase):
             self.assertFalse(row['same_generation'] or row['work_drain_verified']
                              or row['release_allowed'])
 
+    def test_glink_wait_normalization_does_not_acknowledge_a_callback(self):
+        run = Hal.replay_glink_wait
+        for selector, op, result in ((30, None, 30), (0, 30, 0), (0, -1, -1), (0, 0, 0)):
+            row = run(selector_status=selector, operation19=op)
+            self.assertEqual((row['result'], row['output_written']), (result, op == 0))
+            self.assertFalse(row['callback_drain_verified'])
+        for selector, op in ((0, None), (1, 0), (False, 30)):
+            with self.assertRaises(ValueError):
+                run(selector_status=selector, operation19=op)
+
+    def test_flag_store_precedes_masked_exit(self):
+        for state in (0, 1, 128, 129):
+            for flags in range(256):
+                for argument in (0, 1):
+                    row = Hal.replay_thread_flags(state37=state, flags=flags, argument=argument)
+                    eligible = state % 2 == flags % 2 == 1
+                    expected = (flags - 1) | (argument << 7) if eligible else flags
+                    self.assertEqual(row['flags'], expected)
+                    self.assertEqual(row['check_next'], eligible and not flags & 0x46)
+                    self.assertFalse(row['trap39_verified'])
+
+    def test_reply_tail_never_supplies_missing_pair_byte(self):
+        run = Hal.replay_pair_reply
+        args = dict(owner=(4, 1), reads=((4, 1),)*2, tails=((0, 0), (0, 0)), third_status=0,
+                    selector=53, write_status=0, sample_owner=(4, 1), phase='after', status=0,
+                    request=(1, 2), response=(1, 2), address=0x2636, length=2, payload=b'\0\x20')
+        old = b'\x20' * 256
+        for change, retained, match in (({}, 254, True), (dict(payload=b'\0'), 255, False),
+                                        (dict(status=1), 256, False),
+                                        (dict(response=(1, 1)), 254, False)):
+            row = run(signal=1, previous=old, **dict(args, **change))
+            self.assertEqual((row['envelope'], row['retained']), (284, retained))
+            self.assertEqual(row['pair']['mask_corroborated'], match)
+            self.assertFalse(row['pair']['hardware_verified'])
+        for signal in (4, 5, 16, 17, 20, 21):
+            row = run(signal=signal, previous=old)
+            self.assertEqual(row['action'], 'exit' if signal == 16 else 'loop')
+            self.assertIsNone(row['pair'])
+            with self.assertRaises(ValueError):
+                run(signal=signal, previous=old, **args)
+
+    def test_smem_v1_regions_feed_both_allocation_directions(self):
+        def regions(*entries):
+            return Hal.replay_smem_regions(base=0x100000, capacity=0x9000, entries=entries)
+
+        common = (65534, 65534, 4096, 8192, 64, 0x54525024, 8192, -4)
+        peer = (22, 0, 0x6000, *common[3:7], 0)
+        slots = regions(common, peer, (1, 2, *peer[2:]), (0, 23, *peer[2:]))
+        self.assertEqual(set(slots), {0, 22})
+        for reverse in (True, False):
+            row = Hal.replay_smem_frontiers(**slots[22], reverse=reverse)
+            self.assertTrue(row['candidate'])
+            self.assertFalse(row['contents_verified'])
+        self.assertEqual(regions((*peer[:6], 1, 0)), {})
+        self.assertEqual(regions(), {})
+        for bad in (peer, (*peer[:6], 1, 0), (0, 22, 0x4000, *peer[3:]), (0, 3, 0x5000, *peer[3:]),
+                    (0, 3, 0x7000, *peer[3:]), (*common[:-1], 4), (*common[:5], 1, 8192, 0)):
+            with self.assertRaises(ValueError):
+                regions(peer, bad)
+
+    def test_wireless_init_reports_success_even_when_both_queues_reject(self):
+        for bits in range(4):
+            row = Hal.replay_p9415_init(owner=(1, 1), reloaded=(1, 2),
+                    connect=bool(bits & 1), event=bool(bits & 2))
+            self.assertEqual(row['result'], 0)
+            self.assertEqual(row['accepted'], tuple(x for i, x in enumerate(
+                    (((1, 1), 0x1e8), ((1, 2), 0x160))) if bits & (1 << i)))
+            self.assertFalse(row['same_generation'] or row['work_drain_verified'])
+
+    def test_join_distinguishes_missing_thread_from_terminal_output(self):
+        args = dict(caller=(1, 1), target=(2, 1), flags40=0, same_owner=True,
+                    waiting=False, state37=0, terminal=False)
+        for change, raw, result in (({}, None, None), (dict(target=None), 30, 0),
+                                    (dict(flags40=2, terminal=True), 30, 0),
+                                    (dict(target=(1, 1)), 4, 4), (dict(same_owner=False), 13, 13),
+                                    (dict(waiting=True), 4, 4), (dict(state37=128), 4, 4),
+                                    (dict(state37=192), None, None), (dict(terminal=True), 0, 0)):
+            row = Hal.replay_glink_join(**dict(args, **change))
+            self.assertEqual((row['operation19'], row['result']), (raw, result))
+            self.assertEqual(row['output_written'], raw == 0)
+            self.assertFalse(row['callback_drain_verified'])
+
+    def test_cfgbase_decoding_preserves_word_width(self):
+        args = dict(cfgbase=0x80000001, descriptor=0x30008, virtual=0x12345,
+                    physical_word=0xf0000002)
+        row = Hal.replay_cfg_mapping(**args)
+        self.assertEqual(row['read_operands'], (8, 32))
+        self.assertEqual(row['lookup_args'], (18, 32))
+        self.assertFalse(row['mapping_verified'])
+        self.assertIsNone(Hal.replay_cfg_mapping(**dict(args, virtual=0)))
+        with self.assertRaises(ValueError):
+            Hal.replay_cfg_mapping(**dict(args, physical_word=2**32))
+
+    def test_pending_rejection_uses_only_the_old_low_bit(self):
+        for a in (0, 1, 2, 3):
+            for b in (0, 1, 2, 3):
+                row = Hal.replay_p9415_pending(owner=(1, 1), reloaded=(1, 2),
+                                              connect_word=a, event_word=b)
+                self.assertEqual(row['pending_words'], (a | 1, b | 1))
+                self.assertEqual(len(row['accepted']), 2 - a % 2 - b % 2)
+                self.assertFalse(row['work_drain_verified'])
+
+    def test_debug_reply_is_bounded_by_chunk_and_generation(self):
+        run = Hal.replay_debug_reply
+        args = dict(bus=0, slave=7, address=0x26fe, remaining=8, request=(3, 2), response=(3, 2))
+        body = b'ab' + b'x' * 254
+        fields = [32783, 1, 55, 0, 7, 0x26fe, 2]
+        frame = struct.pack('<7I', *fields) + body
+        row = run(frame=frame, **args)
+        self.assertEqual((row['chunk'], row['payload']), (2, b'ab'))
+        self.assertFalse(row['hardware_verified'])
+        stale = run(frame=frame, **dict(args, response=(3, 1)))
+        self.assertTrue(stale['length_match'] and stale['header_match'])
+        self.assertIsNone(stale['payload'])
+        for slave in (0x68, 0x69, 0x6a):
+            reply = struct.pack('<7I', 32783, 1, 55, 0x107, slave, 0x26fe, 2) + body
+            read = run(frame=reply, **dict(args, bus=0x107, slave=slave))
+            self.assertEqual(read['payload'], None if slave == 0x6a else b'ab')
+        for i in range(7):
+            bad = fields.copy()
+            bad[i] ^= 1
+            self.assertIsNone(run(frame=struct.pack('<7I', *bad) + body, **args)['payload'])
+        for size in (0, 1, 256, 257, 2**32-1):
+            bad = frame[:24] + struct.pack('<I', size) + body
+            self.assertIsNone(run(frame=bad, **args)['payload'])
+        for invalid in (frame[:-1], frame + b'x'):
+            with self.assertRaises(ValueError):
+                run(frame=invalid, **args)
+
     def test_array_reset_is_not_reader_drainage(self):
         for platform in (8, 34, 1, 21, 11, 31):
             for guard in (False, True):

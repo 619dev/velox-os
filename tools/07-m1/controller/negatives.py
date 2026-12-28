@@ -31,6 +31,12 @@ class Profiles(unittest.TestCase):
         checked(lib.fdt_setprop(self.tree.buf, node, b'compatible', name, len(name)))
         self.assertRaisesRegex(ValueError, 'instance count', check_wireless_rx, self.tree)
 
+    def test_duplicate_debug_slave(self):
+        root = '/soc/qcom,pmic_glink_log/qcom,pmic_glink_debug'
+        node = self.tree.node(root + '/i2c@107/qcom,smb1502@69')
+        checked(lib.fdt_setprop(self.tree.buf, node, b'reg', struct.pack('>I', 0x68), 4))
+        self.assertRaisesRegex(ValueError, 'debug bus or endpoint', current_channels, self.tree)
+
     def test_debug_pmic_sid_conflict(self):
         node = self.tree.node('/soc/qcom,spmi-debug@10b14000/qcom,pm8550b-debug@7')
         checked(lib.fdt_setprop(self.tree.buf, node, b'reg', struct.pack('>II', 0, 0), 8))

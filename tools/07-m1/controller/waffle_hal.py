@@ -4277,6 +4277,174 @@ class WaffleHal:
         return dict(same_generation=owner == executing, observed_pending=tuple(pending),
                     work_drain_verified=False, release_allowed=False)
 
+    @staticmethod
+    def replay_glink_wait(*, selector_status, operation19):
+        """b9+88568 only runs on the named-object branch after 263 and 262."""
+        def status(n):
+            return type(n) is int and -(1 << 31) <= n < (1 << 31)
+
+        if not status(selector_status) or (operation19 is not None if selector_status
+                                           else not status(operation19)):
+            raise ValueError('invalid GLINK wait sequence')
+        return dict(result=selector_status or (0 if operation19 == 30 else operation19),
+                    output_written=operation19 == 0, callback_drain_verified=False)
+
+    @staticmethod
+    def replay_thread_flags(*, state37, flags, argument):
+        """Inside b3+3e4c. The +40 store shares a packet with the mask test."""
+        if any(type(n) is not int or not 0 <= n < limit for n, limit in
+               ((state37, 256), (flags, 65536), (argument, 2**32))):
+            raise ValueError('invalid thread flags')
+        stored = bool(state37 & flags & 1)
+        if stored:
+            flags = (flags & ~1) | (128 if argument else 0)
+        return dict(flags=flags, stored=stored, check_next=stored and not flags & 70,
+                    trap39_verified=False)
+
+    @classmethod
+    def replay_pair_reply(cls, *, signal, previous, **block):
+        """Synthetic opcode 55 reuse. Count untouched bytes but never
+        forward them to the pair reader, even on a short successful copy.
+        """
+        if (type(signal) is not int or signal <= 0 or signal & ~21
+                or type(previous) is not bytes or len(previous) > 256):
+            raise ValueError('invalid reply history')
+        action = 'dispatch' if signal == 1 else 'exit' if signal == 16 else 'loop'
+        if action != 'dispatch':
+            if block:
+                raise ValueError('no dequeue for this signal')
+            return dict(action=action, pair=None, retained=len(previous), envelope=None)
+        row = cls.replay_pair_block(**block)
+        copied = 0 if block['status'] else len(block['payload'])
+        return dict(action=action, pair=row, retained=max(0, len(previous) - copied),
+                    envelope=284)
+
+    @staticmethod
+    def replay_smem_regions(*, base, capacity, entries):
+        """Decoded v1 TOC observations (34e80c). Build a fresh slot map.
+        Reject ambiguous slots and intersecting spans in the host checker.
+        """
+        if (type(base) is not int or type(capacity) is not int or not 4096 < capacity < 2**32
+                or base < 0 or base + capacity > 2**64
+                or type(entries) is not tuple or len(entries) > 20):
+            raise ValueError('invalid SMEM directory')
+        slots = {}
+        seen = set()
+        spans = []
+        for entry in entries:
+            if (type(entry) is not tuple or len(entry) != 8
+                    or any(type(n) is not int or not 0 <= n < 2**32 for n in entry[:7])
+                    or max(entry[:2]) > 65535 or type(entry[7]) is not int):
+                raise ValueError('invalid SMEM entry')
+            first, second, offset, size, unit, magic, declared, probe = entry
+            if first == second == 0xfffe:
+                slot = 0
+            elif first and second or max(first, second) > 22:
+                continue
+            else:
+                slot = first or second
+            if not size:
+                continue
+            end = offset + size
+            if (not offset or end > capacity - 4096 or (base + offset) % 4096
+                    or magic != 0x54525024):
+                raise ValueError('invalid region span or header')
+            # Even a skipped size mismatch can leave an earlier descriptor active.
+            if slot in seen:
+                raise ValueError('duplicate SMEM slot')
+            seen.add(slot)
+            if declared != size:
+                continue
+            low_limit = ((offset & 4095) + 0x101f) & 0x3000
+            if (not unit or low_limit > size or probe not in (0, -4)
+                    or any(offset < hi and lo < end for lo, hi in spans)):
+                raise ValueError('ambiguous or unusable SMEM region')
+            spans.append((offset, end))
+            slots[slot] = dict(size=size, skew=offset & 4095, low=32, high=size,
+                               low_limit=low_limit, high_limit=size, alignment=unit)
+        return slots
+
+    @classmethod
+    def replay_p9415_init(cls, *, owner, reloaded, connect, event):
+        """232d98 and 232db0 use separate loads. Neither result controls w0."""
+        if (not cls._object_identity(owner) or not cls._object_identity(reloaded)
+                or type(connect) is not bool or type(event) is not bool):
+            raise ValueError('invalid wireless init sequence')
+        accepted = tuple((key, offset) for key, offset, ok in
+                         ((owner, 0x1e8, connect), (reloaded, 0x160, event)) if ok)
+        return dict(result=0, accepted=accepted, same_generation=owner == reloaded,
+                    work_drain_verified=False)
+
+    @classmethod
+    def replay_glink_join(cls, *, target, caller, flags40, same_owner, terminal,
+                          waiting, state37):
+        """Operation 19 after selector 2 succeeded. No invented result for a live waiter."""
+        if (not cls._object_identity(caller)
+                or (target is not None and not cls._object_identity(target))
+                or any(type(x) is not bool for x in (same_owner, terminal, waiting))
+                or type(flags40) is not int or not 0 <= flags40 <= 65535
+                or type(state37) is not int or not 0 <= state37 <= 255):
+            raise ValueError('invalid thread lookup')
+        if target is None or flags40 & 2:
+            status = 30
+        elif target == caller:
+            status = 4
+        elif not same_owner:
+            status = 13
+        elif terminal:
+            status = 0
+        elif waiting or state37 & 192 == 128:
+            status = 4
+        else:
+            return dict(operation19=None, result=None, output_written=False,
+                        callback_drain_verified=False)
+        return dict(cls.replay_glink_wait(selector_status=0, operation19=status),
+                    operation19=status)
+
+    @staticmethod
+    def replay_cfg_mapping(*, cfgbase, descriptor, virtual, physical_word):
+        """b3+131f8 through 13210. Physical data is a supplied observation only."""
+        if any(type(x) is not int or not 0 <= x < 2**32
+               for x in (cfgbase, descriptor, virtual, physical_word)):
+            raise ValueError('invalid mapping observation')
+        if not virtual:
+            return None
+        return dict(read_operands=(descriptor & 65535, (cfgbase << 5) & 0xffffffff),
+                    lookup_args=(virtual >> 12, (physical_word << 4) & 0xffffffff),
+                    mapping_verified=False)
+
+    @classmethod
+    def replay_p9415_pending(cls, *, owner, reloaded, connect_word, event_word):
+        """Use the old values from successful pending-bit atomics, not failed attempts."""
+        if any(type(x) is not int or not 0 <= x < 2**64 for x in (connect_word, event_word)):
+            raise ValueError('invalid pending snapshot')
+        row = cls.replay_p9415_init(owner=owner, reloaded=reloaded,
+                                    connect=not connect_word & 1, event=not event_word & 1)
+        return dict(row, pending_words=(connect_word | 1, event_word | 1))
+
+    @classmethod
+    def replay_debug_reply(cls, *, frame, request, response, bus, slave, address, remaining):
+        """Inspect one captured pmic_glink_debug_read_regs chunk. Generations
+        are external observations. A matching wire header cannot establish them.
+        """
+        if (type(frame) is not bytes or len(frame) != 284
+                or not cls._object_identity(request) or not cls._object_identity(response)
+                or any(type(n) is not int or not 0 <= n < bound for n, bound in
+                       ((bus, 2**32), (slave, 256), (address, 65536), (remaining, 2**64)))
+                or not remaining):
+            raise ValueError('invalid debug reply trace')
+        owner, kind, opcode, route, sid, reg, length = struct.unpack_from('<7I', frame)
+        chunk = min(remaining, 256 - (address & 255))
+        # 5c8 checks envelope size, 5d4 rejects signed-negative lengths.
+        # 870 compares only the length after the shared completion.
+        length_match = opcode == 55 and length == chunk
+        header_match = (owner, kind, route, sid, reg) == (32783, 1, bus, slave, address)
+        known_route = (bus, slave) in ((0, 7), (0x107, 0x68), (0x107, 0x69))
+        accepted = known_route and length_match and header_match and response == request
+        return dict(chunk=chunk, length_match=length_match, header_match=header_match,
+                    payload=frame[28:28+chunk] if accepted else None,
+                    hardware_verified=False)
+
     @classmethod
     def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
                               sample_guard, release_guard, trap_hit):

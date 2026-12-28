@@ -104,7 +104,27 @@ def auxiliary_feedback(t):
     return channels
 
 
+def check_debug_routes(t):
+    """Match the opcode 55 bus descriptions without assuming successful probe."""
+    root = '/soc/qcom,pmic_glink_log/qcom,pmic_glink_debug'
+    require(t.strings(t.node(root), 'compatible') == ['qcom,pmic-glink-debug'],
+            'debug transport binding')
+    for suffix, bus, kind, child, address in (
+            ('spmi@0', 0, [], 'qcom,pm8550b-debug@7', [7, 0]),
+            ('i2c@107', 0x107, ['i2c'], 'qcom,smb1502@68', [0x68]),
+            ('i2c@107', 0x107, ['i2c'], 'qcom,smb1502@69', [0x69])):
+        parent = root + '/' + suffix
+        path = parent + '/' + child
+        enabled(t, path)
+        node = t.node(parent)
+        require(t.cells(node, 'reg') == [bus] and t.strings(node, 'qcom,bus-type') == kind
+                and t.cells(t.node(path), 'reg') == address
+                and t.strings(t.node(path), 'compatible') == ['qcom,' + suffix.split('@')[0] + '-pmic'],
+                'debug bus or endpoint changed')
+
+
 def current_channels(t):
+    check_debug_routes(t)
     local = LOCAL_ADC
     remote = '/soc/qcom,pmic_glink_log/qcom,glink-adc'
     channels = {}
