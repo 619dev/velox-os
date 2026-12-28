@@ -686,7 +686,18 @@ def check_gauge_dispatch(driver, code):
     check_sequence(function_body(code, 'oplus_chg_track_err_subs_callback'),
                    '1a2ca0:', 'cmp w1, #0x1 ', '1a2cc0:', 'cmp w2, #0x24 ',
                    '1a2ccc:', '.rodata+0xdfd8', 'adr x10, 1a2ce4 ', 'ldrb w11, [x9, x8]',
-                   'br x10', '1a2f18:', '<oplus_chg_track_upload_shutdown_vol_info>')
+                   'br x10', '1a2e18:', '<oplus_chg_track_upload_phy_cp_info>',
+                   '1a2f18:', '<oplus_chg_track_upload_shutdown_vol_info>')
+    check_sequence(function_body(code, 'oplus_chg_track_upload_phy_cp_info'),
+                   '1a55f8:', 'CALL26 mutex_lock', '1a560c:', 'CALL26 kfree', 'CALL26 kmalloc_trace',
+                   '1a563c:', 'mov w1, #0x1a ', 'mov w3, wzr', 'CALL26 oplus_mms_get_item_data',
+                   'tbnz w0, #31, 1a573c ', '.rodata.str1.1+0x8f836', 'CALL26 strstr',
+                   'add x20, x0, #0xe ', '.rodata.str1.1+0xb15b9', 'CALL26 strstr',
+                   'cmp w9, #0x17', 'CALL26 strncpy', '1a5820:', 'CALL26 queue_delayed_work_on',
+                   '1a5824:', 'ldr w8, [x22]')
+    check_sequence(function_body(code, 'oplus_chg_track_phy_cp_info_trigger_work'),
+                   'sub x20, x0, #0x690', 'ldr x0, [x20]', '<oplus_chg_track_upload_trigger_data>',
+                   'CALL26 kfree', 'str xzr, [x20]', 'CALL26 mutex_unlock')
     check_sequence(function_body(code, 'oplus_chg_track_upload_shutdown_vol_info'),
                    '1a6688:', 'mov w1, #0x24 ', 'mov w3, wzr', 'CALL26 oplus_mms_get_item_data',
                    'tbnz w0, #31, 1a670c ', 'mov w2, #0x748 ', 'CALL26 kmalloc_trace',
@@ -2903,6 +2914,8 @@ def trace(driver):
     require(struct.unpack_from('<I', constants, 0x29f0)[0] == 19, 'VOOC descriptor count')
     fv = struct.unpack_from('<70I', constants, 0xf89c)
     require(fv.count(8) == 1 and fv[8] == 8, 'FV property index')
+    require(len(constants) > 0xdfd8+26 and 0x1a2ce4 + 4*constants[0xdfd8+26] == 0x1a2e18,
+            'error item 26 dispatch')
     require(len(constants) > 0xdfd8+36 and 0x1a2ce4 + 4*constants[0xdfd8+36] == 0x1a2f18,
             'MMS error item 36 jump target')
     require(table.get(('.data', 0x177e0)) == ('.text', 0x2028e0)

@@ -132,6 +132,32 @@ def check_uefi_services(image, project_guid):
             and struct.unpack_from('<Q', second, project+0xaa20)[0] == 0
             and struct.unpack_from('<Q', second, project+0xa6e0+0x50)[0] == 0x164c,
             'ABL OplusProject getter')
+    # LocateProtocol and InstallMultipleProtocolInterfaces use the same GUID.
+    # SP+232 names the interface whose table address follows at SP+240.
+    phy = 0x1e90c0
+    require(first.startswith(project_guid, phy+0x37328)
+            and struct.unpack_from('<Q', second, project+0xa6e8)[0] == 0x14dc
+            and first[phy+0x37248:phy+0x37258] == second[charger+0x22188:charger+0x22198]
+            and struct.unpack_from('<QQ', first, phy+0x37848+224) == (0x8050, 0x88a8)
+            and first.startswith(b'sc8517 read reg 0xa error', 0x219318)
+            and second.startswith(b'sc8517 error happen return', 0x17f94c),
+            'UEFI SC8517 project gate and status protocol')
+    for start, end, digest in (
+            (0x1ea7fc, 0x1ea988, '1b18d621a413260eba2899d20da270324816421576d958be86c124bd2ccdafdb'),
+            (0x1ee02c, 0x1ee0ac, '8f5683899c89d1c5587b3e0a160501f4801cdf5d403da7854e1d8dfe9600a4d7'),
+            (0x1f1110, 0x1f1364, 'ce831c3daba40082738020fb735c7e041a9a5a64d99ff7a2b14892a2b2e33036'),
+            (0x1f1968, 0x1f1af8, '5b8487ef39d9cc03d516546487e61a3fd0f7934dd0d0b1c83ad12af6b77b3451'),
+            (0x1f7e30, 0x1f7e6c, '2513bc58e31f6011d067a3b14b1589119e0ed27f3a88717be81549ed8bf1283a'),
+    ):
+        require(hashlib.sha256(first[start:end]).hexdigest() == digest, 'UEFI PHY provider')
+    for start, end, digest in (
+            (0x14e388, 0x14e3a4, '9d129cdcf51824b8adb4419cefbd834b928d2c14a32a5eb4dcb1a164ed5b7722'),
+            (0x167930, 0x167a10, '2820f4ff4228e3ba21d56c1bb5c87ecaad4098b8596a76d22ab6953144438c17'),
+            (0x169610, 0x169634, 'bcc5034c733ba9fee95c73ac2b72ac6451a537cb0282186dca5dfe181c2de41a'),
+            (0x1699e0, 0x169a04, '05a91239ae3fd7a3e0d53cef28ceaa69eb723254648420e8f39bee7c8d323b60'),
+            (0x169b3c, 0x169b50, '2419e20ab02c43f4cbc2caaa9ad18333f803e3123e5fbc7ea8ec6d8bd5f97f91'),
+    ):
+        require(hashlib.sha256(second[start:end]).hexdigest() == digest, 'UEFI PHY consumer')
     require(second.startswith(project_guid, charger+0x22138)
             and hashlib.sha256(second[charger+0x686c:charger+0x68b8]).hexdigest()
             == '2d7991b0f50d5d3129ac06a945646ff8c0ec6669db08512b4fdfcfb95685ca0e',
@@ -171,8 +197,8 @@ def check_uefi_services(image, project_guid):
                 and ((address-pe) & ~4095) + pages*4096 + 244 == 0x610f4,
                 'project getter destination page')
     require(second[pe+0x610f4:pe+0x610f8] == bytes(4), 'initial platform output')
-    # Bounded scan for an explicit page-relative scalar store overlapping
-    # the getter word. No coverage of aliases, paired or indexed stores.
+    # Bounded scan for an explicit page-relative store overlapping
+    # the getter word. Include one alias. Loops and indexed stores remain open.
     for address in range(pe+4096, 0xe3ed4, 4):
         insn = struct.unpack_from('<I', second, address)[0]
         if insn & 0x9f000000 != 0x90000000:
@@ -182,10 +208,18 @@ def check_uefi_services(image, project_guid):
             continue
         for pos in range(address+4, address+52, 4):
             store = struct.unpack_from('<I', second, pos)[0]
-            if store & 0x3fc00000 == 0x39000000 and (store >> 5 & 31) == insn & 31:
-                size = 1 << (store >> 30)
-                offset = (store >> 10 & 4095)*size
-                require(offset >= 248 or offset+size <= 244, 'review platform cache store')
+            alias = platform_alias(store, insn & 31)
+            if alias:
+                reg, bias = alias
+                for next_pc in range(pos+4, address+52, 4):
+                    op, = struct.unpack_from('<I', second, next_pc)
+                    span = platform_store_range(op)
+                    if span and op >> 5 & 31 == reg:
+                        require(bias+span[0] >= 248 or bias+span[1] <= 244,
+                                'review platform alias store')
+            span = platform_store_range(store)
+            if span and (store >> 5 & 31) == insn & 31:
+                require(span[0] >= 248 or span[1] <= 244, 'review platform cache store')
     # SmemDxe supplies the protocol that OplusProject queries for item 135.
     # 34ec28 reads a 32-bit base followed by eight offsets and two address words.
     require(struct.unpack_from('<11I', first, 0x3529cc) ==
@@ -384,12 +418,89 @@ def _xbl_copy(code, nxt, reg):
     return nxt, dest
 
 
-def xbl_slot_calls(code, *, skip=0, transfer_at=None):
-    """Follow a loaded RV32 call target, optionally copied after N gap instructions."""
+def platform_alias(word, reg):
+    """One A64 ADD immediate or MOV alias of a page base."""
+    if reg == 31 or word & 31 == 31:
+        return None
+    if word & 0xffc003e0 == 0x91000000 | reg << 5:
+        return word & 31, (word >> 10) & 4095
+    if word & 0xffffffe0 == 0xaa0003e0 | reg << 16:
+        return word & 31, 0
+    return None
+
+
+def _xbl_stack(code, pos, load):
+    """Return next PC, data register and byte offset for SP-based RV32 word access."""
+    if pos+2 > len(code):
+        return None
+    half, = struct.unpack_from('<H', code, pos)
+    if half & 0xe003 == (0x4002 if load else 0xc002):
+        if load:
+            return (pos+2, half >> 7 & 31,
+                    (half >> 7 & 32) | (half >> 2 & 28) | (half << 4 & 192))
+        return pos+2, half >> 2 & 31, (half >> 7 & 60) | (half >> 1 & 192)
+    if pos+4 > len(code):
+        return None
+    word, = struct.unpack_from('<i', code, pos)
+    if word & 0xff07f != (0x12003 if load else 0x12023):
+        return None
+    if load:
+        return pos+4, word >> 7 & 31, word >> 20
+    return pos+4, word >> 20 & 31, (word >> 20 & ~31) | (word >> 7 & 31)
+
+
+def xbl_stack_calls(code):
+    """Adjacent word load, spill, reload and indirect call. No cross-frame inference."""
+    for pos in range(0, len(code)-3, 2):
+        word, = struct.unpack_from('<i', code, pos)
+        if word & 0x707f == 0x2003:
+            reg, base, offset = word >> 7 & 31, word >> 15 & 31, word >> 20
+            nxt = pos+4
+        elif word & 0xe003 == 0x4000:
+            reg, base = 8+(word >> 2 & 7), 8+(word >> 7 & 7)
+            offset = (word >> 7 & 56) | (word >> 4 & 4) | (word << 1 & 64)
+            nxt = pos+2
+        else:
+            continue
+        if reg in (0, 2) or base in (0, 2):
+            continue
+        spill = _xbl_stack(code, nxt, False)
+        if not spill or spill[1] != reg:
+            continue
+        reload = _xbl_stack(code, spill[0], True)
+        if not reload or reload[2] != spill[2] or reload[1] in (0, 2):
+            continue
+        pc, rd, slot = reload
+        if (code[pc:pc+2] == struct.pack('<H', 0x9002 | rd << 7)
+                or code[pc:pc+4] == struct.pack('<I', 0xe7 | rd << 15)):
+            yield pos, base, offset, slot, rd
+
+
+def platform_store_range(word):
+    """ADRP-relative unsigned STR or signed offset STP, excluding writeback."""
+    if word & 0x3fc00000 in (0x39000000, 0x3d000000) or word & 0xffc00000 == 0x3d800000:
+        size = 16 if word & 0x800000 else 1 << (word >> 30)
+        offset = (word >> 10 & 4095)*size
+        return offset, offset+size
+    if word & 0x3bc00000 == 0x29000000:
+        scale = word >> 30
+        if scale == 3 or (not word & 0x04000000 and scale == 1):
+            return None
+        size = 4 << (scale if word & 0x04000000 else scale//2)
+        offset = (((word >> 15 & 127) ^ 64)-64)*size
+        return offset, offset+2*size
+    return None
+
+
+def xbl_slot_calls(code, *, skip=0, transfer_at=None, second_at=None):
+    """Follow a loaded RV32 call target, allowing two copies at cumulative gap counts."""
     if (type(skip) is not int or not 0 <= skip <= 3
             or (transfer_at is not None and
                 (type(transfer_at) is not int or not 0 <= transfer_at <= skip))):
         raise ValueError('invalid XBL slot gap')
+    if second_at is not None and (transfer_at is None or type(second_at) is not int
+                                  or not transfer_at <= second_at <= skip):
+        raise ValueError('invalid second XBL transfer')
     for pos in range(0, len(code)-3, 2):
         half = struct.unpack_from('<H', code, pos)[0]
         if half & 0xe003 == 0x4000:  # C.LW
@@ -412,6 +523,13 @@ def xbl_slot_calls(code, *, skip=0, transfer_at=None):
                 continue
             call, rd = copied
             remaining -= transfer_at
+        if second_at is not None:
+            move = _xbl_advance(code, call, rd, second_at-transfer_at)
+            copied = None if move is None else _xbl_copy(code, move, rd)
+            if copied is None:
+                continue
+            call, rd = copied
+            remaining = skip-second_at
         call = _xbl_advance(code, call, rd, remaining)
         if call is None or call + 2 > len(code):
             continue
@@ -543,8 +661,12 @@ def check_platform_publisher(image):
     require(len(candidates) == 23 and all(word not in refs for word, in
             struct.iter_unpack('<I', image[0x26a50:0x2f44c])), 'XBL relative table candidates')
     code = image[0x2000:0x26a50]
+    require(not any(xbl_stack_calls(code)), 'review XBL stack handoff')
     for gap in range(4):
         for copied_at in range(gap+1):
+            for second in range(copied_at, gap+1):
+                require(not any(xbl_slot_calls(code, skip=gap, transfer_at=copied_at,
+                                               second_at=second)), 'review XBL twice copied target')
             require(not any(xbl_slot_calls(code, skip=gap, transfer_at=copied_at)),
                     'review XBL copied indirect call')
     for gap, count in enumerate((144, 29, 20, 88)):
@@ -1350,6 +1472,21 @@ def check_mask_dispatch(parts, vectors):
             (9, 0x86548, 0x86554, '85a1eb2c78831c45c8e603433062bb727c79d3aa151e90706e227eceda77c3a5'),
             (9, 0xb603c, 0xb6044, 'abd25ecbad716192f2b4d55ceae64114b04e633e62e9cca90e5ccc6aa2d16db9'),
             (9, 0xb6120, 0xb6128, '80a9690c867ed18abff815c8be30c65db8314fbbdca2b80220e33fd2acaf5d57'),
+            (3, 0x5308, 0x533c, 'e8f22886c70f7bd3ee37f01d2a140ca7ed0b14c2de3e793137832d5e276b91dd'),
+            (3, 0x9244, 0x9274, '76cd1ca86fb698a5e57f8ba4a131b5e33c8bedfd46443f18f029b6bfc4949fc9'),
+            (4, 0x4e6c, 0x4f24, 'b95a159eb275226b7d9f06369458c8fe5a99efceaa89ab61edd6b3f3e44c8a35'),
+            (17, 0xdcc24, 0xdcc38, '59176325c75a6715b1c138c712b2bea6cba578a4c6efd6d14727647cafec8a9d'),
+            (17, 0xdc88c, 0xdc8a0, '37ad1fc67b0e5f13712c0a987235a1c18f84c7654966b5813abff37b626f945a'),
+            (3, 0x8e14, 0x8e30, '1cf027368cb6f62a51898a7ad0cdae411d9190c8d180ce10f51e9e68b984fd85'),
+            (3, 0x91c4, 0x91ec, '6daeb1cedebf7ce72a08586b4ced39e1f947b3a0e94de5bb67fc3950cc06c63b'),
+            (3, 0x91f8, 0x9244, '500d42bab0b6aadff7553df24f1ad14a5c0867159432b85912260fc3b87d206d'),
+            (3, 0x9274, 0x92b8, '4579a9834c675888495436567054c68179c774ad493c18ee6651365ee7a60da0'),
+            (3, 0x33d0, 0x3400, '99c30d7555a4b135dd08c8329b36b59a47a58fdce05f3adb1765fe2886f47266'),
+            (4, 0x4f30, 0x5004, 'ebbea9210bfe41a6986f31ead00b65ec77746b1bb00ec7a98cf5f6fd20a055c3'),
+            (4, 0x16bc, 0x1784, '648b81682df51e33487e5faec194dc1e5d0fbb6d6ca277a993d7b4f7baeac5b6'),
+            (17, 0x15ad50, 0x15ae5c, '8ff2c5b8f785d94caef33840e5d34f6c7a7b4ca337f6f867dcb9f3d69034d6fc'),
+            (17, 0xdc408, 0xdc4bc, '3663d27e0f41462f05762fc3fde82dc935b81bdf1e53d185f234e1120e4f83db'),
+            (17, 0xdca60, 0xdcb20, 'f652f18cb3be80461b75b88ad01120c9b0944966b1771354ff74d2ae03934211'),
             (3, 0x5220, 0x529c, '15d37fa4377def4e698e7009c479a213c838021aeeb4f8c9ddf40bddedc5dbb9'),
             (4, 0x3b0, 0x3c0, '9412bfd547f1bd28aee09043361267686f1c9fd47d311b0b2f72a6141b41cfc0'),
             (4, 0x18c4, 0x18fc, '2f3b42f3155348ec3412e3949a7f0ca1b42b0f12bb8385eb70581f89703ed289'),
@@ -1532,6 +1669,11 @@ def remote_current(image):
             tuple(struct.unpack_from('<I', retained[2], table - 0xfe106000 + key*4)[0]
                   for key in (170, 183, 184, 185, 190)) ==
             (0xfe37bd40, 0x80000, 0, 0x100000, 0xfe47bd40), 'GLINK copy defaults')
+    require(tuple(struct.unpack_from('<I', retained[2], table-0xfe106000+key*4)[0]
+                  for key in (158, 164, 169, 177, 179, 180)) ==
+            (0, 0xfe17bd40, 0, 0x40000, 0x200000, 0x200000)
+            and struct.unpack_from('<I', retained[2], 0x1f02c)[0] == 0xffffffff,
+            'selector 6 initial configuration')
     # The packet at b1+4104 stores query 119's previous result.
     require(struct.unpack_from('<I', retained[2], 0x201b8)[0] == 0xfe124700
             and struct.unpack_from('<I', retained[2], 0x1e700+119*4)[0] == 8,
@@ -3582,11 +3724,13 @@ def remote_current(image):
         row = 1613714400 - 0x602ee000 + 24*index
         require(struct.unpack_from('<II', tables, row) == (index, 0x60000000 + init)
                 and tables[row+12:row+23] == bytes(models).ljust(11, b'\0'), 'PMIC peripheral table')
-    for model, branch in [(32, 0xdc8d0), (41, 0xdc900), (46, 0xdc954), (47, 0xdc90c),
-                          (50, 0xdc930), (71, 0xdc948), (74, 0xdc93c), (76, 0xdc960), (89, 0xdc96c),
-                          (90, 0xdc96c), (91, 0xdc96c)]:
-        require(struct.unpack_from('<I', segment, 0x293490+4*(model-30))[0] == 0x60000000+branch,
-                'PMIC model dispatch')
+    # All 62 entries, including unsupported IDs and the three-way alias.
+    models = (30, 32, 31, 38, 39, 41, 47, 48, 49, 50, 74, 71, 46, 76, 89)
+    branches = {model: 0x600dc8c4+12*i for i, model in enumerate(models)}
+    branches[90] = branches[91] = branches[89]
+    require(struct.unpack_from('<62I', segment, 0x293490) ==
+            tuple(branches.get(model, 0x600dc978) for model in range(30, 92)),
+            'PMIC model dispatch')
     for model, target in [(32, 0xe9bd0), (41, 0xe9bf8), (46, 0xe9cac), (50, 0xe9c64),
                           (60, 0xe9cf4), (68, 0xe9cf4), (71, 0xe9c8c), (76, 0xe9cd4), (89, 0xe9cd4)]:
         require(struct.unpack_from('<I', segment, 0x294bd0+4*(model-32))[0] == 0x60000000+target,
@@ -5073,6 +5217,8 @@ def module_matches(stream, manifest, base, staged):
               'adc/qti_glink_adc.ko': (0x29ba, 0x29bc, 0)}
     # The IDR lookup and remove paths both unlock before their last client access.
     provider = (staged/'pmic_glink.ko').read_bytes()[0x1358:]
+    require(struct.unpack_from('<I', provider, 0x3118-0x1358+0x138+36)[0] == 0,
+            'RPMsg driver probe type')
     for start, end, digest in (
             (0xaf8, 0xb50, 'b6191304944e015c3ad24504a620a145174dbd74e87078e22890ba6c3f0de780'),
             (0xbcc, 0xbf8, '5e966c45fc180c80e2c18cf039984e2197e7369f4abc2c5607cd8348d8da3955'),
@@ -5106,6 +5252,9 @@ def module_matches(stream, manifest, base, staged):
                                  (b'oplus,virtual_vphy', 24))), 'review SC8547D board routing')
     # The final five status entries are (mask, name, priority), not
     # ADC conversion factors. Match the register order used by the loop.
+    for offset, expected in ((0x8f836, b'$$err_reason@@'), (0xb15b9, b'$$'),
+                             (0x27956, b'IIC_VOTER')):
+        require(text.startswith(expected+b'\0', strings+offset), 'CP report and vote strings')
     cp_rows = tuple(struct.unpack_from('<I32sI', text, 0x2a4750-0x47958+0x11a50+40*i)
                     for i in range(5))
     require(tuple((mask, label.rstrip(b'\0'), priority) for mask, label, priority in cp_rows) == (
@@ -5116,6 +5265,16 @@ def module_matches(stream, manifest, base, staged):
     require(text[0x3c9f14-0x47958:0x3c9f18-0x47958] == bytes((6, 9, 14, 15)),
             'SC8547D exit register list')
     for begin, end, expected in (
+            (0x21f778, 0x21f820, '34723d27dc1b57200987561012c90d2eab61390b38a05a70f04dd6ab2bfb187b'),
+            (0x6438, 0x64c8, 'bb3581f3c0420551668b27b94254690aa3ca32a52f09d4f2c75801bdfa093d6a'),
+            (0x1a1000, 0x1a1048, '7023c0452f9e53fe329905e88ae56c5da77aae11043f8796c1d20301f649220f'),
+            (0x1a55b8, 0x1a5868, '334bf0af01fe61e790c5e0daf88aa9b1f996a71249c9dfb86c7d41d4764084b9'),
+            (0x21f8c8, 0x21f8e0, '9b1f25732e9347d285a4cec9a1970faafbb3fc82ab637eb2f2cc10fa8b398e66'),
+            (0x21ef08, 0x21ef84, '02e9ac20639c43cd5bb02c789bf4ad94aa36fb664abdb6ab39c37246802585a1'),
+            (0x22097c, 0x22099c, 'fd514b26135f44dad2c0ce1a9f7d221e3f8bb46701ff4557168ac4ec3808a5d9'),
+            (0x567c, 0x56c0, 'b28f59a02968d6b13143c7421a4e138458b9b5ef35816fc7b452d059d48ec14e'),
+            (0x6c68, 0x6e30, '5cdbdd860f3d9220c32a8ddfc21f187f4ef26fe6446d18a1e9a7a6a87836009c'),
+            (0x1a5868, 0x1a5924, '92826a31f99367ba02c41e22f6b07e478391176ef23da07867c204c5d88ed223'),
             (0x21da88, 0x21dae0, 'c97f39b88d5437275c41178f7e5ec3ecf5265ffd7e4bdd929ce3b22a653f0cd8'),
             (0x21dbd8, 0x21dc70, '86297f9ec4341666ac26f059e7f241de9b9c9406446ddefe789177bf82edf4a7'),
             (0x21eff0, 0x21f0d8, 'f82a0177f8bde420184edb9764ec027ba0da45bbd359de00eabece806fe7d673'),

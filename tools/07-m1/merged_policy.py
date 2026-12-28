@@ -410,6 +410,11 @@ def check_runtime_apex(chunks):
     generator = ext4_file(inner, [('bin', 4096), ('linkerconfig', 4096)], 495576)
     # Namespace serialization, not evidence that a particular process used it.
     for start, end, digest in (
+            (0x2d538, 0x2d688, '3e75b57c472d17b29a56b741d69481cc62cccbbd22495e8df299db99fbc137e2'),
+            (0x4445, 0x4453, '35fb9577adcf602290cc46f3dd72597a71c87365def784d0174a89b3251d9e6d'),
+            (0x1569c, 0x156b4, 'bcd5fe8d049c8676afb92fa1732feb133dd48482562b24a5570c3265f69ce264'),
+            (0x16f34, 0x16f90, 'ea9befc01a6b65748fefc760ec6b2319c9faed8398afe2b8d88023f854464756'),
+            (0x17150, 0x17198, 'b776166adbf26a3dc897d901f3ec0124ac0eb0b9581c7e00fa525367856a4ba7'),
             (0x154a4, 0x154c4, 'a85b772c97bca0e675581c2eb142431c2699369d7a79f212f5b7a90104a83116'),
             (0x15694, 0x1569c, '8a27259e8204b5fda0ff845301207978bc8593281065e497a6b31e16dc591dc7'),
             (0x29050, 0x29080, 'add833a6d5a74d6cf12d974ea8c71187d8fd64202fdf236827c437444ec0ca33'),

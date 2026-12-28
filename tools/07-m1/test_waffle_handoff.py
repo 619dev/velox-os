@@ -7,6 +7,206 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_sc8517_projects_and_cached_gate(self):
+        gate = Hal.replay_sc8517_gate
+        for project in (22825, 22877):
+            self.assertFalse(gate(project=project))
+        for project in (22635, 22851, 23603):
+            self.assertTrue(gate(project=project))
+        self.assertTrue(gate(cached=True))
+        with self.assertRaises(ValueError):
+            gate(cached=False, project=22851)
+
+    def test_sc8517_fallback_one_is_not_a_sample(self):
+        run = Hal.replay_sc8517_status
+        failed = (1, 0, 0)
+        rows = (run(supported=False), run(supported=True, opened=False),
+                run(supported=True, opened=True, reads=(failed,)*3),
+                run(supported=True, opened=True, reads=((0, 1, 0x81),)))
+        self.assertEqual([r['origin'] for r in rows],
+                         ['unsupported', 'open_error', 'read_error', 'register'])
+        for row in rows:
+            self.assertEqual((row['status'], row['output']), (0, 1))
+            self.assertFalse(row['hardware_feedback'] or row['release_allowed'])
+        self.assertEqual([r['count_is_one'] for r in rows], [False, False, False, True])
+
+    def test_sc8517_retry_and_short_success(self):
+        run = Hal.replay_sc8517_status
+        error = (1, 0, 0)
+        short = (0, 0, 0xfe)
+        row = run(supported=True, opened=True, reads=(error, error, short))
+        self.assertEqual((row['output'], row['count_is_one']), (0, False))
+        for reads in ((error,), (short, error), ((0, 1, 256),)):
+            with self.assertRaises(ValueError):
+                run(supported=True, opened=True, reads=reads)
+
+    def test_adsp_sid_stride_is_distinct_from_tags(self):
+        run = Hal.replay_adsp_scan_step
+        for count, stride in ((0, 2), (1, 1), (4, 4)):
+            row = run(sid=7, status=0, record=bytes(5)+bytes((91, count)))
+            self.assertEqual(row['next_sid'], 7+stride)
+            self.assertEqual(row['tagged'], (7,) if stride == 1 else (7, 8))
+            self.assertTrue(row['candidate_if_selected'])
+            self.assertFalse(row['external_phy_verified'])
+        row = run(sid=7, status=5, record=b'')
+        self.assertEqual((row['next_sid'], row['tagged']), (8, ()))
+        with self.assertRaises(ValueError):
+            run(sid=7, status=0, record=bytes(5)+bytes((89, 255)))
+
+    def test_model_41_consumer_checks_revision(self):
+        for minor, major, expected in ((1, 2, True), (0, 2, False), (2, 1, False)):
+            record = bytes((0, 0, minor, major, 0, 41, 1))
+            row = Hal.replay_adsp_scan_step(sid=7, status=0, record=record)
+            self.assertEqual(row['candidate_if_selected'], expected)
+            self.assertFalse(Hal.replay_adsp_scan_step(
+                sid=11, status=0, record=record)['candidate_if_selected'])
+
+    def test_no_unlock_credit_after_cp_queue_refusal(self):
+        run = Hal.replay_cp_work
+        row = run(queued=False, events=('retry',))
+        self.assertEqual((row['unlock_observed'], row['blocked']), (False, 1))
+        with self.assertRaises(ValueError):
+            run(queued=False, events=('worker_return',))
+        old = run(queued=False, already_pending=True, events=('worker_return',))
+        self.assertTrue(old['unlock_observed'])
+        self.assertFalse(old['delivery_verified'])
+        row = run(queued=True, events=('retry', 'worker_return'))
+        self.assertTrue(row['unlock_observed'])
+        self.assertFalse(row['delivery_verified'])
+
+    def test_selector6_static_target_misses_glink_slot(self):
+        row = Hal.replay_selector6_defaults(source=0x1000)
+        self.assertEqual(len(row['spans']), 8)
+        self.assertEqual(row['spans'][-1][1:], (0xfe33bd40, 0x40000))
+        self.assertEqual(row['requested_slot_bytes'], 0)
+        self.assertFalse(row['runtime_binding_verified'] or row['partial_block'])
+        self.assertFalse(Hal.replay_selector6_defaults(source=0x1000, mask=256)['spans'])
+
+    def test_xbl_stack_spill_requires_same_slot(self):
+        from ota_policy import xbl_stack_calls
+        def run(pair):
+            return list(xbl_stack_calls(struct.pack('<I', 0x01c52283)+pair+struct.pack('<H', 0x9302)))
+        expected = [(0, 10, 28, 12, 6)]
+        self.assertEqual(run(struct.pack('<II', 0x512623, 0xc12303)), expected)
+        self.assertEqual(run(struct.pack('<HH', 0xc616, 0x4332)), expected)
+        self.assertFalse(run(struct.pack('<HH', 0xc616, 0x4322)))
+        self.assertFalse(run(struct.pack('<II', 0x612623, 0xc12303)))
+
+    def test_platform_alias_requires_same_page_base(self):
+        from ota_policy import platform_alias
+        self.assertEqual(platform_alias(0x9103d129, 9), (9, 244))
+        self.assertEqual(platform_alias(0xaa0903ea, 9), (10, 0))
+        self.assertIsNone(platform_alias(0xaa0903ea, 10))
+        self.assertIsNone(platform_alias(0x9143d129, 9))
+
+    def test_adsp_id_alias_and_failed_read_with_old_bytes(self):
+        run = Hal.replay_adsp_model
+        for raw in (89, 90, 91):
+            row = run(status=0, record=bytes(5)+bytes((raw, 50)))
+            self.assertEqual((row['raw'], row['model']), (raw, 89))
+            self.assertFalse(row['board_verified'])
+        for raw in (0, 33, 92, 255):
+            self.assertEqual(run(status=0, record=bytes([raw])*7)['status'], 513)
+        stale = run(status=7, record=bytes([50])*7)
+        self.assertEqual((stale['raw'], stale['model'], stale['status']), (None, 92, 7))
+        with self.assertRaises(ValueError):
+            run(status=0, record=bytes(6))
+
+    def test_read_can_clear_state_even_on_failed_withdrawal(self):
+        run = Hal.replay_version_vote
+        row = run(result=0, failures=10, latched=True, vote_status=-5)
+        self.assertTrue(row['iic_withdraw_called'])
+        self.assertFalse(row['latched'] or row['registration_candidate'] or row['vote_returned_zero'])
+        self.assertEqual(row['failures'], 0)
+        row = run(result=-5, failures=9, latched=False, vote_status=None)
+        self.assertEqual(row['failures'], 10)
+        row = run(result=-5, failures=10, latched=False, vote_status=-5)
+        self.assertTrue(row['enable_called'] and row['latched'])
+        with self.assertRaises(ValueError):
+            run(result=-5, failures=10, latched=True, vote_status=0)
+
+    def test_two_cp_admissions_can_share_one_increment(self):
+        for overlap, admitted in ((False, 1), (True, 2)):
+            row = Hal.replay_cp_quota(count=10, elapsed=86400, overlap=overlap)
+            self.assertEqual((row['count'], row['admitted']), (11, admitted))
+            self.assertFalse(row['published_verified'])
+        self.assertEqual(Hal.replay_cp_quota(count=11, elapsed=86401, overlap=False)['count'], 2)
+        self.assertEqual(Hal.replay_cp_quota(count=11, elapsed=86400, overlap=True)['admitted'], 0)
+
+    def test_cp_refetch_is_not_an_event_snapshot(self):
+        run = Hal.replay_cp_subscription
+        row = run(notification=1, cached=2, payload=b'$$err_reason@@new$$tail', queued=True)
+        self.assertEqual(row['reason'], b'new')
+        self.assertFalse(row['same_epoch'] or row['delivery_verified'])
+        row = run(notification=2, cached=2, payload=b'$$err_reason@@'+b'x'*30, queued=False)
+        self.assertEqual(row['reason'], b'x'*23)
+        self.assertFalse(row['hardware_feedback'])
+        self.assertIsNone(run(notification=2, cached=2, payload=b'\0$$err_reason@@x',
+                              queued=True)['reason'])
+
+    def test_vote_unlink_preserves_existing_readers(self):
+        obj, task = (1, 1), (2, 1)
+        run = Hal.replay_vote_readers
+        prefix = (('get', obj, task), ('unlink', obj, None))
+        self.assertFalse(run(instance=obj, events=prefix)['drained'])
+        row = run(instance=obj, events=prefix+(('put', obj, task),))
+        self.assertTrue(row['drained'])
+        self.assertFalse(row['vendor_drain_verified'])
+        for event in (('put', (1, 2), task), ('get', obj, (3, 1))):
+            with self.assertRaises(ValueError):
+                run(instance=obj, events=prefix+(event,))
+
+    def test_wait_chain_reload_cannot_cross_generation(self):
+        a, b, c = (1, 1), (2, 1), (3, 1)
+        first = (((a, 7),), b, b)
+        second = (((c, 4), (b, 9)), None, None)
+        run = Hal.replay_mask_inheritance
+        row = run(owner=a, inherited=2, levels=(first, second))
+        self.assertEqual(row['chains'][1], ((b, 2), (c, 4)))
+        self.assertEqual(run(owner=a, inherited=7, levels=(first,))['stop'], 'priority')
+        row = run(owner=a, inherited=2, levels=((first[0], b, (2, 2)), second))
+        self.assertEqual(row['stop'], 'replacement')
+        with self.assertRaises(ValueError):
+            run(owner=a, inherited=2, levels=((first[0], a, a), first))
+
+    def test_selector6_direction_and_partial_window(self):
+        args = dict(source=0x1000, destination=0xfe128328, window=64, target_size=132)
+        run = Hal.replay_selector6_ranges
+        row = run(**args, source_size=132, mask=6)
+        self.assertEqual(row['spans'], ((0x1040, 0xfe128368, 64), (0x1080, 0xfe1283a8, 4)))
+        self.assertEqual(row['requested_slot_bytes'], 4)
+        self.assertTrue(row['partial_block'])
+        self.assertFalse(row['copy_verified'])
+        self.assertIsNone(run(**args, source_size=65, mask=2)['requested_slot_bytes'])
+        self.assertFalse(run(**args, source_size=64, mask=2)['spans'])
+
+    def test_internal_refusal_leaves_rx_linked(self):
+        events = ('submit', 'timeout', 'stop', 'callbacks_done', 'append_refused')
+        run = Hal.replay_fv_pending
+        row = run(events)
+        self.assertEqual((row['accepted'], row['rx_linked']), (0, 1))
+        self.assertTrue(row['stranded'] and row['pending'])
+        self.assertEqual(run(events+('append',))['coalesced'], 1)
+        for event in ('start', 'work_done'):
+            with self.assertRaises(ValueError):
+                run(events+(event,))
+
+    def test_xbl_two_register_transfers(self):
+        from ota_policy import xbl_slot_calls
+        code = struct.pack('<IIII', 0x01c52283, 0x28313, 0x30393, 0x380e7)
+        self.assertEqual(list(xbl_slot_calls(code, transfer_at=0, second_at=0)), [(0, 10, 28, 7)])
+        self.assertFalse(list(xbl_slot_calls(code, transfer_at=0)))
+        with self.assertRaises(ValueError):
+            list(xbl_slot_calls(code, skip=1, transfer_at=1, second_at=0))
+
+    def test_platform_bulk_store_intervals(self):
+        from ota_policy import platform_store_range as span
+        self.assertEqual(span(0xad070000), (224, 256))
+        self.assertEqual(span(0x3d803c00), (240, 256))
+        self.assertEqual(span(0xa93f0000), (-16, 0))
+        for word in (0xad470000, 0xa9800000, 0x3dc03c00):
+            self.assertIsNone(span(word))
+
     def test_task_replacement_waits_for_release_success(self):
         run = Hal.replay_cdt_publish
         for status, expected in ((0, 20), (5, 10)):

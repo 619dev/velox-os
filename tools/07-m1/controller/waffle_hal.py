@@ -2484,6 +2484,182 @@ class WaffleHal:
                     registration_candidate=success and result == 0x49,
                     board_verified=False, hardware_feedback=False, release_allowed=False)
 
+    @staticmethod
+    def replay_sc8517_gate(*, project=None, cached=None):
+        """Cold +224 output for project IDs in the reviewed branch, or a warm hit."""
+        if cached is not None:
+            if type(cached) is not bool or project is not None:
+                raise ValueError('invalid cached PHY gate')
+            return cached
+        if type(project) is not int or project not in (22635, 22825, 22851, 22877, 23603):
+            raise ValueError('unreviewed PHY project')
+        return project in (22635, 22851, 23603)
+
+    @staticmethod
+    def replay_sc8517_status(*, supported, opened=None, reads=()):
+        """Direct +232 invocation. A gated charger may skip this call entirely.
+        Each read supplies the transport status, reported count and output byte.
+        """
+        if (type(supported) is not bool or type(reads) is not tuple or len(reads) > 3
+                or (type(opened) is not bool if supported else opened is not None)):
+            raise ValueError('invalid PHY status query')
+        reason = 'unsupported' if not supported else 'open_error'
+        bit, count_ok = 1, False
+        if opened:
+            reason = 'read_error'
+            for index, attempt in enumerate(reads):
+                if type(attempt) is not tuple or len(attempt) != 3:
+                    raise ValueError('invalid register attempt')
+                status, count, byte = attempt
+                if (type(status) is not int or not 0 <= status < 2**32
+                        or type(count) is not int or not 0 <= count < 2**32
+                        or type(byte) is not int or not 0 <= byte <= 255):
+                    raise ValueError('invalid register output')
+                if status == 0:
+                    if index+1 != len(reads):
+                        raise ValueError('read after success')
+                    reason, bit, count_ok = 'register', byte & 1, count == 1
+                    break
+            else:
+                if len(reads) != 3:
+                    raise ValueError('incomplete read retries')
+        elif reads:
+            raise ValueError('read without PHY handle')
+        return dict(status=0, output=bit, origin=reason, count_is_one=count_ok,
+                    chip_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_scan_step(cls, *, sid, status, record):
+        """One dc428 result before any later scan or function-table replacement."""
+        if type(sid) is not int or not 0 <= sid <= 13:
+            raise ValueError('invalid scan cursor')
+        row = cls.replay_adsp_model(status=status, record=record)
+        accepted = row['status'] == 0
+        stride = (record[6] or 2) if accepted else 1
+        if sid+stride > 255:
+            raise ValueError('wrapped PMIC cursor')
+        # dcb08 writes at most two SID bytes even when the scan stride is larger.
+        tags = tuple(range(sid, sid+min(stride, 2))) if accepted else ()
+        # 15ad50 consumes the copied model and revision bytes on a selected row.
+        candidate = row['model'] in (32, 50, 71, 76, 89) or (
+            row['model'] == 41 and record[3] == 2 and record[2] > 0)
+        return dict(row, next_sid=sid+stride, tagged=tags, counted=accepted,
+                    candidate_if_selected=sid <= 10 and candidate, external_phy_verified=False)
+
+    @staticmethod
+    def replay_cp_work(*, queued, events, already_pending=False):
+        """Item 26 reaches enqueue. A false return may leave an earlier worker.
+        Unlock records a call only, with no claim of cross-task mutex ownership.
+        """
+        if (type(queued) is not bool or type(events) is not tuple
+                or type(already_pending) is not bool or (queued and already_pending)):
+            raise ValueError('invalid CP work trace')
+        waiting, held, blocked = queued or already_pending, True, 0
+        for event in events:
+            if event == 'retry' and held:
+                blocked += 1
+            elif event == 'worker_return' and waiting:
+                waiting = held = False
+            else:
+                raise ValueError('unobserved CP work transition')
+        return dict(unlock_observed=not held, waiting=waiting, blocked=blocked,
+                    delivery_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_selector6_defaults(cls, *, source, mask=0xffffffff):
+        """Pinned group zero, assuming successful source setup and a matched record."""
+        result = cls.replay_selector6_ranges(source=source, destination=0xfe17bd40,
+                                             source_size=0x200000, target_size=0x200000,
+                                             window=0x40000, mask=mask)
+        return dict(result, runtime_binding_verified=False)
+
+    @staticmethod
+    def replay_adsp_model(*, status, record):
+        """SPMI ID read on the dc7d4 branch. Do not infer an external PHY."""
+        if type(status) is not int or not 0 <= status <= 65535 or type(record) is not bytes:
+            raise ValueError('invalid PMIC ID read')
+        if len(record) != 7 and not (status and not record):
+            raise ValueError('invalid PMIC ID length')
+        raw = None if status else record[5]
+        supported = (30, 31, 32, 38, 39, 41, 46, 47, 48, 49, 50, 71, 74, 76, 89, 90, 91)
+        model = (min(raw, 89) if raw in supported else 92)
+        return dict(model=model, raw=raw, status=status or (513 if model == 92 else 0),
+                    board_verified=False, hardware_feedback=False)
+
+    @classmethod
+    def replay_version_vote(cls, *, result, failures, latched, vote_status):
+        """One local 0x36 read after probe selection, excluding concurrent writers."""
+        read = cls.replay_sc8547d_version(compatible=True, ufcs_phy=True, result=result)
+        if (type(failures) is not int or not 0 <= failures < 2**31 or type(latched) is not bool):
+            raise ValueError('invalid IIC state')
+        withdraw = read['iic_withdraw_called']
+        enable = not withdraw and not latched and failures > 9
+        if withdraw or enable:
+            if type(vote_status) is not int or not -2**31 <= vote_status < 2**31:
+                raise ValueError('missing vote return')
+        elif vote_status is not None:
+            raise ValueError('unexpected vote')
+        return dict(read, failures=0 if withdraw else failures + int(not latched and not enable),
+                    latched=False if withdraw else latched or enable, enable_called=enable,
+                    vote_returned_zero=vote_status == 0, effective_current_verified=False)
+
+    @staticmethod
+    def _cp_next_count(count, elapsed):
+        if elapsed > 86400:
+            return 1
+        return count+1 if count < 11 else None
+
+    @classmethod
+    def replay_cp_quota(cls, *, count, elapsed, overlap):
+        """Two eligible calls with the same observed age. Interleave before 220c2c."""
+        if (type(count) is not int or not 0 <= count < 2**31 or type(overlap) is not bool
+                or type(elapsed) is not int or not -2**31 <= elapsed < 2**31):
+            raise ValueError('invalid quota trace')
+        first = cls._cp_next_count(count, elapsed)
+        if first is None:
+            return dict(count=count, admitted=0, published_verified=False)
+        # A serial second call sees the updated timestamp in this schedule.
+        second = first if overlap else cls._cp_next_count(first, 0)
+        return dict(count=first if second is None else second, admitted=1+int(second is not None),
+                    published_verified=False)
+
+    @staticmethod
+    def replay_cp_subscription(*, notification, cached, payload, queued):
+        """Item 26 on a successful cache fetch. Epochs are host annotations."""
+        if (any(type(x) is not int or x <= 0 for x in (notification, cached))
+                or type(payload) is not bytes or len(payload) > 1024 or type(queued) is not bool):
+            raise ValueError('invalid CP cache trace')
+        _, marker, tail = payload.partition(b'\0')[0].partition(b'$$err_reason@@')
+        reason = tail.partition(b'$$')[0][:23] if marker else None
+        return dict(reason=reason, same_epoch=notification == cached, queued=queued,
+                    delivery_verified=False, hardware_feedback=False)
+
+    @classmethod
+    def replay_vote_readers(cls, *, instance, events):
+        """Host guard for lookup references across unlink. Never free vendor objects."""
+        if not cls._object_identity(instance) or type(events) is not tuple:
+            raise ValueError('invalid vote lifetime')
+        readers = set()
+        linked = True
+        for row in events:
+            if type(row) is not tuple or len(row) != 3:
+                raise ValueError('invalid reader event')
+            action, key, reader = row
+            if not cls._object_identity(key) or key != instance:
+                raise ValueError('wrong vote generation')
+            if action == 'unlink' and linked and reader is None:
+                linked = False
+            elif not cls._object_identity(reader):
+                raise ValueError('invalid reader')
+            elif action == 'get' and linked and reader not in readers:
+                readers.add(reader)
+            elif action == 'put' and reader in readers:
+                readers.remove(reader)
+            else:
+                raise ValueError('invalid reader transition')
+        return dict(readers=len(readers), drained=not linked and not readers,
+                    vendor_drain_verified=False)
+
     @classmethod
     def replay_sc8547d_ibus_report(cls, *, previous, tracking, result, data, count,
                                    elapsed, topic, allocated=None, publish=None, priority=14):
@@ -2499,8 +2675,8 @@ class WaffleHal:
         row = cls.replay_sc8547d_status_tail(result=result, data=data, previous=previous,
                                             tracking=tracking, probe_only=False, priority=priority)
         selected = row['selected'] == 12
-        reset = selected and topic and elapsed > 86400
-        limited = selected and topic and not reset and count >= 11
+        next_count = cls._cp_next_count(count, elapsed)
+        limited = selected and topic and next_count is None
         attempt = selected and topic and not limited
         if not (type(allocated) is bool if attempt else allocated is None):
             raise ValueError('unexpected report allocation')
@@ -2509,7 +2685,7 @@ class WaffleHal:
         # Count is committed before allocation. Both throttling and a
         # failed publish can reach the same zero return at 220dcc.
         if attempt:
-            count = 1 if reset else count + 1
+            count = next_count
         status = None
         if selected:
             status = 0 if limited or allocated else -22
@@ -8556,6 +8732,52 @@ class WaffleHal:
         return chain[:dest] + ((owner, inherited),) + chain[dest:position] + chain[position+1:]
 
     @classmethod
+    def replay_mask_inheritance(cls, *, owner, inherited, levels):
+        """Follow +12 before and after 4f30. Each row describes a waiting owner."""
+        if not cls._object_identity(owner) or type(levels) is not tuple or not levels:
+            raise ValueError('missing wait chain')
+        seen = set()
+        chains = []
+        for row in levels:
+            if type(row) is not tuple or len(row) != 3 or owner[0] in seen:
+                raise ValueError('invalid wait chain or cycle')
+            seen.add(owner[0])
+            chain, before, after = row
+            updated = cls.replay_mask_reorder(chain=chain, owner=owner, inherited=inherited)
+            chains.append(updated)
+            if updated == chain:
+                return dict(chains=tuple(chains), stop='priority')
+            if before is None and after is None:
+                return dict(chains=tuple(chains), stop='no_owner')
+            if not cls._object_identity(before) or not cls._object_identity(after):
+                raise ValueError('invalid owner reload')
+            if before != after:
+                return dict(chains=tuple(chains), stop='replacement')
+            owner = after
+        return dict(chains=tuple(chains), stop='unobserved')
+
+    @staticmethod
+    def replay_selector6_ranges(*, source, destination, source_size, target_size, window, mask):
+        """Requested intervals at b3+5274. No assumption about zero-trip loop behavior."""
+        args = source, destination, source_size, target_size, window, mask
+        if any(type(x) is not int or not 0 <= x < 2**32 for x in args):
+            raise ValueError('invalid selector window')
+        spans = []
+        for bit in range(mask.bit_length()):
+            start = bit*window
+            if not source or not destination or not window or start >= min(source_size, target_size):
+                break
+            if mask & (1 << bit):
+                length = min(target_size-start, window)
+                spans.append((source+start, destination+start, length))
+        bounded = all(src+n <= source+source_size and max(src, dst)+n <= 2**32
+                      for src, dst, n in spans)
+        overlap = None if not bounded else sum(max(0, min(dst+n, 0xfe12836c)
+                                                    - max(dst, 0xfe128368)) for _, dst, n in spans)
+        return dict(spans=tuple(spans), bounded=bounded, requested_slot_bytes=overlap,
+                    partial_block=any(n % 64 for _, _, n in spans), copy_verified=False)
+
+    @classmethod
     def replay_mask_handoff(cls, *, owner, caller, head, successor, **dispatch):
         """After trap 66 links a waiter, trap 67 checks the owner and
         detaches the head. Host identities also distinguish object reuse.
@@ -12893,13 +13115,21 @@ class WaffleHal:
         """
         if type(events) is not tuple:
             raise ValueError('invalid pending trace')
-        pending = running = False
+        pending = running = stranded = False
         accepted = coalesced = linked = captured = 0
         trace = []
         for event in events:
             if type(event) is not str:
                 raise ValueError('invalid queue event')
-            if event == 'append':
+            if event == 'append_refused':
+                # Inject an internal refusal after the pending test. No
+                # worker start follows from queue_work_on's return alone.
+                if pending:
+                    raise ValueError('already pending')
+                pending = stranded = True
+                linked += 1
+                trace.append('rx_no_new_work')
+            elif event == 'append':
                 linked += 1
                 trace.append('rx_no_new_work' if pending else 'rx_accepted')
                 if pending:
@@ -12908,7 +13138,7 @@ class WaffleHal:
                     pending = True
                     accepted += 1
             elif event == 'start':
-                if running or not pending:
+                if stranded or running or not pending:
                     raise ValueError('unexpected worker start')
                 pending, running = False, True
             elif event == 'rx_capture':
@@ -12934,7 +13164,7 @@ class WaffleHal:
             else:
                 trace.append(event)
         return dict(cls.replay_fv_isolation(tuple(trace)), pending=pending, running=running,
-                    accepted=accepted, coalesced=coalesced)
+                    accepted=accepted, coalesced=coalesced, stranded=stranded)
 
     @staticmethod
     def replay_fv_isolation(events):

@@ -476,6 +476,9 @@ def stage_kernel(kernel, dest):
         (0xcd8f0, 0xcd930, '09196247b1c0d31fd4f9b5e43f043e3b323e94255ec312d0ecd6c843abeeb0fc'),
         (0xcda64, 0xcdc50, 'e4decc43757e20f691390e1e1a0f34141301d5f5080d9c784c4486254c76d067'),
         # queue_work_on tests old pending bit 0 before calling the queue helper.
+        (0xcd8f0, 0xcd928, '5419d2fdb02608a652b7c7c30ecebb404842f91daf1a63a9bd732b53a502ed43'),
+        (0xcdb68, 0xcdb7c, '06f700c6c03aea680ebdb3476f747afa3096cf3b47c91bb53c43b7e6e41dfc9c'),
+        (0xcdc7c, 0xcdc9c, '1936b5e1df1ab9dcb82cb823ec99130078da9709ca37e94db66b530451bc1858'),
         (0xcd870, 0xcd8f0, '772a26464f7f22c75114cdac21d09df2c933d8db3fad10f770cc6ef5a2c9c23d'),
         # Normal enable checks bit 0 before consulting both selectors.
         (0x1efdc4, 0x1efe0c, 'ac506e8f951f183dee66931d33644a38ed01dda64b49fd9b01386a2634f85c10'),
