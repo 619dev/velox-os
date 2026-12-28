@@ -12517,6 +12517,148 @@ class WaffleHal:
                     candidate=cached if not disabled and captured == current else None,
                     replacement_excluded=False)
 
+    @classmethod
+    def replay_project_cache(cls, *, previous, queried, status, before, after):
+        """Project +aa20 after the second SMEM call. Epochs are synthetic
+        observations, not fields in the 100-byte record.
+        """
+        if (any(key is not None and not cls._object_identity(key)
+                for key in (previous, queried, before, after))
+                or type(status) is not int or not 0 <= status < 2**64
+                or (not status and queried is None)):
+            raise ValueError('invalid record 135')
+        cache = previous if status else queried
+        stable = not status and before == after == cache
+        return dict(cache=cache, candidate=cache if stable else None,
+                    synchronized=False)
+
+    @classmethod
+    def replay_rpmsg_release(cls, *, captured, listed, callback_cleared, in_flight,
+                             core_returned, work_drained):
+        """Only normal RPMsg bus unbind reaches the device-core +152 clear.
+        No producer or queue lifetime follows from that store alone.
+        """
+        if type(core_returned) is not bool or type(work_drained) is not bool:
+            raise ValueError('invalid RPMsg release evidence')
+        row = cls.replay_endpoint_unbind(captured=captured, listed=listed,
+                                         callback_cleared=callback_cleared, in_flight=in_flight)
+        return dict(row, device_private_cleared=core_returned,
+                    release_candidate=core_returned and row['original_cleared']
+                    and row['transport_quiet'] and work_drained,
+                    queue_drained=work_drained and row['transport_quiet'])
+
+    @staticmethod
+    def replay_gauge_filter(*, prior, cells, read_status=None):
+        """Gauge +5420 at the deep_spec count branch. Negative count leaves
+        the prior field intact. Never convert a tuple count to USB current.
+        """
+        if (type(prior) is not int or not 0 <= prior < 2**32 or type(cells) is not int
+                or not -2**31 <= cells < 2**31
+                or (read_status is not None if cells < 0 else type(read_status) is not int)):
+            raise ValueError('invalid gauge property trace')
+        count = prior if cells < 0 else cells // 3
+        return dict(count=count, disable_34=count == 0 or count >= 2**31,
+                    complete_rows=0 < cells <= 60 and not cells % 3 and read_status == cells,
+                    shunt_verified=False)
+
+    @classmethod
+    def replay_mask_snapshot(cls, *, ssr, inherited, before, after, physical_word):
+        """Only the first vector lookup. A stable copy requires an externally
+        observed writer epoch, even when the mask returns to its old value.
+        """
+        def sample(pair):
+            return (type(pair) is tuple and len(pair) == 2
+                    and all(type(x) is int and 0 <= x < 2**32 for x in pair))
+        if (not sample(before) or not sample(after)
+                or type(ssr) is not int or not 0 <= ssr < 2**32
+                or type(inherited) is not int or not 0 <= inherited <= 255):
+            raise ValueError('invalid mask snapshots')
+        vector = 0 if ssr & (1 << 19) else inherited
+        if vector >= 3:
+            raise ValueError('unmapped trap vector')
+        route = cls.replay_mask_dispatch(vector_index=vector, selector=2,
+                                         physical_word=physical_word, word52=after[1])
+        return dict(vector=vector, candidate=route['candidate'] if before == after else None,
+                    changed=before != after, runtime_verified=False)
+
+    @classmethod
+    def replay_diag_release(cls, *, captured, occupied, reloaded, put_result):
+        """Separate the ef84 pointer comparison from host generation checks.
+        An empty or mismatched slot cannot authorize a release by the host.
+        """
+        if (not cls._object_identity(captured)
+                or any(key is not None and not cls._object_identity(key)
+                       for key in (occupied, reloaded)) or type(put_result) is not int):
+            raise ValueError('invalid diagnostic reference')
+        match = occupied is not None and reloaded is not None and occupied[0] == reloaded[0]
+        same = captured == occupied == reloaded
+        return dict(pointer_match=match, release_candidate=same,
+                    destructor_candidate=same and put_result == 1, destroyed=False)
+
+    @staticmethod
+    def replay_fv_isolation(events):
+        """Host-only rule for the shared completion. After a timeout, a retry
+        needs producer stop, callback drain, work drain and a fresh binding.
+        No transport or device operation is performed.
+        """
+        if type(events) is not tuple:
+            raise ValueError('invalid FV event series')
+        state = 'ready'
+        rejected = dropped = 0
+        transitions = {('ready', 'submit'): 'pending', ('pending', 'timeout'): 'quarantine',
+                       ('quarantine', 'stop'): 'stopped', ('stopped', 'callbacks_done'): 'quiet',
+                       ('quiet', 'work_done'): 'drained', ('drained', 'rebind'): 'ready'}
+        for event in events:
+            if type(event) is not str:
+                raise ValueError('invalid FV event')
+            if event == 'reply':
+                # An untagged callback cannot authenticate a new request.
+                dropped += 1
+                if state in ('quiet', 'drained', 'ready'):
+                    state = 'quarantine'
+            elif event == 'submit' and state != 'ready':
+                rejected += 1
+            elif (state, event) in transitions:
+                state = transitions[state, event]
+            else:
+                raise ValueError('invalid FV isolation transition')
+        return dict(state=state, rejected=rejected, dropped=dropped,
+                    hardware_feedback=False, retry_confirmed=False)
+
+    @staticmethod
+    def replay_mask_reference(*, mask, bit, count, release):
+        """One stable b9+b6de0 record. No intervening writer or counter wrap.
+        A local bit transition alone does not demonstrate a trap invocation.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (mask, count))
+                or type(bit) is not int or not 0 <= bit < 32 or type(release) is not bool
+                or (release and not count) or (not release and count == 0xffffffff)):
+            raise ValueError('invalid mask reference')
+        flag = 1 << bit
+        if release and count == 1:
+            updated = mask & ~flag
+        elif not release and not count:
+            updated = mask | flag
+        else:
+            updated = mask
+        return dict(mask=updated, count=count + (-1 if release else 1),
+                    changed=mask != updated, dispatch_verified=False)
+
+    @classmethod
+    def replay_mask_dispatch(cls, *, vector_index, selector, physical_word, word52):
+        """Inject the observed +52 at the call boundary, after the caller's
+        conditional branch. Only initial dispatch tables are represented.
+        """
+        if (type(vector_index) is not int or not 0 <= vector_index < 3
+                or type(selector) is not int or not 0 <= selector < 2**32
+                or type(word52) is not int or not 0 <= word52 < 2**32):
+            raise ValueError('invalid mask dispatch')
+        routed = vector_index == 0 and selector == 2
+        row = cls.replay_glink_mask(physical_word=physical_word, replacement=word52)
+        return dict(initial=row['initial'], writer_selected=routed,
+                    candidate=row['observed'] if routed else None,
+                    runtime_verified=False)
+
     @staticmethod
     def replay_glink_mask(*, physical_word, replacement=None):
         """Pinned IDs 105 and 183. Model only positive bounded division and
@@ -12542,6 +12684,47 @@ class WaffleHal:
         return dict(clear_target=listed, original_cleared=listed == captured,
                     transport_quiet=callback_cleared and not in_flight,
                     private_reference_released=False, queue_drained=False)
+
+    @classmethod
+    def replay_fv_retry(cls, *, prior, current, callback, reply, soccp=False):
+        """Inject one completion after the retry resets +488. The epochs are
+        test metadata, never decoded from the device's reply.
+        """
+        if (not all(cls._object_identity(key) for key in (prior, current, callback))
+                or prior == current or callback not in (prior, current)
+                or not isinstance(reply, Reply)):
+            raise ValueError('invalid retry trace')
+        row = cls.replay_fv_reply(soccp=soccp, link_state=1, gate=0, flag=0, reply=reply)
+        if row['status'] is None:
+            raise ValueError('unmodeled callback')
+        return dict(row, prior_status=-110, stale=callback == prior,
+                    stale_success=callback == prior and row['status'] == 0,
+                    retry_confirmed=False)
+
+    @staticmethod
+    def replay_sc8547_teardown(chip, events):
+        """Offline teardown after successful probe. Managed object release
+        supplies no implicit free_irq or work cancellation evidence.
+        """
+        if chip not in ('a', 'd') or type(events) is not tuple:
+            raise ValueError('invalid SC8547 trace')
+        irq = True
+        queued = released = unsafe = False
+        for event in events:
+            if event == 'handler' and irq:
+                queued = True
+            elif event == 'free_irq_return' and irq:
+                irq = False
+            elif event == 'drain':
+                queued = False
+            elif event == 'devres_release' and not released:
+                released = True
+                unsafe = irq or queued
+            else:
+                raise ValueError('impossible SC8547 transition')
+        return dict(managed_released=released, irq_live=irq, work_pending=queued,
+                    unsafe_release=unsafe, independent_ocp_verified=False,
+                    shunt_verified=False)
 
     @staticmethod
     def replay_fv_reply(*, soccp, link_state, flag, gate, reply=None):
@@ -12635,6 +12818,7 @@ class WaffleHal:
             raise ValueError('invalid copy bounds')
         offset = covered = 0
         selected_tail = None
+        zero_page_entry = False
         # After 32 shifts all remaining chunks skip the copy loop.
         for bit in range(32):
             if offset == length or not (mask >> bit):
@@ -12648,10 +12832,12 @@ class WaffleHal:
                         length=pages * 4096, limit=limit)
                     covered += window['slot_bytes']
                 if extra:
+                    zero_page_entry = pages == 0
                     selected_tail = extra
                     break
             offset += size
         return dict(slot_page_bytes=covered, unresolved_tail=selected_tail,
+                    zero_page_entry=zero_page_entry,
                     copy_verified=False, zero_fill_verified=False)
 
     @classmethod

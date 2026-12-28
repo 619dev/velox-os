@@ -535,6 +535,8 @@ def stage_kernel(kernel, dest):
         (0x8af110, 0x8af154, 'f1fba8bbb4c00670b87a881301a605d61b93cb413a6b2b53c67893d211ebeea7'),
         (0x8aee58, 0x8aee70, '3aab21e476fc604779473f026dddfee97ec2b593a1220d4e55cbbc1b0c804a0d'),
         # Bus +80 call at 0x8ae3bc precedes resource cleanup at 0x8ae434.
+        # Device private +152 is cleared after devres, at 8ae454.
+        (0x8ae438, 0x8ae458, 'd9b543953252761c74e301ef1ddcea5df1416f2497543d1b832d3f7e56689407'),
         (0x8ae390, 0x8ae438, '3d97981ada2d0f5fc067ce6051a5c7c020f7dfdf6854db188ccc9482d2fbd4cb'),
         # Platform remove tries driver -32 then -40, the latter at 0x8b251c.
         (0x8b24c8, 0x8b2530, '1a3fd09b544110d2ae764faef241efe1fae6b12e9e91b6114c5838f4c945da46'),

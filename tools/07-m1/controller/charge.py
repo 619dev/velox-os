@@ -1632,6 +1632,7 @@ def transport_trace(driver, code):
     check_sequence(function_body(transport, 'pmic_glink_rpmsg_probe'),
                    'fc0:', 'CALL26 mutex_lock', 'CALL26 strcmp', 'ffc:', 'CALL26 mutex_unlock',
                    'cbz x22, 1078 ', 'CALL26 down_write', '1018:', 'str x22, [x19, #152]',
+                   '101c:', 'str x19, [x22]',
                    'CALL26 up_write', '1038:', 'CALL26 queue_work_on')
     check_sequence(function_body(transport, 'pmic_glink_rpmsg_remove'),
                    '10bc:', 'CALL26 mutex_lock', 'b.eq 1148 ', 'CALL26 strcmp',
@@ -2560,12 +2561,36 @@ def trace(driver):
             ('a', '21b890', '2135f8', '213688', '2138a4'),
             ('d', '228044', '21de08', '21df18', '21e2e8')):
         check_sequence(function_body(disassembly, f'sc8547{chip}_driver_probe'),
+                       'CALL26 devm_kmalloc', 'CALL26 devm_kmalloc',
+                       'CALL26 __devm_regmap_init_i2c', 'CALL26 devm_pinctrl_get',
                        'ADD_ABS_LO12_NC .text+0x' + handler + ' ', 'mov x5, x19 ',
                        request + ':', 'CALL26 request_threaded_irq',
                        'CALL26 irq_to_desc', f'cbz x0, {drop} ', 'CALL26 set_cpus_allowed_ptr',
                        f'b {finish} ', drop + ':', 'mov x1, x19 ', 'CALL26 free_irq')
     check_sequence(function_body(disassembly, 'oplus_mms_set_item_enable'),
                    '1468a4:', 'strb wzr, [x9, #44]')
+    require(driver.read_bytes().startswith(b'deep_spec,curr_limit_ratio\0', 0x2bfaa8+0xd0466),
+            'gauge item 34 filter source')
+    check_sequence(function_body(disassembly, 'oplus_gauge_parse_deep_spec'),
+                   '1738fc:', 'ADD_ABS_LO12_NC .rodata.str1.1+0xd0466 ',
+                   'mov w2, #0x4 ', 'CALL26 of_property_count_elems_of_size',
+                   'tbnz w0, #31, 173974 ', 'mov w8, #0x143c ', 'mov w3, w0 ',
+                   'mov w21, w0 ', 'CALL26 of_property_read_variable_u32_array',
+                   'mov w8, #0xaaab ', 'movk w8, #0xaaaa, lsl #16', 'umull x8, w21, w8',
+                   'lsr x8, x8, #33', 'str w8, [x19, #5420]')
+    releases = re.findall(r'([a-f0-9]+): R_AARCH64_(?:CALL|JUMP)26\s+(?:devm_)?free_irq\b',
+                          disassembly)
+    require(releases == ['103d18', '1040ec', '113768', '209ecc', '213690', '21df20'],
+            'review IRQ release callers')
+    check_sequence(function_body(disassembly, 'oplus_mms_gauge_init_work'),
+                   '154684:', 'ldr w8, [x20, #5220]', 'cmp w8, #0x0 ', 'b.gt 153a34 ',
+                   'ldur x0, [x20, #-152]', 'mov w1, #0x22 ', 'CALL26 oplus_mms_set_item_disable')
+    check_sequence(function_body(disassembly, 'battery_chg_write'),
+                   '1b76d0:', 'CALL26 mutex_lock', 'str wzr, [x19, #488]',
+                   'CALL26 pmic_glink_write', 'cbz w0, 1b771c ', '1b76f0:',
+                   'CALL26 mutex_unlock', '1b771c:', 'CALL26 wait_for_completion_timeout',
+                   'cbz w0, 1b7744 ', '1b7754:', 'mov w0, #0xffffff92 ',
+                   'b 1b76f0 ', '1b775c:', 'mov w0, wzr', 'b 1b76f0 ')
     check_sequence(function_body(disassembly, 'oplus_mms_set_item_disable'),
                    '146980:', 'strb w8, [x9, #44]')
     check_sequence(function_body(disassembly, 'oplus_mms_get_item_data'),

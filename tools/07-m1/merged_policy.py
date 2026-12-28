@@ -1,5 +1,7 @@
 """Read only the pinned ODM binary policy's unconditional AV table and label records."""
 import hashlib
+import io
+import zipfile
 import struct
 
 from device import require
@@ -198,7 +200,7 @@ def review(odm, child, inflate, labels):
                 selected_at_boot_verified=False, target_context_verified=False)
 
 
-def ext4_file(chunks, components, file_size):
+def ext4_file(chunks, components, file_size, *, fast_link=False):
     """Read bounded, group-zero files in the pinned ext4 layout, including sparse init."""
     first = chunks[0]
     require(first[1080:1082] == b'\x53\xef' and struct.unpack_from('<I', first, 1048)[0] == 2
@@ -209,9 +211,11 @@ def ext4_file(chunks, components, file_size):
     def contents(ino, size):
         pos = table*4096+(ino-1)*256
         require(0 < ino <= group and pos+256 <= len(first), 'inode group')
+        if size == 9129984:
+            require(struct.unpack_from('<H', first, pos)[0] == 0x81a4, 'runtime APEX mode')
         magic, count, _, depth = struct.unpack_from('<4H', first, pos+40)
         require(magic == 0xf30a and depth in (0, 1) and 1 <= count <= 4 and
-                struct.unpack_from('<I', first, pos+4)[0] == size and 0 < size <= 2920928, 'ext4 inode')
+                struct.unpack_from('<I', first, pos+4)[0] == size and (0 < size <= 2920928 or size == 9129984), 'ext4 inode')
         entries = first[pos+52:pos+100]
         if depth == 1:
             # Only the pinned system/lib64 directory uses this single index leaf.
@@ -250,6 +254,13 @@ def ext4_file(chunks, components, file_size):
             pos += span
         require(len(matches) == 1, 'ext4 path')
         ino = matches[0]
+    if fast_link:
+        pos = table*4096+(ino-1)*256
+        require(0 < ino <= group and pos+256 <= len(first) and 0 < file_size <= 60
+                and struct.unpack_from('<H', first, pos)[0] >> 12 == 10
+                and struct.unpack_from('<I', first, pos+4)[0] == file_size
+                and struct.unpack_from('<I', first, pos+28)[0] == 0, 'runtime fast link')
+        return first[pos+40:pos+40+file_size]
     return contents(ino, file_size)
 
 
@@ -364,9 +375,58 @@ def needed_libraries(data):
     raise ValueError('unterminated dynamic table')
 
 
+def check_apex_startup(chunks):
+    """Pin the two init phases. The generated namespace is a runtime artifact."""
+    from kit import fields
+    etc = [('system', 4096), ('etc', 4096)]
+    init = etc + [('init', 4096)]
+    script = ext4_file(chunks, init + [('hw', 4096), ('init.rc', 4096)], 60237)
+    service = ext4_file(chunks, init + [('apexd.rc', 4096)], 1322)
+    config = ext4_file(chunks, etc + [('linker.config.pb', 4096)], 1159)
+    require(hashlib.sha256(script).hexdigest() ==
+            'ba5103bd545a184f526fc7834d3ee8aeb52eca10884781fa834cf326cd8a168b'
+            and hashlib.sha256(service).hexdigest() ==
+            'bf16d2f0b359c420807b1d5bba86eeff46ef8ee4d6d46659a75d234e1542ba41',
+            'review bootstrap and default APEX activation')
+    libraries = [value for tag, wire, value in fields(config) if tag == 3 and wire == 2]
+    require(len(libraries) == 38 and all(libraries.count(name.encode()) == 1
+            for name in RUNTIME_LINKS), 'runtime linker library list')
+
+
+def check_runtime_apex(chunks):
+    """Follow pinned system links into the packaged APEX, without mounting it."""
+    package = ext4_file(chunks, [('system', 4096), ('apex', 4096),
+                                 ('com.android.runtime.apex', 4096)], 9129984)
+    require(hashlib.sha256(package).hexdigest() ==
+            '6e3230a5834ccafdb8e971d6978bf87dade43fedbc5aef5b1481a3d1c3c52535',
+            'runtime APEX archive')
+    with zipfile.ZipFile(io.BytesIO(package)) as archive:
+        info = archive.getinfo('apex_payload.img')
+        require(info.compress_type == zipfile.ZIP_STORED and info.file_size == 9015296,
+                'runtime payload bounds')
+        payload = archive.read(info)
+    block = 1 << 21
+    inner = {i: payload[i:i+block].ljust(block, b'\0') for i in range(0, len(payload), block)}
+    targets = {'libc.so': (1322888, {'ld-android.so', 'libdl.so'}),
+               'libdl.so': (50832, {'ld-android.so'}),
+               'libdl_android.so': (34744, {'ld-android.so'}),
+               'libm.so': (248960, {'libc.so'})}
+    require(targets.keys() == RUNTIME_LINKS, 'runtime link coverage')
+    for name, (size, needed) in targets.items():
+        expected = ('/apex/com.android.runtime/lib64/bionic/' + name).encode()
+        link = ext4_file(chunks, [('system', 4096), ('lib64', 4096), (name, 24576)],
+                         len(expected), fast_link=True)
+        require(link == expected, 'runtime link destination')
+        data = ext4_file(inner, [('lib64', 4096), ('bionic', 4096), (name, 4096)], size)
+        check_new_override(data)
+        require(needed_libraries(data) == needed, 'runtime dependency drift')
+
+
 def check_dependency_graph(chunks):
     # Never form a filesystem path from a dependency name. Runtime APEX
-    # links are explicit leaves outside the regular-file evidence.
+    # links are checked separately against the packaged runtime.
+    check_apex_startup(chunks)
+    check_runtime_apex(chunks)
     regular = dict(EARLY_LIBS + TRANSITIVE_LIBS)
     pending = {name for name, _ in EARLY_LIBS}
     scanned = set()

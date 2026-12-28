@@ -195,6 +195,9 @@ def check_uefi_services(image, project_guid):
                   for slot in (8, 24, 40)) == (0x14dc, 0x1508, 0x1540),
             'project protocol getter slots')
     for start, end, digest in (
+            (0x14dc, 0x1508, 'd8c24aac2d69daef43c628cf6c8d4573595605b7fceb7a32897ed3521bcb1149'),
+            (0x2064, 0x20a8, 'bd7f007b2c50edffeb238fda4d80da76e807fe59685c4a10debbadc0424af3eb'),
+            (0x213c, 0x2174, '63ecd433401ac5a34b013b103041765e34e556aed600c2fc239965ac4be023c0'),
             (0x14dc, 0x155c, 'af13e5bc5ca83a2e6feb71131f4ded271d1e35f62c2821d4ade5e8db3687f173'),
             (0x1ff8, 0x2050, 'ddc8e87af43e42dee25bf092f1f420ac82e810d137477036cba1316d41c31f93'),
             (0x2050, 0x20a8, '62629bf3cd705d472687ae4542fd908549910a24b3e212eaf773d8b75a3ead0d'),
@@ -287,15 +290,19 @@ def check_xbl_sense(image):
                     'XBL sense field ' + key.decode())
 
 
-def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0):
+def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0, second=None, call=False):
     """RV32 address materializations scanned at halfword alignment.
     Skip up to three fall-through instructions preserving the tracked base.
-    An optional copy transfers the base after delay of the skipped instructions.
+    Copy after delay skipped instructions and optionally again after second
+    total skipped instructions. Both moves preserve the original PC.
+    With call=True follow one JAL ra using an unchanged argument register.
     Yield offset, instruction widths, PC-relative flag and signed-add result.
     A matching encoding alone does not establish an instruction boundary.
     """
-    if (type(skip) is not int or not 0 <= skip <= 3 or type(transfer) is not bool
-            or type(delay) is not int or not 0 <= delay <= skip or (delay and not transfer)):
+    if (type(call) is not bool or (call and transfer) or type(skip) is not int or not 0 <= skip <= 3 or type(transfer) is not bool
+            or type(delay) is not int or not 0 <= delay <= skip or (delay and not transfer)
+            or (second is not None and (not transfer or type(second) is not int
+                                        or not delay <= second <= skip))):
         raise ValueError('invalid XBL instruction gap')
 
     def immediate(half):
@@ -336,13 +343,26 @@ def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0):
         nxt = advance(offset + width, reg, delay if transfer else skip)
         if nxt is None:
             continue
-        if transfer:
-            if nxt + 2 > len(code):
+        if call:
+            if not 10 <= reg <= 17 or nxt + 4 > len(code):
                 continue
+            jal, = struct.unpack_from('<I', code, nxt)
+            if jal & 0xfff != 0xef:  # JAL with link register x1
+                continue
+            displacement = ((jal & 0xff000) | ((jal >> 9) & 0x800)
+                            | ((jal >> 20) & 0x7fe)) - ((jal >> 31) << 20)
+            nxt += displacement
+            if not 0 <= nxt < len(code):
+                continue
+        gaps = () if not transfer else ((skip - delay,) if second is None
+                                        else (second - delay, skip - second))
+        for gap in gaps:
+            if nxt + 2 > len(code):
+                break
             move = struct.unpack_from('<H', code, nxt)[0]
             dest = (move >> 7) & 31
             if not dest or dest == reg:
-                continue
+                break
             if move & 0xf003 == 0x8002 and (move >> 2) & 31 == reg:
                 nxt += 2  # C.MV
             elif nxt + 4 <= len(code):
@@ -352,27 +372,29 @@ def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0):
                 if not ((move & 0xfff0707f == 0x13 and operands[0] == reg)
                         or (move & 0xfe00707f in (0x33, 0x6033)
                             and operands in ((0, reg), (reg, 0)))):
-                    continue
+                    break
                 nxt += 4
             else:
-                continue
+                break
             reg = dest
-            nxt = advance(nxt, reg, skip - delay)
+            nxt = advance(nxt, reg, gap)
             if nxt is None:
-                continue
-        if nxt + 2 > len(code):
-            continue
-        half = struct.unpack_from('<H', code, nxt)[0]
-        if half & 0xe003 == 1 and (half >> 7) & 31 == reg and immediate(half):
-            low, size = immediate(half), 2  # C.ADDI updates its own source
-        elif half & 0x707f == 0x13 and (half >> 7) & 31 and nxt + 4 <= len(code):
-            add = struct.unpack_from('<I', code, nxt)[0]
-            if (add >> 15) & 31 != reg:
-                continue
-            low, size = (add >> 20) - ((add >> 31) << 12), 4
+                break
         else:
-            continue
-        yield offset, (width, size), word & 127 == 0x17, (high + low) & 0xffffffff
+            if nxt is not None and nxt + 2 <= len(code):
+                half = struct.unpack_from('<H', code, nxt)[0]
+            else:
+                continue
+            if half & 0xe003 == 1 and (half >> 7) & 31 == reg and immediate(half):
+                low, size = immediate(half), 2  # C.ADDI updates its own source
+            elif half & 0x707f == 0x13 and (half >> 7) & 31 and nxt + 4 <= len(code):
+                add = struct.unpack_from('<I', code, nxt)[0]
+                if (add >> 15) & 31 != reg:
+                    continue
+                low, size = (add >> 20) - ((add >> 31) << 12), 4
+            else:
+                continue
+            yield offset, (width, size), word & 127 == 0x17, (high + low) & 0xffffffff
 
 
 def check_platform_publisher(image):
@@ -426,9 +448,17 @@ def check_platform_publisher(image):
                         'review XBL PC-relative table reference')
             else:
                 require(value not in refs, 'review XBL absolute table reference')
+        for off, _, relative, value in xbl_address_pairs(code, skip=gap, call=True):
+            target = (0x2000 + off + value) & 0xffffffff if relative else value
+            require(target not in (candidates if relative else refs),
+                    'review XBL argument consumed at direct callee entry')
         for delay in range(gap + 1):
             require(not any(xbl_address_pairs(code, skip=gap, transfer=True, delay=delay)),
                     'review XBL copied base address pairs')
+            for second in range(delay, gap + 1):
+                require(not any(xbl_address_pairs(code, skip=gap, transfer=True,
+                                                  delay=delay, second=second)),
+                        'review XBL twice-copied base address pairs')
         require(counts == expected, 'review XBL address pairs')
     # Distinct RISC-V paths for a1 == 2 and the default handoff.
     require(hashlib.sha256(image[0x244c:0x248e]).hexdigest() ==
@@ -1182,6 +1212,28 @@ def check_spmi_profile(segment, tables):
         require(struct.unpack_from('<I4xI', tables, record+20) == (descriptor, first)
                 and struct.unpack_from('<H', tables, descriptor-0x602ee000)[0] == count,
                 'SPMI primary channel window')
+
+
+def check_mask_dispatch(parts, vectors):
+    """Only vector zero routes trap 111, selector two to the mask writer."""
+    require(tuple(struct.unpack_from('<I', parts[2], vector-0xfe106000+111*4)[0]
+                  for vector in vectors) == (0xfe1030c8, 0xfe0013bc, 0xfe0013bc)
+            and struct.unpack_from('<I', parts[2], 0x20060+2*4)[0] == 0xfe52bfa0,
+            'GLINK mask trap dispatch')
+    for segment, start, end, digest in (
+            (9, 0xef70, 0xefb8, 'f9a9cfe961d1e83886e34464112c87b989e6e6c766d643cae82d6c4eb384ce97'),
+            (9, 0xe0f0, 0xe110, '65f30880a4d60c3855eafd10611589185345666b5eeda018182560dc0817ad4b'),
+            (4, 0x17b0, 0x17fc, '07d9baa7843bfd74ac0823631af848d9558eb9180f630e5dbcb217b364f63c04'),
+            (15, 0x4ed8, 0x502c, '7cb815591fe4bc4b074b4bda4c71ee77adbb36da8a56d3b7c57fe0847145e55f'),
+            (9, 0xb6f58, 0xb6f68, '92b1c278730954dd1d340446423dc68420395930af686efec04098f2bea10e6e'),
+            (1, 0x30c8, 0x30dc, 'd51a530b0d1792c3036287c580b7a3988f31d19702154715d1c28dffc2087696'),
+            (1, 0xa10, 0xa64, '91fce6456a4bfd66471b48b43e6d604aae4643b3d603239d8936a56dee9339b6'),
+            (9, 0x86528, 0x86548, 'e5b5fbce537cb070a6323d8ce3d3317f85a0bd94b209524022407d4a7677f511'),
+            (9, 0xb6c80, 0xb6e70, 'e5d9816608c71b58f83f5486f94b397e67f0881ff11f47eed86dcce708423a2d'),
+            (9, 0xb6e70, 0xb6f58, 'c9f97b505c484c73c6f190a803f0165192b338041c9ff11ef7ecc5571ce5d99d'),
+    ):
+        require(hashlib.sha256(parts[segment][start:end]).hexdigest() == digest,
+                'mask dispatch, reference release or short chunk branch')
 
 
 def remote_current(image):
@@ -3202,6 +3254,7 @@ def remote_current(image):
             'direct USB table load offsets')
     vectors = (0xfe125c20, 0xfe125a20, 0xfe125e20)
     require(struct.unpack_from('<3I', retained[5], 0xa0) == vectors, 'trap dispatch vectors')
+    check_mask_dispatch(retained, vectors)
     require(struct.unpack_from('<I', retained[9], 0x268bf4)[0] == 0xf0409c98
             and struct.unpack_from('<II', retained[10], 0x56c98) == (0x2000139, 0xf0224358)
             and struct.unpack_from('<I', retained[9], 0x268bf8+36)[0] == 0xf02243c4
@@ -4882,6 +4935,13 @@ def module_matches(stream, manifest, base, staged):
         require(hashlib.sha256(provider[start:end]).hexdigest() == digest, 'GLINK RX lifetime')
     # Pinned .text and work-relative accesses to the wireless child at +0x1908.
     text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
+    # The gauge tuple count drives threshold selection, not a shunt scale.
+    require(hashlib.sha256(text[0x1769b0:0x176a74]).hexdigest() ==
+            '5768fce62de1bbf000bec5a3aae551acdc02dee77c9a37801a557add84a1131f', 'gauge ratio selector')
+    for prefix, suffix, count in (('base', 'dtb', 6), ('board', 'dtbo', 24)):
+        for index in range(count):
+            tree = (staged / f'{prefix}{index}.{suffix}').read_bytes()
+            require(b'deep_spec,curr_limit_ratio' not in tree, 'review gauge ratio table')
     for begin, end, digest in (
             (0xe2fd0, 0xe3144, 'cafd8d5c7c81803d0fe223a1b5c0a564000bd01e237e9ecb20caa3f3138611e3'),
             (0x12e398, 0x12e404, '6d24110176f79de788a266a47ab996ac4ab6f678d8939b85381c7e094c903a71'),
@@ -5137,7 +5197,8 @@ def read_odm(stream, staged):
                                            0x2f200000, 0x2f600000, 0x2f800000, 0x2fa00000,
                                            0x32000000, 0x33400000, 0x33e00000, 0x35000000,
                                            0x2f000000, 0x31600000, 0x32200000, 0x32c00000,
-                                           0x34800000, 0x35200000, 0x35400000}))
+                                           0x34800000, 0x35200000, 0x35400000, 0x17e00000, 0x18200000,
+                                           *range(0xae00000, 0xb800000, 0x200000)}))
     return found, module_matches(stream, manifest, base, staged), service, remote
 
 

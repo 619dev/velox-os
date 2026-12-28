@@ -1200,6 +1200,171 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(Reply(0x31, 8, 0), link_state=0)
 
+    def test_smem_failed_query_retains_cache_without_validating_reader(self):
+        old, new = (135, 1), (135, 2)
+        def run(status, before, after):
+            return Hal.replay_project_cache(previous=old, queried=new, status=status,
+                                           before=before, after=after)
+        self.assertEqual(run(1, old, old)['cache'], old)
+        self.assertIsNone(run(1, old, old)['candidate'])
+        self.assertIsNone(run(0, old, new)['candidate'])
+        self.assertEqual(run(0, new, new)['candidate'], new)
+        self.assertFalse(run(0, new, new)['synchronized'])
+
+    def test_core_private_clear_is_not_a_drain(self):
+        def run(**changes):
+            args = dict(captured=(1, 1), listed=(1, 1), callback_cleared=True,
+                        in_flight=False, core_returned=True, work_drained=True)
+            return Hal.replay_rpmsg_release(**dict(args, **changes))
+        self.assertTrue(run()['release_candidate'])
+        for change in (dict(listed=(1, 2)), dict(work_drained=False),
+                       dict(in_flight=True), dict(callback_cleared=False)):
+            row = run(**change)
+            self.assertTrue(row['device_private_cleared'])
+            self.assertFalse(row['release_candidate'])
+        self.assertFalse(run(core_returned=False)['release_candidate'])
+
+    def test_gauge_filter_counts_triples_even_after_failed_read(self):
+        run = Hal.replay_gauge_filter
+        self.assertFalse(run(prior=1, cells=-22)['disable_34'])
+        self.assertTrue(run(prior=0, cells=-22)['disable_34'])
+        self.assertFalse(run(prior=0, cells=63, read_status=63)['complete_rows'])
+        self.assertTrue(run(prior=3, cells=2, read_status=2)['disable_34'])
+        for status in (-5, 3, 6):
+            row = run(prior=0, cells=6, read_status=status)
+            self.assertEqual(row['count'], 2)
+            self.assertEqual(row['complete_rows'], status == 6)
+            self.assertFalse(row['shunt_verified'])
+        with self.assertRaises(ValueError):
+            run(prior=0, cells=-1, read_status=0)
+
+    def test_mask_vector_and_same_value_intervening_writer(self):
+        def run(ssr, after):
+            return Hal.replay_mask_snapshot(ssr=ssr, inherited=2, physical_word=0x800,
+                                            before=(5, 9), after=after)
+        self.assertIsNone(run(0, (5, 9))['candidate'])
+        self.assertEqual(run(1 << 19, (5, 9))['candidate'], 9)
+        for after in ((6, 9), (5, 8)):
+            self.assertIsNone(run(1 << 19, after)['candidate'])
+
+    def test_diag_same_pointer_different_generation(self):
+        key = (32, 1)
+        def run(current, result=1):
+            return Hal.replay_diag_release(captured=key, occupied=key, reloaded=current,
+                                           put_result=result)
+        self.assertTrue(run(key)['destructor_candidate'])
+        self.assertTrue(run((32, 2))['pointer_match'])
+        for current in (None, (32, 2), (33, 1)):
+            self.assertFalse(run(current)['release_candidate'])
+        self.assertFalse(run(key, 0)['destructor_candidate'])
+
+    def test_fv_timeout_requires_ordered_drain_before_rebinding(self):
+        run = Hal.replay_fv_isolation
+        timeout = ('submit', 'timeout')
+        drain = ('stop', 'callbacks_done', 'work_done', 'rebind')
+        for i in range(4):
+            self.assertEqual(run(timeout + drain[:i] + ('submit',))['rejected'], 1)
+        row = run(timeout + ('reply',) + drain + ('submit', 'reply'))
+        self.assertEqual((row['state'], row['dropped'], row['rejected']), ('pending', 2, 0))
+        self.assertFalse(row['hardware_feedback'] or row['retry_confirmed'])
+        self.assertEqual(run(timeout + drain[:3] + ('reply',))['state'], 'quarantine')
+        with self.assertRaises(ValueError):
+            run(timeout + ('stop', 'work_done'))
+
+    def test_xbl_direct_callee_consumes_argument(self):
+        from ota_policy import xbl_address_pairs
+        def run(jal, add=0xfff50513):
+            # AUIPC a0,1 / JAL ra,+8 / padding / ADDI a0,a0,-1
+            return list(xbl_address_pairs(struct.pack('<4I', 0x1517, jal, 0, add), call=True))
+        self.assertEqual(run(0x8000ef), [(0, (4, 4), True, 4095)])
+        self.assertFalse(run(0x80006f))
+        self.assertFalse(run(0x8000ef, 0xfff58513))
+        self.assertFalse(run(0x10000ef))
+        code = struct.pack('<III', 0xfff50513, 0x1517, 0xff9ff0ef)
+        self.assertEqual(list(xbl_address_pairs(code, call=True)), [(4, (4, 4), True, 4095)])
+
+    def test_mask_reference_keeps_bit_until_last_release(self):
+        mask, count = 3, 0
+        for release, expected in ((False, 11), (False, 11), (True, 11), (True, 3)):
+            row = Hal.replay_mask_reference(mask=mask, count=count, bit=3, release=release)
+            mask, count = row['mask'], row['count']
+            self.assertEqual(mask, expected)
+            self.assertFalse(row['dispatch_verified'])
+        for count, release in ((0, True), (0xffffffff, False)):
+            with self.assertRaises(ValueError):
+                Hal.replay_mask_reference(mask=0, bit=1, count=count, release=release)
+
+    def test_trap111_selects_mask_writer_only_on_first_vector(self):
+        for vector in range(3):
+            for selector in (0, 2, 6, 12):
+                row = Hal.replay_mask_dispatch(vector_index=vector, selector=selector,
+                                               physical_word=0x800, word52=0)
+                self.assertEqual(row['initial'], 3)
+                self.assertEqual(row['candidate'], 0 if (vector, selector) == (0, 2) else None)
+                self.assertFalse(row['runtime_verified'])
+
+    def test_runtime_fast_link_does_not_follow_block_backed_inode(self):
+        from merged_policy import ext4_file
+        image = bytearray(8192)
+        for offset, value in ((1048, 2), (1064, 4), (1080, 0xef53), (1112, 256), (4104, 1)):
+            struct.pack_into('<I', image, offset, value)
+        pos = 4096 + 256
+        struct.pack_into('<H2xI', image, pos, 0xa1ff, 5)
+        image[pos+40:pos+45] = b'/apex'
+        self.assertEqual(ext4_file({0: image}, [], 5, fast_link=True), b'/apex')
+        struct.pack_into('<I', image, pos+28, 8)
+        with self.assertRaises(ValueError):
+            ext4_file({0: image}, [], 5, fast_link=True)
+
+    def test_double_copy_keeps_pc_and_second_destination(self):
+        from ota_policy import xbl_address_pairs
+        def scan(middle=0x193, final=0xfff30313):
+            # AUIPC x3, C.MV x5,x3, overwrite x3, ADDI x6,x5,0, ADDI x6,x6,-1
+            code = struct.pack('<IHIII', 0x1197, 0x828e, middle, 0x28313, final)
+            return list(xbl_address_pairs(code, skip=1, transfer=True, second=1))
+        self.assertEqual(scan(), [(0, (4, 4), True, 4095)])
+        self.assertFalse(scan(0x293))
+        self.assertFalse(scan(final=0xfff28293))
+        for value in (False, -1, 2):
+            with self.assertRaises(ValueError):
+                list(xbl_address_pairs(b'', skip=1, transfer=True, second=value))
+
+    def test_short_selected_chunk_reaches_zero_page_loop(self):
+        for limit, mask, expected in ((4096, 2, True), (4096, 1, False),
+                                      (4095, 1, True), (4097, 1, False)):
+            row = Hal.replay_glink_chunks(source=1, destination=0x10000, length=4097,
+                                          limit=limit, mask=mask)
+            self.assertEqual(row['zero_page_entry'], expected)
+            self.assertFalse(row['copy_verified'])
+
+    def test_fv_late_completion_after_serialized_retry(self):
+        from controller.link import Reply
+        old, new = (488, 1), (488, 2)
+        def run(source, **kwargs):
+            return Hal.replay_fv_retry(prior=old, current=new, callback=source,
+                                       reply=Reply(0x31, 8, 0, **kwargs))
+        self.assertTrue(run(old)['stale_success'])
+        self.assertFalse(run(new)['stale_success'])
+        self.assertFalse(run(old, status=1)['stale_success'])
+        for source in (old, new):
+            row = run(source)
+            self.assertTrue(row['matching_route'] and row['index_matches'])
+            self.assertFalse(row['retry_confirmed'] or row['hardware_feedback'])
+        with self.assertRaises(ValueError):
+            run((488, 3))
+
+    def test_managed_release_needs_separate_irq_and_work_drain(self):
+        for chip in ('a', 'd'):
+            def run(*events):
+                return Hal.replay_sc8547_teardown(chip, events)
+            self.assertTrue(run('devres_release')['unsafe_release'])
+            self.assertTrue(run('drain', 'handler', 'free_irq_return', 'devres_release')['unsafe_release'])
+            row = run('handler', 'free_irq_return', 'drain', 'devres_release')
+            self.assertFalse(row['unsafe_release'] or row['independent_ocp_verified']
+                             or row['shunt_verified'])
+            with self.assertRaises(ValueError):
+                run('free_irq_return', 'handler')
+
     def test_delayed_copy_uses_original_pc_and_tracks_new_register(self):
         from ota_policy import xbl_address_pairs
         def scan(first, second):
