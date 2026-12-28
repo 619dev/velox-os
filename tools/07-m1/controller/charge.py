@@ -1043,6 +1043,9 @@ def check_gauge_dispatch(driver, code):
                    '12e16c:', 'str x0, [x19, #168]',
                    '12e214:', '<devm_oplus_chg_ic_register>', '12e21c:', 'str x0, [x21, #8]',
                    '12e220:', 'cbz x0, 12e2ac ')
+    check_sequence(function_body(code, 'oplus_virtual_rx_exit'),
+                   'b18:', '.data+0x8180', 'b1c:', '.data+0x8180',
+                   'b20:', 'CALL26 platform_driver_unregister')
     check_sequence(function_body(code, 'oplus_virtual_rx_remove'),
                    '12e3a8:', 'ldr x20, [x0, #168]', '12e3b0:', 'ldr x1, [x20, #8]',
                    'ldrb w8, [x1, #224]', 'cmp w8, #0x1 ', 'b.ne 12e3d0 ',

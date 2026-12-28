@@ -51,6 +51,104 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_glink_reopen(slot=8, head=3, count=61441, retained_link=65536)
 
+    def test_debug_completion_can_retain_old_cache(self):
+        frame = struct.pack('<3I', 0x800a, 1, 0x10002) + bytes(64) + struct.pack('<I', 64)
+        long_frame = frame[:76] + bytes(448) + frame[76:]
+        now = (2, 3)
+        args = dict(request=now, reply=now, packet=frame, previous=frame,
+                    poll_status=0, aggregate_status=0, branch_unreliable=False)
+        run = Hal.replay_debug_exchange
+        self.assertIsNotNone(run(**args)['raw'])
+        for previous in (None, frame):
+            row = run(**dict(args, packet=long_frame, previous=previous))
+            self.assertTrue(row['completion_flag'])
+            self.assertFalse(row['cache_updated'])
+            self.assertEqual(row['cached_length'], 64 if previous else None)
+            self.assertIsNone(row['raw'])
+        for change in (dict(reply=(2, 2)), dict(aggregate_status=1),
+                       dict(branch_unreliable=True), dict(poll_status=7)):
+            row = run(**dict(args, **change))
+            self.assertTrue(row['cache_updated'])
+            self.assertIsNone(row['raw'])
+        for bad in (dict(previous=long_frame), dict(packet=frame[:-1]), dict(aggregate_status=True)):
+            with self.assertRaises(ValueError):
+                run(**dict(args, **bad))
+
+    def test_debug_send_size_does_not_attest_to_current(self):
+        args = dict(base=10, available=True, result=1, base_status=0, outer_status=0)
+        for status in (0, 4):
+            row = Hal.replay_debug_producer(branches=((status, 7), (2, None)), **args)
+            self.assertEqual((row['log_word'], row['aggregate_status']), (24, status | 2))
+            self.assertEqual((row['reported_length'], row['send_size']), (64, 528))
+            self.assertTrue(row['branch_unreliable'])
+        row = Hal.replay_debug_producer(branches=(), **dict(args, outer_status=1, base_status=8))
+        self.assertEqual((row['reported_length'], row['aggregate_status']), (0, 8))
+        self.assertIsNone(row['log_word'])
+
+    def test_cdt_close_success_is_not_backend_cleanup(self):
+        for key, read in enumerate((0x8f96c, 0x8e960, 0x8f3c0, 0x8f96c, 0x8ef90, 0x8f96c)):
+            row = Hal.replay_cdt_provider(key)
+            self.assertEqual((row['read'], row['close_status']), (read, 0))
+            self.assertEqual(row['fallback'], key in (0, 3, 5))
+            self.assertFalse(row['release_verified'])
+
+    def test_spmi_software_disable_does_not_reverse_mmio(self):
+        active = Hal.replay_spmi_mode(previous=False, enable=True, init_status=0)
+        self.assertEqual((active['enabled'], active['mmio_updates']), (True, 2))
+        for status in (0, 1):
+            row = Hal.replay_spmi_mode(previous=active['enabled'], enable=False, init_status=status)
+            self.assertEqual(row['enabled'], bool(status))
+            self.assertEqual(row['mmio_updates'], 0)
+            self.assertFalse(row['hardware_restored_verified'])
+
+    def test_charger_debug_requires_full_correlated_reply(self):
+        packet = struct.pack('<3I7II4xIi20xI', 0x800a, 1, 0x10002, *range(7), 20, 30, -1, 64)
+        remote = packet[:76]+bytes(448)+packet[76:]
+        now = (4, 2)
+        for reply, status, data in ((now, 0, packet), (now, 1, packet), ((4, 1), 0, packet),
+                                    (now, 0, remote), (now, 0, packet[:-1]), (now, 0, packet+b'x'),
+                                    (now, 0, packet[:-4]+struct.pack('<I', 44)),
+                                    (now, 0, bytes(12)+packet[12:])):
+            row = Hal.replay_charger_debug(request=now, reply=reply, status=status, packet=data)
+            valid = reply == now and status == 0 and data == packet
+            self.assertEqual(row['raw'], dict(usb_icl=20, wireless_icl=30, ibus=-1) if valid else None)
+            self.assertFalse(row['independent_ocp_verified'] or row['shunt_verified'])
+
+    def test_spmi_recovery_does_not_imply_rollback(self):
+        for enabled, status in ((False, 28), (True, 27), (True, 28)):
+            row = Hal.replay_spmi_refill(enabled=enabled, status=status, mapping_written=False,
+                                         remove_ok=None, install_ok=None)
+            self.assertEqual(row['attempted'], enabled and status == 28)
+            self.assertFalse(row['retry'])
+        for removed, installed in ((False, None), (True, False), (True, True)):
+            row = Hal.replay_spmi_refill(enabled=True, status=28, mapping_written=True,
+                                         remove_ok=removed, install_ok=installed)
+            self.assertEqual((row['retry'], row['partial_update']), (bool(installed), not installed))
+        with self.assertRaises(ValueError):
+            Hal.replay_spmi_refill(enabled=True, status=28, mapping_written=True,
+                                   remove_ok=False, install_ok=True)
+
+    def test_timer_retired_during_callback(self):
+        now = (8, 2)
+        for after in (None, (7, 1), (7, 2)):
+            row = Hal.replay_timer_dispatch(owner=now, queued=now, registered=now,
+                                            kind=4, callback=9, data=7, elapsed=11,
+                                            captured=(7, 1), live=(7, 1), at_return=after)
+            self.assertEqual(row['retired_in_flight'], after != (7, 1))
+            self.assertFalse(row['drain_verified'])
+
+    def test_uefi_gzip_bounds_and_integrity(self):
+        import gzip
+        import hashlib
+        from ota_policy import uefi_volume
+        raw = b'volume'
+        blob = gzip.compress(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        self.assertEqual(uefi_volume(blob, len(raw), digest), raw)
+        for data, size in ((blob[:-1], 6), (blob+blob, 6), (blob, 5), (gzip.compress(b'broken'), 6)):
+            with self.assertRaises(ValueError):
+                uefi_volume(data, size, digest)
+
     def test_cdt_wrapper_and_pool_have_separate_lifetimes(self):
         pool = (True,)*5
         for close, release, occupied in ((-6, None, True), (0, -1, False), (0, 0, False)):
@@ -61,6 +159,14 @@ class HandoffTests(unittest.TestCase):
             self.assertFalse(row['drained_verified'])
         with self.assertRaises(ValueError):
             Hal.replay_cdt_close(occupied=pool, index=2, service_status=-6, release_status=0)
+
+    def test_locked_owner_does_not_make_reused_index_current(self):
+        for owner in (9, 10):
+            rows = Hal.replay_locked_waiters(owner=owner, caller=9, current_channel=(4, 2),
+                                             flags_match=True, mask_match=True,
+                                             waiters=(((4, 1), 1), ((4, 2), 1)))
+            self.assertEqual([r['status'] for r in rows], [0 if owner == 9 else 13]*2)
+            self.assertEqual([r['current_candidate'] for r in rows], [False, owner == 9])
 
     def test_waiter_error_sticks_only_for_one_walk(self):
         key = (4, 3)

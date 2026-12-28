@@ -3358,6 +3358,117 @@ class WaffleHal:
                     signal_helper=wait_status != 37 and bool(signal & 1),
                     cleanup_method=283, drain_verified=False)
 
+    @classmethod
+    def replay_debug_exchange(cls, *, request, reply, packet, previous, poll_status,
+                              aggregate_status, branch_unreliable):
+        """One 0x10002 receive callback and poll, with the link up.
+        Model the firmware cache separately from the HAL's accepted sample.
+        The request identity and producer diagnostics are host observations.
+        """
+        def matches(frame):
+            return (type(frame) is bytes and len(frame) in (80, 528)
+                    and struct.unpack_from('<3I', frame) == (0x800a, 1, 0x10002))
+
+        if (not matches(packet) or previous is not None and (not matches(previous) or len(previous) != 80)
+                or type(aggregate_status) is not int or not 0 <= aggregate_status <= 0xffff
+                or type(branch_unreliable) is not bool):
+            raise ValueError('invalid debug exchange')
+        # 2fe8 skips the copy on the long form. 26f8 still sees zero.
+        updated = len(packet) == 80
+        cache = packet if updated else previous
+        observed = cls.replay_charger_debug(request=request, reply=reply, status=poll_status,
+                                            packet=packet)
+        if aggregate_status or branch_unreliable:
+            observed['raw'] = None
+        return dict(observed, completion_flag=True, cache_updated=updated,
+                    cached_length=None if cache is None else struct.unpack_from('<I', cache, 76)[0])
+
+    @classmethod
+    def replay_debug_producer(cls, *, base, branches, available, result, base_status, outer_status):
+        """b17 19dce4, direct-add path. Keep the diagnostic value separate
+        from both the local error accumulator and the outgoing length.
+        """
+        if type(outer_status) is not int or not 0 <= outer_status <= 0xffff:
+            raise ValueError('invalid outer debug status')
+        total = cls.replay_pm07_total(base, branches, available=available,
+                                     result=result, base_status=base_status)
+        aggregate = base_status
+        for status, _ in branches:
+            aggregate |= status
+        return dict(log_word=total['log_word'], aggregate_status=aggregate,
+                    branch_unreliable=total['branch_unreliable'] or total['log_word'] is None,
+                    reported_length=0 if outer_status else 64, send_size=528,
+                    independent_ocp_verified=False)
+
+    @staticmethod
+    def replay_cdt_provider(device_type):
+        """8e7ac dispatch, including fallback. All four close slots return zero."""
+        if type(device_type) is not int or not 0 <= device_type < 2**32:
+            raise ValueError('invalid CDT device type')
+        read, close = {1: (0x8e960, 0x8e9d8), 2: (0x8f3c0, 0x8f428),
+                       4: (0x8ef90, 0x8f04c)}.get(device_type, (0x8f96c, 0x8f974))
+        return dict(read=read, close=close, fallback=read == 0x8f96c,
+                    close_status=0, release_verified=False)
+
+    @staticmethod
+    def replay_spmi_mode(*, previous, enable, init_status):
+        """3ffb4 enables, 40168 forwards successful init's zero.
+        Disabling updates the descriptor without undoing either MMIO change.
+        """
+        if (type(previous) is not bool or type(enable) is not bool or type(init_status) is not int
+                or not 0 <= init_status < 2**32):
+            raise ValueError('invalid SPMI mode transition')
+        return dict(enabled=previous if init_status else enable,
+                    mmio_updates=2 if enable and not init_status else 0,
+                    hardware_restored_verified=False)
+
+    @classmethod
+    def replay_charger_debug(cls, *, request, reply, status, packet):
+        """PmicGlinkDxe 35a0 requests 64 bytes. The packet has no host
+        epoch. Require independent correlation before exposing raw fields.
+        """
+        if (not cls._object_identity(request) or not cls._object_identity(reply)
+                or type(status) is not int or not 0 <= status < 2**64
+                or type(packet) is not bytes):
+            raise ValueError('invalid charger debug observation')
+        raw = None
+        if len(packet) == 80 and request == reply and status == 0:
+            owner, kind, opcode = struct.unpack_from('<3I', packet)
+            size, = struct.unpack_from('<I', packet, 76)
+            if (owner, kind, opcode, size) == (0x800a, 1, 0x10002, 64):
+                usb, wireless, ibus = struct.unpack_from('<I4xIi', packet, 12+28)
+                raw = dict(usb_icl=usb, wireless_icl=wireless, ibus=ibus)
+        return dict(raw=raw, independent_ocp_verified=False, shunt_verified=False)
+
+    @staticmethod
+    def replay_spmi_refill(*, enabled, status, mapping_written, remove_ok, install_ok):
+        """One XBL 82938 recovery attempt. A failed software update
+        cannot establish that an earlier hardware write was undone.
+        """
+        if (type(enabled) is not bool or type(status) is not int or not 0 <= status < 2**32
+                or type(mapping_written) is not bool):
+            raise ValueError('invalid SPMI recovery')
+        attempted = enabled and status == 28
+        if (mapping_written and not attempted
+                or remove_ok is not None and type(remove_ok) is not bool
+                or install_ok is not None and type(install_ok) is not bool
+                or (remove_ok is not None) != mapping_written
+                or (install_ok is not None) != (remove_ok is True)):
+            raise ValueError('inconsistent SPMI recovery steps')
+        return dict(attempted=attempted, retry=install_ok is True,
+                    partial_update=mapping_written and install_ok is not True,
+                    feedback_verified=False)
+
+    @classmethod
+    def replay_timer_dispatch(cls, *, at_return, **event):
+        """A pointer can be valid at dispatch yet retired before return."""
+        if at_return is not None and not cls._object_identity(at_return):
+            raise ValueError('invalid timer return identity')
+        row = cls.replay_timer_pointer(**event)
+        entered = row['callback'] is not None
+        return dict(row, retired_in_flight=entered and event['captured'] != at_return,
+                    drain_verified=False)
+
     @staticmethod
     def replay_cdt_close(*, occupied, index, service_status, release_status):
         """5ff68 invalidates a valid wrapper before calling service 23.
@@ -3375,6 +3486,19 @@ class WaffleHal:
         slots[index] = service_status != 0
         return dict(occupied=tuple(slots), signature_valid=False, release_called=not service_status,
                     status=service_status or release_status, drained_verified=False)
+
+    @classmethod
+    def replay_locked_waiters(cls, *, owner, caller, waiters, **channel):
+        """Under the shared lock hypothesis +20 and r17 stay fixed.
+        Generations still need separate validation for each waiter.
+        """
+        if (any(type(v) is not int or not 0 <= v < 2**32 for v in (owner, caller))
+                or type(waiters) is not tuple
+                or any(type(w) is not tuple or len(w) != 2 for w in waiters)):
+            raise ValueError('invalid locked waiter snapshot')
+        return cls.replay_glink_waiters(
+            check_owner=True, waiters=tuple((key, owner == caller, priority) for key, priority in waiters),
+            **channel)
 
     @classmethod
     def replay_glink_waiters(cls, *, current_channel, flags_match, check_owner, mask_match, waiters):

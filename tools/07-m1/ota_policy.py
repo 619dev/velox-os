@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 import zipfile
+import zlib
 
 from device import require
 from input_markers import check_input_markers, OCP_BINDINGS
@@ -103,6 +104,64 @@ def check_abl_arguments(image):
             and not any(k in data.lower() for k in (b'panic_on_warn', b'warn_limit')),
             'ABL conditional warning arguments')
     check_input_markers(data.lower(), 'ABL')
+    return data[0xb8+0x99490:0xb8+0x994a0]
+
+
+def uefi_volume(payload, size, digest):
+    decoder = zlib.decompressobj(31)
+    try:
+        data = decoder.decompress(payload, size+1)
+    except zlib.error as exc:
+        raise ValueError('UEFI compression') from exc
+    require(decoder.eof and not decoder.unused_data and len(data) == size
+            and hashlib.sha256(data).hexdigest() == digest, 'UEFI decoded volume')
+    check_input_markers(data.lower(), 'UEFI')
+    return data
+
+
+def check_uefi_services(image, project_guid):
+    """Match static protocol registrations across two pinned gzip sections."""
+    require(len(image) == 3158016 and hashlib.sha256(image).hexdigest() ==
+            '2e28901b7bf619ee364ad67373579c22ceedfafacb9049101f04da2bcc71fc7b', 'UEFI partition')
+    first = uefi_volume(image[0x52148:0x193269], 3903496,
+                        'c44d7338547c79c66c29ee8a9bf63bf1be57ebc51405760cc94538d68c86a0ae')
+    second = uefi_volume(image[0x1932a0:0x2df57b], 3907592,
+                         '96dd3f277a202d2ed5829ba0d57f241d9840b97927766eb7cc310269bb975bc4')
+    project, charger, glink = 0x14ceac, 0x165f3c, 0x158ef4
+    require(len(project_guid) == 16 and second.startswith(project_guid, project+0x90a8)
+            and struct.unpack_from('<Q', second, project+0xa6e0+0x50)[0] == 0x164c,
+            'ABL OplusProject getter')
+    # Project +92 is populated by a 15-entry engineering name lookup.
+    names = [struct.unpack_from('<32sI', second, project+0xa758+36*i) for i in range(15)]
+    require([v for _, v in names] == list(range(15))
+            and [name.rstrip(b'\0') for name, _ in names[:2]] == [b'release', b'aging'],
+            'OplusProject engineering version table')
+    # Charger slot 17 conditionally forwards to PmicGlinkDxe slot 20.
+    require(first.startswith(second[charger+0x220a8:charger+0x220b8], 0x372728+0x19128)
+            and struct.unpack_from('<Q', second, charger+0x22298+0x88)[0] == 0x18fc
+            and second.startswith(second[charger+0x22268:charger+0x22278], glink+0xb068)
+            and struct.unpack_from('<Q', second, glink+0xb0b8+0xa0)[0] == 0x1d10,
+            'UEFI charger GLINK telemetry')
+
+
+def check_feedback_references(index, part):
+    if index in (3, 4, 9, 17, 18):
+        # Neighboring FCC words, ring cursor and reason-13 side records.
+        for alias in (0x60302020, 0x60302024, 0x60302028, 0xfe0115b8, 0xfe0122b8, 0xfe0122c0):
+            require(struct.pack('<I', alias) not in part, 'review adjacent firmware pointer')
+    # Full literals and aligned Hexagon extenders only. Computed aliases remain open.
+    for address, expected in ((0xfe011540, {3: 2, 4: 4}), (0x60302021, {17: 680}),
+                              (0x148f9eb0, {})):
+        require(struct.pack('<I', address) not in part, 'review feedback pointer')
+        high = (address >> 20 << 16) | ((address >> 6) & 0x3fff)
+        count = 0
+        for bits in range(4):
+            key = struct.pack('<I', high | bits << 14)
+            pos = part.find(key)
+            while pos >= 0:
+                count += pos % 4 == 0
+                pos = part.find(key, pos+1)
+        require(count == expected.get(index, 0), 'review feedback extended operands')
 
 
 def check_xbl_sense(image):
@@ -135,6 +194,16 @@ def check_platform_publisher(image):
     # The ADRP/ADD at 5c834/5c83c therefore addresses 0x148b010a.
     require(len(image) == 1118208 and image.startswith(b'\x7fELF\x02', 0x31f70)
             and image.startswith(b'DAL_PLATFORM_INFO\0', 0xbe07a), 'XBL platform record')
+    # 8e7ac dispatches through five byte offsets. Each provider publishes
+    # 17 pointers. Resolve read and close against the executable segment.
+    require(image[0xc2528:0xc252d] == bytes((0, 3, 6, 12, 10)), 'CDT type dispatch')
+    for slot, (read, close) in enumerate(((0x8e960, 0x8e9d8), (0x8ef90, 0x8f04c),
+                                          (0x8f3c0, 0x8f428), (0x8f96c, 0x8f974))):
+        table = 0xcaf70 + (0x148e9a08 - 0x148c0000) + slot*136
+        pair = struct.unpack_from('<Q8xQ', image, table+24)
+        require(tuple(pc-0x14825000+0x32f70 for pc in pair) == (read, close),
+                'CDT read and close providers')
+        require(image.startswith(bytes.fromhex('e0031f2ac0035fd6'), close), 'CDT no-op close')
     for index, mapping in ((2, (0x1000, 0x14825000, 0x14825000, 0x86000)),
                            (4, (0x87000, 0x148ab000, 0x148ab000, 0x12000))):
         require(struct.unpack_from('<4Q', image, 0x31f70+64+56*index+8) == mapping,
@@ -227,6 +296,23 @@ def check_platform_publisher(image):
             (0x816ec, 0x81708, 'da03900cd376c210a730197fa9695e652ec30c553f9ec0efaa57b5b92f7dbee3'),
             (0x825f8, 0x827a0, '553b4088ac55f0736282976b405ef60a01a0754052feaedf66d4fe6c3dda2f6e'),
             (0x8d640, 0x8d6e0, 'bc4e04027c1e4ce06ff3f94fa667b29ee46d28cffce4e20444fb0086b08465e5'),
+            (0x8c740, 0x8c854, 'daa0ba77965cb27a34cb2b74192e9c60f1c66ccdba9e95557c55154bf1119d0d'),
+            (0x8c968, 0x8cacc, '4647130c99667645fe8e989a97dfd1705e4e0e4b4427a93356f1f051ff9f1d53'),
+            (0x8d23c, 0x8d2bc, 'ed0e4e1244749cb04966c78f51b3ee1ef4dc38ea87cee57b735dc9e5df800e1d'),
+            (0x8e574, 0x8e5f0, 'b2e39ac7983c7c47f5958b88c359c967e0c2b1c834abde3379eab2405bb2d344'),
+            (0x8e7ac, 0x8e81c, 'b70e5d61b2686ea0bc273f3a5103e01cdb178a7dcd72a35e66fcd441326cca8f'),
+            (0x8ee04, 0x8ee10, '1d8a1080d4993bc8df41ef469306da25e075e76324ad9adfd75a2562cc8f3a0d'),
+            (0x8f32c, 0x8f338, 'e6664b2540f86bf84e1cd950d4f883109e3dc1b24c1a2469f1a08bfa77ff6c11'),
+            (0x8f954, 0x8f9b0, '79718472108b0a9ac9ddce1c70ec5cafd8515db5b4957de83d4f7094cafed63d'),
+            (0x40160, 0x40170, '9f2fe14053f1e62f5e0acfd288fd78581c26e198979fd6b2168248247b98c840'),
+            (0x4083c, 0x40848, '70663c4029af796a9ad8ecaa4142674424ec76d3582f3dad2ef054b9f89d51f6'),
+            (0x817c0, 0x81844, '294fd57e081f1eb82cec7c3fd1e8c645af16ef57804eb5e8640eb165b75f0a2a'),
+            (0x8d970, 0x8da20, '03711e38375b5924369ca58d6d7944470ef283e08fae72e73229730cb9775f87'),
+            (0x8e6b0, 0x8e76c, '57ff1999b6cbfa77b011076b41e3c5bc58b24c7168d75b324c8cddede856d54f'),
+            (0xc20e4, 0xc20ec, '1dafb266f534f3d6a39bb506a233520b9bf3150f8681620db56ee3b50a826c04'),
+            (0x80538, 0x8060c, 'e8e93efdf75d9b24123a93e45611856166a4637ff9914a19f989d5d3b051362a'),
+            (0x81844, 0x819d0, 'd321b38d6d35254d5de9e73b8978d949900a53fccaefddda687d6140412d9d6c'),
+            (0x82938, 0x82a10, '6cf095f3809f995ea6220dbead7e14a918d3194f5ee184d587cd4ca0451cb61c'),
             (0x5ff44, 0x5ffc0, 'ce28b23c2febdb735f73cc724440dcf75a5fdeff78cdfcffdaa9c2f59d69f872'),
             (0x8cbd8, 0x8cc34, 'b3612688b6c381a41e17ce6a8150f8e1c2de5777f878b56ca361887a7adfc68d'),
             (0x8d0e4, 0x8d0fc, '4f5f3dde27d8d1bee5ab2329e00b71ff1cd429b13ddc27d717e9d1f540b602dd'),
@@ -861,6 +947,7 @@ def remote_current(image):
         check_gauge_literals(part)
         check_gauge_extenders(index, part)
         check_startup_extenders(index, part)
+        check_feedback_references(index, part)
         check_usb_references(index, part)
         check_teardown_slots(index, part)
         if index == 20:
@@ -1373,6 +1460,16 @@ def remote_current(image):
             (9, 0xffce0, 0xffd68, '93413212c4000ea9fedb86bbb5cf832d18a95f2f9d136c1c9f7460399a459d61'),
             (4, 0x58c8, 0x5968, '06741823f9544397ea84e88db52be30e8fd0f42a0286b3fa8728f92ad8947442'),
             (17, 0x25f44, 0x25fec, 'bb8e00b422cba74faedacac29335da8ac60517d095da507cf4825374d0c81126'),
+            (3, 0xd960, 0xdbb0, 'db964b997b3c790686df5aeba9b8555a8dfb8b08f1a0eb35f7fffb0319a5851a'),
+            (3, 0xdc68, 0xdd68, '5a46f5f8eaa0db048449a56f06a3166a3d8f7a69bf2aa6c6a237f8855b1bedc5'),
+            (3, 0xecc4, 0xedd0, 'e7d4f664b32c3ee5f7ddba01aa59efacc866b2ba199b68a0d141f174e8d1f31c'),
+            # Charger debug request, aggregate producer and transmit length.
+            (17, 0xbb100, 0xbb390, '06e1687a15ea4b77b53d3a3686d73df21492601d6e00afc0f6d5d73b861c8993'),
+            (17, 0x19db90, 0x19dd1c, '120f9f379225270cfa678a484f52080219f32b1d66632a24b320194ec8b78974'),
+            (17, 0xbdb20, 0xbdc20, '64060f7c5ecf82481d21ef13d373ce5017f9ea313fdd0d7b996b23f52fb0a788'),
+            (3, 0x10b58, 0x10b94, '0b2c6a69b926c5b1bff19cd1cec06e63396295afb21d937bf1af9baa7386a1cf'),
+            (3, 0xde74, 0xdf60, '8cab782d76ec80b6e788ac036a7013db2bb3c11be5cbac0045967604be32d757'),
+            (17, 0x7e0c, 0x7e78, 'fff30e6e1eaf8d49fb5824a9dade9478c04d91ea6f370100d3bf1c184879995a'),
             (9, 0x707b8, 0x70800, '46cd5a11c6e49c6476094f209258be5fe41718c03e8e8e46da2865ce0f3e0b35'),
             (9, 0x101cd4, 0x101d2c, '12ddb33f4a850663d4730c0c749ab2bd8af08ccb2d5ff7f8349c22759130cb3d'),
             (9, 0x10114c, 0x1011a8, '3e527fe74df36aefd14d5d5102ff3233b234bf23d63b6a31bfefb584ac0e9476'),
@@ -4254,7 +4351,8 @@ def read_odm(stream, staged):
             'engineering CDT partition changed')
     check_platform_publisher(partition_image(stream, manifest, base, b'xbl', 1118208)[0])
     check_xbl_sense(partition_image(stream, manifest, base, b'xbl_config', 237568)[0])
-    check_abl_arguments(partition_image(stream, manifest, base, b'abl', 278528)[0])
+    project_guid = check_abl_arguments(partition_image(stream, manifest, base, b'abl', 278528)[0])
+    check_uefi_services(partition_image(stream, manifest, base, b'uefi', 3158016)[0], project_guid)
     modem, digest = partition_image(stream, manifest, base, b'modem', 316043264)
     remote = dict(remote_current(modem), partition_sha256=digest)
     del modem
