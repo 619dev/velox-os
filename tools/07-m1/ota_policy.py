@@ -270,6 +270,20 @@ def check_platform_publisher(image):
     # The ADRP/ADD at 5c834/5c83c therefore addresses 0x148b010a.
     require(len(image) == 1118208 and image.startswith(b'\x7fELF\x02', 0x31f70)
             and image.startswith(b'DAL_PLATFORM_INFO\0', 0xbe07a), 'XBL platform record')
+    # Outer ELF32 uses machine 1. The following ELF32 is RISC-V.
+    # Neither header describes the AArch64 handoff argument.
+    require(struct.unpack_from('<H4xI', image, 18) == (1, 0x22126000)
+            and struct.unpack_from('<5I', image, 52) == (1, 0x74, 0x22126000, 0x22126000, 4096)
+            and image.startswith(b'\x7fELF\x01', 0x1300)
+            and struct.unpack_from('<H4xI', image, 0x1312) == (243, 0x20412d00)
+            and struct.unpack_from('<III', image, 0x1334+5*32) == (1, 0xd00, 0x20412d00)
+            and hashlib.sha256(image[0x2000:0x204c]).hexdigest() ==
+            "02da36d2d2e7932b1ffc38fcd0342bf4f6c01a150fc50969c41f7d9ea5acda74", 'XBL outer layout')
+    # e_entry maps to file 0x33f18. Both branches preserve incoming x0.
+    require(struct.unpack_from('<Q', image, 0x31f70+24)[0] == 0x14825fa8
+            and struct.unpack_from('<QQ', image, 0x31f70+64+2*56+8) == (0x1000, 0x14825000)
+            and image[0x33f18:0x33f38] == bytes.fromhex(
+                "02000014000000004101005862010058030080d2230040b9430000b90b000014"), 'XBL entry handoff')
     # File-backed copies in XBL segment 6. The live +232 source remains external.
     require(struct.unpack_from('<5Q', image, 0x31f70+64+56*6+8) ==
             (0xc9000, 0x148f0000, 0x148f0000, 0x13000, 0x13000)
@@ -1731,6 +1745,21 @@ def remote_current(image):
             (4, 0x260c, 0x2628, '0f118556546a3d85302a5ea73dabe3574890a93096209ddee0d5463241bd1455'),
             (17, 0x23608, 0x23620, '8e5aa34b607d0b931d2c4da3b6a5ee558029e8f2bf2f127dc8732f9c2d941f69'),
             (17, 0x197b30, 0x197b7c, '5fabd8736770e48926fc871b16c91a35599588bcdcff53af1cf493e21bae015e'),
+            # Context selection, conditional delivery, TLB lookup and thread entry dispatch.
+            (4, 0x17b0, 0x180c, '3d92f35b8242fd9451e43fa7ec4c79eaa5700f0e4a2177f195db1a559f02e123'),
+            (4, 0x1834, 0x1884, '39675f7ddde2cb51005520dfd08d574105e8978b1572efc25c53d64d91cd14df'),
+            (3, 0x4838, 0x4868, '39daa14ec159a303b560272eceb69014ab9de3593d126e885144396e531c16f0'),
+            (1, 0x2eec, 0x2f18, '4f0fb70bf76fc817958f4f8ac28ee081941a456f9282d92f088bf20d4ae459fa'),
+            (9, 0x2edb0, 0x2ede4, 'bde5ca8d01d127c939a91fdf74a9b18817b7c3fa4e8ad5b7e021c215bf904928'),
+            (9, 0x88ea4, 0x88ebc, 'd33621d61ccbf3c199d315dab60b619d726bc655d892651bd9efdfcf07debabe'),
+            # Continuation save/restore, release gate, TLB query and alternate TEST_COMMON targets.
+            (4, 0x1884, 0x189c, '3bf312e6e0e4284c93689fa717e50ddadcaa7d5ddbdf70ab9434ce9db1e4722b'),
+            (3, 0x5a20, 0x5a68, '3dc7801d3f3f97673f44776bcc4eaf74ae1f2d79e498ee521436306fd0aed190'),
+            (3, 0x1650, 0x166c, '69e7ff38998160f6ceff9983da9e2112740e67a6d803a40712501341c49fa90e'),
+            (3, 0x9cfc, 0x9d14, 'c926c5eb7e98c4761b86b0fef7972373df9a5c8c8d9af9bf1780a2f007dccbfa'),
+            (17, 0x197d88, 0x197dec, 'a9a792dbf2c20cf000697258bdb06b520c095c84b5702a1ee1f2e8d7a782af20'),
+            (17, 0x23838, 0x238bc, 'ec231051fa8feb743d791e5d4f3b2b5057e4f6012e297ea8980d78fa107383c0'),
+            (17, 0x24908, 0x24960, 'b37e02dc4fc4f3aaabc5f7cf3922abf86ec801523c848d4b8d8af18212c9c5e6'),
             # GLINK revoke waits, request worker, named objects and thread flags.
             (9, 0x8853c, 0x88590, 'e6599fc9ab679322a59a47e99d27c34bc6b33ae757cf6f72a9f2b74d0ad1e6f1'),
             (9, 0x8ab6c, 0x8ab7c, '2b93a37a252c4acb60488f1b180a9cb7b298b8f838f891b8308c5723e3cd0b89'),
@@ -4635,6 +4664,14 @@ def module_matches(stream, manifest, base, staged):
               'adc/qcom_vadc_common.ko': (0x28b4, 0x28b8, 0),
               'protection/qti_ocp_notifier.ko': (0x29bc, 0x29be, 0),
               'adc/qti_glink_adc.ko': (0x29ba, 0x29bc, 0)}
+    # The IDR lookup and remove paths both unlock before their last client access.
+    provider = (staged/'pmic_glink.ko').read_bytes()[0x1358:]
+    for start, end, digest in (
+            (0x414, 0x4c8, '350e3db4f5513d853ffe91802b1de88841554386b8ffcfa62abb07269826c950'),
+            (0xb14, 0xbd8, 'a5ee7f6e5cced372dc09ba3bd0b2b94acd5d2ce4293ebaf7be69b76dcb4a912e'),
+            (0x1208, 0x1218, '8b52348d9fb5c49eef85d5ec4ed43f78df4012b532d3c1d1bf956bd74357e748'),
+    ):
+        require(hashlib.sha256(provider[start:end]).hexdigest() == digest, 'GLINK RX lifetime')
     # Pinned .text and work-relative accesses to the wireless child at +0x1908.
     text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
     for begin, end, digest in (
@@ -4750,6 +4787,46 @@ def check_uevent_fragment(block):
             'system sysfs rules changed')
 
 
+def check_debug_startup(vendor, odm):
+    """Pinned EROFS fragments. Neither property selection nor probe is observed."""
+    meta = vendor[0]
+    root, = struct.unpack_from('<H', meta, 1038)
+    # bin spans a full directory block and an inline tail at 0x3030.
+    require(child(meta, root, 'bin') * 32 == 0x3000
+            and struct.unpack_from('<HHHHI', meta, 0x3000) == (4, 2, 0o40751, 3, 6684)
+            and struct.unpack_from('<QHBB8xH', meta, 0x3534) == (0x5a40c, 0x96c, 1, 0, 0x97e)
+            and meta[0x399c:0x39ae] == b'vendor_modprobe.sh', 'vendor module loader directory')
+    tail = vendor[0xa00000]
+    require(struct.unpack_from('<HHHHI', tail, 0x148180) == (4, 14, 0o100755, 1, 2273),
+            'vendor module loader inode')
+    script = tail[0x1481e0:0x1481e0+2273]
+    require(hashlib.sha256(script).hexdigest() ==
+            '0d773f29a657de1dfabbbc8139cb04468656e6a5755f6e68d08d9815ba74b141'
+            and b'-a ${module} > /dev/null ) &' in script
+            and b'wait\n\n\tsetprop vendor.all.modules.ready 1' in script,
+            'review parallel vendor module loading')
+    rc = inflate(vendor[0x8600000][0x19f000:0x1a0000])
+    require(hashlib.sha256(rc).hexdigest() ==
+            '351ac6b982c0c73c5a6b481070cdb2aef2df29f1935db67899bb8eabe41fcb6b'
+            and b'service vendor.modprobe /vendor/bin/vendor_modprobe.sh' in rc
+            and b'property:ro.vendor.qti.load_dlkm.service=native' in rc,
+            'review early-init module loader selection')
+    root_odm, = struct.unpack_from('<H', odm[0], 1038)
+    inode = child(odm[0], child(odm[0], root_odm, 'etc'), 'build.prop')
+    page = odm[0x200000]
+    props_odm = page[0x13f030:0x13f030+1956]
+    require(inode * 32 == 0x33f000
+            and struct.unpack_from('<HHHHI', page, 0x13f000) == (4, 2, 0o100600, 1, 1956)
+            and hashlib.sha256(props_odm).hexdigest() ==
+            "66760dc76dc9782df7d770f1ce21630c071a26c04547fcc142dbb4a56357176a"
+            and b'ro.vendor.qti.load_dlkm.service=' not in props_odm, 'ODM loader property')
+    props = inflate(meta[4096:8192]) + inflate(meta[8192:12288])
+    require(child(meta, root, 'build.prop') * 32 == 0x3ac0
+            and hashlib.sha256(props).hexdigest() ==
+            'ae8fbe78363f2a7334e1c3764d88009e4dba494753bc88c62bbc8f3b17604443'
+            and b'ro.vendor.qti.load_dlkm.service=' not in props, 'vendor loader property')
+
+
 def check_uevent_imports(vendor, odm):
     """Resolve both imported paths using the compact EROFS layout in this OTA."""
     for chunks, expected in ((vendor, 0x115f9a0), (odm, 0x341000)):
@@ -4799,7 +4876,8 @@ def read_odm(stream, staged):
     remote = dict(remote_current(modem), partition_sha256=digest)
     del modem
     chunks = read_chunks(stream, manifest, base, b'odm', {0, 0x200000, 0x16600000, 0x16800000, 0x5a600000, 0x5a800000})
-    vendor = read_chunks(stream, manifest, base, b'vendor', {0, 0x1000000, 0x8800000})
+    vendor = read_chunks(stream, manifest, base, b'vendor', {0, 0xa00000, 0x1000000, 0x8600000, 0x8800000})
+    check_debug_startup(vendor, chunks)
     check_uevent_imports(vendor, chunks)
     metadata = chunks[0] + chunks[0x200000]
     require(metadata[1024:1028] == bytes.fromhex('e2e1f5e0') and metadata[1036] == 12 and

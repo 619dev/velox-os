@@ -2300,6 +2300,21 @@ def check_soccp_and_ic_lifetime(code):
                    'mov x2, x19 ', 'mov w3, #0x19 ', 'CALL26 queue_delayed_work_on',
                    'sub x2, x19, #0xaa0 ', 'system_wq', 'CALL26 queue_delayed_work_on',
                    'system_wq', 'sub x2, x19, #0xbb0 ', 'CALL26 queue_delayed_work_on')
+    # The +0xed0 initializer queues three other works on system_wq.
+    # The +0x320 worker can reach an upgrade helper and requeue itself.
+    check_sequence(function_body(code, 'oplus_chg_wls_driver_probe'),
+                   '7aa28:', 'ADD_ABS_LO12_NC .text+0x8371c ', 'str x8, [x19, #824]',
+                   'ADD_ABS_LO12_NC .text+0x83d58 ', 'str x9, [x19, #4360]',
+                   'ADD_ABS_LO12_NC .text+0x83d70 ', 'str x8, [x19, #1096]')
+    check_sequence(function_body(code, 'oplus_chg_wls_mms_init_work'),
+                   '86e14:', 'system_wq', 'sub x2, x19, #0xbb0 ', '86e24:',
+                   'CALL26 queue_delayed_work_on', 'system_wq', 'add x2, x19, #0x220 ',
+                   '86e38:', 'b 86ca8 ')
+    check_sequence(function_body(code, 'oplus_chg_wls_upgrade_fw_work'),
+                   '8373c:', 'mov x19, x0 ', '838e8:', 'CALL26 oplus_chg_wls_rx_upgrade_firmware_by_buf_raw',
+                   '8398c:', 'CALL26 oplus_chg_wls_rx_upgrade_firmware_by_img_raw',
+                   '83cf0:', 'cmp w3, #0x5 ', 'b.ge ', 'system_wq', 'mov x2, x19 ',
+                   'mov w3, #0xfa ', '83d0c:', 'CALL26 queue_delayed_work_on')
     remove = function_body(code, 'oplus_chg_wls_driver_remove')
     require('cancel_delayed_work' not in remove, 'review wireless removal cancellation')
     check_sequence(function_body(code, 'battery_chg_probe'),

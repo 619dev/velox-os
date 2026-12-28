@@ -981,6 +981,116 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_debug_retry(callbacks=(valid, before), **args)
 
+    def test_owner_lookup_cannot_identify_a_replaced_debug_client(self):
+        client, replacement = (8, 1), (8, 2)
+        old, new = (2, 1), (2, 2)
+        frame = struct.pack('<7I', 32783, 1, 55, 0, 7, 0x2637, 1) + b'X' + bytes(255)
+        other = (True, old, replacement, struct.pack('<4I', 32784, 1, 56, 0))
+        args = dict(registration=client, expired=old, request=new, bus=0,
+                    slave=7, address=0x2637, remaining=1)
+        for captured, current in ((client, client), (client, replacement), (replacement, client)):
+            row = Hal.replay_debug_dispatch(current=current, **args,
+                                             queued=(other, (True, new, captured, frame)))
+            self.assertEqual(row['routed'], 1)
+            self.assertEqual(row['payload'], b'X' if captured == current else None)
+            self.assertFalse(row['hardware_verified'])
+        row = Hal.replay_debug_dispatch(current=client, **args, queued=((True, old, client, frame),))
+        self.assertIsNone(row['payload'])
+
+    def test_retry_requires_an_entry_with_the_same_traversal(self):
+        def run(entries, op4=0, op5=0):
+            return Hal.replay_operation5_entries(entries, operation4=op4, operation5=op5)
+
+        nodes = tuple(((i, 1), True) for i in range(1, 10))
+        entry = ((10, 1), nodes)
+        self.assertEqual(run((), -1, None)['next_pc'], 0x2acf4)
+        with self.assertRaises(ValueError):
+            run((entry,), -1, None)
+        self.assertEqual(run((entry,), op5=49)['next_pc'], 0x2ad30)
+        self.assertEqual(run((entry,))['next_pc'], 0x2ad40)
+        self.assertEqual(len(run((entry,))['calls']), 8)
+        self.assertEqual(run((entry, entry))['calls'], tuple(k for k, _ in nodes))
+        for retry in (((10, 2), nodes), ((10, 1), (nodes[1], nodes[0]) + nodes[2:])):
+            with self.assertRaises(ValueError):
+                run((entry, retry))
+        with self.assertRaises(ValueError):
+            run((entry, entry, entry))
+
+    def test_smem_conflict_after_a_valid_item_invalidates_snapshot(self):
+        buf = bytearray(512)
+        struct.pack_into('<5I', buf, 0, 0x54525024, 0, 512, 272, 344)
+        for pos, item in ((32, 135), (152, 136), (448, 137)):
+            struct.pack_into('<HHIH', buf, pos, 0xa5a5, item, 104, 4)
+        args = dict(alignment=64, owner=(1, 1), current=(1, 1))
+        self.assertEqual(Hal.replay_smem_rescan(region=bytes(buf), **args)['offset'], 48)
+        for pos, item in ((450, 136), (154, 135)):
+            buf[pos] = item
+            self.assertIsNone(Hal.replay_smem_rescan(region=bytes(buf), **args)['offset'])
+            buf[pos] = 137
+
+    def test_tlb_probe_unlock_allows_slot_replacement(self):
+        args = dict(address=0xabcde123, context=0x1234, probed=(5, 1), value=42)
+        for index, slot, read in ((255, 255, True), (256, 256, False),
+                                  (0x80000002, -1, False)):
+            for generation in (1, 2):
+                row = Hal.replay_tlb_lookup(index=index, sampled=(5, generation), **args)
+                self.assertEqual((row['key'], row['slot'], row['read']), (0x234abcde, slot, read))
+                self.assertEqual(row['candidate'], 42 if read and generation == 1 else None)
+                self.assertFalse(row['submission_verified'])
+
+    def test_smem_same_offset_does_not_prove_same_record(self):
+        buf = bytearray(512)
+        struct.pack_into('<5I', buf, 0, 0x54525024, 0, 512, 152, 512)
+        struct.pack_into('<HHIH', buf, 32, 0xa5a5, 135, 104, 4)
+        first = ((7, 1), 64, bytes(buf))
+        run = Hal.replay_smem_snapshots
+        self.assertEqual(run(before=first, after=first)['offset'], 48)
+        buf[48] = 1
+        for second in (((7, 2), 64, first[2]), ((8, 1), 64, first[2]),
+                       ((7, 1), 64, bytes(buf)), ((7, 1), 32, first[2])):
+            self.assertIsNone(run(before=first, after=second)['offset'])
+        buf[32] = 0
+        bad = ((7, 1), 64, bytes(buf))
+        self.assertFalse(run(before=bad, after=bad)['stable'])
+
+    def test_rx_unregister_can_overlap_after_mutex_unlock(self):
+        identity = (8, 1)
+        rx = ('find', 'unlock_rx', 'load', 'invoke', 'return')
+        remove = ('unlink', 'unlock_remove', 'free')
+
+        def run(names):
+            return Hal.replay_rx_lifetime(registration=identity,
+                                          events=tuple((name, identity) for name in names))
+
+        for pos in range(2, 6):
+            row = run(rx[:pos] + remove + rx[pos:])
+            self.assertEqual(row['release_overlap'], pos < 5)
+            self.assertFalse(row['external_hold_verified'])
+        self.assertFalse(run(rx[:2] + remove[:2] + rx[2:] + remove[2:])['release_overlap'])
+        for bad in (rx[:1] + remove, remove + rx, ('free',), ('find', 'find')):
+            with self.assertRaises(ValueError):
+                run(bad)
+        with self.assertRaises(ValueError):
+            Hal.replay_rx_lifetime(registration=identity, events=(('find', (8, 2)),))
+
+    def test_wireless_upgrade_retry_survives_private_queue_shutdown(self):
+        run = Hal.replay_wls_system_work
+        start = (('enter', 0xed0), ('queue', 0x320), ('queue', 0x10f0), ('queue', 0x430),
+                 ('return', 0xed0), 'private_destroyed', ('enter', 0x320), ('retry', 0x320))
+        row = run(start)
+        self.assertEqual(row['outstanding'], (0x320, 0x430, 0x10f0, 0x14a8))
+        self.assertTrue(row['upgrade_exposed'])
+        self.assertFalse(row['firmware_write_verified'])
+        stop = start + ('producers_stopped',)
+        with self.assertRaises(ValueError):
+            run(stop + (('drain', 0x320),))
+        with self.assertRaises(ValueError):
+            run(stop + (('retry', 0x320),))
+        end = stop + (('return', 0x320),) + tuple(('drain', w) for w in row['outstanding'])
+        self.assertFalse(run(end[:-1])['host_quiescent'])
+        self.assertTrue(run(end)['host_quiescent'])
+        self.assertFalse(run(end)['release_allowed'])
+
     def test_ready_pick_rejects_reused_slot_and_respects_fifo(self):
         a, b = (1, 1), (2, 1)
         for x, y, selected in ((4, 4, a), (4, 3, b), (255, 255, None)):

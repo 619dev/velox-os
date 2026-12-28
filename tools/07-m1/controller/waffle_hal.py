@@ -4649,6 +4649,125 @@ class WaffleHal:
         return dict(row, timeout_isolation_verified=False)
 
     @classmethod
+    def replay_debug_dispatch(cls, *, registration, current, queued, **wait):
+        """Replay owner lookup separately from request matching.
+
+        Each queued frame has (after_reset, origin, captured_registration, frame).
+        Generation labels come from the host, never from the RPMsg owner word.
+        A stale client capture makes the entire observed wait ambiguous.
+        """
+        if (not cls._object_identity(registration) or not cls._object_identity(current)
+                or type(queued) is not tuple):
+            raise ValueError('invalid debug client trace')
+        callbacks = []
+        stable = registration == current
+        for entry in queued:
+            if (type(entry) is not tuple or len(entry) != 4 or type(entry[0]) is not bool
+                    or not cls._object_identity(entry[1]) or not cls._object_identity(entry[2])
+                    or type(entry[3]) is not bytes or len(entry[3]) < 12):
+                raise ValueError('invalid queued frame')
+            after, origin, captured, frame = entry
+            if struct.unpack_from('<I', frame)[0] != 32783:
+                continue
+            stable &= captured == registration
+            callbacks.append((after, origin, frame))
+        row = cls.replay_debug_retry(callbacks=tuple(callbacks), **wait)
+        if not stable:
+            row.update(unique_match=False, payload=None)
+        return dict(row, stable_registration=stable, routed=len(callbacks))
+
+    @classmethod
+    def replay_operation5_entries(cls, entries, *, operation4, operation5):
+        """Consume only explicitly observed entries. A helper return of 49
+        leaves a checkpoint but does not generate another invocation.
+        """
+        # b9+2acf0 and 2ad2c test the outer returns, not helper status.
+        if (type(entries) is not tuple or type(operation4) is not int
+                or not -(2**31) <= operation4 < 2**32
+                or (operation4 != 0 and (entries or operation5 is not None))):
+            raise ValueError('invalid operation 4 handoff')
+        if operation4:
+            return dict(calls=(), progress=None, resumed_verified=False, next_pc=0x2acf4)
+        if not entries or type(operation5) is not int or not -(2**31) <= operation5 < 2**32:
+            raise ValueError('missing operation 5 trace')
+        calls = []
+        progress = None
+        for index, entry in enumerate(entries):
+            if type(entry) is not tuple or len(entry) != 2:
+                raise ValueError('invalid operation 5 entry')
+            owner, nodes = entry
+            if index and (progress is None or nodes != entries[0][1]):
+                raise ValueError('operation 5 traversal replaced or finished')
+            row = cls.replay_operation5(owner=owner, nodes=nodes, state=5 if index else 4,
+                                        progress=progress)
+            calls.extend(row['calls'])
+            progress = row['progress']
+        return dict(calls=tuple(calls), progress=progress, resumed_verified=False,
+                    next_pc=0x2ad30 if operation5 else 0x2ad40)
+
+    @classmethod
+    def replay_tlb_lookup(cls, *, address, context, index, probed, sampled, value):
+        """b1+2eec probes under the TLB lock. b3+9cfc reads later.
+        The host annotates slot generations on each side of the unlock.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32
+                for x in (address, context, index))
+                or not cls._object_identity(probed) or not cls._object_identity(sampled)
+                or type(value) is not int or not 0 <= value < 2**64):
+            raise ValueError('invalid TLB observation')
+        key = ((context & 0xfff) << 20) | (address >> 12)
+        slot = -1 if index & 0x80000000 else index
+        read = 0 <= slot <= 255
+        return dict(key=key, slot=slot, read=read,
+                    candidate=value if read and probed == sampled else None,
+                    submission_verified=False)
+
+    @classmethod
+    def replay_smem_snapshots(cls, *, before, after):
+        """Require a stable, complete region across the two observations.
+        Identity includes the host generation, even for byte-identical reuse.
+        """
+        def inspect(snapshot):
+            if type(snapshot) is not tuple or len(snapshot) != 3:
+                raise ValueError('invalid SMEM observation')
+            identity, alignment, region = snapshot
+            return cls.replay_smem_rescan(region=region, alignment=alignment,
+                                          owner=identity, current=identity)['offset']
+
+        first, last = inspect(before), inspect(after)
+        stable = first is not None and first == last and before == after
+        return dict(offset=first if stable else None, stable=stable, contents_verified=False)
+
+    @classmethod
+    def replay_rx_lifetime(cls, *, registration, events):
+        """Interleave one RX lookup and unregister on the shared client mutex.
+        The event stream labels accesses after unlock. It cannot establish an
+        external reference or prove that vendor callbacks are safe to invoke.
+        """
+        if not cls._object_identity(registration) or type(events) is not tuple:
+            raise ValueError('invalid RX trace')
+        paths = {'rx': ('find', 'unlock_rx', 'load', 'invoke', 'return'),
+                 'remove': ('unlink', 'unlock_remove', 'free')}
+        steps = dict(rx=0, remove=0)
+        risk = False
+        for event in events:
+            if (type(event) is not tuple or len(event) != 2 or type(event[0]) is not str
+                    or not cls._object_identity(event[1]) or event[1] != registration):
+                raise ValueError('mismatched RX client')
+            action = event[0]
+            actor = 'rx' if action in paths['rx'] else 'remove'
+            step = steps[actor]
+            if (step == len(paths[actor]) or paths[actor][step] != action
+                    or (action == 'find' and steps['remove'])
+                    or (action == 'unlink' and steps['rx'] == 1)):
+                raise ValueError('invalid RX ordering')
+            if action == 'free' and 0 < steps['rx'] < len(paths['rx']):
+                risk = True
+            steps[actor] += 1
+        return dict(release_overlap=risk, callback_finished=steps['rx'] == len(paths['rx']),
+                    external_hold_verified=False)
+
+    @classmethod
     def replay_ready_pick(cls, *, ready, waiter, registered, exiting, result):
         """b4+28c0 removes the first node at the lowest set priority.
         Input order is insertion order. Priority 255 never enters the queue.
@@ -4698,6 +4817,7 @@ class WaffleHal:
                 or not 32 <= low <= high <= size):
             return reject
         match = None
+        seen = set()
         for reverse in (False, True):
             header = max(16, alignment) if reverse else 16
             edge = size if reverse else 32
@@ -4710,8 +4830,12 @@ class WaffleHal:
                 extent = length + header
                 if marker != 0xa5a5 or extent > remaining or pad > length or not length:
                     return reject
+                # A conflict anywhere invalidates this host snapshot.
+                if item in seen:
+                    return reject
+                seen.add(item)
                 if item == 135:
-                    if match is not None or not 100 <= length - pad <= 104 or length < 104:
+                    if not 100 <= length - pad <= 104 or length < 104:
                         return reject
                     match = cursor - length if reverse else cursor + 16
                 remaining -= extent
@@ -12317,6 +12441,46 @@ class WaffleHal:
                 raise ValueError('invalid callback order')
         return dict(host_retired=retired, producers=producers, rejected=rejected, pending=pending, running=running,
                     bitmap_cleared=bitmap, callback_drain_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_wls_system_work(events):
+        """Host trace starting at probe, with both probe works outstanding.
+        Track the init callback's children even after private queue destruction.
+        A drain is an observed synchronous return after producer shutdown.
+        """
+        init, quiet, upgrade, usb, complete = 0xed0, 0x14a8, 0x320, 0x430, 0x10f0
+        pending = {init, quiet}
+        active = set()
+        stopped = destroyed = exposed = False
+        if type(events) is not tuple:
+            raise ValueError('invalid wireless work trace')
+        for event in events:
+            if event == 'private_destroyed' and not destroyed:
+                destroyed = True
+            elif event == 'producers_stopped' and not stopped:
+                stopped = True
+            elif type(event) is tuple and len(event) == 2 and type(event[1]) is int:
+                action, work = event
+                if action == 'enter' and work in pending and work not in active:
+                    pending.remove(work)
+                    active.add(work)
+                    exposed |= work == upgrade
+                elif action == 'return' and work in active:
+                    active.remove(work)
+                elif (action == 'queue' and init in active and not stopped
+                      and work in (init, usb, complete, upgrade)):
+                    pending.add(work)
+                elif action == 'retry' and work == upgrade and work in active and not stopped:
+                    pending.add(work)
+                elif action == 'drain' and stopped and work in pending and work not in active:
+                    pending.remove(work)
+                else:
+                    raise ValueError('invalid wireless work transition')
+            else:
+                raise ValueError('invalid wireless lifecycle event')
+        return dict(outstanding=tuple(sorted(active | pending)), private_destroyed=destroyed,
+                    upgrade_exposed=exposed, host_quiescent=stopped and not active and not pending,
+                    release_allowed=False, firmware_write_verified=False)
 
     @staticmethod
     def replay_wls_teardown(events, *, withdrawal=None, queued=True):
