@@ -18,6 +18,15 @@ else:
     from usb_service import UsbEvidence, UsbService
 
 
+# Normalized PMIC model -> b18 method table and register base, before runtime overrides.
+_PMIC_ROUTES = {
+    32: (0x602f5938, 0x1500), 46: (0x602f5938, 0x1500),
+    41: (0x602f59cc, 0x1500), 50: (0x602f5a60, 0x2b00),
+    71: (0x602f5af4, 0x2b00), 76: (0x602f5b88, 0x2b00),
+    89: (0x602f5b88, 0x2b00),
+}
+
+
 class WaffleHal:
     PROFILE_SELECTORS = (0, 0, 2, 2, 0, 1, 2)
 
@@ -2484,6 +2493,276 @@ class WaffleHal:
                     registration_candidate=success and result == 0x49,
                     board_verified=False, hardware_feedback=False, release_allowed=False)
 
+    @classmethod
+    def replay_sc8517_cache(cls, *, project, cached=None, query_ok=None):
+        """Trace the cold project lookup or the early return at 1f1144.
+        The +232 caller initializes its support byte to zero on entry.
+        """
+        if cached is not None:
+            if query_ok is not None:
+                raise ValueError('unexpected project query on hit')
+            value = cls.replay_sc8517_gate(cached=cached, project=project)
+            return dict(supported=value, cache=value, writes=(), lookup=False)
+        if query_ok is False and project is None:
+            return dict(supported=False, cache=None, writes=(), lookup=True)
+        if query_ok is not True:
+            raise ValueError('missing cold project result')
+        value = cls.replay_sc8517_gate(project=project)
+        return dict(supported=value, cache=value, writes=((1468, int(value)), (1464, 1)),
+                    lookup=True)
+
+    @staticmethod
+    def replay_sc8517_fifo(*, irq, auxiliary, fifo, prior=None, recovery=None,
+                           line_checks=(), ack_snapshot=None):
+        """First dispatch for the one-byte RX descriptor in polling mode.
+
+        fifo is the +0x804 snapshot. prior is a byte already copied by an
+        earlier FIFO interrupt. recovery supplies the first observed bit 4/5
+        poll indices (0 = initial read, None = absent) on the 6ab18 path.
+        line_checks holds +0x908 samples when +29 stays enabled. An error
+        rereads +0x610 before acknowledgement. Missing samples stay unknown.
+        """
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (irq, auxiliary, fifo))
+                or prior is not None and (type(prior) is not int or not 0 <= prior <= 255)):
+            raise ValueError('invalid FIFO snapshot')
+        # Dispatch tests errors before completion and RX watermark service.
+        errors = ((10, 25 if auxiliary else 26), (12, 24), (13, 27), (24, 18),
+                  (25, 16), (28, 17), (29, 19), (1, 20), (4, 47), (5, 47), (2, 21))
+        error = next((code for bit, code in errors if irq & (1 << bit)), 0)
+        done = bool(irq & 1) and not error
+        drain = not error and (done or bool(irq & (1 << 26)))
+        words = fifo & 0x1ffffff
+        tail = (fifo >> 28) & 7
+        partial = bool(fifo >> 31)
+        available = (words * 4 + (tail - 4 if partial else 0)) & 0xffffffff
+        malformed = partial and (not words or tail > 4)
+        copy = drain and prior is None and available > 0
+        progress = int(prior is not None or copy)
+        status = error
+        fallback = False
+        if (type(line_checks) is not tuple or len(line_checks) > 2 or
+                any(type(x) is not int or not 0 <= x < 2**32 for x in line_checks)
+                or (not error and line_checks) or
+                (ack_snapshot is not None and (not error or type(ack_snapshot) is not int
+                                               or not 0 <= ack_snapshot < 2**32))):
+            raise ValueError('invalid recovery snapshots')
+        skipped = bool(line_checks) and line_checks[0] & 3 != 3
+        if line_checks and len(line_checks) != 1 + int(skipped):
+            raise ValueError('invalid line recheck')
+        deferred = skipped and line_checks[1] & 3 != 3
+        if error and not skipped:
+            if (type(recovery) is not tuple or len(recovery) != 2 or
+                    any(x is not None and (type(x) is not int or not 0 <= x <= 50)
+                        for x in recovery)):
+                raise ValueError('missing polling recovery')
+            cancel, abort = recovery
+            # At iteration 50 the countdown has reached zero even if the bit appeared.
+            fallback = cancel is None or cancel == 50
+            if not fallback and abort is not None:
+                raise ValueError('unexpected second command')
+            if fallback and abort in (None, 50):
+                status = 47
+        elif recovery is not None:
+            raise ValueError('unexpected recovery')
+        snapshot = ack_snapshot if error else irq
+        return dict(error=error, status=status if done or error else None,
+                    deferred=deferred, recovery_skipped=skipped,
+                    state=6 if error else 5 if done else 1, fallback=fallback,
+                    ack=None if snapshot is None else snapshot & 0xfff3ffff,
+                    copy=copy, malformed=malformed,
+                    progress=progress, count_after_poll=2 if done or (error and not skipped) else 1,
+                    transport_complete=done and bool(progress) and not malformed,
+                    latch_clear_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sc8517_control(*, flag, opened=None, writes=()):
+        """Observe 1f1854 without executing writes. Each pair is (status, total bytes)."""
+        if (type(flag) is not int or not 0 <= flag < 256 or type(writes) is not tuple
+                or (type(opened) is not bool if flag & 1 else opened is not None)):
+            raise ValueError('invalid SC8517 control branch')
+        counts = []
+        pending = bool(opened)
+        for pair in writes:
+            if (not pending or len(counts) >= 2 or type(pair) is not tuple or len(pair) != 2
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in pair)):
+                raise ValueError('invalid SC8517 control transfer')
+            status, total = pair
+            counts.append(None if status else (total - 1) & 0xffffffff)
+            pending = not status
+        if pending and len(counts) != 2:
+            raise ValueError('incomplete SC8517 control sequence')
+        return dict(skipped=not bool(flag & 1), success=not bool(flag & 1) or pending,
+                    counts=tuple(counts), full_writes=counts == [1, 1],
+                    close_attempted=bool(opened) and not pending, register_readback=False,
+                    latch_clear_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8517_completion(cls, snapshots):
+        """UEFI 6a628 snapshots (completed, progress, status, output) across retries.
+        Capture +48 before it is overwritten with the total. Both descriptors
+        have length one on the register 0x0a path.
+        """
+        if type(snapshots) is not tuple or not 1 <= len(snapshots) <= 3:
+            raise ValueError('invalid completion history')
+        attempts = []
+        for snapshot in snapshots:
+            if type(snapshot) is not tuple or len(snapshot) != 4:
+                raise ValueError('invalid completion snapshot')
+            completed, progress, status, output = snapshot
+            if (type(completed) is not int or not 0 <= completed <= 2
+                    or type(progress) is not int or progress not in (0, 1)):
+                raise ValueError('invalid SC8517 descriptor state')
+            # 6a20c counts declared lengths only for descriptors before the last.
+            total = 0 if not completed else completed - 1 + progress
+            attempts.append((status, total, output))
+        result = cls.replay_sc8517_transfer(tuple(attempts))
+        return dict(result, descriptor_totals=tuple(t[1] for t in attempts),
+                    transport_complete=completed == 2 and result['fresh_byte'])
+
+    @classmethod
+    def replay_sc8517_transfer(cls, attempts):
+        """Opened +232 path. Each attempt is (status, total count, byte written).
+        None denotes no write. The inner total starts at zero on each call.
+        Outer byte and caller count slots persist across up to three attempts.
+        """
+        if type(attempts) is not tuple or not 1 <= len(attempts) <= 3:
+            raise ValueError('invalid transfer history')
+        byte = count = 0
+        reads = []
+        for item in attempts:
+            if type(item) is not tuple or len(item) != 3:
+                raise ValueError('invalid I2C attempt')
+            status, total, output = item
+            if (type(status) is not int or not 0 <= status < 2**32
+                    or total is not None and (type(total) is not int or not 0 <= total < 2**32)
+                    or output is not None and (type(output) is not int or not 0 <= output <= 255)):
+                raise ValueError('invalid I2C observation')
+            if output is not None:
+                byte = output
+            if not status:
+                count = ((total or 0)-1) & 0xffffffff
+            reads.append((status, count, byte))
+        result = cls.replay_sc8517_status(supported=True, opened=True, reads=tuple(reads))
+        return dict(result, reported_count=count, count_written=not status,
+                    fresh_byte=not status and count == 1 and output is not None,
+                    input_direction_verified=False, latch_verified=False)
+
+    @staticmethod
+    def replay_sc8517_irq(*, result, data, residual=bytes(6)):
+        """0x09 block read with explicit scratch contents before the final attempt."""
+        if (type(result) is not int or not -2**31 <= result <= 6
+                or type(data) is not bytes or len(data) != max(0, result)
+                or type(residual) is not bytes or len(residual) != 6):
+            raise ValueError('invalid SC8517 IRQ block')
+        block = bytes((0, 1, 0, 0, 0, 0)) if result < 0 else data+residual[result:]
+        return dict(block=block, returned=block[1], fresh_status=result >= 2,
+                    complete=result == 6, hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_registration(cls, *, selected, records):
+        """Observe the +36 and +0 calls across two completed registration snapshots.
+        Each record is (model, source byte +6, generation), or None after removal.
+        """
+        if type(records) is not tuple or len(records) != 2:
+            raise ValueError('invalid PMIC record pair')
+        providers, accesses = [], []
+        for record, offset, mask in zip(records, (0x46, 9), (7, 31)):
+            if record is None:
+                providers.append(None)
+                accesses.append(None)
+                continue
+            if type(record) is not tuple or len(record) != 3:
+                raise ValueError('invalid PMIC registration')
+            model, sid, generation = record
+            if (type(model) is not int or model not in _PMIC_ROUTES
+                    or type(sid) is not int or not 0 <= sid <= 255):
+                raise ValueError('unknown PMIC route')
+            table, base = _PMIC_ROUTES[model]
+            providers.append((table, generation))
+            accesses.append((sid, base | offset, mask))
+        route = cls.replay_adsp_bus(selected=selected, enabled=(True, True),
+                                    snapshots=tuple(providers))
+        return dict(route, candidates=tuple(accesses),
+                    same_record=route['same_provider'] and records[0] == records[1],
+                    write_confirmed=False, hardware_trip_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_local_route(cls, *, selected, records, maps, owner):
+        """Conditional local DAL binding. Maps are independent controller-0
+        snapshots for the two PMIC method invocations, never a live probe.
+        """
+        route = cls.replay_adsp_registration(selected=selected, records=records)
+        if (type(maps) is not tuple or len(maps) != 2
+                or type(owner) is not int or not 0 <= owner < 32):
+            raise ValueError('invalid local DAL snapshots')
+        resolved = []
+        for access, channels in zip(route['candidates'], maps):
+            if access is None:
+                if channels is not None:
+                    raise ValueError('map without active registration')
+                resolved.append(None)
+                continue
+            sid, address, mask = access
+            # 22084 compares the full caller byte. Never truncate to an alias.
+            if sid >= 16:
+                raise ValueError('SID outside reviewed primary map')
+            hit = cls.replay_spmi_channels(channels, sid=sid, peripheral=address >> 8,
+                                           owner=owner)
+            resolved.append(dict(controller=0, sid=sid, peripheral=address >> 8,
+                                 offset=address & 255, mask=mask, candidate=hit['output_index'],
+                                 channel=hit['channel'], status=hit['status_code']))
+        first, last = resolved
+        stable = (route['same_record'] and first['channel'] is not None
+                  and first['channel'] == last['channel'] and maps[0] == maps[1])
+        return dict(route, local_routes=tuple(resolved), same_mapping=stable,
+                    runtime_binding_verified=False, independent_feedback=False)
+
+    @classmethod
+    def replay_adsp_bus(cls, *, selected, enabled, snapshots):
+        """Two conditional calls after selection. Snapshots are host table identities."""
+        if (type(selected) is not int or not 0 <= selected <= 10
+                or type(enabled) is not tuple or len(enabled) != 2
+                or any(type(flag) is not bool for flag in enabled)
+                or type(snapshots) is not tuple or len(snapshots) != 2):
+            raise ValueError('invalid ADSP dispatch')
+        dispatch = []
+        for active, identity, slot in zip(enabled, snapshots, (36, 0)):
+            if not active:
+                if identity is not None:
+                    raise ValueError('inactive operation')
+                continue
+            if identity is not None and not cls._object_identity(identity):
+                raise ValueError('invalid provider snapshot')
+            dispatch.append((slot, identity))
+        return dict(entry=0x603d6c38+12*selected, observations=tuple(dispatch),
+                    same_provider=all(enabled) and snapshots[0] is not None
+                    and snapshots[0] == snapshots[1], physical_bus_verified=False,
+                    hardware_feedback=False)
+
+    @staticmethod
+    def replay_proc_rundown(*, readers, events):
+        """Separate parent removal from rundown of a non-permanent child file."""
+        if type(readers) is not int or not 0 <= readers < 2**31 or type(events) is not tuple:
+            raise ValueError('invalid proc reader state')
+        parent = removed = waiting = signalled = False
+        for event in events:
+            if event == 'parent' and not parent:
+                parent = True
+            elif event == 'child' and not removed:
+                removed = True
+                waiting = readers > 0
+            elif event == 'enter' and not removed and not parent and readers < 0x7fffffff:
+                readers += 1
+            elif event == 'exit' and readers:
+                readers -= 1
+                signalled = waiting and readers == 0
+            elif event == 'wait_return' and signalled and waiting:
+                waiting = False
+            else:
+                raise ValueError('invalid proc rundown transition')
+        return dict(parent_removed=parent, readers=readers, signalled=signalled,
+                    child_drained=removed and not waiting, object_release_verified=False)
+
     @staticmethod
     def replay_sc8517_gate(*, project=None, cached=None):
         """Cold +224 output for project IDs in the reviewed branch, or a warm hit."""
@@ -2547,13 +2826,15 @@ class WaffleHal:
                     candidate_if_selected=sid <= 10 and candidate, external_phy_verified=False)
 
     @staticmethod
-    def replay_cp_work(*, queued, events, already_pending=False):
+    def replay_cp_work(*, queued, events, already_pending=False, publisher=None, worker=None):
         """Item 26 reaches enqueue. A false return may leave an earlier worker.
         Unlock records a call only, with no claim of cross-task mutex ownership.
         """
         if (type(queued) is not bool or type(events) is not tuple
                 or type(already_pending) is not bool or (queued and already_pending)):
             raise ValueError('invalid CP work trace')
+        if any(x is not None and not WaffleHal._object_identity(x) for x in (publisher, worker)):
+            raise ValueError('invalid CP task identity')
         waiting, held, blocked = queued or already_pending, True, 0
         for event in events:
             if event == 'retry' and held:
@@ -2562,8 +2843,32 @@ class WaffleHal:
                 waiting = held = False
             else:
                 raise ValueError('unobserved CP work transition')
+        if held and worker is not None:
+            raise ValueError('no worker return observed')
         return dict(unlock_observed=not held, waiting=waiting, blocked=blocked,
+                    same_task=not held and publisher is not None and publisher == worker,
                     delivery_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_selector6_reload(cls, *, prior, root, extent, replacement, window, mask):
+        """One 9230 gate with the previous +12 pointer, before any new allocation.
+        The failure path clears fe129568, not the target address or length.
+        """
+        if (type(prior) is not tuple or len(prior) != 4
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (*prior, root, extent))):
+            raise ValueError('invalid selector state')
+        source, size, target, length = prior
+        refresh = root != 0 and extent > 64
+        if refresh:
+            if type(replacement) is not tuple or len(replacement) != 2:
+                raise ValueError('missing target configuration')
+            target, length = replacement
+        elif replacement is not None:
+            raise ValueError('target lookup skipped')
+        spans = cls.replay_selector6_ranges(source=source, destination=target, source_size=size,
+                                           target_size=length, window=window, mask=mask)
+        return dict(spans, target_refreshed=refresh, target=(target, length),
+                    runtime_binding_verified=False)
 
     @classmethod
     def replay_selector6_defaults(cls, *, source, mask=0xffffffff):
@@ -15953,13 +16258,11 @@ class WaffleHal:
     @staticmethod
     def replay_pmic_bit_reader(model, *, status, byte):
         """b17 +0xe3270 with an injected initialized record and no table replacement."""
-        bases = {32: 0x1500, 41: 0x1500, 46: 0x1500, 50: 0x2b00,
-                 71: 0x2b00, 76: 0x2b00, 89: 0x2b00}
-        if (type(model) is not int or model not in bases or type(status) is not int
+        if (type(model) is not int or model not in _PMIC_ROUTES or type(status) is not int
                 or not 0 <= status <= 65535 or (status != 0 and byte is not None)
                 or (status == 0 and (type(byte) is not int or not 0 <= byte <= 255))):
             raise ValueError('invalid PMIC bit reader')
-        return dict(address=bases[model] | 0x50, bit=None if status else byte & 1,
+        return dict(address=_PMIC_ROUTES[model][1] | 0x50, bit=None if status else byte & 1,
                     hardware_trip_verified=False, release_allowed=False)
 
     @staticmethod

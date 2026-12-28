@@ -135,6 +135,11 @@ def check_uefi_services(image, project_guid):
     # LocateProtocol and InstallMultipleProtocolInterfaces use the same GUID.
     # SP+232 names the interface whose table address follows at SP+240.
     phy = 0x1e90c0
+    # I2C lookup and protocol installation, plus the read and transfer slots.
+    require(first[phy+0x37238:phy+0x37248] == second[0x6fb10:0x6fb20]
+            and struct.unpack_from('<3Q', second, 0x66ab8+0x90d8+8) == (0x28e8, 0x2b60, 0x2f8c)
+            and struct.unpack_from('<Q', second, 0x66ab8+0x90d8+32)[0] == 0x2c70,
+            'UEFI I2C service table')
     require(first.startswith(project_guid, phy+0x37328)
             and struct.unpack_from('<Q', second, project+0xa6e8)[0] == 0x14dc
             and first[phy+0x37248:phy+0x37258] == second[charger+0x22188:charger+0x22198]
@@ -145,12 +150,23 @@ def check_uefi_services(image, project_guid):
     for start, end, digest in (
             (0x1ea7fc, 0x1ea988, '1b18d621a413260eba2899d20da270324816421576d958be86c124bd2ccdafdb'),
             (0x1ee02c, 0x1ee0ac, '8f5683899c89d1c5587b3e0a160501f4801cdf5d403da7854e1d8dfe9600a4d7'),
+            (0x1f7d9c, 0x1f7e30, '082601f84fae2018d80ee72d06d29707688d5b7e4a483f245eadd87fa6d34ce3'),
+            (0x1f159c, 0x1f1968, 'c192a6da05a358bf9bc4b38c2d4bddc1516a3e4e5633f56242dfc4cea746d264'),
             (0x1f1110, 0x1f1364, 'ce831c3daba40082738020fb735c7e041a9a5a64d99ff7a2b14892a2b2e33036'),
             (0x1f1968, 0x1f1af8, '5b8487ef39d9cc03d516546487e61a3fd0f7934dd0d0b1c83ad12af6b77b3451'),
+            (0x1f7e6c, 0x1f7ea8, 'e2e2285bce5a0dd9eeb2a7c6f6aaab8e14d94dca0868f61757abdfbcdc73b7d8'),
             (0x1f7e30, 0x1f7e6c, '2513bc58e31f6011d067a3b14b1589119e0ed27f3a88717be81549ed8bf1283a'),
     ):
         require(hashlib.sha256(first[start:end]).hexdigest() == digest, 'UEFI PHY provider')
     for start, end, digest in (
+            (0x67ef0, 0x67f24, 'dcf119e5be6a5487bd546e8f0be86c3442c2e45c4652aae6bc2c798b08679b4c'),
+            (0x69618, 0x69728, 'c95b121e29a633848546a81aabc5c25b318985a9fa1d4d90378ab097cd83c971'),
+            (0x69728, 0x69a44, '57e6d000e44224b2d5d280341c0c2e147061325d272553169f2c0deba98c9387'),
+            (0x69a44, 0x69b98, '304b35086b328f1025f9086846e5427b897855f121a7f688e0e5da6b5ef7abdc'),
+            # FIFO progress, descriptor total, completion and status propagation.
+            (0x6a064, 0x6a254, '8d42cf1d342236e6ddefef21c10d5ae2415630cfec8f7cc65e83a3dd4929fc57'),
+            (0x6a384, 0x6a87c, '3c2a6cf3249cdcbd6f4ec2e7e9840cdd8e5f839ad83820849ee9d2babf79f292'),
+            (0x6a9d8, 0x6ac7c, 'e4bfb1d65de2336aad52a3e3b0fb9b51e377fe0696c603367449952e8b6ceed9'),
             (0x14e388, 0x14e3a4, '9d129cdcf51824b8adb4419cefbd834b928d2c14a32a5eb4dcb1a164ed5b7722'),
             (0x167930, 0x167a10, '2820f4ff4228e3ba21d56c1bb5c87ecaad4098b8596a76d22ab6953144438c17'),
             (0x169610, 0x169634, 'bcc5034c733ba9fee95c73ac2b72ac6451a537cb0282186dca5dfe181c2de41a'),
@@ -198,7 +214,7 @@ def check_uefi_services(image, project_guid):
                 'project getter destination page')
     require(second[pe+0x610f4:pe+0x610f8] == bytes(4), 'initial platform output')
     # Bounded scan for an explicit page-relative store overlapping
-    # the getter word. Include one alias. Loops and indexed stores remain open.
+    # the getter word. Include up to three aliases. Loops and indexed stores remain open.
     for address in range(pe+4096, 0xe3ed4, 4):
         insn = struct.unpack_from('<I', second, address)[0]
         if insn & 0x9f000000 != 0x90000000:
@@ -206,20 +222,8 @@ def check_uefi_services(image, project_guid):
         pages = ((insn >> 5 & 0x7ffff) << 2) | (insn >> 29 & 3)
         if ((address-pe) & ~4095) + pages*4096 != 0x61000:
             continue
-        for pos in range(address+4, address+52, 4):
-            store = struct.unpack_from('<I', second, pos)[0]
-            alias = platform_alias(store, insn & 31)
-            if alias:
-                reg, bias = alias
-                for next_pc in range(pos+4, address+52, 4):
-                    op, = struct.unpack_from('<I', second, next_pc)
-                    span = platform_store_range(op)
-                    if span and op >> 5 & 31 == reg:
-                        require(bias+span[0] >= 248 or bias+span[1] <= 244,
-                                'review platform alias store')
-            span = platform_store_range(store)
-            if span and (store >> 5 & 31) == insn & 31:
-                require(span[0] >= 248 or span[1] <= 244, 'review platform cache store')
+        words = struct.unpack_from('<12I', second, address+4)
+        require(not platform_cache_store(words, insn & 31), 'review platform cache store')
     # SmemDxe supplies the protocol that OplusProject queries for item 135.
     # 34ec28 reads a 32-bit base followed by eight offsets and two address words.
     require(struct.unpack_from('<11I', first, 0x3529cc) ==
@@ -449,8 +453,22 @@ def _xbl_stack(code, pos, load):
     return pos+4, word >> 20 & 31, (word >> 20 & ~31) | (word >> 7 & 31)
 
 
+def _stack_sites(code, pos, protected):
+    """Up to three intervening ALU/load instructions, preserving SP and the live register."""
+    for gap in range(4):
+        yield pos
+        if gap == 3 or pos+2 > len(code):
+            break
+        op, = struct.unpack_from('<H', code, pos)
+        if op & 127 == 0x23 or op >> 7 & 31 == 2:
+            break
+        pos = _xbl_advance(code, pos, protected, 1)
+        if pos is None:
+            break
+
+
 def xbl_stack_calls(code):
-    """Adjacent word load, spill, reload and indirect call. No cross-frame inference."""
+    """Bounded word load, spill, reload and indirect call. No cross-frame inference."""
     for pos in range(0, len(code)-3, 2):
         word, = struct.unpack_from('<i', code, pos)
         if word & 0x707f == 0x2003:
@@ -464,16 +482,34 @@ def xbl_stack_calls(code):
             continue
         if reg in (0, 2) or base in (0, 2):
             continue
-        spill = _xbl_stack(code, nxt, False)
-        if not spill or spill[1] != reg:
-            continue
-        reload = _xbl_stack(code, spill[0], True)
-        if not reload or reload[2] != spill[2] or reload[1] in (0, 2):
-            continue
-        pc, rd, slot = reload
-        if (code[pc:pc+2] == struct.pack('<H', 0x9002 | rd << 7)
-                or code[pc:pc+4] == struct.pack('<I', 0xe7 | rd << 15)):
-            yield pos, base, offset, slot, rd
+        for store_pc in _stack_sites(code, nxt, reg):
+            spill = _xbl_stack(code, store_pc, False)
+            if not spill or spill[1] != reg:
+                continue
+            for load_pc in _stack_sites(code, spill[0], 2):
+                reload = _xbl_stack(code, load_pc, True)
+                if not reload or reload[2] != spill[2] or reload[1] in (0, 2):
+                    continue
+                start, rd, slot = reload
+                for pc in _stack_sites(code, start, rd):
+                    if (code[pc:pc+2] == struct.pack('<H', 0x9002 | rd << 7)
+                            or code[pc:pc+4] == struct.pack('<I', 0xe7 | rd << 15)):
+                        yield pos, base, offset, slot, rd
+
+
+def platform_cache_store(words, base):
+    """Conservative candidates. Retain older aliases even across possible clobbers."""
+    aliases = {(base, 0): 0}
+    for op in words:
+        span = platform_store_range(op)
+        for (reg, bias), depth in tuple(aliases.items()):
+            if span and op >> 5 & 31 == reg and bias+span[0] < 248 and bias+span[1] > 244:
+                return True
+            alias = platform_alias(op, reg)
+            if alias and depth < 3:
+                key = alias[0], bias+alias[1]
+                aliases[key] = min(depth+1, aliases.get(key, 4))
+    return False
 
 
 def platform_store_range(word):
@@ -1247,10 +1283,19 @@ def check_remote_dispatch(segment):
             'shared lock teardown callers')
     # The OR 0x50 reader is a candidate only until its base is resolved.
     # All five bound tables reference the same method at byte offset 72.
-    for model, entry in ((32, 0xe5480), (41, 0xe549c), (46, 0xe5480), (50, 0xe54b8),
-                         (71, 0xe54d4), (76, 0xe54f0), (89, 0xe54f0)):
-        require(struct.unpack_from('<I', segment, 0x29456c+4*(model-32))[0] == 0x60000000+entry,
-                'PMIC computed reader base selection')
+    branches = {32: 0xe5480, 41: 0xe549c, 46: 0xe5480, 50: 0xe54b8,
+                71: 0xe54d4, 76: 0xe54f0, 89: 0xe54f0}
+    require(struct.unpack_from('<58I', segment, 0x29456c) ==
+            tuple(0x60000000 + branches.get(model, 0xe550c) for model in range(32, 90)),
+            'PMIC registration jump table including unsupported models')
+    for start, end, digest in (
+            (0xe2300, 0xe23c0, '4026906f75deaa024356e9e7a10118f605b13386a7e471c0723ed9cfa822902f'),
+            (0xe2a90, 0xe2ba0, 'f346d1b93abd76a3b35910a70cc24e6fc4bfc2f31ab575e164e75cd26ecb2dbb'),
+            (0xe52b0, 0xe52e4, '7adabcc9d9347cc8dedd5fc52e07a6712a0354aaef1453a00bc4ddb0bd30ee2a'),
+            (0xe538c, 0xe55f4, '2ae95e690b80c40c48e27f84afd35dfacfd22198862376b016f45e96e38f92b9'),
+            (0xe5600, 0xe5714, 'e326eb732dc38fa96c0628f136022f4f5563f8a111f8787b34e58635731e34af')):
+        require(hashlib.sha256(segment[start:end]).hexdigest() == digest,
+                'PMIC bus registration, dispatch and removal')
     require(targets[0x129630] == [0x125760, 0x1426d8], 'TCPCI 133 request producers')
     require(targets[0x172830] == [0x1592bc] and targets[0x173170] == [0x176a3c]
             and struct.unpack_from('<I', segment, 0x2b1610+4*(133-25))[0] == 0x601740f8,
@@ -1484,6 +1529,20 @@ def check_mask_dispatch(parts, vectors):
             (3, 0x33d0, 0x3400, '99c30d7555a4b135dd08c8329b36b59a47a58fdce05f3adb1765fe2886f47266'),
             (4, 0x4f30, 0x5004, 'ebbea9210bfe41a6986f31ead00b65ec77746b1bb00ec7a98cf5f6fd20a055c3'),
             (4, 0x16bc, 0x1784, '648b81682df51e33487e5faec194dc1e5d0fbb6d6ca277a993d7b4f7baeac5b6'),
+            (17, 0x174e40, 0x174e9c, '59a7363d091f931d0a205b6ccd231214561aadbaa3211689df05f963225bc1dc'),
+            (17, 0x173030, 0x17308c, '50080ebac721e6bb22b2527e3cef71b65b575d2fa0cc99566ff95e73dd34d311'),
+            (17, 0xb89b0, 0xb89e0, '36c44f0bc58641f7ee50843f256a8f7e943c5c0ab3202cedef2c3febb569b86e'),
+            (17, 0x318c, 0x31a8, '28501812e6b7dee56863dec041a769e8eff173c6fd5ff471b7639388e9dceded'),
+            (17, 0x163d0c, 0x163d60, '1d55ebbdfc33296c2f811893500aa216835bc031b074bc1fcf8260aa5f2b7042'),
+            (17, 0x164694, 0x1646c0, '35f6d3685ef02ddde812d49745d7817b3223edc02c4ff5245b07764f9d7118de'),
+            (17, 0x1648ec, 0x164900, 'c0457386532475f0db1cab759049299e9b98b84ca40a3463b9364f4c7dc32e4e'),
+            (17, 0xc42b8, 0xc4310, '077fc22c3c1b0c2f16d92cd724b13fd28c69a774dfaaee0c1b5e7bb4848bf392'),
+            (17, 0xc53b8, 0xc5420, '56a7920aeb94cf01eb652f1cf0f6827fcddbddd02ea71255fe0e6e7781b8f306'),
+            (4, 0x4dc8, 0x4de0, '7768383650523dfa5c10b316d162924cea2f999bf68b73417599a392a23d0b30'),
+            (4, 0x4e50, 0x4e64, '6ec333b7018c2dca3c4a0441fff99833b8912f2597a7a2e4369ffb99d7eb8107'),
+            (4, 0x50e0, 0x513c, '343054cccf26e539441ecb5ed24417f084fea98345cc3523772bc830a6402119'),
+            (3, 0x1ac0, 0x1ad8, '4fde02344ad7c9fcde0d79ef3e0cb62c229c199e18eb66d6bb340c0f93d52322'),
+            (3, 0x91e4, 0x91f8, '656bea02147ad0c3d4216fe16367621f7f4a7eeb1b7acd4a167d1be38fd97672'),
             (17, 0x15ad50, 0x15ae5c, '8ff2c5b8f785d94caef33840e5d34f6c7a7b4ca337f6f867dcb9f3d69034d6fc'),
             (17, 0xdc408, 0xdc4bc, '3663d27e0f41462f05762fc3fde82dc935b81bdf1e53d185f234e1120e4f83db'),
             (17, 0xdca60, 0xdcb20, 'f652f18cb3be80461b75b88ad01120c9b0944966b1771354ff74d2ae03934211'),
@@ -1721,8 +1780,12 @@ def remote_current(image):
         require(all(struct.pack('<I', address) not in part for part in retained.values()),
                 'review SPMI lock or startup flag literal')
     check_remote_dispatch(segment)
-    require(all(struct.unpack_from('<I', tables, 0x7938+148*i+72)[0] == 0x600e3270
-                for i in range(5)), 'PMIC OR 0x50 reader slots')
+    require(struct.unpack_from('<3I', tables, 0x7458) == (5, 0x600e52b0, 0x600e5600)
+            and struct.unpack_from('<2I', segment, 0x25afd8+36) == (0x60020ac0, 0x60020bac),
+            'PMIC peripheral row 5 and local SPMI read/write methods')
+    require(all(struct.unpack_from('<I32xI32xI', tables, 0x7938+148*i) ==
+                (0x600e2300, 0x600e2a90, 0x600e3270)
+                for i in range(5)), 'PMIC slots 0, 36 and 72')
     require([struct.unpack_from('<I', tables, 0x7698+112*i+80)[0] for i in range(6)] ==
             [0, 0, 0, 0x600e1250, 0x600e1ae0, 0x600e1c60], 'TCPCI OCP method slots')
     require(struct.unpack_from('<5I', tables, 0x582c) == (1, 0x700, 0, 0x2500, 4)
@@ -5216,6 +5279,12 @@ def module_matches(stream, manifest, base, staged):
               'protection/qti_ocp_notifier.ko': (0x29bc, 0x29be, 0),
               'adc/qti_glink_adc.ko': (0x29ba, 0x29bc, 0)}
     # The IDR lookup and remove paths both unlock before their last client access.
+    ufcs = (staged/'ufcs_class.ko').read_bytes()[0x3580:]
+    for start, end, digest in (
+            (0xb0, 0x130, 'e6d4689efea1b999ba3e721f01c083cf625f3fc2a54dad4778f5d5aef406dd79'),
+            (0x2518, 0x2584, '91b9b9168141e13a6ab2fdff8a333f69cbbeb65b66f26f6ed0fa800340cabd62'),
+    ):
+        require(hashlib.sha256(ufcs[start:end]).hexdigest() == digest, 'UFCS receive and flags')
     provider = (staged/'pmic_glink.ko').read_bytes()[0x1358:]
     require(struct.unpack_from('<I', provider, 0x3118-0x1358+0x138+36)[0] == 0,
             'RPMsg driver probe type')
@@ -5275,6 +5344,14 @@ def module_matches(stream, manifest, base, staged):
             (0x567c, 0x56c0, 'b28f59a02968d6b13143c7421a4e138458b9b5ef35816fc7b452d059d48ec14e'),
             (0x6c68, 0x6e30, '5cdbdd860f3d9220c32a8ddfc21f187f4ef26fe6446d18a1e9a7a6a87836009c'),
             (0x1a5868, 0x1a5924, '92826a31f99367ba02c41e22f6b07e478391176ef23da07867c204c5d88ed223'),
+            (0x20e308, 0x20e35c, 'ba8b78469958c34d3fb502db153aa770a38e392fbb67909b2ed47923d44ee613'),
+            (0x20fa94, 0x20fc30, 'f315f6835e29cda6ad57c1c46576a499e185a0a1a09fd54333c17d17a7a12467'),
+            (0x21d930, 0x21d954, 'efa37ab066d04c765c1b5af11cc5dc0074cd0e46a411015908424001d8cb2472'),
+            (0x21dc00, 0x21dc1c, 'f03d5852a01f49e94da9b141e0e74b8131e79af56de227dfe9d4abceac8c1a17'),
+            (0x21fad4, 0x21fae8, 'ba45adac02192f3e2f30eb57775f85c27118f5f40529fac648493daa6200029a'),
+            (0x222c04, 0x222c18, '77161119821d619eaad1371701fbff3f7ba86280483223b2fb5f71d0660b5bb7'),
+            (0x20e35c, 0x20e48c, '79d61535c92ef309df003fd26c3bb4b4f3aa887ab700df34bcc1d9431d6b9e32'),
+            (0x66a0, 0x66d0, '68703d5ed53e0721410df18195c1078fb235f23f427e07e8c2cfa9e97d1b983a'),
             (0x21da88, 0x21dae0, 'c97f39b88d5437275c41178f7e5ec3ecf5265ffd7e4bdd929ce3b22a653f0cd8'),
             (0x21dbd8, 0x21dc70, '86297f9ec4341666ac26f059e7f241de9b9c9406446ddefe789177bf82edf4a7'),
             (0x21eff0, 0x21f0d8, 'f82a0177f8bde420184edb9764ec027ba0da45bbd359de00eabece806fe7d673'),

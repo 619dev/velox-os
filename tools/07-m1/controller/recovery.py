@@ -228,6 +228,10 @@ def stage_kernel(kernel, dest):
                      'kobject_del': (0x15fae80, 0xf94b5c),
                      'sysfs_remove_file_ns': (0x161b9ac, 0x44dab8),
                      'simple_strtol': (0x15ffd40, 0xfaa428),
+                     'complete': (0x15f47cc, 0x1126cc),
+                     'remove_proc_entry': (0x15fea50, 0x43d824),
+                     'wait_for_completion': (0x1602ff8, 0xfd3724),
+                     'cancel_work_sync': (0x160be00, 0xcef28),
                      'wait_for_completion_killable_timeout': (0x1603040, 0xfd3b58),
                      'complete_all': (0x15f47d8, 0x1127b8),
                      'device_add': (0x160dc6c, 0x8a7418),
@@ -238,6 +242,8 @@ def stage_kernel(kernel, dest):
         value, label = struct.unpack_from('<ii', kernel, slot-4)
         require(slot-4+value == entry and 0 < slot+label < len(kernel)
                 and kernel.startswith(name.encode()+b'\0', slot+label), 'kernel export ' + name)
+    require(kernel.startswith(b"%s: removing non-empty directory", 0x14eeecc),
+            'proc directory rundown warning')
     require(kernel.startswith(b'SEQNUM=%llu\0', 0x15a3997), 'uevent sequence format')
     mmio_hooks(kernel)
     # The relative entry references the early-list drain, without proving execution.
@@ -479,6 +485,10 @@ def stage_kernel(kernel, dest):
         (0xcd8f0, 0xcd928, '5419d2fdb02608a652b7c7c30ecebb404842f91daf1a63a9bd732b53a502ed43'),
         (0xcdb68, 0xcdb7c, '06f700c6c03aea680ebdb3476f747afa3096cf3b47c91bb53c43b7e6e41dfc9c'),
         (0xcdc7c, 0xcdc9c, '1936b5e1df1ab9dcb82cb823ec99130078da9709ca37e94db66b530451bc1858'),
+        (0x43d980, 0x43d9b4, '608cd999639ceb2f58dba9ef9ee6342ee49d1ac3becad93645e28a2998591980'),
+        (0x434430, 0x434514, '3ca777d9cc95bb6f1f6550ce0a7a03c58f18e3bd0172338a036e2726e40550b4'),
+        (0x4354dc, 0x435620, '40856e7e48b9177e837cf046770b16b87a390fb5563f78d87764a24d70df56a4'),
+        (0x43d9b4, 0x43da18, '8e2d5700c867cb198d241ea061686f8b6df471db08b1f5607ff0a0ad04df76d9'),
         (0xcd870, 0xcd8f0, '772a26464f7f22c75114cdac21d09df2c933d8db3fad10f770cc6ef5a2c9c23d'),
         # Normal enable checks bit 0 before consulting both selectors.
         (0x1efdc4, 0x1efe0c, 'ac506e8f951f183dee66931d33644a38ed01dda64b49fd9b01386a2634f85c10'),

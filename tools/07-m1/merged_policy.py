@@ -407,6 +407,16 @@ def check_runtime_apex(chunks):
         payload = archive.read(info)
     block = 1 << 21
     inner = {i: payload[i:i+block].ljust(block, b'\0') for i in range(0, len(payload), block)}
+    linker = ext4_file(inner, [('bin', 4096), ('linker64', 4096)], 2511360)
+    require(linker.startswith(b'/linkerconfig/ld.config.txt\0', 0x20fc)
+            and linker.startswith(b'/system/bin/init\0', 0x2643), 'runtime namespace paths')
+    for start, end, digest in (
+            (0x74738, 0x7482c, 'cdbb9bc8fef2148525e8d3718294e51c69b1b71d40e33ef215fb999dff0768fc'),
+            (0x74960, 0x74990, '6e6c07d73d85fb84eb061c23735a328f665fbbf722372543525129af252415fb'),
+            (0x751e8, 0x75208, '55a5e9552c38f890f14b954e700cbec0aad7e27d78095d408823b81b1eeaf7ac'),
+            (0x7535c, 0x75378, '478715cc463fd99f1f45e7b2b735ac8d1410d8382745a16b4c0ac10cc20e8c7f'),
+    ):
+        require(hashlib.sha256(linker[start:end]).hexdigest() == digest, 'linker64 config selection')
     generator = ext4_file(inner, [('bin', 4096), ('linkerconfig', 4096)], 495576)
     # Namespace serialization, not evidence that a particular process used it.
     for start, end, digest in (
