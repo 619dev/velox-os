@@ -3358,6 +3358,161 @@ class WaffleHal:
                     signal_helper=wait_status != 37 and bool(signal & 1),
                     cleanup_method=283, drain_verified=False)
 
+    @classmethod
+    def replay_reset_selection(cls, queues, *, waiter, current, head, prior_word,
+                               priority, continuation, outgoing):
+        """Stable ready lists at the b4+258c selection point after d894."""
+        if (not cls._object_identity(waiter) or not cls._object_identity(current)
+                or waiter[0] in cls.validate_ready_lists(queues)):
+            raise ValueError('invalid reset waiter')
+        row = cls.replay_requeue(queues, candidate=waiter[0], receiver=waiter[0],
+                                 priority=priority, continuation=continuation, outgoing=outgoing)
+        restore = row['receiver_selected'] and row['continuation'] == 0xfe0018c4 and waiter == current
+        wake = cls.replay_glink_close_wake(head=head, prior_word=prior_word,
+                                           selected=restore, owner_reset=True)
+        return dict(row, **wake)
+
+    @classmethod
+    def replay_smb_unregister(cls, *, trap_hit, input_ok, cleanup_status, output_ok, **wait):
+        """b9+1018b8 method 283. Copy-out failure can mask completed cleanup."""
+        row = cls.replay_smb_wait(**wait)
+        if ((type(trap_hit) is not bool if row['signal_helper'] else trap_hit is not None)
+                or type(input_ok) is not bool
+                or (input_ok and (type(cleanup_status) is not int or not 0 <= cleanup_status < 2**32
+                                  or type(output_ok) is not bool))
+                or (not input_ok and (cleanup_status is not None or output_ok is not None))):
+            raise ValueError('inconsistent timer cleanup trace')
+        return dict(row, queue_hit=trap_hit, cleanup_status=cleanup_status,
+                    method_status=cleanup_status if output_ok else 6, release_allowed=False)
+
+    @staticmethod
+    def replay_transport_binding(features):
+        """Only the b9+96318 instance after successful 8fb18 negotiation."""
+        if type(features) is not int or not 0 <= features < 2**32:
+            raise ValueError('invalid transport features')
+        # 95e8c stores r2 at +192 and changes +16/+24 conditionally.
+        # 8fb38 selects from the callback return, not that saved word.
+        returned = 5
+        return dict(saved=features, alternate_hooks=bool(features & 2),
+                    returned=returned, queued=not bool(returned & 2),
+                    active_instance_verified=False)
+
+    @classmethod
+    def replay_cursor_publication(cls, attempts, *, capacity, start, observations):
+        """Model only the contiguous b9+1efb8 sender, once actually reached.
+
+        One (cursor readback, notification status) pair per successful
+        payload. None denotes no notification provider. The local read
+        and the peer's consumption are separate observations.
+        """
+        row = cls.replay_debug_sender(attempts)
+        if (type(capacity) is not int or not 32 < capacity < 2**32 or capacity % 8
+                or type(start) is not int or not 0 <= start < capacity or start % 8
+                or any(attempt[2] > capacity or attempt[2] % 8 for attempt in attempts)
+                or type(observations) is not tuple or len(observations) != len(row['fragments'])):
+            raise ValueError('invalid cursor trace')
+        cursor = start
+        writes = []
+        consistent = True
+        for (length, _), event in zip(row['fragments'], observations):
+            if (type(event) is not tuple or len(event) != 2
+                    or type(event[0]) is not int or not 0 <= event[0] < 2**32
+                    or event[1] is not None and (type(event[1]) is not int
+                                                 or not -2**31 <= event[1] < 2**31)):
+                raise ValueError('invalid publication observation')
+            # 1b064 aligns the header and payload separately. 2f988
+            # publishes once, even when the later notification fails.
+            cursor = (cursor + 16 + ((length + 7) & ~7)) % capacity
+            writes.append(cursor)
+            consistent &= event == (cursor, 0)
+        return dict(row, writes=tuple(writes), cursor=cursor,
+                    local_sequence_ok=consistent and row['remaining'] == 0,
+                    peer_consumption_verified=False)
+
+    @classmethod
+    def replay_project_lookup(cls, *, status, cached, observed, published):
+        """QcomChargerDxeLA 688c can proceed after a failed lookup."""
+        if (type(status) is not int or not 0 <= status < 2**64
+                or any(key is not None and not cls._object_identity(key)
+                       for key in (cached, observed, published))):
+            raise ValueError('invalid project lookup')
+        return dict(continues=status == 0 or observed is not None,
+                    retained=observed is not None and observed == cached,
+                    current_candidate=status == 0 and observed is not None and observed == published,
+                    boot_arguments_verified=False)
+
+    @staticmethod
+    def replay_debug_sender(attempts):
+        """Replay b9+1efb8 for the contiguous 528-byte reply.
+
+        Each observation contains provider span, transport cap, free ring
+        bytes, header success and payload success. None means no attempt.
+        No live cursor, platform selection or peer acceptance is inferred.
+        """
+        if type(attempts) is not tuple:
+            raise ValueError('invalid fragment attempts')
+        remaining = 528
+        submitted = []
+        rollbacks = 0
+        for attempt in attempts:
+            if type(attempt) is not tuple or len(attempt) != 5 or not remaining:
+                raise ValueError('invalid fragment attempt')
+            span, cap, free, header, payload = attempt
+            if any(type(n) is not int or not 0 <= n < 2**32 for n in (span, cap, free)):
+                raise ValueError('invalid fragment bound')
+            # Host replay rejects zero progress. Only free > 32 enters
+            # the data path. The separate control command is not data.
+            chunk = min(remaining, span, cap, max(0, free-32))
+            if not chunk:
+                if header is not None or payload is not None:
+                    raise ValueError('unexpected send without capacity')
+                continue
+            if (type(header) is not bool or header and type(payload) is not bool
+                    or not header and payload is not None):
+                raise ValueError('inconsistent fragment results')
+            if not header:
+                continue
+            if not payload:
+                rollbacks += 1
+                continue
+            remaining -= chunk
+            submitted.append((chunk, remaining))
+        return dict(fragments=tuple(submitted), remaining=remaining, cursor_restores=rollbacks,
+                    delivery_verified=False)
+
+    @classmethod
+    def replay_limit_binding(cls, *, observations, writer, requested_code, status, byte):
+        """Three table loads and the later bus fetch for device index 7.
+
+        Model, bus and epoch are independent host observations. Even a
+        stable table does not authenticate the physical device or sample.
+        """
+        if type(observations) is not tuple or len(observations) != 4:
+            raise ValueError('missing binding observations')
+        for record in observations:
+            if (type(record) is not tuple or len(record) != 3
+                    or any(type(n) is not int or not 0 <= n <= 255 for n in record[:2])
+                    or type(record[2]) is not int or record[2] <= 0):
+                raise ValueError('invalid binding observation')
+        model, bus, epoch = observations[-1]
+        sample = cls.replay_limit_register(writer=writer, reader=(0, bus, epoch),
+                                           requested_code=requested_code, status=status, byte=byte)
+        bound = len(set(observations)) == 1 and cls._icl_address(model) == 0x2952
+        if not bound:
+            sample.update(scaled_output=None, setting_matches=False)
+        return dict(sample, binding_consistent=bound, effective_limit_ma=None, release_allowed=False)
+
+    @staticmethod
+    def replay_cdt_request4(record):
+        """Inspect the fixed XBL handoff copy. Do not accept partial records."""
+        if type(record) is not bytes or len(record) != 0x188:
+            raise ValueError('invalid XBL directory image')
+        version, count = struct.unpack_from('<II', record)
+        eligible = version >= 0x20000 and count > 4 and record[4*24+24] != 0
+        value = struct.unpack_from('<Q', record, 4*24+16)[0] if eligible else None
+        return dict(value=value, selector=None if value is None else value & 0xffffffff,
+                    medium_verified=False)
+
     @staticmethod
     def select_debug_intent(capacities):
         """b9+2f7e0, conditional on the non-vector 1f1bc route."""
@@ -4236,14 +4391,16 @@ class WaffleHal:
                     unconfirmed=prefix-removed, rollback_verified=False)
 
     @staticmethod
-    def replay_glink_close_wake(*, head, prior_word, selected):
+    def replay_glink_close_wake(*, head, prior_word, selected, owner_reset=False):
         """ed34, ed68, edf4 and ee28 store one word, unlike db0c. If the
-        same context reaches 193c unchanged, r1 still holds the prior word.
+        same context reaches 193c or 1b38 unchanged, r1 still holds the prior
+        word. The d894 owner reset path supplies 44 for all four lists.
         """
         if (type(head) is not int or head not in (32, 36, 40, 44) or type(selected) is not bool
+                or type(owner_reset) is not bool
                 or type(prior_word) is not int or not 0 <= prior_word < 2**32):
             raise ValueError('invalid close wake')
-        status = 9 if head in (32, 36) else 44
+        status = 9 if not owner_reset and head in (32, 36) else 44
         return dict(restored=(status, prior_word) if selected else None, handle_valid=False)
 
     @classmethod

@@ -51,6 +51,136 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_glink_reopen(slot=8, head=3, count=61441, retained_link=65536)
 
+    def test_reset_waiter_keeps_prior_high_word_without_validating_handle(self):
+        for head in (40, 44, 32, 36):
+            for selected in (False, True):
+                row = Hal.replay_glink_close_wake(head=head, prior_word=0x12345678,
+                                                  selected=selected, owner_reset=True)
+                self.assertEqual(row['restored'], (44, 0x12345678) if selected else None)
+                self.assertFalse(row['handle_valid'])
+
+    def test_retry_then_long_delivery_keeps_short_cache(self):
+        trace = Hal.replay_debug_sender(((80, 528, 560, True, False),
+                                         (80, 528, 560, True, True),
+                                         (448, 528, 560, True, True)))
+        header = struct.pack('<3I', 0x800a, 1, 0x10002)
+        old = header + bytes(64) + struct.pack('<I', 64)
+        row = Hal.replay_debug_fragments(fragments=trace['fragments'], packet=header + bytes(516),
+                                         request=(1, 1), reply=(1, 1), previous=old, poll_status=0,
+                                         aggregate_status=0, branch_unreliable=False)
+        self.assertFalse(row['cache_updated'])
+        self.assertEqual(row['cached_length'], 64)
+        self.assertIsNone(row['raw'])
+
+    def test_reset_selection_checks_priority_fifo_and_epoch(self):
+        args = dict(waiter=(9, 2), current=(9, 2), head=36, prior_word=123,
+                    priority=5, continuation=0xfe0018c4, outgoing=1)
+        run = Hal.replay_reset_selection
+        for priority in (4, 5, 6):
+            row = run({priority: ((8, 123),)}, **args)
+            self.assertEqual(row['restored'], (44, 123) if priority == 6 else None)
+            self.assertFalse(row['release_allowed'] or row['receiver_resumed_verified'])
+        for change in (dict(current=(9, 3)), dict(continuation=0xfe0029fc), dict(priority=255)):
+            self.assertIsNone(run({}, **dict(args, **change))['restored'])
+
+    def test_timer_cleanup_result_is_separate_from_copy_status(self):
+        run = Hal.replay_smb_unregister
+        args = dict(register_status=0, arm_status=0, wait_status=0, signal=1, trap_hit=False)
+        for status in (0, 7):
+            for output in (True, False):
+                row = run(input_ok=True, cleanup_status=status, output_ok=output, **args)
+                self.assertEqual(row['method_status'], status if output else 6)
+                self.assertEqual(row['cleanup_status'], status)
+                self.assertFalse(row['release_allowed'] or row['drain_verified'])
+        args.update(wait_status=37, signal=None, trap_hit=None)
+        self.assertEqual(run(input_ok=False, cleanup_status=None, output_ok=None, **args)['method_status'], 6)
+        with self.assertRaises(ValueError):
+            run(input_ok=False, cleanup_status=0, output_ok=True, **args)
+
+    def test_transport_selection_uses_returned_mask(self):
+        for mask in (0, 2, 5, 7, 0xffffffff):
+            row = Hal.replay_transport_binding(mask)
+            self.assertEqual(row['alternate_hooks'], bool(mask & 2))
+            self.assertTrue(row['queued'])
+            self.assertFalse(row['active_instance_verified'])
+
+    def test_cursor_publication_accounts_for_padding_wrap_and_rollback(self):
+        run = Hal.replay_cursor_publication
+        for split in range(1, 528):
+            attempts = ((split, 528, 1024, True, False),
+                        (split, 528, 1024, True, True), (528, 528, 1024, True, True))
+            first = (1016 + 16 + 8*((split+7)//8)) % 1024
+            last = 552 if split % 8 == 0 else 560
+            row = run(attempts, capacity=1024, start=1016, observations=((first, 0), (last, 0)))
+            self.assertEqual(row['writes'], (first, last))
+            self.assertTrue(row['local_sequence_ok'])
+            self.assertFalse(row['peer_consumption_verified'] or row['delivery_verified'])
+        for event in ((0, 0), (544, None), (544, -1)):
+            row = run(((528, 528, 1024, True, True),), capacity=1024, start=0, observations=(event,))
+            self.assertFalse(row['local_sequence_ok'])
+            self.assertEqual((row['cursor'], row['remaining']), (544, 0))
+        with self.assertRaises(ValueError):
+            run(((80, 528, 1024, True, False),), capacity=1024, start=0, observations=((96, 0),))
+        with self.assertRaises(ValueError):
+            run((), capacity=1024, start=1024, observations=())
+
+    def test_project_query_may_continue_with_old_pointer(self):
+        for status in (0, 1 << 63):
+            for observed in (None, (9, 1), (9, 2)):
+                row = Hal.replay_project_lookup(status=status, cached=(9, 1),
+                                                observed=observed, published=(9, 2))
+                self.assertEqual(row['continues'], status == 0 or observed is not None)
+                self.assertEqual(row['current_candidate'], status == 0 and observed == (9, 2))
+                self.assertFalse(row['boot_arguments_verified'])
+
+    def test_sender_retry_does_not_count_unpublished_bytes(self):
+        send = Hal.replay_debug_sender
+        for split in range(1, 528):
+            for bounds in ((split, 600, 600), (600, split, 600), (600, 600, split+32)):
+                row = send(((600, 600, 32, None, None), (*bounds, False, None),
+                            (*bounds, True, False), (*bounds, True, True),
+                            (600, 600, 600, True, True)))
+                self.assertEqual(row['fragments'], ((split, 528-split), (528-split, 0)))
+                self.assertEqual((row['remaining'], row['cursor_restores']), (0, 1))
+                self.assertFalse(row['delivery_verified'])
+        self.assertEqual(send(((80, 600, 600, True, True),))['remaining'], 448)
+        for bad in ((1, 1, 32, True, True), (1, 1, 33, False, True),
+                    (1, True, 33, True, True), (1, 1, 33, True, None)):
+            with self.assertRaises(ValueError):
+                send((bad,))
+        with self.assertRaises(ValueError):
+            send(((600, 600, 600, True, True),)*2)
+
+    def test_limit_table_replacement_between_checks(self):
+        def read(records):
+            return Hal.replay_limit_binding(observations=records, writer=(0, 7, 2),
+                                            requested_code=20, status=0, byte=20)
+        for model in (32, 41, 46, 50, 71, 76, 89, 92):
+            row = read(((model, 7, 2),)*4)
+            self.assertEqual(row['setting_matches'], model in (50, 71, 76, 89))
+            self.assertFalse(row['release_allowed'] or row['overcurrent_verified'])
+        for i in range(4):
+            for other in ((76, 7, 2), (89, 6, 2), (89, 7, 3)):
+                records = [(89, 7, 2)]*4
+                records[i] = other
+                row = read(tuple(records))
+                self.assertFalse(row['binding_consistent'] or row['setting_matches'])
+                self.assertIsNone(row['scaled_output'])
+
+    def test_cdt_request4_checks_validity_before_narrowing(self):
+        for version in (0x1ffff, 0x20000):
+            for count in (4, 5):
+                for flag in (0, 1, 255):
+                    record = bytearray(0x188)
+                    struct.pack_into('<II', record, 0, version, count)
+                    struct.pack_into('<QB', record, 0x70, 0xa00000005, flag)
+                    row = Hal.replay_cdt_request4(bytes(record))
+                    valid = version == 0x20000 and count == 5 and flag
+                    self.assertEqual(row['selector'], 5 if valid else None)
+                    self.assertFalse(row['medium_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_cdt_request4(bytes(0x187))
+
     def test_nonvector_intent_uses_payload_and_first_tie(self):
         select = Hal.select_debug_intent
         self.assertIsNone(select(()))

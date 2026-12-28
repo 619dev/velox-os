@@ -132,6 +132,10 @@ def check_uefi_services(image, project_guid):
             and struct.unpack_from('<Q', second, project+0xaa20)[0] == 0
             and struct.unpack_from('<Q', second, project+0xa6e0+0x50)[0] == 0x164c,
             'ABL OplusProject getter')
+    require(second.startswith(project_guid, charger+0x22138)
+            and hashlib.sha256(second[charger+0x686c:charger+0x68b8]).hexdigest()
+            == '2d7991b0f50d5d3129ac06a945646ff8c0ec6669db08512b4fdfcfb95685ca0e',
+            'UEFI charger project lookup fallback')
     # Project +92 is populated by a 15-entry engineering name lookup.
     names = [struct.unpack_from('<32sI', second, project+0xa758+36*i) for i in range(15)]
     require([v for _, v in names] == list(range(15))
@@ -263,7 +267,7 @@ def check_platform_publisher(image):
             'XBL SPMI selector and ready flag')
     # 350ac visits 136-byte records. The first callback list (+56)
     # is passed to service zero, then consumed in 16-byte steps at 53834.
-    for index, task, pointer in ((6, 7, 0x148c0c70), (7, 29, 0x148c0fc0)):
+    for index, task, pointer in ((6, 7, 0x148c0c70), (7, 29, 0x148c0fc0), (8, 2, 0x148c0ec0)):
         require(struct.unpack_from('<II48xQ64xI', image, 0xcc1b0+136*index)
                 == (31, task, pointer, 0), 'XBL task list order')
     require(image[0xbe348:0xbe351] == bytes((0, 3, 7, 10, 16, 10, 10, 10, 19)),
@@ -271,6 +275,16 @@ def check_platform_publisher(image):
     # 34b58 supplies 53 records to 383c8. Only the final static record
     # publishes key 23. Its absent initializer selects borrowed storage.
     services = [struct.unpack_from('<II16xQ8xQ', image, 0xcafd8+48*i) for i in range(53)]
+    require(struct.unpack_from('<Q', image, 0x31f70+24)[0] == 0x14825fa8
+            and struct.unpack_from('<QQQ', image, 0xcbed0) == (0x1482f044, 0x148ac545, 0)
+            and image.startswith(b'sbl1_pm_aop_pre_init_wrapper\0', 0xba4b5),
+            'XBL entry and task 2 final callback')
+    # Request 4 reads a cached 64-bit entry. Service 34 is a separate
+    # directory lookup whose slot +0x90 leads to the SPMI stage gate.
+    require(struct.unpack_from('<Q', image, 0xcccf0)[0] == 0x1483b4c8
+            and [row for row in services if row[0] == 34] == [(34, 0, 0x148c23d8, 0)]
+            and struct.unpack_from('<Q', image, 0xcd348+0x90)[0] == 0x1483212c,
+            'XBL request 4 and SPMI dispatch')
     require([(i, kind, table, init) for i, (key, kind, table, init) in enumerate(services)
              if key == 23] == [(52, 0, 0x148c1f80, 0)]
             and struct.unpack_from('<Q', image, 0xccef0)[0] == 0x1487ebb0
@@ -326,6 +340,14 @@ def check_platform_publisher(image):
             (0x825f8, 0x827a0, '553b4088ac55f0736282976b405ef60a01a0754052feaedf66d4fe6c3dda2f6e'),
             (0x8d640, 0x8d6e0, 'bc4e04027c1e4ce06ff3f94fa667b29ee46d28cffce4e20444fb0086b08465e5'),
             (0x5fb14, 0x5fcac, '2496ea84253d38c8b8973348eaaa418c6e22db7cfe766faf8df81f64ee1db8d1'),
+            (0x33f18, 0x33fb8, '323374f786e65bbfe5570b7e47fee32b52bc1041c3450e0f320b7d1aa9bec142'),
+            (0x34a60, 0x34ab8, 'a61a2ade46a2df045516f36ec6021d5d31a98f65c878ba16469768baae026205'),
+            (0x350cc, 0x35148, '166609a464f234e64821d1b50e27cd8fd60126f150581d04991e9177ee876cfc'),
+            (0x354d0, 0x354d8, 'c844d748d2c6d0cf2c1ff3e38d60bee1e1f6644b4121974c674d4d7168a9f0e1'),
+            (0x34d10, 0x34d3c, 'd9b6fa3ed501c64255485bf1ec531149508f8e769a42fbe8c5918caf279ae982'),
+            (0x493b0, 0x49490, '6044ea0b65bd31a0498b0e0bc1bdd060ec6be69b8043ac957320030643d0764a'),
+            (0x3cfb4, 0x3d000, '7f1182dd9266f5ca6022831659217743acce5501ab938c8db53f38741f0e478e'),
+            (0x3d298, 0x3d2a0, '221ba48a1156b94e7bbe04d3f7d7b33e4f7ac0293bf0ee99bf29be6f056c960f'),
             (0x38180, 0x38204, '484dc6456d06642fd19a5552e64247fbe3ed4e0d3a78e534dc3c36044e98b385'),
             (0x38684, 0x38698, 'caeb7c1991a7d7b321bd34a3c2b4c0e64c08407f1902496742b6b4e17134dde0'),
             (0x4009c, 0x400dc, '8ebd1e10ca7ecafffa13949f6c374b306b81af692574ac6d3b69b7216d98f2af'),
@@ -1508,6 +1530,31 @@ def remote_current(image):
             (9, 0x6b30, 0x6b60, '6b6ead12d5e98837241cb4755f7526747cc6963ab98b3d74a11e520bdd8d029f'),
             (9, 0x13a40, 0x13a94, 'e9a9272a062c843bbfa941f2801dafe6e9101cefcfe09a828d770382d672f85b'),
             (9, 0x125f0, 0x1263c, '9518904eaab5289d19c58eb9b8676eb7d71d72b0525597b393e031f419942121'),
+            (9, 0x96180, 0x961a0, 'e454bc3e3739a56fc4f1e7a74b3fc3d7875878fb96a4375c3549d499fdb00bf0'),
+            (9, 0x961f0, 0x96230, 'a291061ed29b1beec42e5ff41cf7a802897d63d697def9d5ab8ddd64b1f82c56'),
+            (9, 0x96314, 0x96324, 'eb036d964794d11e1993dc380af1708be96ee5677952feb8d2bd72d41ab897a1'),
+            (9, 0x96418, 0x96458, '015ab04ec93bf577c91a81c64ae2d047a82ad4f4d8e074915e6370e97abffb03'),
+            (9, 0x8ddf0, 0x8de20, '7d7946166dbc772b2ea1fd6d4ff36ea056dfa8218d478b938a50e591f294e8ae'),
+            (9, 0x8fb10, 0x8fb50, '4f8379f18fc8c17296e712554c6a70e0654aee40322aea5dc0a5405ecfee4f85'),
+            (9, 0x95e8c, 0x95eb4, 'fc8a548947c4227f96d79cc46812cec2351d227543ae40a0042d183190069ad3'),
+            (9, 0x137b8, 0x137c0, '927903cc650d8f5725812221d1e9e605a8fafebe32d3e5ff31e6b8730f421ad5'),
+            (9, 0x2f974, 0x2f9e0, 'b3a00672f7848f2fc77ebafa7e46343d4be0bed88f1ae7da014b6fedb48bf609'),
+            (9, 0x1b868, 0x1b8fc, '222369f941a01a517a470b6c10ab3291c58917c805847f0e6785e275429b3f63'),
+            (9, 0x96540, 0x96590, '0657ff7bd0bbb14ee0e4d9b8ec1956831e9e880fc1d698250689b06332b494ab'),
+            (17, 0xe9eac, 0xe9ee0, '5024d7ff9ca6e80744fe84437218a71311a274600b9847091a1f828404d66c51'),
+            (17, 0xc97b8, 0xc9810, '7b7bcd60d292c3820f2bdc66fd80bd4327a0b55c37294659824d4a6704266fec'),
+            (9, 0x8e330, 0x8e344, 'cdff74716086b1b72e7b3db0cab6e2b1472c15ca7d27385bec0aabf4c9dcebc3'),
+            (9, 0x963a4, 0x963b4, 'caafb6f3e2643478f67ddfffbb35df7e303ffa1de32ce4c325469093a2cccef8'),
+            (9, 0x964f8, 0x96504, '8f25a511ebe10e225942f9c2d2a92e585e938efbe842adefd2d3a1f0f04379d4'),
+            (9, 0x1efb8, 0x1f140, 'eb520a9fe7ddcc904b95b006444c1c35fcc3c035bedc584e70a130a0a6e67b22'),
+            (9, 0x171c, 0x1728, '285c9c74cbeda3b11d01a403d3b76f9d22697f67d3dc2f2c89dcb34497a7a3c6'),
+            (9, 0x1b194, 0x1b1dc, '5a61fa130a031322621a0ef77e9586c15c682e61c60e1f5f31bcd416ee37d1cb'),
+            (9, 0x20a00, 0x20a30, 'a10e14aae8fecd81de3edb9b2f580f5fc9b2311a5208cc868681a815ae61f1af'),
+            (17, 0x8ec98, 0x8ecb4, 'dbbbadbf2fac9e8b77e3146c023da8507b6c00d0f60608266d8a0f23751552e0'),
+            (17, 0x8eef0, 0x8ef0c, '3e7a0af8d280db4a2a6a8c6b6e22b41378cf02cf38ddc9139a887c28509c5e8e'),
+            (17, 0x8f144, 0x8f160, 'dbbbadbf2fac9e8b77e3146c023da8507b6c00d0f60608266d8a0f23751552e0'),
+            (17, 0xe9adc, 0xe9afc, 'a8fef132bea52d4bbf710c0f4364f7990e256080bab0d18328924b51ff82c04f'),
+            (3, 0xd860, 0xd8b0, '8ef341478e13f29d71a787e2b638d87509370a976a063a3dbed0b9b43022d4b5'),
             (9, 0x8e428, 0x8e438, '131a7383ac39acd6938e87283bfc8b6724020a9d346f4c224c511ec21b1e9019'),
             (9, 0x8e5a4, 0x8e610, '013fe2cabdf77480efad0c2d5c770f1c332202f776258233ad28ea8561678578'),
             (9, 0x1f1bc, 0x1f1e4, 'b1e23fb96b280c38f83c50c028e559260dc97980bd06a26f974722e5a7d38d36'),
