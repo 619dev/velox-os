@@ -51,6 +51,141 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_glink_reopen(slot=8, head=3, count=61441, retained_link=65536)
 
+    def test_nonvector_intent_uses_payload_and_first_tie(self):
+        select = Hal.select_debug_intent
+        self.assertIsNone(select(()))
+        self.assertIsNone(select((80, 527)))
+        self.assertEqual(select((4096, 528, 544, 528)), 1)
+        self.assertEqual(select((80, 529, 4096)), 1)
+        with self.assertRaises(ValueError):
+            select((528, -1))
+
+    def test_fragment_total_controls_debug_cache(self):
+        short = struct.pack('<3I', 0x800a, 1, 0x10002) + bytes(64) + struct.pack('<I', 64)
+        args = dict(request=(2, 1), reply=(2, 1), previous=short, poll_status=0,
+                    aggregate_status=0, branch_unreliable=False)
+        run = Hal.replay_debug_fragments
+        for size in (80, 528):
+            packet = short + bytes(size - 80)
+            for split in range(1, size):
+                row = run(fragments=((split, size-split), (size-split, 0)), packet=packet, **args)
+                self.assertEqual(row['callback_length'], size)
+                self.assertEqual(row['cache_updated'], size == 80)
+                if size == 528:
+                    self.assertIsNone(row['raw'])
+        for parts in ((), ((80, 448),), ((40, 40),), ((40, 40), (41, 0)),
+                      ((40, 40), (39, 1)), ((True, 79), (79, 0)), ((80, 0), (0, 0))):
+            with self.assertRaises(ValueError):
+                run(fragments=parts, packet=short, **args)
+        args['reply'] = (2, 2)
+        self.assertIsNone(run(fragments=((80, 0),), packet=short, **args)['raw'])
+
+    def test_limit_register_identity_and_failed_output(self):
+        writer = (0, 7, 3)
+        for reader in (writer, (1, 7, 3), (0, 6, 3), (0, 7, 2)):
+            for status in (0, 514):
+                for byte in range(256):
+                    row = Hal.replay_limit_register(writer=writer, reader=reader,
+                                                    requested_code=100, status=status, byte=byte)
+                    self.assertEqual(row['scaled_output'], None if status else byte*50)
+                    self.assertEqual(row['setting_matches'], reader == writer and not status and byte == 100)
+                    self.assertIsNone(row['measured_current'])
+                    self.assertFalse(row['overcurrent_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_limit_register(writer=writer, reader=writer, requested_code=101, status=0, byte=101)
+
+    def test_project_install_can_hide_failed_publication(self):
+        run = Hal.replay_project_record
+        for old in (None, (9, 2)):
+            row = run(previous=old, current=None, publication_status=7, install_status=0)
+            self.assertEqual((row['entry_status'], row['pointer']), (0, old))
+            self.assertEqual(row['stale'], old is not None)
+            self.assertFalse(row['query_candidate'])
+        for status in (0, 7):
+            row = run(previous=(9, 2), current=(9, 3), publication_status=0, install_status=status)
+            self.assertEqual(row['query_candidate'], status == 0)
+            self.assertFalse(row['boot_arguments_verified'])
+
+    def test_relative_feedback_aliases_require_review(self):
+        from ota_policy import check_feedback_offsets
+        base = 0xf0104000
+        for target in (0xfe533b58, 0x60302021):
+            for bias in (0, 4):
+                with self.assertRaises(ValueError):
+                    check_feedback_offsets(base, struct.pack('<II', 0, (target-base-bias) & 0xffffffff))
+        check_feedback_offsets(base, b'abcde')
+
+    def test_input_limit_log_can_mask_remote_failure(self):
+        for remote in (-1, 0, 514):
+            data = struct.pack('<5Ii', 0x800a, 1, 49, 32, 0xdeadbeef, remote)
+            row = Hal.replay_input_limit_ack(packet=data, transport_status=0)
+            self.assertTrue(row['success_log'])
+            self.assertEqual(row['remote_status'], remote)
+            self.assertIsNone(row['measured_current'])
+            self.assertFalse(row['independent_ocp_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_input_limit_ack(packet=data[:12]+bytes(12), transport_status=0)
+
+    def test_debug_capacity_does_not_change_parser_length(self):
+        now = (2, 1)
+        frame = struct.pack('<3I', 0x800a, 1, 0x10002) + bytes(64) + struct.pack('<I', 64)
+        args = dict(request=now, reply=now, previous=frame, poll_status=0,
+                    aggregate_status=0, branch_unreliable=False)
+        for failures in (0, 1, 6):
+            for copied, sent in ((-1, None), (0, 0), (0, 256), (0, 255)):
+                for packet in (frame, frame[:76] + bytes(448) + frame[76:]):
+                    row = Hal.replay_debug_transport(intents=(-3,)*failures + (0,)*(6-failures),
+                                                     copy_status=copied, submit_status=sent,
+                                                     packet=packet, **args)
+                    self.assertEqual(row['successful_posts'], 6-failures)
+                    self.assertEqual(row['submitted_length'], 528 if copied == 0 else None)
+                    self.assertEqual(row['submit_return'], {None: None, 0: 0, 256: 0, 255: -1}[sent])
+                    self.assertEqual(row['cache_updated'], packet == frame)
+                    self.assertIsNone(row['raw'])
+                    self.assertFalse(row['delivery_verified'] or row['conversion_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_debug_transport(intents=(0,)*6, copy_status=-1, submit_status=0, packet=frame, **args)
+
+    def test_converted_current_wrap_error_and_reuse(self):
+        def run(*branches, base=10):
+            return Hal.replay_converted_current(base=base, available=True, result=1,
+                                                base_status=0, branches=branches)
+        for value in (-2147483, -1, 0, 1, 2147483):
+            row = run((0, value, True))
+            self.assertEqual(row['log_word'], 10+value)
+            self.assertFalse(row['branch_unreliable'])
+            self.assertFalse(row['independent_ocp_verified'])
+        for scaled, expected in ((True, 7017), (False, 24)):
+            row = run((4, 7, True), (2, None, scaled))
+            self.assertEqual((row['log_word'], row['aggregate_status']), (expected, 6))
+            self.assertTrue(row['branch_unreliable'])
+        suspect = Hal.replay_converted_current(base=10, available=True, result=4,
+                                               base_status=0, branches=())
+        self.assertTrue(suspect['branch_unreliable'])
+        self.assertTrue(run((0, None, True))['branch_unreliable'])
+        self.assertTrue(run((0, 2147484, True))['overflow'])
+        self.assertTrue(run((0, 1, True), base=2147483647)['overflow'])
+        with self.assertRaises(ValueError):
+            run((0, 7, False))
+
+    def test_cdt_instance_change_even_with_same_backend(self):
+        for key, read in ((4, 0x8e960), (5, 0x8e960), (6, 0x8ef90), (8, 0x8f3c0)):
+            row = Hal.replay_cdt_route(installed=key, enumerated=key, opened=key)
+            self.assertEqual(row['read'], read)
+            self.assertFalse(row['medium_verified'])
+        for keys in ((4, 5, 4), (4, 4, 5), (11, 11, 11)):
+            self.assertIsNone(Hal.replay_cdt_route(installed=keys[0], enumerated=keys[1],
+                                                  opened=keys[2])['read'])
+
+    def test_spmi_reverse_writes_need_completed_walk(self):
+        for enabled in (False, True):
+            for done in (False, True):
+                for observed in (None, (3, 4), (2, 5)):
+                    row = Hal.replay_spmi_commit(enabled=enabled, reached_end=done,
+                                                 before=(3, 4), observed=observed)
+                    self.assertEqual(row['matches'], done and not enabled and observed == (2, 5))
+                    self.assertFalse(row['firmware_readback_verified'])
+
     def test_debug_completion_can_retain_old_cache(self):
         frame = struct.pack('<3I', 0x800a, 1, 0x10002) + bytes(64) + struct.pack('<I', 64)
         long_frame = frame[:76] + bytes(448) + frame[76:]

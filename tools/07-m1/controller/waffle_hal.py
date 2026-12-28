@@ -3358,6 +3358,179 @@ class WaffleHal:
                     signal_helper=wait_status != 37 and bool(signal & 1),
                     cleanup_method=283, drain_verified=False)
 
+    @staticmethod
+    def select_debug_intent(capacities):
+        """b9+2f7e0, conditional on the non-vector 1f1bc route."""
+        if (type(capacities) is not tuple or
+                any(type(n) is not int or not 0 <= n < 2**32 for n in capacities)):
+            raise ValueError('invalid remote intent capacities')
+        candidates = ((size, index) for index, size in enumerate(capacities) if size >= 528)
+        return min(candidates, default=(None, None))[1]
+
+    @classmethod
+    def replay_debug_fragments(cls, *, fragments, packet, **exchange):
+        """Check one observed intent before handing its payload to the parser.
+
+        The host requires exact accounting, even where GlinkDxe only tests
+        received >= total. No truncation or synthetic packet completion.
+        """
+        if type(fragments) is not tuple or not fragments or type(packet) is not bytes:
+            raise ValueError('missing fragment trace')
+        remaining = len(packet)
+        for part in fragments:
+            if (type(part) is not tuple or len(part) != 2
+                    or any(type(n) is not int or not 0 <= n <= 4096 for n in part)
+                    or not part[0] or sum(part) != remaining or remaining > 4096):
+                raise ValueError('inconsistent receive lengths')
+            remaining = part[1]
+        if remaining:
+            raise ValueError('incomplete receive')
+        return dict(cls.replay_debug_exchange(packet=packet, **exchange),
+                    callback_length=len(packet), fragment_count=len(fragments))
+
+    @staticmethod
+    def replay_limit_register(*, writer, reader, requested_code, status, byte):
+        """Compare synthetic (controller, bus, epoch) observations of 0x2952."""
+        def identity(key):
+            return (type(key) is tuple and len(key) == 3
+                    and all(type(n) is int and 0 <= n <= 255 for n in key[:2])
+                    and type(key[2]) is int and key[2] > 0)
+
+        if (not identity(writer) or not identity(reader)
+                or type(requested_code) is not int or not 0 <= requested_code <= 100
+                or type(status) is not int or not 0 <= status <= 0xffff
+                or type(byte) is not int or not 0 <= byte <= 255):
+            raise ValueError('invalid register observation')
+        # e8784 leaves the output untouched on failure. A matching setting
+        # cannot establish actual current, protection or measurement units.
+        return dict(scaled_output=None if status else byte * 50,
+                    setting_matches=status == 0 and writer == reader and byte == requested_code,
+                    measured_current=None, overcurrent_verified=False)
+
+    @classmethod
+    def replay_project_record(cls, *, previous, current, publication_status, install_status):
+        """OplusProject after initial setup. The protocol install result
+        replaces record 135's return status. Identities include host epochs.
+        """
+        if (any(type(s) is not int or not 0 <= s < 2**64 for s in (publication_status, install_status))
+                or any(key is not None and not cls._object_identity(key) for key in (previous, current))
+                or publication_status and current is not None):
+            raise ValueError('invalid project publication')
+        retained = previous if publication_status else current
+        return dict(entry_status=install_status, pointer=retained,
+                    stale=bool(publication_status and previous is not None),
+                    query_candidate=not publication_status and not install_status and current is not None,
+                    boot_arguments_verified=False)
+
+    @staticmethod
+    def replay_input_limit_ack(*, packet, transport_status):
+        """Observe a synthetic opcode 49 reply only. The UEFI success
+        print uses the original request, with no current measurement.
+        """
+        if (type(packet) is not bytes or len(packet) != 24
+                or type(transport_status) is not int or not 0 <= transport_status < 2**64):
+            raise ValueError('invalid input limit acknowledgment')
+        owner, kind, opcode, prop, status = struct.unpack('<4I4xi', packet)
+        if (owner, kind, opcode, prop) != (0x800a, 1, 49, 32):
+            raise ValueError('unrelated input limit acknowledgment')
+        return dict(success_log=transport_status == 0, remote_status=status,
+                    measured_current=None, independent_ocp_verified=False)
+
+    @classmethod
+    def replay_debug_transport(cls, *, intents, copy_status, submit_status, **exchange):
+        """Method 260 for the 528-byte producer on a connected link.
+        Each result is a GlinkDxe post status. No transport conversion
+        or delivery is assumed. The packet is an independent observation.
+        """
+        if (type(intents) is not tuple or len(intents) != 6
+                or any(type(v) is not int or not -(1 << 31) <= v < 1 << 31
+                       for v in (*intents, copy_status))
+                or (submit_status is not None) != (copy_status >= 0)
+                or submit_status is not None and (type(submit_status) is not int
+                                                   or not -(1 << 31) <= submit_status < 1 << 31)):
+            raise ValueError('invalid debug transport trace')
+        row = cls.replay_debug_exchange(**exchange)
+        # b9 935c0 requests 16 bytes of metadata in addition to the
+        # payload. Only the signed low byte survives 20af4.
+        submitted = copy_status >= 0
+        returned = None if not submitted else ((submit_status + 128) & 255) - 128
+        posts = intents.count(0)
+        return dict(row, allocation=544, submitted_length=528 if submitted else None,
+                    submit_return=returned, successful_posts=posts, requested_capacity=4096,
+                    raw=None, conversion_verified=False, delivery_verified=False)
+
+    @classmethod
+    def replay_converted_current(cls, *, base, available, result, base_status, branches):
+        """Context +24 == 1, operation 1. Each participating branch is
+        (status, new raw word or None, reached the x1000 block). Model
+        the signed high product, shift and sign correction without
+        assigning a physical unit to the resulting diagnostic word.
+        """
+        adc = cls.replay_pm07_adc(46, available=available, result=result, transport_status=base_status)
+        if (type(base) is not int or not -(1 << 31) <= base < 1 << 31
+                or type(branches) is not tuple or len(branches) > 2):
+            raise ValueError('invalid converted current input')
+
+        def signed(word):
+            return ((word + (1 << 31)) & 0xffffffff) - (1 << 31)
+
+        total = base if adc['output_copied'] else None
+        scratch = 0
+        status = base_status
+        unreliable = not adc['candidate_sample']
+        overflow = False
+        for entry in branches:
+            if type(entry) is not tuple or len(entry) != 3:
+                raise ValueError('invalid converted current branch')
+            error, value, scale = entry
+            if (type(error) is not int or not 0 <= error <= 65535 or type(scale) is not bool
+                    or value is not None and (not scale or type(value) is not int
+                                               or not -(1 << 31) <= value < 1 << 31)):
+                raise ValueError('invalid conversion output')
+            status |= error
+            unreliable |= value is None or not scale
+            if value is not None:
+                scratch = value
+            if scale:
+                product = scratch * 1000
+                scratch = signed(product)
+                overflow |= scratch != product
+            high = (scratch * 274877907) >> 32
+            contribution = (high >> 6) + int(high < 0)
+            if total is not None:
+                addition = total + contribution
+                total = signed(addition)
+                overflow |= total != addition
+        return dict(log_word=total, aggregate_status=status, overflow=overflow,
+                    branch_unreliable=unreliable or overflow or status != 0,
+                    independent_ocp_verified=False)
+
+    @classmethod
+    def replay_cdt_route(cls, *, installed, enumerated, opened):
+        """Require one stable selector and instance across all three lookups."""
+        rows = [cls.replay_cdt_media(key) for key in (installed, enumerated, opened)]
+        stable = installed == enumerated == opened and rows[0]['installs_table']
+        args = rows[2]['open_args']
+        provider = cls.replay_cdt_provider(args[0]) if stable else None
+        return dict(open_args=args, read=provider['read'] if provider else None,
+                    stable=stable, medium_verified=False)
+
+    @staticmethod
+    def replay_spmi_commit(*, enabled, reached_end, before, observed):
+        """81c84 handles descriptors still disabled after the mapping loop.
+        Compare a separate host observation. No post-store load is assumed.
+        """
+        def pair(words):
+            return (type(words) is tuple and len(words) == 2
+                    and all(type(w) is int and 0 <= w < 2**32 for w in words))
+
+        if (type(enabled) is not bool or type(reached_end) is not bool
+                or not pair(before) or observed is not None and not pair(observed)):
+            raise ValueError('invalid SPMI commit')
+        expected = (before[0] & ~1, before[1] | 1) if reached_end and not enabled else None
+        return dict(expected=expected, matches=expected is not None and expected == observed,
+                    firmware_readback_verified=False)
+
     @classmethod
     def replay_debug_exchange(cls, *, request, reply, packet, previous, poll_status,
                               aggregate_status, branch_unreliable):
