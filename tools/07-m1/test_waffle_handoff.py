@@ -104,6 +104,144 @@ class HandoffTests(unittest.TestCase):
             self.assertTrue(row['queued'])
             self.assertFalse(row['active_instance_verified'])
 
+    def test_worker_rechecks_remaining_before_unlink(self):
+        run = Hal.replay_tx_worker
+        for states in ((1, 2), (2, 2), (3, 1)):
+            row = run(states=states, before=528, recheck=0)
+            self.assertTrue(row['unlinked'])
+            self.assertFalse(row['local_completion'])
+        for result, action in (((-13, 528), 'defer'), ((0, 528), 'yield'), ((-1, 0), 'yield')):
+            self.assertEqual(run(states=(3, 2), before=528, result=result)['action'], action)
+        for after in (0, 48):
+            for recheck in (0, 48):
+                row = run(states=(3, 2), before=528, result=(0, after), recheck=recheck)
+                self.assertEqual(row['unlinked'], recheck == 0)
+                self.assertEqual(row['local_completion'], after == recheck == 0)
+                self.assertFalse(row['delivery_verified'])
+        with self.assertRaises(ValueError):
+            run(states=(3, 2), before=528, result=(0, 0))
+
+    def test_queued_sender_reserves_space_across_wrap(self):
+        run = Hal.replay_queued_debug
+        for start in range(0, 128, 8):
+            reads = tuple(((start+i*112) % 128,)*3 for i in range(6))
+            observations = tuple(((start+i*112) % 128, 0) for i in range(1, 6))
+            row = run(capacity=128, start=start, peer_reads=reads,
+                      observations=observations + (((start+624) % 128, 0),))
+            self.assertTrue(row['local_sequence_ok'] and row['descriptor_complete'])
+            self.assertEqual(row['fragments'][-1], (48, 0))
+            self.assertFalse(row['peer_consumption_verified'])
+        row = run(capacity=128, start=0, peer_reads=((0, 0, 0), (0,)), observations=((112, 0),))
+        self.assertTrue(row['space_request'])
+        self.assertEqual(row['remaining'], 432)
+        self.assertFalse(row['descriptor_complete'])
+        with self.assertRaisesRegex(ValueError, 'peer passed published cursor'):
+            run(capacity=128, start=0, peer_reads=((0, 0, 0), (120, 120, 120)), observations=((112, 0),))
+        for invalid in (((0, 0, 8),), ((16, 16, 16),), ((128,),), ((9,),),
+                        ((0, 0),), ((32,), (32,))):
+            with self.assertRaises(ValueError):
+                run(capacity=128, start=0, peer_reads=invalid, observations=())
+
+    def test_command_13_rechecks_space_before_publication(self):
+        run = Hal.replay_space_request
+        for start in range(0, 128, 8):
+            for free in (8, 16, 24, 32):
+                args = dict(capacity=128, start=start, peer_reads=(((start+free) % 128,),),
+                            observations=())
+                for advance in range(free, 129, 8):
+                    row = run(control_read=(start+advance) % 128, **args)
+                    self.assertEqual(row['command_cursor'], (start+8) % 128 if advance >= 16 else None)
+                    self.assertEqual(row['remaining'], 528)
+                    self.assertTrue(row['blocked_before_wake'])
+                    self.assertFalse(row['retry_verified'] or row['delivery_verified'])
+                row = run(control_read=128, **args)
+                self.assertFalse(row['control_cursor_valid'])
+                self.assertIsNone(row['command_cursor'])
+        with self.assertRaises(ValueError):
+            run(control_read=0, capacity=128, start=120, peer_reads=((8,),), observations=())
+        with self.assertRaises(ValueError):
+            run(control_read=0, capacity=128, start=0, peer_reads=(), observations=())
+
+    def test_deferred_channels_rejoin_after_equal_keys(self):
+        run = Hal.replay_tx_reinsert
+        a, b, c, d = ((1, 1), 2), ((2, 1), 0), ((3, 1), 2), ((4, 1), 0xffffffff)
+        self.assertEqual(run(active=(a, b), deferred=(c, d)), (d, a, c, b))
+        self.assertEqual(run(active=(), deferred=(c, a)), (c, a))
+        for active, deferred in (((b, a), ()), ((a,), (((1, 2), 0),)), ((a,), (a,))):
+            with self.assertRaises(ValueError):
+                run(active=active, deferred=deferred)
+
+    def test_failed_fcc_parse_leaves_index_but_exits(self):
+        old, live = (5, 1), (5, 2)
+        for saved in (old, live, None):
+            for result in (-1000, -1, 0, 8):
+                row = Hal.replay_fcc_node(saved=saved, slot=live, previous_index=7,
+                                          parse_result=result, current=live)
+                self.assertEqual(row['tree'], saved or live)
+                self.assertEqual(row['index'], 7 if result < 0 else result)
+                self.assertEqual(row['error_exit'], 512 if result < 0 else None)
+                self.assertEqual(row['current_candidate'], result >= 0 and saved != old)
+                self.assertFalse(row['hardware_feedback_verified'])
+
+    def test_copied_signal_can_outlive_successful_unregister(self):
+        run = Hal.replay_late_signal
+        args = dict(register_status=0, arm_status=0, wait_status=0, signal=1, trap_hit=False,
+                    input_ok=True, cleanup_status=0, output_ok=True, captured=(8, 1), posted=1)
+        for mask in (0, 1, 2):
+            row = run(resident=(8, 2), bits=0, mask=mask, **args)
+            self.assertEqual(row['possible_bits'], 1)
+            self.assertEqual(row['wake_trap'], mask == 1)
+            self.assertTrue(row['stale'])
+            self.assertFalse(row['callback_allowed'] or row['drain_verified'])
+        self.assertIsNone(run(resident=None, bits=None, mask=None, **args)['possible_bits'])
+        with self.assertRaises(ValueError):
+            run(resident=(9, 1), bits=1, mask=1, **args)
+
+    def test_protocol_reload_cannot_repair_stale_prerequisite(self):
+        run = Hal.replay_charger_protocols
+        first = dict(status=1, cached=(1, 1), observed=None, published=(1, 2))
+        project = dict(status=0, cached=None, observed=(2, 1), published=(2, 1),
+                       second_status=0, loads=((2, 1),)*3)
+        self.assertIsNone(run(prerequisite=first)['project'])
+        with self.assertRaises(ValueError):
+            run(prerequisite=first, project=project)
+        first.update(observed=(1, 1))
+        row = run(prerequisite=first, project=project)
+        self.assertTrue(row['project']['getters_reached'])
+        self.assertFalse(row['current_candidate'])
+        first.update(status=0, observed=(1, 2))
+        self.assertTrue(run(prerequisite=first, project=project)['current_candidate'])
+
+    def test_array_reset_is_not_reader_drainage(self):
+        for platform in (8, 34, 1, 21, 11, 31):
+            for guard in (False, True):
+                for epoch in (2, 3):
+                    row = Hal.replay_array_teardown(sample=(1, 2), cleared=(1, 2), released=(1, epoch),
+                                                    live_readers=1, platform=platform, sample_guard=True,
+                                                    release_guard=guard, trap_hit=False if guard else None)
+                    self.assertEqual(row['target'], 0x851e0 if platform in (11, 31) else 0x85130)
+                    self.assertEqual(row['same_object'], epoch == 2)
+                    self.assertEqual(row['guard_changed'], not guard)
+                    self.assertFalse(row['exclusion_verified'] or row['release_allowed'])
+
+    def test_project_getters_reload_slot_each_time(self):
+        now, old = (4, 3), (4, 2)
+        run = Hal.replay_project_getters
+        args = dict(status=0, cached=old, observed=now, published=now, second_status=0)
+        self.assertTrue(run(loads=(now,)*3, **args)['current_candidate'])
+        for i in range(3):
+            loads = [now]*3
+            loads[i] = old
+            self.assertFalse(run(loads=tuple(loads), **args)['current_candidate'])
+        args.update(status=1, observed=old)
+        row = run(loads=(old,)*3, **args)
+        self.assertTrue(row['getters_reached'])
+        self.assertFalse(row['current_candidate'])
+        args.update(second_status=1)
+        self.assertFalse(run(loads=(), **args)['getters_reached'])
+        with self.assertRaises(ValueError):
+            run(loads=(now,)*3, **args)
+
     def test_cursor_publication_accounts_for_padding_wrap_and_rollback(self):
         run = Hal.replay_cursor_publication
         for split in range(1, 528):

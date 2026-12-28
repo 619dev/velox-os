@@ -3397,6 +3397,204 @@ class WaffleHal:
                     returned=returned, queued=not bool(returned & 2),
                     active_instance_verified=False)
 
+    @staticmethod
+    def replay_tx_worker(*, states, before, result=None, recheck=None):
+        """Normal descriptor (+28 zero). Result is (return code, remaining).
+        The worker samples remaining again under a different lock at 204b8.
+        """
+        if (type(states) is not tuple or len(states) != 2
+                or any(type(v) is not int or not 0 <= v <= 255 for v in states)
+                or type(before) is not int or not 0 < before <= 528):
+            raise ValueError('invalid worker input')
+        dispatched = states == (3, 2)
+        if not dispatched:
+            if result is not None:
+                raise ValueError('send on inactive channel')
+            action = 'discard'
+        else:
+            if (type(result) is not tuple or len(result) != 2
+                    or type(result[0]) is not int or not -2**31 <= result[0] < 2**31
+                    or type(result[1]) is not int or not 0 <= result[1] <= before):
+                raise ValueError('invalid send result')
+            status, after = result
+            if status == -13:
+                action = 'defer'
+            elif status or after == before:
+                action = 'yield'
+            else:
+                action = 'progress'
+        checks = action in ('discard', 'progress')
+        if ((type(recheck) is not int or not 0 <= recheck <= 528) if checks else recheck is not None):
+            raise ValueError('unexpected descriptor recheck')
+        return dict(action=action, unlinked=checks and recheck == 0,
+                    local_completion=action == 'progress' and recheck == result[1] == 0,
+                    delivery_verified=False)
+
+    @classmethod
+    def replay_queued_debug(cls, *, capacity, start, peer_reads, observations):
+        """Ordinary worker, one contiguous 528-byte descriptor, stable ring.
+
+        Each attempt supplies the peer read cursor at sizing and at both
+        copies. Reject impossible advances under the single-producer
+        assumption. A control request for space ends this data-only trace.
+        """
+        if (type(capacity) is not int or not 32 < capacity <= 0xffffffff or capacity % 8
+                or type(start) is not int or not 0 <= start < capacity or start % 8
+                or type(peer_reads) is not tuple):
+            raise ValueError('invalid queued ring')
+        cursor = start
+        remaining = 528
+        prior = None
+        attempts = []
+        blocked = False
+        for reads in peer_reads:
+            if (blocked or not remaining or type(reads) is not tuple or len(reads) not in (1, 3)
+                    or any(type(pos) is not int or not 0 <= pos < capacity or pos % 8 for pos in reads)):
+                raise ValueError('invalid peer read')
+            for pos in reads:
+                # Until publication the peer cannot consume the new header.
+                if prior is not None and (pos-prior) % capacity > (cursor-prior) % capacity:
+                    raise ValueError('peer passed published cursor')
+                prior = pos
+            free = (reads[0]-cursor) % capacity or capacity
+            blocked = free <= 32
+            if len(reads) != (1 if blocked else 3):
+                raise ValueError('unexpected peer read count')
+            if blocked:
+                attempts.append((528, 528, free, None, None))
+                continue
+            length = min(remaining, free-32)
+            attempts.append((528, 528, free, True, True))
+            remaining -= length
+            cursor = (cursor + 16 + ((length+7) & ~7)) % capacity
+        row = cls.replay_cursor_publication(tuple(attempts), capacity=capacity, start=start,
+                                            observations=observations)
+        return dict(row, space_request=blocked, descriptor_complete=remaining == 0,
+                    peer_cursor=prior)
+
+    @classmethod
+    def replay_space_request(cls, *, control_read, **trace):
+        """1728 sends command 13 only after sizing stopped the data path.
+        Re-read the peer independently, before writing the eight-byte command.
+        A wake or an empty control list alone cannot prove consumption.
+        """
+        row = cls.replay_queued_debug(**trace)
+        size, cursor, peer = trace['capacity'], row['cursor'], row['peer_cursor']
+        if not row['space_request']:
+            raise ValueError('space request not reached')
+        if (type(control_read) is not int or not 0 <= control_read < 2**32
+                or control_read % 8):
+            raise ValueError('invalid control cursor')
+        valid = control_read < size
+        if valid and (control_read - peer) % size > (cursor - peer) % size:
+            raise ValueError('control read passed publication')
+        free = ((control_read - cursor) % size or size) if valid else 0
+        # 33f8c requires the command plus eight bytes of headroom. 1734
+        # sets the blocked flag even when the copy subsequently fails.
+        return dict(row, control_free=free, control_cursor_valid=valid,
+                    command_cursor=(cursor + 8) % size if free >= 16 else None,
+                    blocked_before_wake=True, retry_verified=False)
+
+    @classmethod
+    def replay_tx_reinsert(cls, *, active, deferred):
+        """Stable +96 keys, in observed temporary-list removal order.
+        Model the merge only, not the competing list selected at 2043c.
+        """
+        if type(active) is not tuple or type(deferred) is not tuple:
+            raise ValueError('invalid channel lists')
+        seen = set()
+        for item in active + deferred:
+            if (type(item) is not tuple or len(item) != 2 or not cls._object_identity(item[0])
+                    or item[0][0] in seen or type(item[1]) is not int or not 0 <= item[1] < 2**32):
+                raise ValueError('invalid or reused channel')
+            seen.add(item[0][0])
+        if any(a[1] < b[1] for a, b in zip(active, active[1:])):
+            raise ValueError('unordered active list')
+        # 8e558 compares strictly greater, so existing peers win ties.
+        return tuple(sorted(active + deferred, key=lambda item: item[1], reverse=True))
+
+    @classmethod
+    def replay_fcc_node(cls, *, saved, slot, previous_index, parse_result, current):
+        """17cb6c with a valid path and output. Model partial writes separately
+        from the six b2af0..b3bc0 callers' decision to consume the node.
+        """
+        if (not cls._object_identity(current) or not cls._object_identity(slot)
+                or saved is not None and not cls._object_identity(saved)
+                or previous_index is not None and (type(previous_index) is not int
+                                                    or not 0 <= previous_index < 2**31)
+                or type(parse_result) is not int or not -2**31 <= parse_result < 2**31):
+            raise ValueError('invalid FCC node')
+        tree = slot if saved is None else saved
+        failed = parse_result < 0
+        return dict(tree=tree, index=previous_index if failed else parse_result,
+                    error_exit=512 if failed else None, index_written=not failed,
+                    current_candidate=not failed and tree == current,
+                    hardware_feedback_verified=False)
+
+    @classmethod
+    def replay_late_signal(cls, *, captured, resident, bits, mask, posted, **cleanup):
+        """Type 1 already copied before method 283. Model the first successful
+        locked update at 66f8 only when the address still maps to a signal.
+        Generation IDs are host evidence, absent from the two payload words.
+        """
+        row = cls.replay_smb_unregister(**cleanup)
+        if (not cls._object_identity(captured) or type(posted) is not int or not 0 < posted < 2**32
+                or (resident is None and (bits is not None or mask is not None))
+                or (resident is not None and (not cls._object_identity(resident)
+                    or captured[0] != resident[0]
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in (bits, mask))))):
+            raise ValueError('invalid late signal observation')
+        updated = None if resident is None else bits | posted
+        return dict(row, possible_bits=updated, stale=resident != captured,
+                    wake_trap=updated is not None and bool(updated & mask),
+                    callback_allowed=False)
+
+    @classmethod
+    def replay_charger_protocols(cls, *, prerequisite, project=None):
+        """6854 and 6888 allow a nonempty cache on failure. The third
+        lookup at 68d4 targets a separate slot and must return zero.
+        """
+        first = cls.replay_project_lookup(**prerequisite)
+        if first['continues'] != (project is not None):
+            raise ValueError('inconsistent protocol sequence')
+        second = cls.replay_project_getters(**project) if project is not None else None
+        return dict(first=first, project=second,
+                    current_candidate=first['current_candidate'] and second['current_candidate'],
+                    reload_verified=False)
+
+    @classmethod
+    def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
+                              sample_guard, release_guard, trap_hit):
+        """Track the separate array loads around the b17 teardown calls."""
+        if (any(not cls._object_identity(v) for v in (sample, cleared, released))
+                or type(live_readers) is not int or live_readers < 0
+                or type(platform) is not int or not 0 <= platform < 2**32
+                or type(sample_guard) is not bool or type(release_guard) is not bool
+                or (type(trap_hit) is not bool if release_guard else trap_hit is not None)):
+            raise ValueError('invalid array teardown')
+        target = 0x85130 if platform in (8, 34, 1, 21) else 0x851e0 if platform in (11, 31) else None
+        if target is None:
+            raise ValueError('no array release on this platform')
+        return dict(target=target, signal_reset=release_guard, same_object=sample == cleared == released,
+                    guard_changed=sample_guard != release_guard, readers_present=live_readers > 0,
+                    wait_queue_hit=trap_hit, exclusion_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_project_getters(cls, *, second_status, loads, **lookup):
+        """Distinguish a continuing UEFI branch from a current protocol."""
+        row = cls.replay_project_lookup(**lookup)
+        if (type(loads) is not tuple or
+                (type(second_status) is not int or not 0 <= second_status < 2**64
+                 if row['continues'] else second_status is not None)):
+            raise ValueError('invalid second lookup')
+        reached = row['continues'] and second_status == 0
+        if (len(loads) != (3 if reached else 0)
+                or any(not cls._object_identity(key) for key in loads)):
+            raise ValueError('invalid protocol reloads')
+        stable = reached and all(key == lookup['observed'] for key in loads)
+        return dict(row, getters_reached=reached, stable_protocol=stable,
+                    current_candidate=stable and row['current_candidate'])
+
     @classmethod
     def replay_cursor_publication(cls, attempts, *, capacity, start, observations):
         """Model only the contiguous b9+1efb8 sender, once actually reached.

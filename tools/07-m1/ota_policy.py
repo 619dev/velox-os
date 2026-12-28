@@ -136,6 +136,12 @@ def check_uefi_services(image, project_guid):
             and hashlib.sha256(second[charger+0x686c:charger+0x68b8]).hexdigest()
             == '2d7991b0f50d5d3129ac06a945646ff8c0ec6669db08512b4fdfcfb95685ca0e',
             'UEFI charger project lookup fallback')
+    require(hashlib.sha256(second[charger+0x1508:charger+0x1538]).hexdigest()
+            == 'a3421aec341ce91bbaecbd574900e7ebd142172c482d106252894ae23c0fd95b', 'UEFI charger lookup caller')
+    require(struct.unpack_from('<Q', second, charger+0x22820)[0] == 0
+            and hashlib.sha256(second[charger+0x68b8:charger+0x695c]).hexdigest()
+            == '439ab3c1fd4a61dc97d1258f3e3e2877bcd46448e02311d8f32d162897774bc3',
+            'UEFI project cache and repeated getter loads')
     # Project +92 is populated by a 15-entry engineering name lookup.
     names = [struct.unpack_from('<32sI', second, project+0xa758+36*i) for i in range(15)]
     require([v for _, v in names] == list(range(15))
@@ -1530,6 +1536,46 @@ def remote_current(image):
             (9, 0x6b30, 0x6b60, '6b6ead12d5e98837241cb4755f7526747cc6963ab98b3d74a11e520bdd8d029f'),
             (9, 0x13a40, 0x13a94, 'e9a9272a062c843bbfa941f2801dafe6e9101cefcfe09a828d770382d672f85b'),
             (9, 0x125f0, 0x1263c, '9518904eaab5289d19c58eb9b8676eb7d71d72b0525597b393e031f419942121'),
+            # Space requests, retry ordering and the six FCC parse failure exits.
+            (9, 0x33f5c, 0x34004, '08ad820ec7175d94f8be81e92f67f36032d50b158a9878c0de219b9d69127340'),
+            (9, 0x16b8, 0x16c4, 'fa239a3f64176cdefd7b1af9e2bdaa8f095316f88744cb9abb9e67e6c5772f43'),
+            (9, 0x1ab0, 0x1b54, 'd02d9687dff45b9991907cb55ecf974b089560176a84d7e885f5e22fd0a5eb77'),
+            (9, 0x137ac, 0x137c0, '9cdfd6e647a58da82c4b648cff96e3f1be77a7ecbf68aa5269040971e90c5b3c'),
+            (9, 0x1c974, 0x1c9bc, 'b27f970df4bb3661ce93f4be529ab9261b1ce647f0b876504296c9368cbb2c66'),
+            (9, 0x1c58, 0x1c90, 'd051501a8a80e46a3e0510f7ac5007adadaabdacb62a51a7596019d63ce03b4b'),
+            (9, 0x8e558, 0x8e570, '858b002abe81ef4d1454c94e2e9c0beddc1bcbaf690cc18eb87867a42f5153d0'),
+            (9, 0x1f190, 0x1f19c, 'd6379e5084acf04b384b176e686bf848b7bb36951daf215c976bc98c33a1fe78'),
+            (9, 0x1f248, 0x1f278, 'de5c936a287a1a0e1559b214d33ae23f1f81fbbe6341879d59672b02906d856e'),
+            (9, 0x1650, 0x1664, 'd1be7ee4c4b5e093195d55b22a024be3781563721d4029c5804117d100dc6a7f'),
+            (9, 0x1d230, 0x1d278, '7afd9a8202d00c3b71a51c3a1036aea8e0ab099ab77912f56426befbbfc21b97'),
+            (17, 0xb3188, 0xb31a0, 'b69e48f681525940686d8c44d3845ff5b236b5bba2dfc6740c88d0cceef434df'),
+            (17, 0xb346c, 0xb3484, 'bdf2534800b49e23e1a2076553f1e9de135e95f9ea4e36d5d656a3ac319f807b'),
+            (17, 0xb36d0, 0xb36e8, '60d3315716a0f474278ac202473c2744f415fbda1a5e2834849fe3fcb426343a'),
+            (17, 0xb393c, 0xb3954, '3b049502fb1f7a7d37c66f6d0a0486f048ddbc31888ad2d0e4fdaef08666acd3'),
+            (17, 0xb3bc4, 0xb3bdc, '60a6168d9270e857c9ebf4126d83efdab68a459e4741c568ca95c76208df7430'),
+            (17, 0xb3008, 0xb3014, 'cacc7ab05562e25fe04a23d031895820237a220589b938d13b7836ce98ade84b'),
+            (17, 0xb330c, 0xb3318, 'c4eb39e62086276f6cc42f91cdc4a7fbf803143862809a001e96da215f3a825f'),
+            (17, 0xb3570, 0xb357c, 'da9a25d6cfd683fa1c5c98f3444dd12c97ab59768849cbf0f54d0323ce0c537a'),
+            (17, 0xb38dc, 0xb38e8, '4112d8e0ae6cfb0e012614cda07e98df14ac014a930362ae43fe616c8745d1bb'),
+            (17, 0xb3a64, 0xb3a70, 'c81251204150df2d3a27a16b9a326258c373783cb54b9e3836836028a43a2f3e'),
+            (17, 0xb3d9c, 0xb3da8, '0cb47b1b07f24f3d51e0b9c80288b9385a4e2ba36ecf45827cf1921b8a654b27'),
+            (17, 0xb3dc0, 0xb3dc8, '67b4f71e306914551362bdd16212731c7037ad8cc3adff8ac66b049676737bd4'),
+            # Normal TX worker, shared read cursor, blocked sender and wake callback.
+            (9, 0x8e390, 0x8e408, 'e256f50a1c671ada913d38d11f1f90362930d6c3217597eebffe2bc11cf22eb2'),
+            (9, 0x92790, 0x92888, 'bd8c472523cf83c18be4fa031aaa82a78db6367cfd4e504097e8e246a7a5c4bd'),
+            (9, 0x20374, 0x204e0, '73aafc859d12b209efe71b896b92c9a65b7e15a6389b8f60a88a814e92f70c3d'),
+            (9, 0x205dc, 0x20668, 'a0385497927fd434fad379a5557c5870117d617ac6432d47cbc1f8e8b07259f0'),
+            (9, 0x1b064, 0x1b0d4, '41f4d43590dda3400b3b17ea42fe518c81471f9b542fdbc0ae42a1a7cb6d3113'),
+            (9, 0x1728, 0x177c, '30f33d20a32290bfd33410c5492ade61c295cc3d9de0c5e38f1adc2b74bcab6f'),
+            (9, 0x1b7ec, 0x1b84c, 'a0571ebb4243931b933b6ce9189b82e0dd0678b433f1d9f25bf55f82e84a4466'),
+            (9, 0x2eda4, 0x2edb0, 'afc6f5e4ee05a86ccf42491e89ab7bd7e1f057d961cd113aff602b6916860cf9'),
+            (9, 0x1f13c, 0x1f150, 'e6f5174cd48a2c3d54c895742041bbef4514c497ccaff40e7b0cff488dda5c7a'),
+            (17, 0xaaf10, 0xaaf80, 'b7281249970fde131940744335afec3b042d42fae4a39b561d847e174fd166c6'),
+            (17, 0xab0d8, 0xab0ec, '9a9c6728544fda5341aefcd8c923078c393936d0a402e71e1cd3e06c48de35ae'),
+            (17, 0x1f9e4, 0x1fa04, '1dbaf1734267e6a70b0d23b87cc429f22608470bb82653670a92d9ea06092e37'),
+            (17, 0x187e4c, 0x187e70, 'fbbd39a3dfdee3077057324ab297663c42d43d64deef54e4bde7864681437b7e'),
+            (17, 0x187fd4, 0x187fe4, '7d066e1aeac42059df7969c53a0ab6c5cd58b0d9634092053e47af6a7dae3db6'),
+            (17, 0x20bafc, 0x20bb10, '387fb74dc0cec069bd78d6a85b8deecdec6c9fd792debd5ad2d00c3d30774a3e'),
             (9, 0x96180, 0x961a0, 'e454bc3e3739a56fc4f1e7a74b3fc3d7875878fb96a4375c3549d499fdb00bf0'),
             (9, 0x961f0, 0x96230, 'a291061ed29b1beec42e5ff41cf7a802897d63d697def9d5ab8ddd64b1f82c56'),
             (9, 0x96314, 0x96324, 'eb036d964794d11e1993dc380af1708be96ee5677952feb8d2bd72d41ab897a1'),
@@ -2742,6 +2788,8 @@ def remote_current(image):
             'platform descriptor attach and ID list')
     require(all(struct.unpack_from('<6I', retained[18], off) == (0x2952, 0, 50, 100, 0, 0)
                 for off in (0x9f20, 0x9fe0)), 'USB limit descriptors')
+    require(struct.unpack_from('<I', retained[10], 0x44884+64)[0] == 0xf0104000+0x2eda4,
+            'GLINK ordinary TX wake callback')
     require(struct.unpack_from('<I', retained[10], 0x44920)[0] == 0xf0196ef0
             and retained[9].startswith(b'/dev/glink\0', 0x232931)
             and struct.unpack_from('<I', retained[9], 0x2328c0+4*4)[0] == 0xf01975a0,
