@@ -270,6 +270,11 @@ def check_platform_publisher(image):
     # The ADRP/ADD at 5c834/5c83c therefore addresses 0x148b010a.
     require(len(image) == 1118208 and image.startswith(b'\x7fELF\x02', 0x31f70)
             and image.startswith(b'DAL_PLATFORM_INFO\0', 0xbe07a), 'XBL platform record')
+    # File-backed copies in XBL segment 6. The live +232 source remains external.
+    require(struct.unpack_from('<5Q', image, 0x31f70+64+56*6+8) ==
+            (0xc9000, 0x148f0000, 0x148f0000, 0x13000, 0x13000)
+            and image[0xfc840:0xfc9c8] == bytes(392)
+            and image[0xfc9c8:0xfddc8] == bytes(5120), 'XBL log staging buffers')
     # 8e7ac dispatches through five byte offsets. Each provider publishes
     # 17 pointers. Resolve read and close against the executable segment.
     require(image[0xc2528:0xc252d] == bytes((0, 3, 6, 12, 10)), 'CDT type dispatch')
@@ -1708,6 +1713,24 @@ def remote_current(image):
             (17, 0x197e2c, 0x197e58, '6a74ca451beb856a5a2dc9ee4be9d0c389f6da3effab3b1c2515eae174ab64a5'),
             (17, 0x19944c, 0x1994a4, 'b26202d696375273ed658a5b0c8c8c591ddd4b2b32d7b1c0acd5fb7e70a6fad0'),
             (17, 0xb9ee4, 0xb9f34, 'a69138a2075f9187374ead82fd6ec02a0a34aa2d096de517ae8cfb6f5cb56db4'),
+            (3, 0x30d0, 0x318c, '2da71035ded131b6235b33ed51574d91538589f56eb00b9ecaaf440fbe7129f6'),
+            (3, 0x3240, 0x326c, 'c7fef519573b32d762f189bc9eef9fe0ecfd4721bc8ce8b56a550edea256b856'),
+            (3, 0x12fe0, 0x130c0, '6080dbd31501c87f3b2c45424be2d7eed28c25d0c648c7587cfa05cea147fb9c'),
+            (3, 0x14854, 0x148ac, '54db1929f16c0e58459fb88c0d9adb4e813ddb8b23b85ced61da5d501e67edb5'),
+            (3, 0xa3a4, 0xa5a0, '248d23eccdabd8de59179944a3514877a595692c2dc38a6a6cd6f9771d268fec'),
+            (3, 0x10800, 0x108c0, 'fe6aac4d7961a02aaa0e3ae3402aac19a0275c73d7d01a9d32afa366d71419a3'),
+            (4, 0x160c, 0x1618, 'c84643f917109bb6b6bc7df1c040c72aa3552793561293824560103499ba721f'),
+            (4, 0x6bc4, 0x6c80, 'b4277f0a9775b3ad55a75f05b6481d603d3eeeb6c351afde6225a21c542bb9bd'),
+            (1, 0x51bc, 0x51d4, '8add26378fb7eaaeaf45e1e88b1b2d06378486ceb1cb822530bc8c5a1be33973'),
+            (17, 0x197c64, 0x197e2c, '0a0a53c4cb382b50dcdd1e35d7ac50fbc82a5c0427b0ab471102b029fbad497b'),
+            (3, 0x38b4, 0x38d8, 'b0e837e153fa49185662c5b01e76da7c5a80f82157a99a970929f475b4c8e165'),
+            (3, 0x5ed0, 0x5efc, '13122e425211ed8b7acc23c8800f5886eaa4156f5d46bad88ac96ca0c83087a1'),
+            (3, 0x98d0, 0x99b8, '4c9b454347ff4fc57c0846fa8ce9aec4c436d59f4d8c358e854c5b74eb9dc81a'),
+            (3, 0x9bc4, 0x9ccc, '1e2d600510440b0d86fa5ae54bef19e454c2978cf1b9acff1f3613e9efe8ff06'),
+            (3, 0xba00, 0xba60, '23eb277f585244ca39b68c90fbe2e509661eb77505025342c71826b054e1dfe1'),
+            (4, 0x260c, 0x2628, '0f118556546a3d85302a5ea73dabe3574890a93096209ddee0d5463241bd1455'),
+            (17, 0x23608, 0x23620, '8e5aa34b607d0b931d2c4da3b6a5ee558029e8f2bf2f127dc8732f9c2d941f69'),
+            (17, 0x197b30, 0x197b7c, '5fabd8736770e48926fc871b16c91a35599588bcdcff53af1cf493e21bae015e'),
             # GLINK revoke waits, request worker, named objects and thread flags.
             (9, 0x8853c, 0x88590, 'e6599fc9ab679322a59a47e99d27c34bc6b33ae757cf6f72a9f2b74d0ad1e6f1'),
             (9, 0x8ab6c, 0x8ab7c, '2b93a37a252c4acb60488f1b180a9cb7b298b8f838f891b8308c5723e3cd0b89'),
@@ -4557,6 +4580,46 @@ def pmic_monitor(image):
                 register_offset=0xe5, mask=255, value=1, independent_protection_verified=False)
 
 
+def check_debug_load_order(image):
+    """Only the pinned vendor_dlkm EROFS layout. List order is not probe order."""
+    directory = 0x2d98000
+    for index, nid, offset, name, size, extent in (
+            (20, 0x16c25b, 0x715, b'modules.dep', 0x3fb07, 0xaf0),
+            (21, 0x16c262, 0x720, b'modules.load', 0x14a5, 0xaf4)):
+        entry = directory + 12*index
+        inode = nid*32
+        require(struct.unpack_from('<QHB', image, entry) == (nid, offset, 1)
+                and struct.unpack_from('<H', image, entry+20)[0] == offset+len(name)
+                and image.startswith(name, directory+offset)
+                and struct.unpack_from('<I', image, inode+8)[0] == size
+                and struct.unpack_from('<I', image, inode+60)[0] == extent,
+                'debug module directory or layout changed')
+
+    # The first three dependency blocks expand beyond inflate()'s 64 KiB cap.
+    chunks = []
+    for block, expected in enumerate((81922, 77845, 82077, 19027), 0xaf1):
+        raw = bytes(image[block*4096:(block+1)*4096]).lstrip(b'\0')
+        out = ctypes.create_string_buffer(expected)
+        require(decoder()(raw, out, len(raw), expected) == expected, 'debug module dependency block')
+        chunks.append(out.raw)
+    deps = b''.join(chunks)
+    load = inflate(bytes(image[0xaf5000:0xaf6000]))
+    require(hashlib.sha256(deps).hexdigest() ==
+            'c6b7a51b51efe88bfb06d9d1ba6c7b6bb9431c03fadc587255af59f8d2beb05d'
+            and hashlib.sha256(load).hexdigest() ==
+            '2f5fb61c3a8de0d64dafe1cf28fb082ecbe595354e6525d65765ee9eb51ac8eb',
+            'review debug module dependencies')
+    prefix = b'/vendor_dlkm/lib/modules/'
+    client, provider = b'pmic-glink-debug', b'pmic_glink'
+    lines = load.splitlines()
+    table = {key: value.split() for key, _, value in
+             (line.partition(b':') for line in deps.splitlines())}
+    upstream = table.get(prefix + provider + b'.ko', [])
+    require(lines[141:143] == [client, provider] and len(upstream) == 22
+            and table.get(prefix + client + b'.ko') == [prefix + provider + b'.ko'] + upstream,
+            'debug transport dependency mismatch')
+
+
 def module_matches(stream, manifest, base, staged):
     system, digest_system = partition_image(stream, manifest, base, b'system_dlkm', 6615040)
     image, digest_vendor = partition_image(stream, manifest, base, b'vendor_dlkm', 48820224)
@@ -4603,6 +4666,11 @@ def module_matches(stream, manifest, base, staged):
         require(digest.digest() == hashlib.sha256((staged/name).read_bytes()).digest(),
                 'different DLKM driver ' + name)
         matches[Path(name).name] = digest.hexdigest()
+    check_debug_load_order(image)
+    # Aliases and a name in module metadata cannot establish a live binding.
+    debug_aliases = inflate(bytes(image[0xaec*4096:0xaed*4096])).splitlines()
+    require(all(b'alias of:N*T*Cqcom,' + bus + b'-glink-debug pmic_glink_debug' in debug_aliases
+                for bus in (b'pmic', b'spmi', b'i2c')), 'debug transport aliases')
     # Pinned pmic_glink_debug ELF through the end of its section table.
     # The last 929 bytes are in the uncompressed tail, before block padding.
     transport = (b''.join(inflate(bytes(image[i*4096:(i+1)*4096])) for i in (0x1847, 0x1848))

@@ -843,6 +843,183 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run(frame=invalid, **args)
 
+    def test_cross_opcode_completion_cannot_validate_cached_data(self):
+        run = Hal.replay_debug_wait
+        old, new = (4, 1), (4, 2)
+        read = struct.pack('<7I', 32783, 1, 55, 0, 7, 0x2637, 1) + bytes([32]) + bytes(255)
+        ack = struct.pack('<4I', 32783, 1, 56, 0)
+        args = dict(request=new, opcode=55, previous=(old, read), bus=0, slave=7,
+                    address=0x2637, remaining=1)
+        for events in (((old, ack),), ((old, read),), ((new, ack),),
+                       ((old, ack), (new, read)), ((new, read), (old, read))):
+            row = run(notifications=events, **args)
+            self.assertTrue(row['length_match'])
+            self.assertEqual(row['completions'], len(events))
+            self.assertFalse(row['unique_match'])
+            self.assertIsNone(row['payload'])
+        row = run(notifications=((new, read),), **args)
+        self.assertEqual(row['payload'], bytes([32]))
+        self.assertFalse(row['hardware_verified'])
+        for events in ((), ((new, read[:-1]),), ((new, ack[:-4] + bytes([1, 0, 0, 0])),),
+                       ((new, read[:24] + bytes([255])*4 + read[28:]),)):
+            self.assertEqual(run(notifications=events, **args)['completions'], 0)
+        self.assertFalse(run(opcode=56, request=new, notifications=((old, read),))['unique_match'])
+        self.assertTrue(run(opcode=56, request=new, notifications=((new, ack),))['unique_match'])
+        with self.assertRaises(ValueError):
+            run(notifications=((old, b''),), **args)
+
+    def test_thread_handle_generation_wrap_is_not_identity(self):
+        run = Hal.replay_thread_handle
+        for tag in (0, 1 << 28):
+            for slot in (5, 1023):
+                initial = tag | slot
+                row = run(initial, 1)
+                self.assertEqual(row['active'], initial + 1024)
+                self.assertEqual(row['free'], (initial + 1024) | (1 << 27))
+                maximum = initial | (0x1ffff << 10)
+                self.assertEqual(run(maximum, 1)['active'], initial)
+                wrapped = run(initial, 1 << 17)
+                self.assertTrue(wrapped['same_number'])
+                self.assertFalse(wrapped['same_object_verified'])
+        for invalid in (4, (1 << 27) | 5, True):
+            with self.assertRaises(ValueError):
+                run(invalid, 1)
+
+    def test_named_object_id_survives_address_reuse_in_the_observed_list(self):
+        run = Hal.replay_common_id
+        entries = ((100, 1), (200, 2))
+        old = run(entries=entries, current=(200, 3))
+        self.assertEqual(old['number'], 2)
+        self.assertTrue(old['stale'])
+        self.assertFalse(old['removal_verified'])
+        self.assertFalse(run(entries=entries, current=(200, 2))['stale'])
+        self.assertIsNone(run(entries=entries, current=(300, 2))['number'])
+        with self.assertRaises(ValueError):
+            run(entries=entries + ((200, 3),), current=(200, 3))
+
+    def test_waiter_selection_requires_both_generations(self):
+        args = dict(registered=(1, 1), exiting=(1, 1), waiter=(2, 1), selected=(2, 1),
+                    priority=2, result=0)
+        run = Hal.replay_waiter_exit
+        self.assertEqual(run(**args)['observed_result'], 0)
+        for change in (dict(exiting=(1, 2)), dict(selected=(2, 2)), dict(selected=None),
+                       dict(priority=255)):
+            row = run(**dict(args, **change))
+            self.assertIsNone(row['observed_result'])
+            self.assertFalse(row['callback_drain_verified'])
+
+    def test_smem_live_header_and_slot_reset(self):
+        entry = (65534, 65534, 4096, 8192, 64, 0x54525024, 8192, -4)
+        regions = dict(base=0, capacity=0x9000, entries=(entry,))
+        run = Hal.replay_smem_lookup
+        args = dict(regions=regions, host=65535, low=32, high=8192, reverse=False)
+        self.assertTrue(run(**args)['candidate'])
+        self.assertEqual(run(**args), run(**dict(args, host=0)))
+        self.assertEqual(run(**dict(args, low=96))['offset'], 112)
+        for change in (dict(host=1), dict(regions=dict(regions, entries=()))):
+            self.assertEqual(run(**dict(args, **change))['status'], -4)
+        for change in (dict(low=8200), dict(high=16), dict(host=23)):
+            with self.assertRaises(ValueError):
+                run(**dict(args, **change))
+
+    def test_wireless_timer_disappears_before_lock(self):
+        run = Hal.replay_p9415_timer
+        args = dict(linked=True, linked_under_lock=False, fallback=('retry', 'queued'),
+                    running=True, flushed=False, late_queue=True)
+        row = run(**args)
+        self.assertTrue(row['raced'] and row['cancel_result'])
+        self.assertFalse(row['timer_removed'] or row['quiet_at_return'])
+        self.assertFalse(run(**dict(args, linked=False, fallback=('idle',)))['cancel_result'])
+        row = run(**dict(args, linked_under_lock=True, fallback=None))
+        self.assertTrue(row['timer_removed'])
+        self.assertFalse(row['worker_drained'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            run(**dict(args, linked_under_lock=True))
+
+    def test_operation5_resume_uses_next_node_and_original_owner(self):
+        run = Hal.replay_operation5
+        nodes = tuple(((i, 1), i != 3) for i in range(1, 18))
+        args = dict(owner=(10, 1), nodes=nodes)
+        first = run(state=4, **args)
+        self.assertEqual(first['progress'], ((10, 1), 8, (10, 1)))
+        with self.assertRaises(ValueError):
+            run(owner=(10, 1), nodes=(((1, 1), False),) + nodes[1:], state=5,
+                progress=first['progress'])
+        second = run(state=5, progress=first['progress'], **args)
+        self.assertEqual(second['progress'], ((10, 1), 16, None))
+        self.assertEqual(first['calls'] + second['calls'], tuple(k for k, ok in nodes if ok))
+        last = run(state=5, progress=second['progress'], **args)
+        self.assertFalse(last['calls'] or last['progress'] or last['resumed_verified'])
+        for bad in (((10, 2), 8, (10, 1)), ((10, 1), 8, (10, 2)), ((10, 1), 7, (10, 1))):
+            with self.assertRaises(ValueError):
+                run(state=5, progress=bad, **args)
+
+    def test_smem_refresh_rounds_each_side_before_admission(self):
+        entry = (0, 7, 4096, 16384, 64, 0x54525024, 16384, 0)
+        args = dict(regions=dict(base=0, capacity=0x9000, entries=(entry,)),
+                    host=7, low=4200, high=12300, reverse=False)
+        row = Hal.replay_smem_lookup(**args)
+        self.assertEqual((row['low_limit'], row['high_limit']), (8192, 12288))
+        self.assertTrue(row['candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_smem_lookup(**dict(args, high=7500))
+
+    def test_timeout_reset_does_not_make_a_cached_read_fresh(self):
+        old, new = (4, 1), (4, 2)
+        read = struct.pack('<7I', 32783, 1, 55, 0, 7, 0x2637, 1) + b' ' + bytes(255)
+        ack = struct.pack('<4I', 32783, 1, 56, 0)
+        args = dict(expired=old, request=new, bus=0, slave=7, address=0x2637, remaining=1)
+        before, valid = (False, old, read), (True, new, read)
+        for late in ((True, old, ack), (True, old, read)):
+            for events in ((before, late), (late, valid), (valid, late)):
+                row = Hal.replay_debug_retry(callbacks=events, **args)
+                self.assertTrue(row['length_match'])
+                self.assertIsNone(row['payload'])
+        row = Hal.replay_debug_retry(callbacks=(before, valid), **args)
+        self.assertEqual(row['payload'], b' ')
+        self.assertFalse(row['timeout_isolation_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_debug_retry(callbacks=(valid, before), **args)
+
+    def test_ready_pick_rejects_reused_slot_and_respects_fifo(self):
+        a, b = (1, 1), (2, 1)
+        for x, y, selected in ((4, 4, a), (4, 3, b), (255, 255, None)):
+            for generation in (1, 2):
+                row = Hal.replay_ready_pick(ready=((a, x), (b, y)), waiter=a,
+                                            registered=(3, 1), exiting=(3, generation), result=7)
+                self.assertEqual(row['selected'], selected)
+                self.assertEqual(row['observed_result'], 7 if selected == a and generation == 1 else None)
+                self.assertFalse(row['resumed_verified'])
+
+    def test_tlb_failure_can_be_hidden_by_saved_index(self):
+        for index, status in ((4, 0), (-66, 123), (-4, -4)):
+            row = Hal.replay_mapping_result(saved_index=index, tlb_status=-12, original_page=123)
+            self.assertEqual(row['outer'], status)
+            self.assertEqual(row['lost_error'], status >= 0)
+            self.assertFalse(row['readback_verified'])
+
+    def test_smem_two_ended_scan_rejects_old_duplicate_and_malformed_headers(self):
+        buf = bytearray(512)
+        struct.pack_into('<5I', buf, 0, 0x54525024, 0, 512, 152, 344)
+        struct.pack_into('<HHIH', buf, 32, 0xa5a5, 135, 104, 4)
+        struct.pack_into('<HHIH', buf, 448, 0xa5a5, 136, 104, 4)
+
+        def scan(generation=1):
+            return Hal.replay_smem_rescan(region=bytes(buf), alignment=64,
+                                          owner=(1, 1), current=(1, generation))['offset']
+
+        self.assertEqual(scan(), 48)
+        self.assertIsNone(scan(2))
+        buf[450] = 135
+        self.assertIsNone(scan())
+        buf[34] = 136
+        self.assertEqual(scan(), 344)
+        buf[456] = 105
+        self.assertIsNone(scan())
+        buf[456] = 4
+        buf[12] = 151
+        self.assertIsNone(scan())
+
     def test_array_reset_is_not_reader_drainage(self):
         for platform in (8, 34, 1, 21, 11, 31):
             for guard in (False, True):

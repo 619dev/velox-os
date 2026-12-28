@@ -1,4 +1,5 @@
 """Stage only pinned vendor DTs, overlays and the USB dependency set. No adb."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -120,6 +121,22 @@ def imported_calls(image, events=None):
     return result
 
 
+def check_debug_boot(files):
+    """Cross-check normal and recovery lists without loading either of them."""
+    client, provider = 'pmic_glink_debug', 'pmic_glink'
+    normal, recovery = ([module(line) for line in files[name].decode().splitlines()]
+                        for name in ('modules.load', 'modules.load.recovery'))
+    require(not {client, provider}.intersection(normal)
+            and recovery[161:163] == [client, provider], 'debug boot list changed')
+    dep = [line.split() for line in files['modules.dep'].splitlines()
+           if line.startswith(b'/lib/modules/pmic-glink-debug.ko:')]
+    require(len(dep) == 1 and dep[0][1:2] == [b'/lib/modules/pmic_glink.ko'],
+            'debug boot dependency changed')
+    require(hashlib.sha256(files['pmic-glink-debug.ko']).hexdigest() ==
+            '5c596a0dbaac314db9997ebbd5e751a231571c14fbdcc0b6ec943af0c988a698',
+            'debug boot driver changed')
+
+
 def drivers(src, dest, headers):
     with (src / 'vendor_boot.img').open('rb') as fp:
         fp.seek(4096)
@@ -165,6 +182,8 @@ def drivers(src, dest, headers):
                                      'iin_slope', 'ibus_slope', 'ibus_ratio', 'iin_ratio', 'r_sns_uohm', 'shunt_ohms', 'shunt_milliohm', 'shunt_value', 'rsns_uohm', 'rsns_mohm', 'r_sns_mohm', 'iin_scale', 'iin-scale', 'current_sense', 'current-sense')}
     calls = {}
     trace_events = {}
+    debug_files = {}
+    expected = ('modules.load', 'modules.load.recovery', 'modules.dep', 'pmic-glink-debug.ko')
     count = 0
     (dest / 'protection').mkdir(mode=0o700)
     (dest / 'adc').mkdir(mode=0o700)
@@ -179,6 +198,9 @@ def drivers(src, dest, headers):
         pos = (pos + fields[11] + 3) & ~3
         end = pos + fields[6]
         require(end <= len(data), 'short newc')
+        if name.startswith('lib/modules/') and name[12:] in expected:
+            require(name[12:] not in debug_files, 'duplicate debug boot input')
+            debug_files[name[12:]] = data[pos:end]
         if name.startswith('lib/modules/') and name.endswith('.ko'):
             driver = module(name)
             count += 1
@@ -215,6 +237,8 @@ def drivers(src, dest, headers):
                 group.remove(driver)
         pos = (end + 3) & ~3
     (dest / 'protection/adc-names.json').write_text(json.dumps(adc_names, sort_keys=True))
+    require(len(debug_files) == len(expected), 'missing debug boot input')
+    check_debug_boot(debug_files)
     inventory = dict(trace_events=trace_events, imported_calls=calls, modules=count, notifier_candidates=sorted(subscribers),
                      sense_terms=terms, sense_hits=sense)
     (dest / 'protection/inventory.json').write_text(json.dumps(inventory, sort_keys=True))

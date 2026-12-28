@@ -4446,6 +4446,279 @@ class WaffleHal:
                     hardware_verified=False)
 
     @classmethod
+    def replay_debug_wait(cls, *, request, opcode, notifications, previous=None, **route):
+        """One post-reset wait, including callbacks delivered before the waiter runs.
+        +64 counts both opcodes. Only a read refreshes +96. Origin is supplied
+        by the replay harness, never inferred from an identical wire header.
+        """
+        def validate(event):
+            if (type(event) is not tuple or len(event) != 2
+                    or not cls._object_identity(event[0]) or type(event[1]) is not bytes
+                    or len(event[1]) < 12):
+                raise ValueError('invalid debug notification')
+            return struct.unpack_from('<I', event[1], 8)[0]
+
+        def caches(frame):
+            return len(frame) == 284 and struct.unpack_from('<i', frame, 24)[0] >= 0
+
+        if (type(opcode) is not int or opcode not in (55, 56)
+                or not cls._object_identity(request) or type(notifications) is not tuple):
+            raise ValueError('invalid debug wait')
+        if previous is not None and (validate(previous) != 55 or not caches(previous[1])):
+            raise ValueError('invalid previous read')
+        cache = previous
+        completions = 0
+        matched = False
+        for event in notifications:
+            code = validate(event)
+            origin, frame = event
+            if code == 55 and caches(frame):
+                cache = event
+            elif code != 56 or len(frame) != 16 or struct.unpack_from('<I', frame, 12)[0]:
+                continue
+            completions += 1
+            matched = (code == opcode and origin == request
+                       and struct.unpack_from('<II', frame) == (32783, 1))
+        unique = completions == 1 and matched
+        payload = None
+        length_match = False
+        if opcode == 55 and cache is not None and completions:
+            row = cls.replay_debug_reply(frame=cache[1], request=request,
+                                         response=cache[0], **route)
+            length_match = row['length_match']
+            if unique:
+                payload = row['payload']
+        return dict(completions=completions, unique_match=unique, length_match=length_match,
+                    payload=payload, hardware_verified=False)
+
+    @classmethod
+    def replay_operation5(cls, *, owner, state, nodes, progress=None):
+        """Replay the b3+6540 traversal. A node is (identity, dispatch_gate).
+        Preserve the cursor after each eighth dispatched call. The extra owner
+        generation belongs to the host trace, not the two saved firmware words.
+        """
+        if (not cls._object_identity(owner) or type(state) is not int or state not in (4, 5)
+                or type(nodes) is not tuple
+                or any(type(n) is not tuple or len(n) != 2 or not cls._object_identity(n[0])
+                       or type(n[1]) is not bool for n in nodes)):
+            raise ValueError('invalid operation 5 list')
+        positions = {node: i for i, (node, _) in enumerate(nodes)}
+        if len(positions) != len(nodes):
+            raise ValueError('repeated list node')
+        count = start = 0
+        if state == 5:
+            if (type(progress) is not tuple or len(progress) != 3
+                    or not cls._object_identity(progress[0]) or progress[0] != owner
+                    or type(progress[1]) is not int or not 0 < progress[1] < 2**32
+                    or progress[1] % 8):
+                raise ValueError('invalid operation 5 checkpoint')
+            _, count, cursor = progress
+            if cursor is not None and (not cls._object_identity(cursor) or cursor not in positions):
+                raise ValueError('stale operation 5 cursor')
+            start = len(nodes) if cursor is None else positions[cursor]
+            if not start or not nodes[start - 1][1] or count != sum(gate for _, gate in nodes[:start]):
+                raise ValueError('inconsistent operation 5 count')
+        elif progress is not None:
+            raise ValueError('unexpected operation 5 checkpoint')
+        calls = []
+        for i in range(start, len(nodes)):
+            node, gate = nodes[i]
+            if gate:
+                calls.append(node)
+                count += 1
+                if count % 8 == 0:
+                    cursor = nodes[i+1][0] if i+1 < len(nodes) else None
+                    return dict(calls=tuple(calls), progress=(owner, count, cursor),
+                                helper_status=49, resumed_verified=False)
+        return dict(calls=tuple(calls), progress=None, helper_status=None, resumed_verified=False)
+
+    @staticmethod
+    def replay_thread_handle(handle, releases):
+        """b3+999c updates bits 10..26. Return active and free forms of the
+        same slot. Never treat numeric equality as proof of object identity.
+        """
+        if (type(handle) is not int or not 0 <= handle < 2**32 or handle & (1 << 27)
+                or (handle & 1023) < 5 or type(releases) is not int or releases <= 0):
+            raise ValueError('invalid active thread handle')
+        low = (handle + (releases << 10)) & ((1 << 27) - 1)
+        active = (handle & 0xf0000000) | low
+        return dict(slot=low & 1023, free=active | (1 << 27), active=active,
+                    same_number=active == handle, same_object_verified=False)
+
+    @classmethod
+    def replay_common_id(cls, *, entries, current):
+        """197bdc compares addresses only. Keep trace generations outside the ID list."""
+        if (not cls._object_identity(current) or type(entries) is not tuple
+                or any(not cls._object_identity(key) for key in entries)
+                or len({key[0] for key in entries}) != len(entries)):
+            raise ValueError('ambiguous common object directory')
+        for number, key in enumerate(entries, 1):
+            if key[0] == current[0]:
+                return dict(number=number, stale=key != current, removal_verified=False)
+        return dict(number=None, stale=False, removal_verified=False)
+
+    @classmethod
+    def replay_waiter_exit(cls, *, registered, exiting, waiter, selected, priority, result):
+        """b3+3100 records a result before b4+26f8 can skip enqueue.
+        Require an independently observed scheduler selection for the same waiter.
+        """
+        if (any(not cls._object_identity(key) for key in (registered, exiting, waiter))
+                or (selected is not None and not cls._object_identity(selected))
+                or type(priority) is not int or not 0 <= priority <= 255
+                or type(result) is not int or not 0 <= result < 2**32):
+            raise ValueError('invalid waiter exit')
+        same = registered == exiting
+        enqueued = priority != 255
+        return dict(same_target=same, queue_eligible=enqueued,
+                    observed_result=result if same and enqueued and selected == waiter else None,
+                    callback_drain_verified=False)
+
+    @classmethod
+    def replay_smem_lookup(cls, regions, host, low, high, reverse):
+        """Use the current partition header after selecting the v1 descriptor.
+        A missing size takes the -4 path without looking at the previous base.
+        """
+        if (type(host) is not int or not (0 <= host <= 22 or host == 65535)
+                or type(reverse) is not bool):
+            raise ValueError('invalid SMEM host')
+        descriptors = cls.replay_smem_regions(**regions)
+        slot = 0 if host == 65535 else host
+        if slot not in descriptors:
+            return dict(status=-4, candidate=False, contents_verified=False)
+        current = dict(descriptors[slot], low=low, high=high)
+        if type(low) is not int or type(high) is not int or not 32 <= low <= high <= current['size']:
+            raise ValueError('invalid live SMEM header')
+        # 34e690 and 34e654 expand committed pages before the next allocation.
+        skew = current['skew']
+        left, right = current['low_limit'], current['high_limit']
+        if low > left:
+            gap = low - left + ((skew + left) & 4095)
+            current['low_limit'] += (gap + 4095) & ~4095
+        if high < right:
+            gap = right - high + ((skew + high) & 4095)
+            current['high_limit'] -= (gap + 4095) & ~4095
+        return cls.replay_smem_frontiers(**current, reverse=reverse)
+
+    @classmethod
+    def replay_p9415_timer(cls, *, linked, linked_under_lock, fallback, running, flushed,
+                            late_queue):
+        """del_timer rechecks the link under the base lock. A lost race
+        falls through to the work queue acquisition path at ce188.
+        """
+        if (type(linked) is not bool or type(linked_under_lock) is not bool
+                or (linked_under_lock and not linked)):
+            raise ValueError('invalid timer observation')
+        if linked_under_lock:
+            if fallback is not None:
+                raise ValueError('unexpected queue fallback')
+            attempts = ('timer',)
+        else:
+            if type(fallback) is not tuple or 'timer' in fallback:
+                raise ValueError('missing work queue outcome')
+            attempts = fallback
+        row = cls.replay_cep_cancel(attempts, running=running, flushed=flushed,
+                                    late_queue=late_queue)
+        return dict(row, timer_removed=linked_under_lock, raced=linked and not linked_under_lock)
+
+    @classmethod
+    def replay_debug_retry(cls, *, expired, request, callbacks, previous=None, **route):
+        """A timed-out reader leaves a shared completion and cache behind.
+        Callback tuples carry (after_reset, observed_origin, frame). Origins
+        are supplied by the test harness. The wire has no generation field.
+        """
+        if (not cls._object_identity(expired) or not cls._object_identity(request)
+                or expired[0] != request[0] or expired[1] >= request[1]
+                or type(callbacks) is not tuple):
+            raise ValueError('invalid debug retry')
+        pending = []
+        for event in callbacks:
+            if (type(event) is not tuple or len(event) != 3 or type(event[0]) is not bool
+                    or not cls._object_identity(event[1]) or event[1] not in (expired, request)
+                    or type(event[2]) is not bytes or len(event[2]) < 12):
+                raise ValueError('invalid debug retry event')
+            after, origin, frame = event
+            if after:
+                pending.append((origin, frame))
+            elif pending or origin != expired:
+                raise ValueError('out-of-order debug reset')
+            elif (len(frame) == 284 and struct.unpack_from('<I', frame, 8)[0] == 55
+                  and struct.unpack_from('<i', frame, 24)[0] >= 0):
+                previous = (origin, frame)
+        row = cls.replay_debug_wait(request=request, opcode=55, previous=previous,
+                                    notifications=tuple(pending), **route)
+        return dict(row, timeout_isolation_verified=False)
+
+    @classmethod
+    def replay_ready_pick(cls, *, ready, waiter, registered, exiting, result):
+        """b4+28c0 removes the first node at the lowest set priority.
+        Input order is insertion order. Priority 255 never enters the queue.
+        """
+        if (type(ready) is not tuple or any(type(entry) is not tuple or len(entry) != 2
+                or not cls._object_identity(entry[0]) or type(entry[1]) is not int
+                or not 0 <= entry[1] <= 255 for entry in ready)):
+            raise ValueError('invalid ready list')
+        priorities = dict(ready)
+        if (len(priorities) != len(ready) or not cls._object_identity(waiter)
+                or waiter not in priorities):
+            raise ValueError('missing or duplicated thread')
+        eligible = [key for key, priority in ready if priority < 255]
+        selected = min(eligible, key=priorities.get, default=None)
+        row = cls.replay_waiter_exit(registered=registered, exiting=exiting, waiter=waiter,
+                                    selected=selected, priority=priorities[waiter], result=result)
+        return dict(row, selected=selected, resumed_verified=False)
+
+    @staticmethod
+    def replay_mapping_result(*, saved_index, tlb_status, original_page):
+        """b3+a518 saves r21 before the optional 9bc4 call. Follow the
+        subsequent a590 and 14894 returns for the selector-zero path only.
+        """
+        if (type(original_page) is not int or not 0 <= original_page < 2**20
+                or type(saved_index) is not int or not -(2**31) <= saved_index < 2**31
+                or (tlb_status is not None and
+                    (type(tlb_status) is not int or not -(2**31) <= tlb_status < 2**31))):
+            raise ValueError('invalid mapping return')
+        status = original_page if saved_index == -66 else min(saved_index, 0)
+        return dict(inner=saved_index, outer=status, continued=status >= 0,
+                    lost_error=tlb_status is not None and tlb_status < 0 and status >= 0,
+                    readback_verified=False)
+
+    @classmethod
+    def replay_smem_rescan(cls, *, region, alignment, owner, current):
+        """Conservative host scan of both committed spans for item 135.
+        Require one complete candidate even if firmware would stop at the first.
+        """
+        if (not cls._object_identity(owner) or not cls._object_identity(current)
+                or type(region) is not bytes or not 32 <= len(region) <= 1 << 20
+                or type(alignment) is not int or not 8 <= alignment <= 4096
+                or alignment & (alignment - 1)):
+            raise ValueError('invalid SMEM snapshot')
+        reject = dict(offset=None, contents_verified=False)
+        magic, _, size, low, high = struct.unpack_from('<5I', region)
+        if (owner != current or magic != 0x54525024 or size != len(region)
+                or not 32 <= low <= high <= size):
+            return reject
+        match = None
+        for reverse in (False, True):
+            header = max(16, alignment) if reverse else 16
+            edge = size if reverse else 32
+            remaining = size - high if reverse else low - 32
+            while remaining:
+                if remaining < header:
+                    return reject
+                cursor = edge - header if reverse else edge
+                marker, item, length, pad = struct.unpack_from('<HHIH', region, cursor)
+                extent = length + header
+                if marker != 0xa5a5 or extent > remaining or pad > length or not length:
+                    return reject
+                if item == 135:
+                    if match is not None or not 100 <= length - pad <= 104 or length < 104:
+                        return reject
+                    match = cursor - length if reverse else cursor + 16
+                remaining -= extent
+                edge += -extent if reverse else extent
+        return dict(offset=match, contents_verified=False)
+
+    @classmethod
     def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
                               sample_guard, release_guard, trap_hit):
         """Track the separate array loads around the b17 teardown calls."""
