@@ -1224,6 +1224,156 @@ class HandoffTests(unittest.TestCase):
             self.assertFalse(row['release_candidate'])
         self.assertFalse(run(core_returned=False)['release_candidate'])
 
+    def test_exit_dump_rejects_short_or_cross_generation_reads(self):
+        for chip in ('a', 'd'):
+            def read(last):
+                return Hal.replay_sc8547_dump(chip, ((1, 1, b'x'),) * 3 + (last,))
+            good = read((1, 1, bytes([0])))
+            self.assertTrue(good['complete'])
+            self.assertEqual(good['values'][15], 0)
+            self.assertFalse(good['atomic_snapshot'] or good['independent_ocp_verified'])
+            for length in (0, -5):
+                self.assertIsNone(read((1, length, b''))['values'][15])
+            self.assertFalse(read((2, 1, b'x'))['complete'])
+            with self.assertRaises(ValueError):
+                read((1, 0, b'x'))
+
+    def test_exit_can_requeue_after_irq_release(self):
+        for chip in ('a', 'd'):
+            steps = ('free_irq_return', 'drain', 'cp_exit_queued')
+            for tail in (('devres_release',), ('drain', 'devres_release', 'cp_exit_queued')):
+                self.assertTrue(Hal.replay_sc8547_teardown(chip, steps + tail)['unsafe_release'])
+            row = Hal.replay_sc8547_teardown(chip, steps + ('drain', 'devres_release'))
+            self.assertFalse(row['unsafe_release'])
+
+    def test_gauge_outputs_are_not_tuple_current_samples(self):
+        def run(x=5, y=6, outputs=(None, None), status=6):
+            return Hal.replay_gauge_ratio(rows=((5, 6, 999), (8, 9, 1)), field3308=x,
+                                          field3300=y, outputs=outputs, read_status=status)
+        self.assertEqual(run()['configured_ma'], 10900)
+        self.assertEqual(run(y=7)['matched_index'], 1)
+        self.assertEqual(run(x=9)['configured_ma'], 9100)
+        self.assertEqual(run(outputs=(0, 100))['configured_ma'], 0)
+        self.assertEqual(run(y=10, outputs=(10, 20))['configured_ma'], 20)
+        for status in (-22, 3):
+            self.assertIsNone(run(status=status)['configured_ma'])
+        self.assertFalse(run()['input_feedback'])
+
+    def test_diagnostic_borrow_release_stays_with_captured_object(self):
+        old = (100, 1)
+        def run(key, word=0x510001):
+            return Hal.replay_diag_slot_get(slot=old, reloaded=key, word=word)
+        self.assertEqual(run(old)['candidate'], old)
+        for key in (None, (100, 2), (101, 1)):
+            self.assertIsNone(run(key)['candidate'])
+            self.assertEqual(run(key)['release_object'], old)
+        self.assertIsNone(run(old, 0x51fffd)['release_object'])
+
+    def test_mask_redirect_reloads_thread_byte_without_bit19_override(self):
+        def run(ssr=0, second=1 << 17, value=0, epoch=3):
+            return Hal.replay_mask_redispatch(ssr=ssr, inherited=1, redirect_ssr=second,
+                    reloaded=value, before=(3, 9), after=(epoch, 9), physical_word=0x800)
+        self.assertEqual(run()['candidate'], 9)
+        self.assertTrue(run(second=0)['fault_path'])
+        self.assertIsNone(run(second=(1 << 17) | (1 << 19), value=2)['candidate'])
+        self.assertFalse(run(ssr=1 << 19)['redirected'])
+        self.assertIsNone(run(epoch=4)['candidate'])
+
+    def test_fv_private_flush_cannot_drain_system_init_work(self):
+        run = Hal.replay_fv_isolation
+        prefix = ('submit', 'timeout', 'stop', 'callbacks_done')
+        for queue, other in (('rx_done', 'init_done'), ('init_done', 'rx_done')):
+            self.assertEqual(run(prefix + (queue, 'submit'))['rejected'], 1)
+            with self.assertRaises(ValueError):
+                run(prefix + (queue, 'rebind'))
+            self.assertEqual(run(prefix + (queue, other, 'rebind'))['state'], 'ready')
+            self.assertEqual(run(prefix + (queue, 'reply'))['state'], 'quarantine')
+        with self.assertRaises(ValueError):
+            run(('submit', 'timeout', 'rx_done'))
+
+    def test_xbl_indirect_argument_at_resolved_callee(self):
+        from ota_policy import xbl_address_pairs
+        def run(upper=0x297, branch=0x009280e7, add=0xfff50513):
+            # AUIPC a0,1 / AUIPC t0,0 / JALR ra,9(t0) clears bit zero.
+            code = struct.pack('<4I', 0x1517, upper, branch, add)
+            return list(xbl_address_pairs(code, call=True, indirect=True))
+        self.assertEqual(run(), [(0, (4, 4), True, 4095)])
+        self.assertFalse(run(upper=0x517, branch=0x008500e7))
+        self.assertFalse(run(branch=0x008300e7))
+        self.assertFalse(run(branch=0x00828067))
+        self.assertFalse(run(branch=0xff0280e7))
+        with self.assertRaises(ValueError):
+            list(xbl_address_pairs(b'', indirect=True))
+
+    def test_ratio_override_bypasses_refresh_only_when_authorized(self):
+        for enabled in (False, True):
+            for certified in (False, True):
+                row = Hal.replay_ratio_source('vooc', prior=None, enabled=enabled,
+                        certified=certified, override=3210, cached=9100, vote_status=0)
+                self.assertEqual(row['candidate'], 3210 if enabled and certified else 9100)
+                self.assertFalse(row['freshness_verified'])
+
+    def test_ratio_skip_preserves_vote_but_failed_callback_is_unknown(self):
+        for protocol, pdo in (('vooc', None), ('ufcs', 0)):
+            def run(status, value, result=None):
+                return Hal.replay_ratio_vote(protocol, prior=9100, read_status=status,
+                                             sample=value, vote_status=result, pdo_status=pdo)
+            for status, value in ((-5, 10900), (0, 0), (0, -1)):
+                row = run(status, value)
+                self.assertFalse(row['called'])
+                self.assertEqual(row['candidate'], 9100)
+            self.assertIsNone(run(0, 10900, -5)['candidate'])
+            row = run(0, 3210, 0)
+            self.assertEqual(row['candidate'], 3210)
+            self.assertFalse(row['hardware_feedback'] or row['independent_ocp_verified'])
+            with self.assertRaises(ValueError):
+                run(0, True, 0)
+        self.assertFalse(Hal.replay_ratio_vote('ufcs', prior=None, read_status=None,
+                                                sample=None, pdo_status=-5)['read'])
+
+    def test_mask_repeated_redirects_need_live_ssr_each_time(self):
+        flag = (1 << 17) | (1 << 19)
+        def run(*samples, epoch=1):
+            return Hal.replay_mask_redirects(ssr=0, inherited=2, reloads=samples,
+                    before=(1, 9), after=(epoch, 9), physical_word=0x800)
+        self.assertTrue(run((flag, 1), (flag, 2))['unresolved'])
+        self.assertTrue(run((flag, 1), (0, 0))['fault_path'])
+        self.assertEqual(run((flag, 1), (flag, 0))['candidate'], 9)
+        self.assertIsNone(run((flag, 1), (flag, 0), epoch=2)['candidate'])
+        with self.assertRaises(ValueError):
+            run((flag, 1), (flag, 255))
+
+    def test_fv_requeue_revokes_drain(self):
+        quiet = ('submit', 'timeout', 'stop', 'callbacks_done')
+        for queue in ('rx', 'init'):
+            done, again = queue + '_done', queue + '_requeued'
+            run = Hal.replay_fv_isolation
+            self.assertEqual(run(quiet + (done, again))['state'], 'quiet')
+            late = quiet + ('work_done', again)
+            self.assertEqual(run(late + ('submit',))['rejected'], 1)
+            with self.assertRaises(ValueError):
+                run(late + ('rebind',))
+            fresh = late + (done, 'rebind')
+            self.assertEqual(run(fresh)['state'], 'ready')
+            self.assertEqual(run(fresh + (again,))['state'], 'quarantine')
+
+    def test_switching_cancel_does_not_cancel_dump(self):
+        row = Hal.replay_sc8547_teardown('d', ('handler', 'free_irq_return',
+                                              'cancel_switching', 'devres_release'))
+        self.assertTrue(row['work_pending'] and row['unsafe_release'])
+
+    def test_xbl_slot_call_requires_matching_register_and_link(self):
+        from ota_policy import xbl_slot_calls
+        def scan(load, call):
+            return list(xbl_slot_calls(struct.pack('<II', load, call)))
+        self.assertEqual(scan(0x01c52283, 0x280e7), [(0, 10, 28, 5)])
+        self.assertEqual(scan(0xffc52283, 0x280e7), [(0, 10, -4, 5)])
+        self.assertFalse(scan(0x01c52283, 0x300e7))
+        self.assertFalse(scan(0x01c52283, 0x28067))
+        self.assertFalse(list(xbl_slot_calls(struct.pack('<I', 0x01c52283))))
+        self.assertEqual(list(xbl_slot_calls(struct.pack('<HH', 0x554c, 0x9582))),
+                         [(0, 10, 44, 11)])
+
     def test_gauge_filter_counts_triples_even_after_failed_read(self):
         run = Hal.replay_gauge_filter
         self.assertFalse(run(prior=1, cells=-22)['disable_34'])

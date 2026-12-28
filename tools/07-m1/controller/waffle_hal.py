@@ -12562,6 +12562,112 @@ class WaffleHal:
                     shunt_verified=False)
 
     @classmethod
+    def replay_gauge_ratio(cls, *, rows, field3308, field3300, outputs, read_status):
+        """At 1769b0 after a fresh table count. None models a failed scalar
+        property read. Output units follow the DT names, never a USB sample.
+        """
+        def signed(value):
+            return type(value) is int and -2**31 <= value < 2**31
+
+        if (type(rows) is not tuple or len(rows) > 20
+                or any(type(row) is not tuple or len(row) != 3
+                       or not all(map(signed, row)) for row in rows)
+                or not signed(field3308) or not signed(field3300)
+                or type(outputs) is not tuple or len(outputs) != 2
+                or any(x is not None and not signed(x) for x in outputs)):
+            raise ValueError('invalid gauge ratio trace')
+        state = cls.replay_gauge_filter(prior=0, cells=3 * len(rows), read_status=read_status)
+        index = value = None
+        if state['complete_rows']:
+            index = next((i for i, (a, b, _) in enumerate(rows)
+                          if field3308 <= a and field3300 <= b), None)
+            slot = int(index is None)
+            value = outputs[slot] if outputs[slot] is not None else (10900, 9100)[slot]
+        return dict(state, matched_index=index, configured_ma=value, input_feedback=False)
+
+    @classmethod
+    def replay_diag_slot_get(cls, *, slot, reloaded, word):
+        """b9+e02c captures the pointer before b15+5e98 takes a tagged
+        reference. Revalidation is an offline guard, not a vendor instruction.
+        """
+        if not cls._object_identity(slot) or (reloaded is not None
+                                              and not cls._object_identity(reloaded)):
+            raise ValueError('invalid diagnostic slot')
+        borrow = cls.replay_diag_borrow(word)
+        return dict(borrow, candidate=slot if borrow['status'] == 0 and slot == reloaded else None,
+                    release_object=slot if borrow['acquired'] is not None else None)
+
+    @classmethod
+    def replay_ratio_source(cls, protocol, *, enabled, certified, override, cached, **vote):
+        """Sample the integer at the successful MMS getter boundary. The
+        separately observed cache need not reflect the last update attempt.
+        """
+        if (type(enabled) is not bool or type(certified) is not bool
+                or any(type(x) is not int or not -(1 << 31) <= x < 1 << 31
+                       for x in (override, cached))):
+            raise ValueError('invalid ratio source')
+        bypass = enabled and certified
+        row = cls.replay_ratio_vote(protocol, read_status=0,
+                                    sample=override if bypass else cached, **vote)
+        return dict(row, source='override' if bypass else 'cache', freshness_verified=False)
+
+    @staticmethod
+    def replay_ratio_vote(protocol, *, prior, read_status, sample, vote_status=None, pdo_status=None):
+        """Inject the MMS output at item 34. No inference about its calibration
+        or the effective aggregate vote, including after a successful call.
+        """
+        def signed(value):
+            return type(value) is int and -(1 << 31) <= value < 1 << 31
+        if (protocol not in ('vooc', 'ufcs')
+                or (prior is not None and not (signed(prior) and prior > 0))
+                or not (signed(pdo_status) if protocol == 'ufcs' else pdo_status is None)):
+            raise ValueError('invalid ratio input')
+        read = protocol == 'vooc' or pdo_status >= 0
+        if read:
+            if not signed(read_status) or (read_status >= 0 and not signed(sample)):
+                raise ValueError('missing ratio output')
+        elif read_status is not None or sample is not None:
+            raise ValueError('PDO failure bypasses ratio read')
+        called = read and read_status >= 0 and sample > 0
+        if not (signed(vote_status) if called else vote_status is None):
+            raise ValueError('unexpected ratio vote status')
+        # A failed callback does not establish software rollback.
+        candidate = prior if not called else (sample if vote_status >= 0 else None)
+        return dict(read=read, called=called, candidate=candidate,
+                    hardware_feedback=False, independent_ocp_verified=False)
+
+    @classmethod
+    def replay_mask_redispatch(cls, *, redirect_ssr, reloaded, **kwargs):
+        return cls.replay_mask_redirects(reloads=((redirect_ssr, reloaded),), **kwargs)
+
+    @classmethod
+    def replay_mask_redirects(cls, *, ssr, inherited, reloads, before, after, physical_word):
+        """Consume only recorded 13bc visits. Exhaustion cannot select a writer."""
+        if type(reloads) is not tuple:
+            raise ValueError('invalid redirect trace')
+        args = dict(before=before, after=after, physical_word=physical_word)
+        result = cls.replay_mask_snapshot(ssr=ssr, inherited=inherited, **args)
+        first = result['vector']
+        redirects = 0
+        fault = False
+        for item in reloads:
+            if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not int
+                    or not 0 <= item[0] < 2**32 or type(item[1]) is not int
+                    or not 0 <= item[1] <= 255):
+                raise ValueError('invalid vector reload')
+            if not result['vector']:
+                break
+            if not item[0] & (1 << 17):
+                fault = True
+                break
+            # 13c4 jumps directly to 17d0, bypassing the bit 19 override.
+            result = cls.replay_mask_snapshot(ssr=0, inherited=item[1], **args)
+            redirects += 1
+        return dict(result, first_vector=first, redirected=bool(redirects),
+                    redirects=redirects, fault_path=fault,
+                    unresolved=bool(result['vector']) and not fault)
+
+    @classmethod
     def replay_mask_snapshot(cls, *, ssr, inherited, before, after, physical_word):
         """Only the first vector lookup. A stable copy requires an externally
         observed writer epoch, even when the mask returns to its old value.
@@ -12607,14 +12713,28 @@ class WaffleHal:
         rejected = dropped = 0
         transitions = {('ready', 'submit'): 'pending', ('pending', 'timeout'): 'quarantine',
                        ('quarantine', 'stop'): 'stopped', ('stopped', 'callbacks_done'): 'quiet',
-                       ('quiet', 'work_done'): 'drained', ('drained', 'rebind'): 'ready'}
+                       # work_done denotes a joint drain of both queues.
+                       ('quiet', 'work_done'): 'drained', ('drained', 'rebind'): 'ready',
+                       ('quiet', 'rx_done'): 'rx_only', ('quiet', 'init_done'): 'init_only',
+                       ('rx_only', 'init_done'): 'drained', ('init_only', 'rx_done'): 'drained'}
         for event in events:
             if type(event) is not str:
                 raise ValueError('invalid FV event')
+            if event in ('rx_requeued', 'init_requeued'):
+                # A new work item invalidates that queue's earlier drain.
+                own, other = (('rx_only', 'init_only') if event == 'rx_requeued'
+                              else ('init_only', 'rx_only'))
+                if state == 'drained':
+                    state = other
+                elif state == own:
+                    state = 'quiet'
+                elif state in ('ready', 'pending'):
+                    state = 'quarantine'
+                continue
             if event == 'reply':
                 # An untagged callback cannot authenticate a new request.
                 dropped += 1
-                if state in ('quiet', 'drained', 'ready'):
+                if state in ('quiet', 'rx_only', 'init_only', 'drained', 'ready'):
                     state = 'quarantine'
             elif event == 'submit' and state != 'ready':
                 rejected += 1
@@ -12702,6 +12822,29 @@ class WaffleHal:
                     retry_confirmed=False)
 
     @staticmethod
+    def replay_sc8547_dump(chip, samples):
+        """Four separately locked register reads, with synthetic transfer
+        epochs. A zero-length success can leave the pre-cleared byte at zero.
+        """
+        if chip not in ('a', 'd') or type(samples) is not tuple or len(samples) != 4:
+            raise ValueError('invalid pump register dump')
+        values = {}
+        epochs = set()
+        for address, item in zip((6, 9, 14, 15), samples):
+            if type(item) is not tuple or len(item) != 3:
+                raise ValueError('invalid dump sample')
+            epoch, length, data = item
+            if (type(epoch) is not int or not 0 < epoch < 2**32
+                    or type(length) is not int or not -2**31 <= length <= 1
+                    or type(data) is not bytes or len(data) != max(0, length)):
+                raise ValueError('invalid dump transfer')
+            epochs.add(epoch)
+            values[address] = data[0] if length == 1 else None
+        complete = len(epochs) == 1 and None not in values.values()
+        return dict(values=values, complete=complete, atomic_snapshot=False,
+                    independent_ocp_verified=False, shunt_verified=False)
+
+    @staticmethod
     def replay_sc8547_teardown(chip, events):
         """Offline teardown after successful probe. Managed object release
         supplies no implicit free_irq or work cancellation evidence.
@@ -12713,6 +12856,12 @@ class WaffleHal:
         for event in events:
             if event == 'handler' and irq:
                 queued = True
+            elif event == 'cancel_switching' and chip == 'd' and not released:
+                # +496 is not the +352 register dump.
+                continue
+            elif event == 'cp_exit_queued':
+                queued = True
+                unsafe |= released
             elif event == 'free_irq_return' and irq:
                 irq = False
             elif event == 'drain':

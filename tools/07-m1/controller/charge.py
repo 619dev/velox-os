@@ -1619,6 +1619,21 @@ def transport_trace(driver, code):
                    'CALL26 pmic_glink_register_client')
     glink = driver.with_name('pmic_glink.ko')
     transport = command('objdump', '-dr', str(glink))
+    check_sequence(function_body(transport, 'pmic_glink_probe'),
+                   '604:', 'mov w2, #0x1 ', 'CALL26 alloc_workqueue', 'str x0, [x19, #280]')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_probe'),
+                   '1028:', 'system_wq', 'sub x2, x21, #0x48 ', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'pmic_glink_rpmsg_callback'),
+                   '1208:', 'ldr x1, [x23, #280]', 'add x2, x23, #0xb8 ', 'CALL26 queue_work_on')
+    check_sequence(function_body(transport, 'pmic_glink_init_work'),
+                   'cd0:', 'CALL26 mutex_lock', 'ldr x8, [x23, #16]', 'mov w1, #0x1 ',
+                   'd08:', 'blr x8', 'CALL26 mutex_unlock', 'd50:', 'tbnz w8, #0, d74 ',
+                   'CALL26 of_platform_populate', 'tbnz w0, #31, d8c ', 'strb w8, [x19, #96]')
+    remove = function_body(transport, 'pmic_glink_remove')
+    check_sequence(remove, 'CALL26 __flush_workqueue', 'CALL26 destroy_workqueue',
+                   'CALL26 idr_destroy', 'CALL26 of_platform_depopulate')
+    require(not re.search(r'CALL26 (?:cancel_work_sync|flush_work|flush_scheduled_work)\b',
+                          remove), 'review GLINK init drain')
     pointers = pointer_table(command('readelf', '-Wr', str(glink)))
     require(pointers.get(('.data', 0x200)) == ('.text', 0x1174), 'RPMsg callback')
     require(re.search(r'\[\s*1fa\]\s+qcom,pmic-glink-channel\s*$',
@@ -2518,6 +2533,19 @@ def trace(driver):
     # their relocations before reporting any possible callback connections.
     disassembly = command('objdump', '-dr', str(driver))
     check_sender_and_ic_callers(disassembly)
+    require(driver.read_bytes().startswith(b'DEEP_RATIO_LIMIT_VOTER\0', 0x2bfaa8+0x7a508),
+            'gauge ratio vote name')
+    check_sequence(function_body(disassembly, 'oplus_ufcs_monitor_work'),
+                   '60448:', '<oplus_ufcs_pdo_set>', 'tbnz w0, #31, 60480 ',
+                   '60460:', '<oplus_ufcs_deep_ratio_limit_curr>')
+    for name, pc, failed, skip, vote in (
+            ('oplus_vooc_fastchg_work', '32d50', '337d4', '337cc', '32d9c'),
+            ('oplus_ufcs_deep_ratio_limit_curr', '67000', '67088', '67080', '6704c')):
+        check_sequence(function_body(disassembly, name), pc + ':', 'mov w1, #0x22 ',
+                       'mov w3, #0x1 ', 'CALL26 oplus_mms_get_item_data',
+                       'tbnz w0, #31, ' + failed + ' ', 'cmp w3, #0x0 ', 'b.le ' + skip + ' ',
+                       '.rodata.str1.1+0x7a508 ', 'mov w2, #0x1 ', 'mov w4, wzr',
+                       vote + ':', 'CALL26 vote')
     # Direct callers of the keep setter pass a literal bit in w1.
     calls = [(int(pc, 16), bit) for bit, pc in re.findall(
         r'mov\s+w1, (wzr|#0x1)\b[^\n]*\n(?:[^\n]*\n)?\s*([0-9a-f]+):\s+\w+\s+bl\s+3c238 <oplus_vooc_set_online_keep>',
@@ -2569,6 +2597,23 @@ def trace(driver):
                        f'b {finish} ', drop + ':', 'mov x1, x19 ', 'CALL26 free_irq')
     check_sequence(function_body(disassembly, 'oplus_mms_set_item_enable'),
                    '1468a4:', 'strb wzr, [x9, #44]')
+    strings = driver.read_bytes()[0x2bfaa8:]
+    require(strings.startswith(b'deep_spec,curr_max_ma\0', 0xc8816)
+            and strings.startswith(b'deep_spec,curr_limit_ma\0', 0x2de11),
+            'gauge output properties')
+    check_sequence(function_body(disassembly, 'oplus_gauge_parse_deep_spec'),
+                   'mov w22, #0x1678 ', '.rodata.str1.1+0xc8816 ', 'add x2, x19, x22',
+                   'CALL26 of_property_read_variable_u32_array', 'tbz w0, #31, 1738c8 ',
+                   'mov w8, #0x2a94 ', 'str w8, [x19, x22]', 'mov w21, #0x167c ',
+                   '.rodata.str1.1+0x2de11 ', 'add x2, x19, x21',
+                   'CALL26 of_property_read_variable_u32_array', 'tbz w0, #31, 1738f8 ',
+                   'mov w8, #0x238c ', 'str w8, [x19, x21]')
+    for variant, offset in (('a', '0x110'), ('d', '0x160')):
+        exit_body = function_body(disassembly, f'sc8547{variant}_cp_exit')
+        check_sequence(exit_body, 'CALL26 vote', 'system_wq', 'add x2, x19, #' + offset,
+                       'CALL26 queue_work_on', 'mov w0, wzr')
+        require('free_irq' not in exit_body and 'cancel_work_sync' not in exit_body,
+                'review pump exit lifetime')
     require(driver.read_bytes().startswith(b'deep_spec,curr_limit_ratio\0', 0x2bfaa8+0xd0466),
             'gauge item 34 filter source')
     check_sequence(function_body(disassembly, 'oplus_gauge_parse_deep_spec'),

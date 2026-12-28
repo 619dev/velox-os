@@ -407,6 +407,25 @@ def check_runtime_apex(chunks):
         payload = archive.read(info)
     block = 1 << 21
     inner = {i: payload[i:i+block].ljust(block, b'\0') for i in range(0, len(payload), block)}
+    generator = ext4_file(inner, [('bin', 4096), ('linkerconfig', 4096)], 495576)
+    # Namespace serialization, not evidence that a particular process used it.
+    for start, end, digest in (
+            (0x2d790, 0x2d7d4, '966797842cec907d10aca059862a2f44be15f270754687d94f6b5e503b2d0811'),
+            (0x35d2c, 0x35d7c, 'd2f1f63c69aea9b20c1970b7ae285fc31b484857904ce269137fa409af2099f0'),
+            (0x35db0, 0x35ef0, 'f9d25d58f93db7856705d344ebed63b65112ba4bde14b2dd65d35d9555dc3bab'),
+    ):
+        require(hashlib.sha256(generator[start:end]).hexdigest() == digest,
+                'linkerconfig isolation and visibility')
+    for offset, token in ((0x5613, b'default'), (0x623a, b'system'),
+                          (0x4ef3, b'isolated = '), (0x4cea, b'visible = true'),
+                          (0x5500, b'/apex/com.android.runtime/${LIB}/bionic')):
+        require(generator.startswith(token, offset), 'namespace output fragments')
+    require(needed_libraries(generator) == {'libbase.so', 'libc++.so', 'libc.so',
+                                            'libdl.so', 'libm.so'}
+            and all(name in generator.split(b'\0') for name in (
+                b'/system/etc/linker.config.pb', b'/vendor/etc/linker.config.pb',
+                b'/product/etc/linker.config.pb', b'/system_ext/etc/linker.config.pb',
+                b'/ld.config.txt', b'namespace.')), 'runtime namespace generator')
     targets = {'libc.so': (1322888, {'ld-android.so', 'libdl.so'}),
                'libdl.so': (50832, {'ld-android.so'}),
                'libdl_android.so': (34744, {'ld-android.so'}),
@@ -589,6 +608,17 @@ def init_selection(chunks):
     digest = hashlib.sha256(data).hexdigest()
     require(digest == '4f816082c2520163e8d5639faf1bc57839223e3b48170a373b285059b5cad238', 'init image')
 
+    # The full and named-APEX calls use the same logwrap import.
+    for offset, token in ((0x16827, b'/apex/com.android.runtime/bin/linkerconfig'),
+                          (0x23cd7, b'--target'), (0x2567e, b'/linkerconfig'),
+                          (0x1fab7, b'--apex'), (0x11b28, b'--strict')):
+        require(data.startswith(token + b'\0', offset), 'linkerconfig argument')
+    for begin, end, expected in (
+            (0xa72d0, 0xa7320, 'de15e6698b24e9a94615fc1cbe6e07c4064e96065499e5d891448d99661d866c'),
+            (0xea880, 0xea8f8, 'a5694c0286e582372ded19d9bdf1678210cb6594456da558a67971ca662f1772'),
+    ):
+        require(hashlib.sha256(data[begin:end]).hexdigest() == expected,
+                'linkerconfig argv or status check')
     check_new_binding(data, provider=False)
 
     def word(pc):

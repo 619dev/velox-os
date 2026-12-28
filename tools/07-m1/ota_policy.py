@@ -142,6 +142,17 @@ def check_uefi_services(image, project_guid):
             and hashlib.sha256(second[charger+0x68b8:charger+0x695c]).hexdigest()
             == '439ab3c1fd4a61dc97d1258f3e3e2877bcd46448e02311d8f32d162897774bc3',
             'UEFI project cache and repeated getter loads')
+    # Project protocol lookup through the +56 byte getter. Offsets
+    # below are in the second decoded volume, not relative to one PE.
+    for start, end, digest in (
+            (0xb23bc, 0xb242c, 'a6f20d7d5dc1a76006dcc668d52a86b5acf8c6ff7e54bfe047e181734f84e3c7'),
+            (0xcadb8, 0xcae04, '7e781e61a2e771d1239cdd44ab6076b2693f2ef1524c4c15f8b8c66b511b914c'),
+            (0x18c528, 0x18c574, '84c56d6e59e237366531d1de3268288c096131d9a042b17664000a58581a31ad'),
+            (0x18c770, 0x18c7c8, '33ecc2c7354d7a2f7e130cb578547de085bbdab0e7ca2ae26b063e1aa4b88362'),
+            (0x19e930, 0x19e9dc, '26ec8af8724ba9e00d31ea6b0d66d20d7cc8b766cfef08b973a01ba44c9f47da'),
+            (0x1a97a8, 0x1a97f8, 'bcf5c0cb2fb8f4b9f432ba55d584717eb4d8ab36658836b6e9f93abb4bbd5ede'),
+    ):
+        require(hashlib.sha256(second[start:end]).hexdigest() == digest, 'project byte consumers')
     # SmemDxe supplies the protocol that OplusProject queries for item 135.
     # 34ec28 reads a 32-bit base followed by eight offsets and two address words.
     require(struct.unpack_from('<11I', first, 0x3529cc) ==
@@ -192,12 +203,14 @@ def check_uefi_services(image, project_guid):
                 'SMEM allocation or lookup wrapper changed')
     # Stable protocol functions can reload a different record 135 on every call.
     require(tuple(struct.unpack_from('<Q', second, project+0xa6e0+slot)[0]
-                  for slot in (8, 24, 40)) == (0x14dc, 0x1508, 0x1540),
+                  for slot in (8, 24, 40, 48, 56)) == (0x14dc, 0x1508, 0x1540, 0x1578, 0x1590),
             'project protocol getter slots')
     for start, end, digest in (
+            (0x1578, 0x15ac, '191d33889d02ad51470ffb2a2d4110187365d020777b17a0daf45dd53c3af22d'),
             (0x14dc, 0x1508, 'd8c24aac2d69daef43c628cf6c8d4573595605b7fceb7a32897ed3521bcb1149'),
             (0x2064, 0x20a8, 'bd7f007b2c50edffeb238fda4d80da76e807fe59685c4a10debbadc0424af3eb'),
             (0x213c, 0x2174, '63ecd433401ac5a34b013b103041765e34e556aed600c2fc239965ac4be023c0'),
+            (0x1578, 0x15ac, '191d33889d02ad51470ffb2a2d4110187365d020777b17a0daf45dd53c3af22d'),
             (0x14dc, 0x155c, 'af13e5bc5ca83a2e6feb71131f4ded271d1e35f62c2821d4ade5e8db3687f173'),
             (0x1ff8, 0x2050, 'ddc8e87af43e42dee25bf092f1f420ac82e810d137477036cba1316d41c31f93'),
             (0x2050, 0x20a8, '62629bf3cd705d472687ae4542fd908549910a24b3e212eaf773d8b75a3ead0d'),
@@ -290,16 +303,41 @@ def check_xbl_sense(image):
                     'XBL sense field ' + key.decode())
 
 
-def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0, second=None, call=False):
+def xbl_slot_calls(code):
+    """Adjacent RV32 word load and indirect call, scanning halfword candidates."""
+    for pos in range(0, len(code)-3, 2):
+        half = struct.unpack_from('<H', code, pos)[0]
+        if half & 0xe003 == 0x4000:  # C.LW
+            rd, base = 8 + ((half >> 2) & 7), 8 + ((half >> 7) & 7)
+            slot = ((half >> 7) & 56) | ((half >> 4) & 4) | ((half << 1) & 64)
+            call = pos + 2
+        elif half & 0x707f == 0x2003:  # LW
+            word = struct.unpack_from('<i', code, pos)[0]
+            rd, base, slot = (word >> 7) & 31, (word >> 15) & 31, word >> 20
+            call = pos + 4
+        else:
+            continue
+        if not rd or not base or call + 2 > len(code):
+            continue
+        if (struct.unpack_from('<H', code, call)[0] == 0x9002 | rd << 7
+                or (call + 4 <= len(code)
+                    and struct.unpack_from('<I', code, call)[0] == 0xe7 | rd << 15)):
+            yield pos, base, slot, rd
+
+
+def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0, second=None, call=False, indirect=False):
     """RV32 address materializations scanned at halfword alignment.
     Skip up to three fall-through instructions preserving the tracked base.
     Copy after delay skipped instructions and optionally again after second
     total skipped instructions. Both moves preserve the original PC.
     With call=True follow one JAL ra using an unchanged argument register.
+    With indirect=True resolve an adjacent AUIPC/JALR ra at the call site.
     Yield offset, instruction widths, PC-relative flag and signed-add result.
     A matching encoding alone does not establish an instruction boundary.
     """
-    if (type(call) is not bool or (call and transfer) or type(skip) is not int or not 0 <= skip <= 3 or type(transfer) is not bool
+    if (type(call) is not bool or type(indirect) is not bool or (indirect and not call)
+            or (call and transfer) or type(skip) is not int or not 0 <= skip <= 3
+            or type(transfer) is not bool
             or type(delay) is not int or not 0 <= delay <= skip or (delay and not transfer)
             or (second is not None and (not transfer or type(second) is not int
                                         or not delay <= second <= skip))):
@@ -347,11 +385,22 @@ def xbl_address_pairs(code, *, skip=0, transfer=False, delay=0, second=None, cal
             if not 10 <= reg <= 17 or nxt + 4 > len(code):
                 continue
             jal, = struct.unpack_from('<I', code, nxt)
-            if jal & 0xfff != 0xef:  # JAL with link register x1
-                continue
-            displacement = ((jal & 0xff000) | ((jal >> 9) & 0x800)
-                            | ((jal >> 20) & 0x7fe)) - ((jal >> 31) << 20)
-            nxt += displacement
+            if indirect:
+                base = (jal >> 7) & 31
+                if jal & 127 != 0x17 or not base or base == reg or nxt + 8 > len(code):
+                    continue
+                branch, = struct.unpack_from('<I', code, nxt + 4)
+                if branch & 0x7ffff != (base << 15) | 0xe7:
+                    continue
+                high_pc = nxt + (jal & 0xfffff000)
+                low_pc = (branch >> 20) - ((branch >> 31) << 12)
+                nxt = (high_pc + low_pc) & 0xfffffffe
+            else:
+                if jal & 0xfff != 0xef:  # JAL with link register x1
+                    continue
+                displacement = ((jal & 0xff000) | ((jal >> 9) & 0x800)
+                                | ((jal >> 20) & 0x7fe)) - ((jal >> 31) << 20)
+                nxt += displacement
             if not 0 <= nxt < len(code):
                 continue
         gaps = () if not transfer else ((skip - delay,) if second is None
@@ -435,6 +484,9 @@ def check_platform_publisher(image):
     require(len(candidates) == 23 and all(word not in refs for word, in
             struct.iter_unpack('<I', image[0x26a50:0x2f44c])), 'XBL relative table candidates')
     code = image[0x2000:0x26a50]
+    calls = list(xbl_slot_calls(code))
+    require(len(calls) == 144 and not any(slot in (28, 40, 52) for _, _, slot, _ in calls),
+            'XBL adjacent dynamic slot calls')
     for gap, expected in enumerate((
             {(4, 4): 1059, (2, 4): 546, (4, 2): 127, (2, 2): 115},
             {(4, 4): 10, (2, 4): 4},
@@ -448,10 +500,11 @@ def check_platform_publisher(image):
                         'review XBL PC-relative table reference')
             else:
                 require(value not in refs, 'review XBL absolute table reference')
-        for off, _, relative, value in xbl_address_pairs(code, skip=gap, call=True):
-            target = (0x2000 + off + value) & 0xffffffff if relative else value
-            require(target not in (candidates if relative else refs),
-                    'review XBL argument consumed at direct callee entry')
+        for indirect in (False, True):
+            for off, _, relative, value in xbl_address_pairs(code, skip=gap, call=True, indirect=indirect):
+                target = (0x2000 + off + value) & 0xffffffff if relative else value
+                require(target not in (candidates if relative else refs),
+                        'review XBL argument consumed at callee entry')
         for delay in range(gap + 1):
             require(not any(xbl_address_pairs(code, skip=gap, transfer=True, delay=delay)),
                     'review XBL copied base address pairs')
@@ -1216,11 +1269,21 @@ def check_spmi_profile(segment, tables):
 
 def check_mask_dispatch(parts, vectors):
     """Only vector zero routes trap 111, selector two to the mask writer."""
+    require(all(struct.unpack_from('<I', parts[2], v-0xfe106000+66*4)[0] == 0xfe004d01
+                for v in vectors), 'trap 66 lock wait')
+    methods = struct.unpack_from('<81I', parts[9], 0x22c0b8)
+    require([i+3 for i, target in enumerate(methods) if target == 0xf0112008] == [10],
+            'diagnostic slot acquisition route')
     require(tuple(struct.unpack_from('<I', parts[2], vector-0xfe106000+111*4)[0]
                   for vector in vectors) == (0xfe1030c8, 0xfe0013bc, 0xfe0013bc)
             and struct.unpack_from('<I', parts[2], 0x20060+2*4)[0] == 0xfe52bfa0,
             'GLINK mask trap dispatch')
     for segment, start, end, digest in (
+            (4, 0x4d00, 0x4e08, '7d60955bc26bb6ec9e42d5ec6cd34fa11a9ea36e6b720a7384611991195ee576'),
+            (4, 0x1864, 0x18c4, 'a415fface215a7e4019a40609d7447b44c14cac702085455333782e411ebfcea'),
+            (9, 0xdf5c, 0xdfac, 'bd6670c7b7f1171302bd8ce2985b76e16b36c7208a099b69b5e09d652cebbc6e'),
+            (9, 0xe008, 0xe050, '5961305adfc5029c3c37b3a487b918e738f7ef5cc3631fddb5d11f1b419ae8a1'),
+            (4, 0x45ec, 0x461c, 'eb26de40935bc6d4b430b0621ccc7f2d59c8613c8be8f37686968ea7f644bb2e'),
             (9, 0xef70, 0xefb8, 'f9a9cfe961d1e83886e34464112c87b989e6e6c766d643cae82d6c4eb384ce97'),
             (9, 0xe0f0, 0xe110, '65f30880a4d60c3855eafd10611589185345666b5eeda018182560dc0817ad4b'),
             (4, 0x17b0, 0x17fc, '07d9baa7843bfd74ac0823631af848d9558eb9180f630e5dbcb217b364f63c04'),
@@ -4927,6 +4990,12 @@ def module_matches(stream, manifest, base, staged):
     # The IDR lookup and remove paths both unlock before their last client access.
     provider = (staged/'pmic_glink.ko').read_bytes()[0x1358:]
     for start, end, digest in (
+            (0xcd0, 0xd78, '6e875f92e3adc2ae4be8a2fe6074d091c16e9e20ac5afdf51acb9ca58ca9913b'),
+            (0xa1c, 0xa48, '9404d616d944ac2b8ce549f98480bbdb7c49c24ff90a8b4c0b1474083f86c32c'),
+            (0x11d0, 0x121c, 'f89e70412e6e37046164429e95ed2d6f1ea0444bd660b859cd119550d8998043'),
+            (0x638, 0x680, '355a1f269cb881e6f0ac673cafbcf28ba306fe3e6119559edb90f768f3264caf'),
+            (0xcc0, 0xce0, '98e04c7df030c899d72063ca3b4d4eb029d9d2b6b08c2e9c0289059034b53bb1'),
+            (0x1028, 0x103c, '61fad84f2af303e42b1876bdb11b0f639754d5bee8d067e3e7f3784af92459ef'),
             (0x9f4, 0xa30, '8230032ff22edd1cbdfb39cc4b5d0c5c5f717dd570ab06bf851e790272e9d071'),
             (0x414, 0x4c8, '350e3db4f5513d853ffe91802b1de88841554386b8ffcfa62abb07269826c950'),
             (0xb14, 0xbd8, 'a5ee7f6e5cced372dc09ba3bd0b2b94acd5d2ce4293ebaf7be69b76dcb4a912e'),
@@ -4935,13 +5004,35 @@ def module_matches(stream, manifest, base, staged):
         require(hashlib.sha256(provider[start:end]).hexdigest() == digest, 'GLINK RX lifetime')
     # Pinned .text and work-relative accesses to the wireless child at +0x1908.
     text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
+    # Both exit workers read the same four addresses. Only D indexes cst4.
+    require(text[0x3c9f14-0x47958:0x3c9f18-0x47958] == bytes((6, 9, 14, 15)),
+            'SC8547D exit register list')
+    for begin, end, expected in (
+            (0x146b14, 0x146ba0, 'b4219e9ad32618c7bb5e969436f85abc38cd549f9f1c44573f6b15428d21c6ac'),
+            (0x149800, 0x149860, 'fb58fc6ed1b2ea65becb7ee360fa7b6ec6d926dd64e8faf229ae54ba0f95c0f9'),
+            (0x149a78, 0x149abc, '8d8f2a0d2b0b740eb721c7c958c13dfa72b12391c7ab28138d7ff1bc94826abe'),
+            (0x32d48, 0x32da0, '7275a13d0428c7fcdd2a56a64d33a9a68e29195df020b02b3a95e2b276c7c000'),
+            (0x67000, 0x67050, 'eae6938054834bb15c3d10e253b070ed73dc50e5d5ee306f001c8d3fb7c81791'),
+            (0x21d930, 0x21d950, '291a8c7b95576d725f5902570485ee2fa6d6bf84f50e0034bb3f60b60e55cbb8'),
+            (0x21fb04, 0x21fb0c, '11a1e94f0c5444b9a46dfab422d7cfe873833c36e3f6bdd6c3d724f6497939ff'),
+            (0x222c2c, 0x222c34, 'd40b45c57ef0ef787db87c6ff70e57407737f672e5df70ad67af2340e2f18c3f'),
+            (0x222f4c, 0x222f54, 'eecc11c3450e3b7ce7c59fd5680046008cb3de58d5e1c028030230824c0694ac'),
+            (0x212eac, 0x212ec0, '94dc37b7c214c0dee5b04ac4192e5d291734d445c6ecf370ca3795adaeeabf9d'),
+            (0x21d8f0, 0x21d8fc, 'df2ca83fa45fb84d6012c9edaf1aa13ff0c85d37e81343ab51e85d361fdce9d5'),
+            (0x21419c, 0x2142f0, '2cfafcecef047834eabfd3b8a6c34203a6f2f186c8fcf315d73032feab122cfd'),
+            (0x21ec38, 0x21ed2c, '86d1b2a6b93fecdd9fcdd1689a0b8f510bec96da6c309728cc5bdf918bcad978'),
+    ):
+        require(hashlib.sha256(text[begin:end]).hexdigest() == expected,
+                'SC8547 exit work registration or result handling')
     # The gauge tuple count drives threshold selection, not a shunt scale.
     require(hashlib.sha256(text[0x1769b0:0x176a74]).hexdigest() ==
             '5768fce62de1bbf000bec5a3aae551acdc02dee77c9a37801a557add84a1131f', 'gauge ratio selector')
     for prefix, suffix, count in (('base', 'dtb', 6), ('board', 'dtbo', 24)):
         for index in range(count):
             tree = (staged / f'{prefix}{index}.{suffix}').read_bytes()
-            require(b'deep_spec,curr_limit_ratio' not in tree, 'review gauge ratio table')
+            require(not any(name in tree for name in (b'deep_spec,curr_limit_ratio',
+                    b'deep_spec,curr_max_ma', b'deep_spec,curr_limit_ma')),
+                    'review gauge ratio table or output override')
     for begin, end, digest in (
             (0xe2fd0, 0xe3144, 'cafd8d5c7c81803d0fe223a1b5c0a564000bd01e237e9ecb20caa3f3138611e3'),
             (0x12e398, 0x12e404, '6d24110176f79de788a266a47ab996ac4ab6f678d8939b85381c7e094c903a71'),
