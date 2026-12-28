@@ -1,6 +1,7 @@
 """Inspect pinned ramdisks in memory. Never extract or execute archive entries."""
 import re
 import subprocess
+import struct
 
 if __package__:
     from .modules import require
@@ -55,7 +56,29 @@ def inspect(data):
                 direct_olc_literals=direct, common_path_literals=common)
 
 
+def check_boot_arguments(src, headers):
+    """Scan only the v4 headers and vendor bootconfig. Bootloader additions
+    and the live command line are outside the scope of this check.
+    """
+    for name in ('boot', 'init_boot', 'recovery', 'vendor_boot'):
+        with (src / (name+'.img')).open('rb') as image:
+            head = image.read(4096)
+            require(len(head) == 4096, 'short boot header')
+            arguments = head[44:1580]
+            if name == 'vendor_boot':
+                info = headers[name]
+                table = struct.unpack_from('<I', head, 2112)[0]
+                sizes = (info['ramdisk_bytes'], info['dtb_bytes'], table)
+                image.seek(4096 + sum((size+4095) & ~4095 for size in sizes))
+                config = image.read(info['bootconfig_bytes'])
+                require(len(config) == info['bootconfig_bytes'], 'short vendor bootconfig')
+                arguments = head[28:2076] + b'\n' + config
+            require(not WARNING.search(arguments), 'review warning arguments in ' + name)
+            require(not SENSE.search(arguments), 'review input arguments in ' + name)
+
+
 def scan(src, headers):
+    check_boot_arguments(src, headers)
     result = {}
     for name in ('init_boot', 'vendor_boot', 'recovery'):
         with (src/(name+'.img')).open('rb') as image:

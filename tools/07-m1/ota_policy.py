@@ -5,6 +5,7 @@ import ctypes.util
 from functools import lru_cache
 import hashlib
 import json
+import lzma
 from pathlib import Path
 import re
 import struct
@@ -83,6 +84,27 @@ def partition_image(stream, manifest, base, partition, size):
     return image, info[2].hex()
 
 
+def check_abl_arguments(image):
+    """Decode only the pinned ABL firmware section. Never execute the PE."""
+    require(len(image) == 278528 and image[0x1028:0x102c] == b'_FVH'
+            and image[0x1060:0x1064] == bytes.fromhex('f8040402')
+            and struct.unpack_from('<H', image, 0x1074)[0] == 24, 'ABL guided section')
+    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
+    try:
+        data = decoder.decompress(image[0x1078:0x1060+0x404f8], max_length=1 << 20)
+    except lzma.LZMAError as exc:
+        raise ValueError('ABL compression') from exc
+    require(decoder.eof and not decoder.unused_data and len(data) == 893128
+            and hashlib.sha256(data).hexdigest() ==
+            'da1c55c77d8666600ba429a1a8e90305c0102840dd6c21b983407cc05e83ee9b', 'ABL decoded volume')
+    # PE RVA 5155c calls 1a420. The append at 51570 requires w0 == 1.
+    require(data.startswith(b'MZ', 0xb8)
+            and data.startswith(b' kasan=on kasan.mode=sync kasan.fault=panic panic_on_taint=0x0\0', 0xb8+0x794f4)
+            and not any(k in data.lower() for k in (b'panic_on_warn', b'warn_limit')),
+            'ABL conditional warning arguments')
+    check_input_markers(data.lower(), 'ABL')
+
+
 def check_xbl_sense(image):
     # Both embedded trees describe external sensing. Zero-valued options
     # cannot distinguish an unused profile from a physical board decision.
@@ -149,6 +171,16 @@ def check_platform_publisher(image):
                 == (31, task, pointer, 0), 'XBL task list order')
     require(image[0xbe348:0xbe351] == bytes((0, 3, 7, 10, 16, 10, 10, 10, 19)),
             'XBL media selector table')
+    # 34b58 supplies 53 records to 383c8. Only the final static record
+    # publishes key 23. Its absent initializer selects borrowed storage.
+    services = [struct.unpack_from('<II16xQ8xQ', image, 0xcafd8+48*i) for i in range(53)]
+    require([(i, kind, table, init) for i, (key, kind, table, init) in enumerate(services)
+             if key == 23] == [(52, 0, 0x148c1f80, 0)]
+            and struct.unpack_from('<Q', image, 0xccef0)[0] == 0x1487ebb0
+            and struct.unpack_from('<Q', image, 0xccef0+16)[0] == 0x1487ec68
+            and struct.unpack_from('<Q', image, 0xccef0+56)[0] == 0x1487ed9c,
+            'XBL block service publication')
+    require(struct.unpack_from('<Q', image, 0x104e20)[0] == 0, 'SPMI initial override')
     # 82908 follows the writable pointer at VA 148e0ac8. Both 72-byte
     # controllers have the same initial base but different channel limits.
     require(struct.unpack_from('<Q', image, 0xeba38)[0] == 0x148e0aa8
@@ -156,8 +188,8 @@ def check_platform_publisher(image):
             'SPMI controller directory')
     for index, limit in enumerate((896, 128)):
         record = 0xeb988 + 72*index
-        base, bus, caps = struct.unpack_from('<Q8xB31xQ', image, record)
-        require((base, bus, caps) == (0xc400000, index, 0x148e09dc+36*index)
+        base, bus, caps, start = struct.unpack_from('<Q8xB31xQ12xI', image, record)
+        require((base, bus, caps, start) == (0xc400000, index, 0x148e09dc+36*index, 896*index)
                 and struct.unpack_from('<H', image, 0xeb94c+36*index)[0] == limit,
                 'SPMI initial channel geometry')
     # Static service records point into the writable segment. Check the
@@ -190,6 +222,32 @@ def check_platform_publisher(image):
             (0x436fc, 0x438d4, 'a5e95e0e2b0a1273228d375edea9a96d435d63b7c40b2199070d4126249df597'),
             (0x73068, 0x73080, 'f234f2eb738ce6b67c66b5a865e2a3951871cc81c4391e1cd609007e31d2c438'),
             (0x730d0, 0x73120, '8c91b85eec7291dcaeeee566b84438cf31aff04d35f8e95a05a20db7ca04bd2f'),
+            (0x3ff30, 0x3ffcc, '6fc9fffee3716c42163d5785efdc870e1d55f65401218d7ba5ae9d493a17d08b'),
+            (0x4014c, 0x40160, '2f7a565261337908da833c8e2612ddf07abf3402d7db134f24b6134417eb6f84'),
+            (0x816ec, 0x81708, 'da03900cd376c210a730197fa9695e652ec30c553f9ec0efaa57b5b92f7dbee3'),
+            (0x825f8, 0x827a0, '553b4088ac55f0736282976b405ef60a01a0754052feaedf66d4fe6c3dda2f6e'),
+            (0x8d640, 0x8d6e0, 'bc4e04027c1e4ce06ff3f94fa667b29ee46d28cffce4e20444fb0086b08465e5'),
+            (0x5ff44, 0x5ffc0, 'ce28b23c2febdb735f73cc724440dcf75a5fdeff78cdfcffdaa9c2f59d69f872'),
+            (0x8cbd8, 0x8cc34, 'b3612688b6c381a41e17ce6a8150f8e1c2de5777f878b56ca361887a7adfc68d'),
+            (0x8d0e4, 0x8d0fc, '4f5f3dde27d8d1bee5ab2329e00b71ff1cd429b13ddc27d717e9d1f540b602dd'),
+            (0x8d4a0, 0x8d558, '323ebcccd2419e63744e8833c828463b7e61cdc14d8536fb6d36fb8fedb75be0'),
+            (0x8d5fc, 0x8d628, '9c5fc9ddfe1f60e3334bfcd37c33e9f9d169ecf02bd0c5c5662f38fffe34d3c5'),
+            (0x8d6e0, 0x8d7a0, '617d9e0ba8a79f0e798568a57377bad83a6544f837aad9d274eb22cd5ce57fd9'),
+            (0x8d858, 0x8d89c, '2af3f34ce09da63d2d2929d1accca1e23ff76f40f4d2b08daf9dfa9be19286d5'),
+            (0x81738, 0x817ac, 'fdbce306d5f83ac8e6c8915a17569a9bb5085a5028af1ce33e0451ff5614a870'),
+            (0x34b58, 0x34b70, '9bfad4ba24131d322b719c937e5809198713a660a5d73a8f55312893234a1bb8'),
+            (0x38100, 0x3813c, '6988721e4006344bf664ff34a1a3e45a393ad0186cefe297e98b8729a1b44424'),
+            (0x383c8, 0x3847c, '5792863d5de8d1e5a10eaa95fb6ad60f85e1b95bb270587057f7fc3c16dd722e'),
+            (0x384b8, 0x384c8, '11e32ed3006cc21c8b6d64a0d0373e8c9ef7b554f5917b847f13385aeca23778'),
+            (0x38684, 0x38698, 'caeb7c1991a7d7b321bd34a3c2b4c0e64c08407f1902496742b6b4e17134dde0'),
+            (0x60860, 0x60868, '12c566753565830090afeb3b06543ca16b4553340399336d780616e5055b1d36'),
+            (0x8cb20, 0x8cb40, '71786c4ca53b1ee5e0254973e81d4a11802fb9387ec0c137575a4b2865305011'),
+            (0x8cd0c, 0x8cd78, '4bdd11fe0c21d8b7d37c75f76ae3121b1c0bb6634aaadabe821b9b1f11eb37a6'),
+            (0x8d89c, 0x8d934, 'b50605f661e38f48f86fb8e35b5dbf4bf5413262ff96a391bff4e469779fb036'),
+            (0x8d58c, 0x8d5fc, 'c5a0f9e9202d616c811c729abe79062cdfc70b18abe4d74e45437a3671a1367d'),
+            (0x5cf00, 0x5cf2c, '0eb323650f39ac70c1d905027be15c597db735466bdf2deebbd2f12608d16dd7'),
+            (0x80c18, 0x80fc8, '3db972848cc8be8e41adacdd752588e7682f5654a98d1e86d4f76bb40352db8a'),
+            (0x81708, 0x81738, '5746d7fb39640645644f00b46f1516d3bf42e7c67b69f30f2b609076e2be8f90'),
             (0x37fe4, 0x38070, 'a3de16649fb0e0d6b16a1def8933c5cfa40cf0ef7daf60385dffdcb5c161619f'),
             (0x3824c, 0x382e4, '5552accd2c9ca13136ce76beb8d85fda8baf76b029e0fe6f8138e9f25bbcfefb'),
             (0x3847c, 0x384b8, '197b8a8f2023b82090a61e2f418c836745ec756d2a639b6d532cdb2699c2cef3'),
@@ -1307,6 +1365,18 @@ def remote_current(image):
             (9, 0x12f50, 0x12fa4, '469d7389dcc456f458b3094c8df35983859399600475b9b255f1cee5ea31fc3e'),
             (3, 0xedb4, 0xee48, 'c5734d5990d6043e957d8e6310739485362fae1b71c7367af8392aea5653ebaa'),
             (9, 0x181dc, 0x181f0, '79e5585d123a8ea931cd36343f031b06dd75a95c8824616c921722120aa71a9d'),
+            (9, 0x6d44, 0x6d54, '2b7d09bf99a6fb559215b5332c543574bccfd7f394a4dcad73276ee2c4744447'),
+            (9, 0x14f80, 0x14f90, '3a8b2457cb5d66b5df34271d6340f19f35669b829084ab0fede6400b1035bfbe'),
+            (9, 0x1018b8, 0x101918, '72d19237dcaff25e92f5d5a654d31d44c74dbcdf6e4ba0621731490624af577c'),
+            (9, 0x1005dc, 0x1007d8, '3a8769954c215d03267b99dfd5d905497e23ce7f3a4cb2cbb5c79b752dbb3800'),
+            (9, 0x1003d8, 0x1005a4, 'cb0ce29202648d8cb89dce5ffb21c25bc55b99a494391ddcda86ed2de4860135'),
+            (9, 0xffce0, 0xffd68, '93413212c4000ea9fedb86bbb5cf832d18a95f2f9d136c1c9f7460399a459d61'),
+            (4, 0x58c8, 0x5968, '06741823f9544397ea84e88db52be30e8fd0f42a0286b3fa8728f92ad8947442'),
+            (17, 0x25f44, 0x25fec, 'bb8e00b422cba74faedacac29335da8ac60517d095da507cf4825374d0c81126'),
+            (9, 0x707b8, 0x70800, '46cd5a11c6e49c6476094f209258be5fe41718c03e8e8e46da2865ce0f3e0b35'),
+            (9, 0x101cd4, 0x101d2c, '12ddb33f4a850663d4730c0c749ab2bd8af08ccb2d5ff7f8349c22759130cb3d'),
+            (9, 0x10114c, 0x1011a8, '3e527fe74df36aefd14d5d5102ff3233b234bf23d63b6a31bfefb584ac0e9476'),
+            (17, 0x17e2ac, 0x17e2d8, '26a8fd5297a92b03be68d378bc80c56e5d660d22b8e2ad2211c8ae811eb83e2f'),
             (3, 0x83b4, 0x844c, 'ca4d6b7d6fe8261d653f54c7d81ce2c66a71f3faff3df3f9dfde79edaf7d4eaa'),
             (3, 0xd9d8, 0xda4c, '1884aed15f78a2a60e4ace1f9b1b90076a5ebe8a94b9fd0848f6ca1150777620'),
             (3, 0xdb2c, 0xdc14, '697689aba413af35c2929304798119b00657954931f16a2bb7c3c33d5e25e7d6'),
@@ -4184,6 +4254,7 @@ def read_odm(stream, staged):
             'engineering CDT partition changed')
     check_platform_publisher(partition_image(stream, manifest, base, b'xbl', 1118208)[0])
     check_xbl_sense(partition_image(stream, manifest, base, b'xbl_config', 237568)[0])
+    check_abl_arguments(partition_image(stream, manifest, base, b'abl', 278528)[0])
     modem, digest = partition_image(stream, manifest, base, b'modem', 316043264)
     remote = dict(remote_current(modem), partition_sha256=digest)
     del modem

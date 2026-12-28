@@ -3,9 +3,10 @@ import json
 import struct
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
 
 from controller.link import Reply
-from controller.ramdisk_scope import inspect
+from controller.ramdisk_scope import check_boot_arguments, inspect
 from controller.registration import replay_event31, replay_tasklet
 from controller.waffle_hal import WaffleHal
 from test_protection import record
@@ -91,6 +92,30 @@ class RegistrationTests(unittest.TestCase):
         snapshot = self.hal().snapshot()
         self.assertFalse(snapshot.late_events_excluded or snapshot.irq_replay_excluded or
                          snapshot.reporting_access_verified)
+
+    def test_boot_argument_scope_and_alignment(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ('boot', 'init_boot', 'recovery'):
+                (root / (name+'.img')).write_bytes(bytes(4096))
+            vendor = root / 'vendor_boot.img'
+            header = bytearray(4096)
+            struct.pack_into('<I', header, 2112, 108)
+            info = dict(ramdisk_bytes=4097, dtb_bytes=1, bootconfig_bytes=16)
+            headers = dict(vendor_boot=info)
+            for value in (b'bootconfig', b'panic_on_warn', b'ibus_rsns'):
+                vendor.write_bytes(header + bytes(16384) + value.ljust(16, b'\0'))
+                if value == b'bootconfig':
+                    check_boot_arguments(root, headers)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'review .* arguments'):
+                        check_boot_arguments(root, headers)
+            vendor.write_bytes(header + bytes(16384+15))
+            with self.assertRaisesRegex(ValueError, 'short vendor bootconfig'):
+                check_boot_arguments(root, headers)
+            (root / 'init_boot.img').write_bytes(bytes(44)+b'warn_limit'.ljust(4052, b'\0'))
+            with self.assertRaisesRegex(ValueError, 'warning arguments in init_boot'):
+                check_boot_arguments(root, headers)
 
     def test_ramdisk_scope_is_not_normal_boot_policy(self):
         images = self.effects['ramdisks']['images']

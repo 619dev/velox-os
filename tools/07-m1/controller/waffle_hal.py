@@ -3359,6 +3359,171 @@ class WaffleHal:
                     cleanup_method=283, drain_verified=False)
 
     @staticmethod
+    def replay_cdt_close(*, occupied, index, service_status, release_status):
+        """5ff68 invalidates a valid wrapper before calling service 23.
+        Only a successful device close clears the pool slot at 8cc20.
+        """
+        if (type(occupied) is not tuple or len(occupied) != 5
+                or any(type(v) is not bool for v in occupied)
+                or type(index) is not int or not 0 <= index < 5 or not occupied[index]
+                or type(service_status) is not int or not -2**31 <= service_status < 2**31
+                or (service_status != 0 and release_status is not None)
+                or (service_status == 0 and (type(release_status) is not int
+                                            or not -2**31 <= release_status < 2**31))):
+            raise ValueError('invalid CDT close')
+        slots = list(occupied)
+        slots[index] = service_status != 0
+        return dict(occupied=tuple(slots), signature_valid=False, release_called=not service_status,
+                    status=service_status or release_status, drained_verified=False)
+
+    @classmethod
+    def replay_glink_waiters(cls, *, current_channel, flags_match, check_owner, mask_match, waiters):
+        """One +32 list walk. da98 clears r24 before the loop. dac4
+        reloads r25 each iteration but daf0 only conditionally writes r24.
+        The per-iteration owner comparison is supplied by the host.
+        """
+        if type(waiters) is not tuple or not waiters:
+            raise ValueError('missing waiter observations')
+        status = 0
+        results = []
+        for entry in waiters:
+            if type(entry) is not tuple or len(entry) != 3:
+                raise ValueError('invalid waiter observation')
+            waiter, owner_match, priority = entry
+            row = cls.replay_glink_waiter(waiter_channel=waiter, current_channel=current_channel,
+                                          flags_match=flags_match, check_owner=check_owner,
+                                          owner_match=owner_match, mask_match=mask_match, priority=priority)
+            status = row['status'] or status
+            results.append(dict(row, status=status,
+                                current_candidate=status == 0 and row['current_candidate']))
+        return tuple(results)
+
+    @staticmethod
+    def replay_abl_arguments(*, length_query, append_query):
+        """50c94 and 5155c query the platform separately. Neither check
+        confirms that the final command line reached the kernel.
+        """
+        if any(type(v) is not int or not 0 <= v < 2**32 for v in (length_query, append_query)):
+            raise ValueError('invalid ABL query')
+        return dict(length_branch=length_query == 1, append_branch=append_query == 1,
+                    consistent=(length_query == 1) == (append_query == 1), policy_verified=False)
+
+    @classmethod
+    def replay_unlinked_virq(cls, *, count, device, released):
+        """Failed list validation followed by release on an empty list.
+        devres lifetime is separate from the return at e14a0.
+        """
+        if not cls._object_identity(device) or (released is not None and not cls._object_identity(released)):
+            raise ValueError('invalid RX device lifetime')
+        record = cls.replay_virq_link(count=count, valid=False)
+        return dict(record, explicit_free=False, release_return=0,
+                    device_release_matches=released == device)
+
+    @classmethod
+    def replay_cdt_open(cls, *, selector, identifier, records, occupied):
+        """XBL service 23 after installation. Records are (state, type,
+        instance, 16-byte id). The first match shares a five-handle pool.
+        """
+        def valid_id(value):
+            return type(value) is bytes and len(value) == 16
+
+        media = cls.replay_cdt_media(selector)
+        if (not media['installs_table'] or not valid_id(identifier) or type(records) is not tuple
+                or type(occupied) is not tuple or len(occupied) != 5
+                or any(type(x) is not bool for x in occupied)):
+            raise ValueError('invalid CDT service arguments')
+        match = None
+        for i, record in enumerate(records):
+            if (type(record) is not tuple or len(record) != 4 or not valid_id(record[3])
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in record[:3])):
+                raise ValueError('invalid CDT block record')
+            if match is None and record == (2, *media['open_args'], identifier):
+                match = i
+        handle = occupied.index(False) if match is not None and False in occupied else None
+        return dict(record_index=match, handle_index=handle, medium_verified=False)
+
+    @staticmethod
+    def replay_spmi_reset_offsets(*, bus, channel, override, mode, blocked):
+        """Compare the enabled 825f8 reset loop with later channel reads.
+        All offsets are relative to the selected base. 82724 can still
+        fail after the loop has issued its stores.
+        """
+        if (type(bus) is not int or bus not in (0, 1)
+                or type(channel) is not int or not 0 <= channel < (896, 128)[bus]
+                or type(override) is not int or not 0 <= override < 2**64
+                or type(mode) is not int or mode not in (0, 1)
+                or type(blocked) is not bool or (not mode and blocked)):
+            raise ValueError('invalid SPMI reset trace')
+        base = override if bus == 0 and override else 0xc400000
+        global_index = channel + 896*bus
+        owner = 0x2d000 + bus*0x5000
+        return dict(base=base, reset_owner=owner+4*global_index if mode else None,
+                    read_owner=owner+4*channel, reset_map=0x2000+4*global_index if mode else None,
+                    gate_map=0x2000+4*channel, failed_after_stores=blocked,
+                    input_feedback_verified=False)
+
+    @classmethod
+    def replay_spmi_owner(cls, *, bus, channel, owner_word, prior, reset, discovery, owner_map,
+                          gate_map, bitmap, source, destination, current_owner, entry):
+        """80d88 resets bit 5. The 80f5c update alone only ORs it in.
+        Model the accepted table entry, not hardware ownership.
+        """
+        if (type(reset) is not bool or type(prior) is not int or not 0 <= prior <= 255
+                or type(owner_word) is not int or not 0 <= owner_word < 2**32
+                or type(bus) is not int or bus not in (0, 1)
+                or type(channel) is not int or not 0 <= channel < (896, 128)[bus]):
+            raise ValueError('invalid SPMI owner record')
+        # 80c98 and 80f90 sample the same address at different times.
+        # 80a70 uses the local channel index even for controller one.
+        if (any(type(x) is not int or not 0 <= x < 2**32 for x in (discovery, owner_map))
+                or not discovery & 0xff00):
+            raise ValueError('missing SPMI peripheral')
+        owner = (prior & (0xc0 if reset else 0xe0)) | (owner_word & 15) | ((owner_map >> 19) & 32)
+        row = cls.replay_spmi_channel(bus=bus, channel=channel, owner=owner, mapping=gate_map,
+                                      bitmap=bitmap, source=source, destination=destination,
+                                      current_owner=current_owner, entry=entry)
+        return dict(row, owner=owner, owner_offset=0x2d000+bus*0x5000+4*channel,
+                    mapping_offset=0x2000+4*(channel+896*bus), gate_offset=0x2000+4*channel,
+                    map_changed=discovery != owner_map)
+
+    @classmethod
+    def replay_glink_named(cls, *, matches, current, owner_present, busy):
+        """d9bc keeps scanning after equality. The return belongs to the
+        opener. Waiters receive separate pairs at db0c.
+        """
+        if (not cls._object_identity(current) or type(matches) is not tuple or not matches
+                or not all(cls._object_identity(key) and key[0] <= 65535 for key in matches)
+                or any(a[0] >= b[0] for a, b in zip(matches, matches[1:]))
+                or type(owner_present) is not bool or type(busy) is not bool):
+            raise ValueError('invalid named channel scan')
+        selected = matches[-1]
+        rejected = owner_present and busy
+        return dict(status=35 if rejected else 0, handle=-1 if rejected else selected[0],
+                    current_candidate=not rejected and selected == current, generation_verified=False)
+
+    @staticmethod
+    def replay_virq_link(*, count, valid):
+        """After successful allocation at e1280, both continuing paths
+        reach the counter increment. A successful return cannot prove linkage.
+        """
+        if type(count) is not int or not 0 <= count < 2**32 or type(valid) is not bool:
+            raise ValueError('invalid VIRQ link')
+        return dict(count=(count+1) & 0xffffffff, linked=valid, returned=0, drained_verified=False)
+
+    @classmethod
+    def replay_timer_pointer(cls, *, captured, live, **event):
+        """Only for callbacks whose data word is a pointer. Copying the
+        word does not retain the allocation. Epochs are host observations.
+        """
+        if (not cls._object_identity(captured) or captured[0] != event.get('data')
+                or (live is not None and not cls._object_identity(live))):
+            raise ValueError('invalid timer payload identity')
+        row = cls.replay_timer_callback(**event)
+        if captured != live:
+            row.update(callback=None, args=())
+        return row
+
+    @staticmethod
     def replay_cdt_publish(*, old, new, owned, state, release_status):
         """Key zero after validation, via 3824c. No callback is executed."""
         if (any(type(v) is not int or not 0 <= v < 2**64 for v in (old, new))

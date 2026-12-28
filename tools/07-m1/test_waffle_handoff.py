@@ -51,6 +51,131 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Hal.replay_glink_reopen(slot=8, head=3, count=61441, retained_link=65536)
 
+    def test_cdt_wrapper_and_pool_have_separate_lifetimes(self):
+        pool = (True,)*5
+        for close, release, occupied in ((-6, None, True), (0, -1, False), (0, 0, False)):
+            row = Hal.replay_cdt_close(occupied=pool, index=2, service_status=close, release_status=release)
+            self.assertFalse(row['signature_valid'])
+            self.assertEqual(row['occupied'], (True, True, occupied, True, True))
+            self.assertEqual(row['status'], close or release)
+            self.assertFalse(row['drained_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_cdt_close(occupied=pool, index=2, service_status=-6, release_status=0)
+
+    def test_waiter_error_sticks_only_for_one_walk(self):
+        key = (4, 3)
+        args = dict(current_channel=key, flags_match=True, check_owner=True, mask_match=True)
+        good, denied = (key, True, 1), (key, False, 1)
+        rows = Hal.replay_glink_waiters(**args, waiters=(good, denied, good))
+        self.assertEqual([(r['status'], r['handle']) for r in rows], [(0, 4), (13, -1), (13, 4)])
+        self.assertFalse(rows[2]['current_candidate'])
+        fresh, stale = Hal.replay_glink_waiters(**args, waiters=(good, ((4, 2), True, 1)))
+        self.assertTrue(fresh['current_candidate'])
+        self.assertFalse(stale['current_candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_glink_waiters(**args, waiters=((key, 1, 1),))
+
+    def test_abl_checks_are_separate(self):
+        for a, b in ((1, 1), (1, 0), (0, 1), (2, 0)):
+            row = Hal.replay_abl_arguments(length_query=a, append_query=b)
+            self.assertEqual((row['length_branch'], row['append_branch']), (a == 1, b == 1))
+            self.assertEqual(row['consistent'], (a == 1) == (b == 1))
+            self.assertFalse(row['policy_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_abl_arguments(length_query=True, append_query=0)
+
+    def test_abl_section_bounds(self):
+        from ota_policy import check_abl_arguments
+        with self.assertRaisesRegex(ValueError, 'guided section'):
+            check_abl_arguments(b'')
+        image = bytearray(278528)
+        image[0x1028:0x102c] = b'_FVH'
+        image[0x1060:0x1064] = bytes.fromhex('f8040402')
+        struct.pack_into('<H', image, 0x1074, 24)
+        image[0x1078] = 255
+        with self.assertRaisesRegex(ValueError, 'ABL compression'):
+            check_abl_arguments(image)
+
+    def test_unlinked_rx_is_not_reclaimed_by_empty_walk(self):
+        for released in (None, (3, 4), (3, 5)):
+            row = Hal.replay_unlinked_virq(count=0, device=(3, 4), released=released)
+            self.assertEqual((row['count'], row['release_return']), (1, 0))
+            self.assertFalse(row['explicit_free'])
+            self.assertEqual(row['device_release_matches'], released == (3, 4))
+            self.assertFalse(row['drained_verified'])
+
+    def test_block_service_requires_exact_id_and_free_handle(self):
+        identifier = bytes(range(16))
+        records = ((1, 4, 1, identifier), (2, 4, 0, identifier),
+                   (2, 4, 1, identifier[:-1]+b'x'), (2, 4, 1, identifier))
+        args = dict(selector=6, identifier=identifier, records=records)
+        row = Hal.replay_cdt_open(**args, occupied=(True, False, True, False, False))
+        self.assertEqual((row['record_index'], row['handle_index']), (3, 1))
+        self.assertFalse(row['medium_verified'])
+        self.assertIsNone(Hal.replay_cdt_open(**args, occupied=(True,)*5)['handle_index'])
+        with self.assertRaises(ValueError):
+            Hal.replay_cdt_open(**dict(args, selector=11), occupied=(False,)*5)
+
+    def test_spmi_reset_offsets_even_when_late_check_fails(self):
+        run = Hal.replay_spmi_reset_offsets
+        first = run(bus=0, channel=3, override=4096, mode=1, blocked=False)
+        self.assertEqual(first['base'], 4096)
+        self.assertEqual(first['read_owner'], first['reset_owner'])
+        second = run(bus=1, channel=3, override=4096, mode=1, blocked=True)
+        self.assertEqual(second['base'], 0xc400000)
+        self.assertEqual((second['reset_owner'], second['read_owner']), (0x32e0c, 0x3200c))
+        self.assertEqual((second['reset_map'], second['gate_map']), (0x2e0c, 0x200c))
+        self.assertTrue(second['failed_after_stores'])
+        self.assertFalse(second['input_feedback_verified'])
+        skipped = run(bus=1, channel=3, override=0, mode=0, blocked=False)
+        self.assertIsNone(skipped['reset_owner'])
+        with self.assertRaises(ValueError):
+            run(bus=1, channel=128, override=0, mode=1, blocked=True)
+
+    def test_owner_reset_and_duplicate_mapping(self):
+        sample = dict(bus=1, channel=3, owner_word=0x53, prior=0xe7, bitmap=0, source=0,
+                      destination=0, current_owner=3, entry=1)
+        for reset, mapping, expected in ((True, 256, 0xc3), (False, 256, 0xe3),
+                                         (True, 0x1000100, 0xe3)):
+            row = Hal.replay_spmi_owner(**sample, reset=reset, discovery=256, owner_map=mapping, gate_map=256)
+            self.assertEqual(row['owner'], expected)
+            self.assertEqual(row['clear_bit'], expected == 0xe3)
+            self.assertEqual((row['owner_offset'], row['mapping_offset']), (0x3200c, 0x2e0c))
+            self.assertFalse(row['input_feedback_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_spmi_owner(**sample, reset=True, discovery=0x10000, owner_map=0, gate_map=0)
+        row = Hal.replay_spmi_owner(**sample, reset=True, discovery=256, owner_map=0x1000100, gate_map=0)
+        self.assertEqual(row['gate_offset'], 0x200c)
+        self.assertTrue(row['map_changed'])
+        self.assertFalse(row['clear_bit'])
+
+    def test_last_name_match_and_old_handle(self):
+        args = dict(matches=((1, 1), (3, 1)), current=(3, 2), busy=True)
+        row = Hal.replay_glink_named(**args, owner_present=False)
+        self.assertEqual((row['status'], row['handle']), (0, 3))
+        self.assertFalse(row['current_candidate'])
+        failed = Hal.replay_glink_named(**args, owner_present=True)
+        self.assertEqual((failed['status'], failed['handle']), (35, -1))
+        with self.assertRaises(ValueError):
+            Hal.replay_glink_named(**dict(args, matches=((3, 1), (1, 1))), owner_present=False)
+
+    def test_virq_return_and_counter_do_not_prove_link(self):
+        for valid in (False, True):
+            row = Hal.replay_virq_link(count=5, valid=valid)
+            self.assertEqual((row['count'], row['returned'], row['linked']), (6, 0, valid))
+            self.assertFalse(row['drained_verified'])
+        self.assertEqual(Hal.replay_virq_link(count=0xffffffff, valid=False)['count'], 0)
+
+    def test_pointer_payload_requires_live_allocation(self):
+        args = dict(owner=(8, 1), queued=(8, 1), registered=(8, 1), callback=42,
+                    kind=5, elapsed=123, data=17, captured=(17, 1))
+        for live in ((17, 1), (17, 2), None):
+            row = Hal.replay_timer_pointer(**args, live=live)
+            self.assertEqual(row['args'], (123, 17) if live == (17, 1) else ())
+            self.assertFalse(row['delivered_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_timer_pointer(**dict(args, data=18), live=(17, 1))
+
     def test_pre_ddr_and_smem_do_not_imply_execution_order(self):
         cdt = struct.pack('<4s10xHH7s', b'CDT', 18, 7, b'profile')
         early, late = (96, None, True), (104, cdt, True)

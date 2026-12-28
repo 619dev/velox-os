@@ -796,6 +796,7 @@ def check_gauge_dispatch(driver, code):
                    'ldr w9, [x8, #240]', 'mov w23, #0x50 ', 'ldr x8, [x8, #232]',
                    'add x0, x24, #0x18 ', 'CALL26 mutex_lock', 'CALL26 synchronize_rcu',
                    'mov x1, x20', 'e32e0:', 'CALL26 devm_kfree', 'e32e4:', 'ldr x20, [x20]',
+                   'e32e8:', 'cmp x20, x25', 'b.eq e3294 ',
                    'CALL26 __list_del_entry_valid', 'tbz w0, #0, e32cc ',
                    'ldp x9, x8, [x20]', 'str x8, [x9, #8]', 'str x9, [x8]', 'b e32cc ')
     # Release unlinks the IC under the list lock only after device teardown.
@@ -980,7 +981,7 @@ def check_gauge_dispatch(driver, code):
                    'mov w20, w0', 'add x0, x19, #0x88 ', '1991bc:', 'CALL26 mutex_unlock',
                    'cbz w20, 1991e8 ', 'ldr w8, [x19, #184]', 'cmp w8, #0x1 ',
                    'b.lt 1991f0 ', '1991d0:', 'ldur x1, [x19, #-16]', 'mov x2, x19',
-                   'mov w3, #0x7d ', '1991e0:', 'CALL26 queue_delayed_work_on',
+                   'mov w3, #0x7d ', '1991e0:', 'CALL26 queue_delayed_work_on', '1991e4:',
                    'b 1991f0 ', '1991e8:', 'sub x0, x19, #0x48 ', 'CALL26 complete',
                    '199208:', 'ldr w8, [x19, #184]', 'sub w8, w8, #0x1 ', 'str w8, [x19, #184]',
                    '199238:', 'ldr w3, [x19, #184]', '199250:', 'b 199208 ')
@@ -1078,8 +1079,18 @@ def check_gauge_dispatch(driver, code):
         else:
             check_sequence(callback, 'ldr x0, [x1, #8]', '<oplus_chg_ic_virq_trigger>')
     check_sequence(function_body(code, 'oplus_chg_ic_virq_register'),
-                   'e1270:', 'mov x21, x2', 'e127c:', 'mov x19, x3',
-                   'e1288:', 'stp x19, x21, [x0, #16]')
+                   'e1270:', 'mov x21, x2', 'e1274:', 'mov w1, #0x20 ', 'e127c:', 'mov x19, x3',
+                   'CALL26 devm_kmalloc', 'cbz x0, e12e0 ', 'e1288:', 'stp x19, x21, [x0, #16]',
+                   'CALL26 mutex_lock', 'CALL26 __list_add_valid', 'tbz w0, #0, e12c4 ',
+                   'stlr x20, [x22]', 'e12c4:', 'b e1368 ', 'e12d4:', 'CALL26 mutex_unlock',
+                   'mov w0, wzr', 'e136c:', 'ldxr w8, [x23]', 'stxr w9, w8, [x23]',
+                   'cbnz w9, e136c ', 'b e12d0 ')
+    check_sequence(function_body(code, 'oplus_chg_ic_virq_release'),
+                   'e1408:', 'CALL26 mutex_lock', 'e1414:', 'cmp x24, x22', 'b.eq e1498 ',
+                   'e1434:', 'CALL26 synchronize_rcu',
+                   'e1440:', 'CALL26 devm_kfree', 'e1444:', 'ldr x22, [x22]',
+                   'e1450:', 'ldr x8, [x22, #16]', 'cmp x8, x20', 'b.ne e1444 ',
+                   'e149c:', 'CALL26 mutex_unlock', 'e14a0:', 'mov w0, wzr')
     # Candidate async publishers. Matching an item number alone cannot
     # establish that the subscriber held a reference to this topic.
     for name, item, alloc, publish, dispose in (
