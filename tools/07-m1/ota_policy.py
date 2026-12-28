@@ -142,6 +142,18 @@ def check_uefi_services(image, project_guid):
             and hashlib.sha256(second[charger+0x68b8:charger+0x695c]).hexdigest()
             == '439ab3c1fd4a61dc97d1258f3e3e2877bcd46448e02311d8f32d162897774bc3',
             'UEFI project cache and repeated getter loads')
+    # Stable protocol functions can reload a different record 135 on every call.
+    require(tuple(struct.unpack_from('<Q', second, project+0xa6e0+slot)[0]
+                  for slot in (8, 24, 40)) == (0x14dc, 0x1508, 0x1540),
+            'project protocol getter slots')
+    for start, end, digest in (
+            (0x14dc, 0x155c, 'af13e5bc5ca83a2e6feb71131f4ded271d1e35f62c2821d4ade5e8db3687f173'),
+            (0x1ff8, 0x2050, 'ddc8e87af43e42dee25bf092f1f420ac82e810d137477036cba1316d41c31f93'),
+            (0x2050, 0x20a8, '62629bf3cd705d472687ae4542fd908549910a24b3e212eaf773d8b75a3ead0d'),
+            (0x2140, 0x2180, '338c6413fcfcef407ae7b19d3d8bcd44405e531b88acbb9bf623d2889ca0f6c7'),
+    ):
+        require(hashlib.sha256(second[project+start:project+end]).hexdigest() == digest,
+                'project record publication or getter changed')
     # Project +92 is populated by a 15-entry engineering name lookup.
     names = [struct.unpack_from('<32sI', second, project+0xa758+36*i) for i in range(15)]
     require([v for _, v in names] == list(range(15))
@@ -1560,6 +1572,36 @@ def remote_current(image):
             (17, 0xb3a64, 0xb3a70, 'c81251204150df2d3a27a16b9a326258c373783cb54b9e3836836028a43a2f3e'),
             (17, 0xb3d9c, 0xb3da8, '0cb47b1b07f24f3d51e0b9c80288b9385a4e2ba36ecf45827cf1921b8a654b27'),
             (17, 0xb3dc0, 0xb3dc8, '67b4f71e306914551362bdd16212731c7037ad8cc3adff8ac66b049676737bd4'),
+            # FCC aggregate exits, device readiness, wait masks and indexed interrupt stores.
+            (17, 0xb277c, 0xb2844, '704e540deedc7d0309cf7648c416bfdd76a9d7d34dc733a9e465e8416d4ff676'),
+            (17, 0x2b16c, 0x2b280, '6264c70e9ce9265b736316ce708429dae93b3f4dec5a507252229bfc65f9eaed'),
+            (17, 0x2b3d8, 0x2b3e0, '67b4f71e306914551362bdd16212731c7037ad8cc3adff8ac66b049676737bd4'),
+            (17, 0x83798, 0x837e4, '02942f701ec9fe67169265f0e9ebea5991130209ac0c540c303cb10442e2f924'),
+            (17, 0x1f0980, 0x1f0988, '9cb315f57932b243e24fe24c8ef2ed58eb08e153c776b65897e91434684882e2'),
+            (17, 0x1f0b3c, 0x1f0b68, '8e7d621f47f767961f17828ef8ff0a4b790ff4be3dc15f4434a2fafa44fee909'),
+            (17, 0x34e8, 0x35e0, 'f0ade50c88b89897847e1b7d6b8473ff26058ffd767e23c150ae7f725037cfc1'),
+            (17, 0x364c, 0x36a0, '41f1464ad2bb932fd49cf6c343a19b135297e94be32ed07723ddc8ec5e24aa91'),
+            (9, 0xb35c, 0xb364, '87c9d7eea7af24db145c4d0399cd1c3460232b36bd706057deb04134fb456d80'),
+            (9, 0x20550, 0x2058c, '2173d941e35c4ed2dcb11ba0fd1bdc613a72f500f9e75b4f8c77fef320341dc1'),
+            (9, 0x1372c, 0x1374c, 'e81260ca2a34a7a661d778c66e0b4f1564093dd49594eaf55e12aa4da61e446b'),
+            (9, 0x1b7d4, 0x1b7ec, 'ade302bed9ddb7708376d8e6be0e95f29393f569479e1a6014f394ecdcf8e73e'),
+            (4, 0x4250, 0x42a4, '2a322f1fe65c6ebf5f959d4f7b81541d4d18223b61667a652485bf8b124a655c'),
+            (4, 0x2b6c, 0x2b80, '714e2dc7c76d959072f60de5415e1b4ac00c38be4e2a8c3f408a77501379b607'),
+            # RX registration, callback publication, reentry and readiness error exits.
+            (9, 0x96134, 0x96140, '880ab499436b5bf5aec7e87111b04ae4b3f46f22ee247e0e06a009acccb15f4b'),
+            (9, 0x96438, 0x96460, '2eb53a9e35985f69a5b3609189b8a598434972898a86468e6ae39e91b0302fad'),
+            (9, 0x964a8, 0x964d8, '836a70140ac66138cc910ec39722e2aa39147ee602fb5c8628db71d79d945e1f'),
+            (9, 0x92694, 0x92730, 'e56d16628de8eddf06aa9e714fb0d9f4b96df426ac0f0cab490975f70d7e35ab'),
+            (9, 0x11e8ec, 0x11e9e0, '149c70c0da409a14aa88f8bc8d1048c6ac27e8fea8f6fa297050cb6cd58af6ed'),
+            (9, 0x11ee44, 0x11efa4, '71e2fe5ffad8bd170f32a14048a25639e196c5747077d3610372452a22f5d029'),
+            (9, 0x11f418, 0x11f45c, '6371646d7de0c854e59c150279e58c2aa76d5d328249449a4bc4a63d56205dc5'),
+            (17, 0x84a64, 0x84c28, 'eae4288b3748e5a636931b9d9e0943ccfe84f9e0e0629fe226f484bb461e33aa'),
+            (17, 0x845dc, 0x84620, 'ee9d189effca7e6700b2abcba5bbf4ae36a81a89aaf6d473ba1026b638a22f80'),
+            (17, 0x1f5d20, 0x1f60c8, 'd93fc9af795393959a3be29c51544979ed379064b471af211f97395c38caad2c'),
+            (17, 0x102f0, 0x1031c, '7301cab363911da5b95cff08d56804e18b39f96eee4e19bc22636951b7ee660a'),
+            (17, 0x10394, 0x103c8, '29e383b5fb35b66dbd9edad129bed454f3da3583dfc54ae99a664388d7b49583'),
+            (3, 0x2c44, 0x2c78, '6bbc0f8f0f8fa90dae793330977444ba674dd0c65eebd96ada6dbadcdf706e67'),
+            (4, 0x4210, 0x4250, '1107d5ff4707a4557ac39d206a162f4deab5ab510175548ec5a2bece75c5019f'),
             # Normal TX worker, shared read cursor, blocked sender and wake callback.
             (9, 0x8e390, 0x8e408, 'e256f50a1c671ada913d38d11f1f90362930d6c3217597eebffe2bc11cf22eb2'),
             (9, 0x92790, 0x92888, 'bd8c472523cf83c18be4fa031aaa82a78db6367cfd4e504097e8e246a7a5c4bd'),
@@ -4387,6 +4429,16 @@ def module_matches(stream, manifest, base, staged):
               'adc/qcom_vadc_common.ko': (0x28b4, 0x28b8, 0),
               'protection/qti_ocp_notifier.ko': (0x29bc, 0x29be, 0),
               'adc/qti_glink_adc.ko': (0x29ba, 0x29bc, 0)}
+    # Pinned .text and work-relative accesses to the wireless child at +0x1908.
+    text = (staged/'oplus_chg_v2.ko').read_bytes()[0x47958:]
+    for begin, end, digest in (
+            (0x79d40, 0x79d5c, '61a887bb85fd657a6a5c6d9c520dda9ef044849302df7c14785bef7e9bdb9f32'),
+            (0x87660, 0x876b4, 'f37fe3599930984f3c98d97e625fc7da1ed33ad4f410b4e3dc6af304e50c6ce9'),
+            (0x7b6a8, 0x7b6d0, 'cfe72257e135c5b5c530d908f2e04a59db35ad0105ad0ad2dd4fd9e660b887bd'),
+            (0x90be0, 0x90ce8, '5ed8c20b749b376254b4fbf53a45ed9d9c7b3281b00eb2732eb61e8d8c8e6d75'),
+    ):
+        require(hashlib.sha256(text[begin:end]).hexdigest() == digest,
+                'wireless child lifetime or work dispatch changed')
     matches = {}
     for name, (start, stop, tail) in ranges.items():
         digest = hashlib.sha256()

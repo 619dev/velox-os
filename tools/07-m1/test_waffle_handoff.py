@@ -212,6 +212,174 @@ class HandoffTests(unittest.TestCase):
         first.update(status=0, observed=(1, 2))
         self.assertTrue(run(prerequisite=first, project=project)['current_candidate'])
 
+    def test_worker_rereads_head_and_keeps_original_on_ties(self):
+        candidate, fresh = (7, 1), (8, 1)
+        for key in (0, 1, 2, 0xffffffff):
+            row = Hal.replay_tx_choice(candidate=(candidate, 1), head=(fresh, key))
+            self.assertEqual(row['selected'], fresh if key > 1 else candidate)
+            self.assertFalse(row['dispatch_verified'])
+        row = Hal.replay_tx_choice(candidate=(candidate, 1), head=((7, 2), 2))
+        self.assertIsNone(row['selected'])
+
+    def test_control_head_survives_header_and_payload_failures(self):
+        run = Hal.replay_control_retries
+        for length in range(1, 65):
+            padded = (length + 7) & ~7
+            free = padded + 24
+            row = run(capacity=128, start=112, queue=(0, length),
+                      passes=(((free, None), (free-8, None)), ((free, False),), ((free, True),)))
+            self.assertEqual(row['publications'], (120, 120, padded))
+            self.assertEqual(row['recycled'], (0, 1))
+            self.assertFalse(row['pending'] or row['peer_receipt_verified'])
+        row = run(capacity=64, start=8, queue=(0, 1), passes=(((16, None),),))
+        self.assertEqual(row['pending'], (0, 1))
+        for events in (((16, None), (24, None)), ((24, None),), ((24, True), (16, None)),
+                       ((64, None), (32, True)), ((64, None), (64, True)), ((64, None), (56, None))):
+            with self.assertRaises(ValueError):
+                run(capacity=64, start=0, queue=(0, 1), passes=(events,))
+
+    def test_fcc_aggregate_keeps_error_or_forces_512(self):
+        for flags in range(16):
+            row = Hal.replay_fcc_startup(following=(3, 4, 8), saved=None,
+                                         slot=(7, 1), current=(7, 1), previous_index=5,
+                                         parse_result=-1, present=tuple(bool(flags & (1 << n)) for n in range(4)))
+            self.assertEqual(row['combined'], 527)
+            self.assertEqual(row['returned_word'], 527 if flags == 15 else 512)
+            self.assertFalse(row['next_stage'])
+
+    def test_protocol_can_stay_valid_while_record_changes(self):
+        first = dict(status=0, cached=None, observed=(1, 1), published=(1, 1))
+        project = dict(status=0, cached=None, observed=(2, 1), published=(2, 1),
+                       second_status=0, loads=((2, 1),)*3)
+        for flags in range(8):
+            records = tuple((3, 1 + ((flags >> n) & 1)) for n in range(3))
+            row = Hal.replay_project_records(expected=(3, 1), records=records,
+                                             prerequisite=first, project=project)
+            self.assertEqual(row['current_candidate'], flags == 0)
+            self.assertFalse(row['snapshot_verified'])
+
+    def test_device7_pair_checks_both_constructor_results(self):
+        owner, replacement = (7, 1), (7, 2)
+        for other in (owner, replacement):
+            for first in (None, (0, 0), (0, 512)):
+                for second in (None, (0, 0), (1, 0)):
+                    row = Hal.replay_device7_pair(owner=owner, reads=(owner, other), tails=(first, second))
+                    self.assertEqual(row['records'][0], (first is not None, 7, 52))
+                    self.assertEqual(row['records'][1], (second is not None, 7, 53))
+                    self.assertEqual(row['pair_candidate'], other == owner and first == second == (0, 0))
+                    self.assertFalse(row['independent_trip_verified'] or row['release_allowed'])
+
+    def test_mask_clear_can_affect_new_waiter_at_same_address(self):
+        for timeout in (False, True):
+            for epoch in (1, 2):
+                for mask in (0, 1, 0xffffffff):
+                    row = Hal.replay_wait_mask_clear(waiting=(5, 1), resident=(5, epoch),
+                                                     bits=2, mask=mask, timeout=timeout)
+                    self.assertEqual(row['remaining_bits'], 2)
+                    self.assertEqual(row['remaining_mask'], 0)
+                    self.assertEqual(row['lost_new_mask'], epoch == 2 and bool(mask))
+                    self.assertFalse(row['drain_verified'])
+
+    def test_resume_same_address_uses_post_unlock_load(self):
+        now, old = (9, 2), (9, 1)
+        for out, site in ((None, 0x2c44), ((8, 1), 0x2af8), (now, 0x2c08), (old, 0x2c08)):
+            for jumped in (now, old, None):
+                row = Hal.replay_resume_capture(outgoing=out, selected=now, at_load=now, at_jump=jumped)
+                self.assertEqual(row['load_site'], site)
+                self.assertEqual(row['capture_before_unlock'], site != 0x2c08)
+                self.assertEqual(row['stale'], out == old or jumped != now)
+                self.assertFalse(row['execution_verified'] or row['reclamation_verified'])
+
+    def test_rx_partial_publication_can_block_replacement(self):
+        run = Hal.replay_rx_slot
+        for vector, hook, status in ((65535, None, -7), (9, -5, -1), (9, 0, 0)):
+            row = run(instance=(8, 1), occupied=None, vector=vector, hook_status=hook)
+            self.assertEqual(row['status'], status)
+            self.assertEqual(row['published_before_failure'], status != 0)
+            again = run(instance=(8, 2), occupied=row['slot_after'], vector=9, hook_status=None)
+            self.assertEqual((again['status'], again['slot_after']), (-4, (8, 1)))
+            self.assertFalse(again['callback_verified'])
+        with self.assertRaises(ValueError):
+            run(instance=(8, 1), occupied=None, vector=65535, hook_status=0)
+
+    def test_tx_handoff_rechecks_channel_and_descriptor_generation(self):
+        for inspected in ((5, 1), (5, 2)):
+            for head in (None, (9, 1), (7, 1), (7, 2)):
+                for published in (((5, 1), (5, 2)) if head and head[0] == 7 else (None,)):
+                    row = Hal.replay_tx_handoff(appended=(5, 1), inspected=inspected, published=published,
+                                               descriptor=(7, 1), head=head, retained=published is not None)
+                    self.assertEqual(row['insert'], published is not None)
+                    self.assertEqual(row['candidate'], head == (7, 1) and inspected == published == (5, 1))
+
+    def test_device7_zero_exit_masks_each_stage(self):
+        for bit in range(6):
+            a, b, bind, third, mode = (512 if n == bit else 0 for n in range(5))
+            row = Hal.replay_device7_exit(owner=(7, 1), reads=((7, 1),)*2, tails=((0, a), (0, b)),
+                                          bind_status=bind, third_status=third, mode_status=mode)
+            self.assertEqual(row['returned'], 0)
+            self.assertEqual(row['error_hidden'], bit != 5)
+            self.assertEqual(row['startup_candidate'], bit == 5)
+            self.assertFalse(row['rollback_verified'] or row['independent_trip_verified'])
+
+    def test_fcc_failure_can_be_followed_by_success(self):
+        for following in (0, 6):
+            row = Hal.replay_fcc_failure_exit(stage_status=following, following=(0, 1, 0),
+                                               present=(True,)*4, saved=None, slot=(7, 1),
+                                               current=(7, 1), previous_index=None, parse_result=-1)
+            self.assertEqual(row['returned_word'], 513)
+            self.assertEqual(row['wrapper_result'], int(following == 0))
+            self.assertFalse(row['startup_verified'])
+
+    def test_wireless_lock_owner_reloaded_before_unlock(self):
+        chain = ((1, 1), (2, 1), (3, 1))
+        run = Hal.replay_wireless_error_work
+        for replacement in (None, ((1, 1), (2, 2), (3, 1)), ((1, 1), (2, 1), (3, 2)), chain):
+            for at in range(3):
+                captures = [chain]*3
+                captures[at] = replacement
+                row = run(owner=chain[0], captures=tuple(captures), stopped=True, drained=True)
+                self.assertEqual(row['teardown_candidate'], replacement == chain)
+                self.assertFalse(row['release_allowed'])
+        row = run(owner=chain[0], captures=(chain,)*3, stopped=True, drained=False)
+        self.assertTrue(row['matching_lock'])
+        self.assertFalse(row['teardown_candidate'])
+
+    def test_queue_insertion_does_not_prove_reference_acquisition(self):
+        row = Hal.replay_tx_handoff(appended=(1, 1), inspected=(1, 1), published=(1, 1),
+                                    descriptor=(2, 1), head=(2, 1), retained=False)
+        self.assertTrue(row['insert'])
+        self.assertFalse(row['candidate'])
+
+    def test_empty_wireless_list_reuses_second_load(self):
+        chain = ((1, 1), (2, 1), (3, 1))
+        row = Hal.replay_wireless_error_work(owner=chain[0], captures=(chain, None),
+                                             stopped=True, drained=False, empty=True)
+        self.assertFalse(row['matching_lock'] or row['teardown_candidate'])
+
+    def test_existing_wait_mask_diverts_before_store(self):
+        for mask in (0, 1, 0x80000000):
+            for epoch in (1, 2):
+                row = Hal.replay_wait_reentry(waiting=(5, 1), resident=(5, epoch), mask=mask)
+                self.assertEqual(row['diagnostic'], 0x10394 if mask else None)
+                self.assertEqual(row['wait_candidate'], mask == 0 and epoch == 1)
+
+    def test_equal_context_counters_do_not_prove_reclamation(self):
+        run = Hal.replay_context_put
+        for flags in (0, 4):
+            row = run(first=3, second=2 + bool(flags), flags=flags, reread=(2, 2))
+            self.assertTrue(row['equal'])
+            self.assertFalse(row['release_verified'] or row['changed'])
+        row = run(first=0, second=0, flags=4, reread=(0, 0))
+        self.assertTrue(row['equal'] and row['wrapped'] and row['changed'])
+        self.assertFalse(row['release_verified'])
+
+    def test_record_135_query_can_reload_another_destination(self):
+        for target in (None, (7, 1), (7, 2), (8, 2)):
+            row = Hal.replay_project_update(allocated=(7, 2), queried=target, previous=(7, 1), install_status=0)
+            self.assertEqual(row['update_candidate'], target == (7, 2))
+            self.assertFalse(row['contents_verified'])
+            self.assertEqual(row['pointer'], target or (7, 1))
+
     def test_array_reset_is_not_reader_drainage(self):
         for platform in (8, 34, 1, 21, 11, 31):
             for guard in (False, True):

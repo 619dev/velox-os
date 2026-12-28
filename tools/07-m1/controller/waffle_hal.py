@@ -3563,6 +3563,276 @@ class WaffleHal:
                     reload_verified=False)
 
     @classmethod
+    def replay_tx_choice(cls, *, candidate, head):
+        """20428 uses the pre-packet r0 for the fresh head's channel.
+        Each observation is ((node address, generation), unsigned key).
+        """
+        for item in (candidate, head):
+            if (type(item) is not tuple or len(item) != 2 or not cls._object_identity(item[0])
+                    or type(item[1]) is not int or not 0 <= item[1] < 2**32):
+                raise ValueError('invalid TX candidate')
+        replaced = head[0][0] == candidate[0][0] and head[0] != candidate[0]
+        selected = head if head[1] > candidate[1] else candidate
+        return dict(selected=None if replaced else selected[0], reused_address=replaced,
+                    dispatch_verified=False)
+
+    @staticmethod
+    def replay_control_retries(*, capacity, start, queue, passes):
+        """1ab0 control list, stable ring, no interleaved producers.
+        One pass per RX handoff. Each attempt gives fresh free space and
+        a payload copy outcome, absent for a rejected header or no payload.
+        """
+        if (type(capacity) is not int or not 32 < capacity < 2**32 or capacity % 8
+                or type(start) is not int or not 0 <= start < capacity or start % 8
+                or type(queue) is not tuple or type(passes) is not tuple
+                or any(type(n) is not int or not 0 <= n <= 0xffffffff-15 for n in queue)):
+            raise ValueError('invalid control trace')
+        cursor, index, minimum = start, 0, 0
+        publications, recycled = [], []
+        for attempts in passes:
+            if type(attempts) is not tuple or not attempts or index == len(queue):
+                raise ValueError('no control head')
+            stopped = False
+            # The peer cannot reclaim bytes written since the last 1b3c.
+            maximum = capacity
+            for event in attempts:
+                if (stopped or index == len(queue) or type(event) is not tuple or len(event) != 2):
+                    raise ValueError('unexpected control attempt')
+                free, copied = event
+                if type(free) is not int or not minimum <= free <= maximum or free % 8:
+                    raise ValueError('invalid control space')
+                length = queue[index]
+                # 1ad4 passes align8(length + 8) to 33f5c, which adds 16.
+                needed = ((length + 15) & ~7) + 16
+                header = free >= needed
+                if (header and length and type(copied) is not bool
+                        or (not header or not length) and copied is not None):
+                    raise ValueError('inconsistent control payload')
+                stopped = not header or copied is False
+                minimum = free
+                if stopped:
+                    continue  # 1b4c restores +140 on payload failure.
+                used = 8 + ((length + 7) & ~7)
+                cursor = (cursor + used) % capacity
+                minimum -= used
+                maximum -= used
+                recycled.append(index)
+                index += 1
+            if not stopped and index != len(queue):
+                raise ValueError('missing next control attempt')
+            publications.append(cursor)
+        return dict(publications=tuple(publications), recycled=tuple(recycled),
+                    pending=queue[index:], peer_receipt_verified=False)
+
+    @classmethod
+    def replay_fcc_startup(cls, *, following, present, **node):
+        """b277c path after a failed node parse, through 2b16c."""
+        row = cls.replay_fcc_node(**node)
+        if (row['error_exit'] is None or type(following) is not tuple or len(following) != 3
+                or any(type(v) is not int or not 0 <= v <= 0xffff for v in following)
+                or type(present) is not tuple or len(present) != 4
+                or any(type(v) is not bool for v in present)):
+            raise ValueError('invalid FCC failure path')
+        status = row['error_exit']  # b2628 initializes the accumulator to zero.
+        for value in following:
+            status |= value
+        return dict(row, combined=status, returned_word=status if all(present) else 512,
+                    next_stage=False)
+
+    @classmethod
+    def replay_project_records(cls, *, records, expected, **protocols):
+        """The protocol interface and its +aa20 backing pointer have distinct lifetimes."""
+        row = cls.replay_charger_protocols(**protocols)
+        reached = row['project'] is not None and row['project']['getters_reached']
+        if (not cls._object_identity(expected) or type(records) is not tuple
+                or len(records) != (3 if reached else 0)
+                or any(not cls._object_identity(key) for key in records)):
+            raise ValueError('invalid record reads')
+        return dict(row, current_candidate=row['current_candidate'] and records == (expected,)*3,
+                    snapshot_verified=False)
+
+    @classmethod
+    def replay_device7_pair(cls, *, owner, reads, tails):
+        """A/B constructor order at 84954 and 84a00. None means the
+        constructor has not reached its final +22 store at observation.
+        """
+        if (not cls._object_identity(owner) or type(reads) is not tuple or len(reads) != 2
+                or any(not cls._object_identity(key) for key in reads)
+                or type(tails) is not tuple or len(tails) != 2):
+            raise ValueError('invalid device 7 observations')
+        records, statuses = [], []
+        for index, tail in enumerate(tails):
+            if tail is None:
+                records.append((False, 7, 52+index))
+                statuses.append(None)
+                continue
+            if type(tail) is not tuple or len(tail) != 2:
+                raise ValueError('invalid constructor observation')
+            row = cls.replay_smb139x_ready(port=7, address=52+index,
+                                          accumulated=tail[0], final=tail[1])
+            records.append(row['record'])
+            statuses.append(row['status'])
+        return dict(records=tuple(records), statuses=tuple(statuses),
+                    pair_candidate=reads == (owner, owner) and statuses == [0, 0],
+                    independent_trip_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_wait_mask_clear(cls, *, waiting, resident, bits, mask, timeout):
+        """Successful locked store at 3580 or 3694 after the final reload.
+        The upper word is cleared even if the signal storage was recycled.
+        """
+        if (not cls._object_identity(waiting) or not cls._object_identity(resident)
+                or waiting[0] != resident[0] or type(timeout) is not bool
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in (bits, mask))):
+            raise ValueError('invalid wait mask observation')
+        return dict(site=0x3694 if timeout else 0x3580, remaining_bits=bits, remaining_mask=0,
+                    stale_clear=waiting != resident, lost_new_mask=waiting != resident and mask != 0,
+                    drain_verified=False)
+
+    @classmethod
+    def replay_resume_capture(cls, *, outgoing, selected, at_load, at_jump):
+        """Non-null incoming thread, comparing register capture with host
+        lifetime observations. Pointer equality selects 2be4 before unlock.
+        """
+        if (not cls._object_identity(selected)
+                or outgoing is not None and not cls._object_identity(outgoing)
+                or any(k is not None and (not cls._object_identity(k) or k[0] != selected[0])
+                       for k in (at_load, at_jump))):
+            raise ValueError('invalid resume trace')
+        same_address = outgoing is not None and outgoing[0] == selected[0]
+        site = 0x2c08 if same_address else 0x2c44 if outgoing is None else 0x2af8
+        stale = same_address and outgoing != selected or at_load != selected or at_jump != selected
+        return dict(load_site=site, capture_before_unlock=not same_address,
+                    stale=stale, reclamation_verified=False, execution_verified=False)
+
+    @classmethod
+    def replay_rx_slot(cls, *, instance, occupied, vector, hook_status):
+        """Single interrupt in the b9+11ee44 table branch, after range checks.
+        11eefc publishes before the sentinel test and the registration call.
+        """
+        if (not cls._object_identity(instance)
+                or occupied is not None and not cls._object_identity(occupied)
+                or type(vector) is not int or not 0 <= vector < 2**32):
+            raise ValueError('invalid RX registration')
+        called = occupied is None and vector != 65535
+        if ((type(hook_status) is not int or not -2**31 <= hook_status < 2**31)
+                if called else hook_status is not None):
+            raise ValueError('invalid RX hook result')
+        if occupied is not None:
+            status = -4
+        elif not called:
+            status = -7
+        else:
+            status = -1 if hook_status else 0
+        return dict(status=status, slot_after=occupied or instance,
+                    published_before_failure=occupied is None and status != 0,
+                    callback_verified=False, drain_verified=False)
+
+    @classmethod
+    def replay_tx_handoff(cls, *, appended, inspected, published, descriptor, head, retained):
+        """1f208, 1f23c and 1f254 reload channel +72 under the outer lock.
+        Firmware compares descriptor addresses. Epochs are host observations.
+        """
+        if (not all(cls._object_identity(key) for key in (appended, inspected, descriptor))
+                or head is not None and not cls._object_identity(head)):
+            raise ValueError('invalid TX handoff')
+        insert = head is not None and head[0] == descriptor[0]
+        if (not cls._object_identity(published) if insert else published is not None):
+            raise ValueError('unexpected channel publication')
+        if type(retained) is not bool or (retained and not insert):
+            raise ValueError('invalid channel reference')
+        # 1f254 proceeds even if 1a55c did not increment +212.
+        return dict(insert=insert, same_list=appended == inspected, retained=retained,
+                    candidate=retained and descriptor == head and appended == inspected == published,
+                    exclusion_verified=False)
+
+    @classmethod
+    def replay_device7_exit(cls, *, bind_status, third_status, mode_status, **pair):
+        """84750 A/B normal return. Both +22 flags gate +176 independently
+        of accumulated errors. Slot 2 is initialized after the pair.
+        """
+        row = cls.replay_device7_pair(**pair)
+        if None in row['statuses']:
+            raise ValueError('unfinished constructor')
+        statuses = list(row['statuses']) + [bind_status, third_status, mode_status]
+        if any(type(code) is not int or not -32768 <= code <= 65535 for code in statuses):
+            raise ValueError('invalid device 7 exit')
+        aggregate = 0
+        for code in statuses:
+            aggregate |= code & 0xffff
+        return dict(row, aggregate=aggregate, returned=0, error_hidden=bool(aggregate),
+                    startup_candidate=row['pair_candidate'] and not aggregate,
+                    rollback_verified=False)
+
+    @classmethod
+    def replay_fcc_failure_exit(cls, *, stage_status, **failure):
+        """25fec overwrites the FCC startup result on normal return."""
+        if type(stage_status) is not int or not -2**31 <= stage_status < 2**31:
+            raise ValueError('invalid following stage result')
+        row = cls.replay_fcc_startup(**failure)
+        return dict(row, skipped_2aa50=True, entered_17e2ac=True,
+                    wrapper_result=int(stage_status == 0), startup_verified=False)
+
+    @classmethod
+    def replay_wireless_error_work(cls, *, owner, captures, stopped, drained, empty=False):
+        """Error work loads the child and its +16 object again after detaching entries.
+        Each capture is (parent, child, lock owner), or None after removal.
+        """
+        if (not cls._object_identity(owner) or type(empty) is not bool or type(captures) is not tuple
+                or len(captures) != (2 if empty else 3)
+                or type(stopped) is not bool or type(drained) is not bool):
+            raise ValueError('invalid wireless work')
+        for sample in captures:
+            if sample is not None and (type(sample) is not tuple or len(sample) != 3
+                                       or not all(cls._object_identity(k) for k in sample)):
+                raise ValueError('invalid wireless object chain')
+        # 87684 jumps directly to 876ac on an empty list.
+        first, middle, last = captures[0], captures[1], captures[-1]
+        stable = first is not None and first[0] == owner and first == middle == last
+        return dict(stable_chain=stable, matching_lock=first is not None and last is not None
+                    and first[2] == last[2], teardown_candidate=stable and stopped and drained,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_wait_reentry(cls, *, waiting, resident, mask):
+        """34f0 diverts a nonzero high word to 3590 before the mask store.
+        Stop at the observed diagnostic path without assuming trap return.
+        """
+        if (not cls._object_identity(waiting) or not cls._object_identity(resident)
+                or waiting[0] != resident[0] or type(mask) is not int or not 0 <= mask < 2**32):
+            raise ValueError('invalid reentry state')
+        return dict(diagnostic=0x10394 if mask else None,
+                    wait_candidate=not mask and waiting == resident,
+                    displaced=waiting != resident, drain_verified=False)
+
+    @classmethod
+    def replay_context_put(cls, *, first, second, flags, reread):
+        """5ad0 decrements two words separately. 5b08 tests equality, not zero."""
+        if (type(flags) is not int or not 0 <= flags <= 255
+                or type(reread) is not tuple or len(reread) != 2
+                or any(type(n) is not int or not 0 <= n < 2**32 for n in (first, second, *reread))):
+            raise ValueError('invalid reference observation')
+        dec_second = bool(flags & 4)
+        expected = ((first - 1) & 0xffffffff, (second - int(dec_second)) & 0xffffffff)
+        return dict(expected=expected, changed=reread != expected,
+                    wrapped=first == 0 or (dec_second and second == 0),
+                    equal=reread[0] == reread[1], release_verified=False)
+
+    @classmethod
+    def replay_project_update(cls, *, allocated, queried, previous, install_status):
+        """OplusProject record 135, successful allocation and copy path only.
+        The later query is independent of the destination used at 204c.
+        """
+        if (not cls._object_identity(allocated)
+                or queried is not None and not cls._object_identity(queried)):
+            raise ValueError('invalid project update')
+        row = cls.replay_project_record(previous=previous, current=queried,
+                                        publication_status=int(queried is None), install_status=install_status)
+        return dict(row, same_destination=allocated == queried,
+                    update_candidate=row['query_candidate'] and allocated == queried,
+                    contents_verified=False)
+
+    @classmethod
     def replay_array_teardown(cls, *, sample, cleared, released, live_readers, platform,
                               sample_guard, release_guard, trap_hit):
         """Track the separate array loads around the b17 teardown calls."""
