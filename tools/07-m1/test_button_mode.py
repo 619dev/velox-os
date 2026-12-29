@@ -1,7 +1,7 @@
 import unittest
 
 from rehearse import record
-from target.button_mode import BUTTONS, pressed_reason
+from target.button_mode import BUTTONS, MODE, lock_reason, pressed_reason
 
 
 class ButtonModeTests(unittest.TestCase):
@@ -15,9 +15,18 @@ class ButtonModeTests(unittest.TestCase):
         for invalid in (-1, True, 1.0, "0", 2**64):
             self.assertRaises(ValueError, pressed_reason, invalid)
 
+    def test_lock_callback_uses_last_byte_only(self):
+        for value in range(256):
+            self.assertEqual(lock_reason(bytes([255])*13 + bytes([value])), 2 if value else 1)
+        self.assertEqual(lock_reason(None), 1)
+        for bad in (False, 14, bytes(13), bytes(15), "0"*14):
+            self.assertRaises(ValueError, lock_reason, bad)
+
     def test_record_is_static_only(self):
         report = record("window")["button_mode"]
         self.assertEqual(report["module_sha256"], BUTTONS)
+        self.assertEqual(report["callback_module_sha256"], MODE)
+        self.assertEqual(report["synthetic_pressed_reason"], dict(locked=1, unlocked=2, vb_error=1))
         self.assertIs(report["project_guid_matches"], True)
         self.assertEqual((report["setter_offset"], report["shared_reason_offset"]), (48, 56))
         self.assertEqual(report["synthetic_vol_down_pressed"],

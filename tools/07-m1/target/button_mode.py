@@ -6,6 +6,7 @@ from target.handoff import address
 from target.project_reason import check_protocol, project_image, second_volume
 from target.reset_reason import check_blocks, module
 
+MODE = "9b015a6b63cbcea79847cd6f77cfbb285144f61fe802bc8a5130f5a28b6583c1"
 BUTTONS = "444d72c9d7d6508576ae55cec821f3a17a75a89164d6676c32ccc24b495e43e7"
 
 
@@ -14,6 +15,45 @@ def pressed_reason(result):
     require(result is None or (type(result) is int and 0 <= result < 2**64),
             "invalid callback result")
     return 2 if result is not None and result & 0xff else 1
+
+
+def lock_reason(record):
+    """Synthetic VB output only. None means VB lookup or read failed."""
+    require(record is None or (type(record) is bytes and len(record) == 14),
+            "invalid VB output")
+    return pressed_reason(int(record is not None and record[13] != 0))
+
+
+def check_callback(buttons, mode):
+    client = address(buttons, 0x4498, 0x44a0, 0)
+    server = address(mode, 0x1634, 0x163c, 1)
+    table = address(mode, 0x1638, 0x1640, 2)
+    guid = buttons[client:client+16]
+    require(len(guid) == 16 and any(guid) and guid == mode[server:server+16]
+            and struct.unpack_from("<2Q", mode, table) == (1, 0x14e4),
+            "different lock callback")
+    labels = ((0x1520, 0x1528, b"Unable to locate VB protocol"),
+              (0x154c, 0x1554, b"VBRwDevice failed"),
+              (0x158c, 0x1594, b"Device is unlocked."),
+              (0x15a4, 0x15ac, b"Device is locked."))
+    for page, add, label in labels:
+        require(mode.startswith(label, address(mode, page, add, 1)),
+                "different lock diagnostic")
+    check_blocks(mode, {
+        # Registration and VB lookup. Both failures return zero.
+        0x1644: (0x910023e0, 0xf940c508, 0xaa1f03e3, 0xf940a508, 0xd63f0100),
+        0x14f8: (0x90000040, 0x910003e2, 0x91022000, 0xaa1f03e1),
+        0x1510: (0xf940c528, 0xf940a108, 0xd63f0100, 0xb40000a0),
+        0x152c: (0x1400000b,),
+        0x1558: (0x52b00000, 0x9400022f, 0x2a1f03e0),
+        0x1580: (0xd65f03c0,),
+        # Output starts at SP+8, length 14. Test its last byte at SP+21.
+        0x1530: (0xf94003e0, 0x910023e2, 0x2a1f03e1, 0x528001c3),
+        0x1540: (0xf9400408, 0xd63f0100, 0xb40001e0),
+        0x1584: (0x394057e8, 0x340000e8),
+        0x1598: (0x94000220, 0x52800020, 0x17fffff1),
+        0x15b0: (0x9400021a, 0x17ffffeb),
+    })
 
 
 def check_writer(buttons, project):
@@ -64,11 +104,18 @@ def check_writer(buttons, project):
 
 
 def review(raw, abl):
-    buttons = module(second_volume(raw), 0x108d04, 0xb000, "ButtonsDxe", BUTTONS)
+    volume = second_volume(raw)
+    mode = module(volume, 0x33c984, 0xb000, "OplusSecurityDxe", MODE)
+    buttons = module(volume, 0x108d04, 0xb000, "ButtonsDxe", BUTTONS)
     project = project_image(raw)
     check_protocol(project, abl)
     check_writer(buttons, project)
-    return dict(module_sha256=BUTTONS, project_guid_matches=True,
+    check_callback(buttons, mode)
+    return dict(callback_module_sha256=MODE,
+                synthetic_pressed_reason=dict(locked=lock_reason(bytes(14)),
+                                              unlocked=lock_reason(bytes(13) + b"\x01"),
+                                              vb_error=lock_reason(None)),
+                module_sha256=BUTTONS, project_guid_matches=True,
                 setter_offset=48, shared_reason_offset=56,
                 synthetic_vol_down_pressed=dict(lookup_failure=pressed_reason(None),
                                                 callback_low_zero=pressed_reason(256),
