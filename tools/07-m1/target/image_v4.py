@@ -145,6 +145,7 @@ def run():
     window = None
     if Path("/abl.img").is_file() or Path("/ota.zip").is_file():
         from boot_selection import application, firmware_images, slot_evidence
+        from target.boot_return import audit as boot_returns
         from target.download import check
         from target.placement import compare
         from target.window import audit
@@ -154,6 +155,7 @@ def run():
         slots = slot_evidence(application(images["abl"]), fast, board, record("boot-storage"))
         Path("slot-guard.json").write_text(json.dumps(slots, indent=2, sort_keys=True) + "\n")
         download = check(images["abl"], payload, fast)
+        download["return_paths"] = boot_returns(application(images["abl"]))
         download["command_line"] = cmdline.audit(images["abl"])
         Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")
         placement = compare(images["abl"], *inputs)

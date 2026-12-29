@@ -17,6 +17,58 @@
   "payload_sha256": "cd17bdf1e74a1a90bb9a159a117b164509ce32126a62e4880ad1cb9695a39eac",
   "post_load_length_observed": false,
   "recorded_download_limit": 805306368,
+  "return_paths": {
+    "assumes_calls_return": true,
+    "command": {
+      "boot_linux_returns": [
+        "OKAY",
+        "BootLinux",
+        "command_return"
+      ],
+      "incomplete": [
+        "FAIL",
+        "command_return"
+      ],
+      "load_error": [
+        "FAIL",
+        "command_return"
+      ],
+      "over_limit": [
+        "FAIL",
+        "command_return"
+      ]
+    },
+    "independent_recovery_verified": false,
+    "kernel_entry_verified": false,
+    "ordinary": {
+      "boot_linux_returns": [
+        [
+          "BootLinux",
+          "fastboot_call"
+        ],
+        [
+          "BootLinux",
+          "policy_path"
+        ],
+        [
+          "BootLinux",
+          "spin"
+        ]
+      ],
+      "load_error": [
+        [
+          "fastboot_call"
+        ],
+        [
+          "policy_path"
+        ],
+        [
+          "spin"
+        ]
+      ]
+    },
+    "reply_delivery_verified": false
+  },
   "slot_metadata_update_possible": true,
   "temporary_boot_verified": false
 }
