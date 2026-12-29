@@ -43,7 +43,39 @@
     },
     "independent_recovery_verified": false,
     "indirect_targets_verified": false,
-    "persistent_write_ruled_out": false
+    "persistent_write_ruled_out": false,
+    "with_switches": {
+      "a_eligible": {
+        "active_update_site": true,
+        "additional_instructions": 8450,
+        "boot_lun_query": true,
+        "distinct_targets": 132,
+        "mark_current_site": false,
+        "setter_sites": 2,
+        "table_sites": 21,
+        "unresolved_indirect_sites": 260
+      },
+      "b_unsuccessful": {
+        "active_update_site": true,
+        "additional_instructions": 8450,
+        "boot_lun_query": true,
+        "distinct_targets": 132,
+        "mark_current_site": true,
+        "setter_sites": 0,
+        "table_sites": 21,
+        "unresolved_indirect_sites": 259
+      },
+      "recorded": {
+        "active_update_site": true,
+        "additional_instructions": 8450,
+        "boot_lun_query": true,
+        "distinct_targets": 132,
+        "mark_current_site": false,
+        "setter_sites": 0,
+        "table_sites": 21,
+        "unresolved_indirect_sites": 258
+      }
+    }
   },
   "installed_abl_match_verified": false,
   "live_table_equality_verified": false,

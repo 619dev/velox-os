@@ -2,6 +2,7 @@
 import struct
 
 from device import require
+from slot_tables import SITES, targets
 
 SETTERS = {0x1675c, 0x16850, 0x24428}
 GETTERS = {0x1624c, 0x16554, 0x17954, 0x2440c}
@@ -13,8 +14,8 @@ def branch_target(pc, op, width, shift):
     return pc + 4 * ((offset ^ sign) - sign)
 
 
-def walk(pe, root, decisions):
-    """Follow direct branches, both BL edges and BLR fallthrough, never infer indirect targets."""
+def walk(pe, root, decisions, *, tables=None):
+    """Follow direct branches, both BL edges and BLR fallthrough, and explicitly reviewed switches."""
     todo = [root]
     seen, indirect = set(), set()
     while todo:
@@ -41,6 +42,9 @@ def walk(pe, root, decisions):
                 continue
         elif op & 0xfe000000 == 0xd6000000:
             kind = op & 0xfffffc1f
+            if kind == 0xd61f0000 and tables and pc in tables:
+                todo.extend(tables[pc])
+                continue
             if kind != 0xd65f0000:  # RET
                 indirect.add(pc)
             if kind != 0xd63f0000:  # BLR
@@ -107,12 +111,25 @@ def evidence(pe, fast):
             and all_paths & SETTERS == {0x1675c, 0x16850}, "different failure paths")
     require(walk(pe, 0x21988, {})[0] & SETTERS == {0x1675c, 0x16850}
             and walk(pe, 0x23e10, {})[0] & SETTERS == {0x24428}, "missing control paths")
-    cases = {}
+    tables = {pc: targets(pe, pc, *spec) for pc, spec in SITES.items()}
+    expanded, _ = walk(pe, 0x25afc, {}, tables=tables)
+    require(0x2ffe4 not in expanded, "additional failure caller via switch")
+    cases, switches = {}, {}
     for name, a, b in (("recorded", 0xc0, 0x40), ("a_eligible", 0x40, 0x40),
                        ("b_unsuccessful", 0xc0, 0)):
         seen, indirect = walk(pe, 0x25afc, decisions(a, b))
         cases[name] = dict(setter_sites=len(seen & SETTERS), unresolved_indirect_sites=len(indirect),
                            mark_current_site=0x16db4 in seen, boot_lun_query=0x17954 in seen,
                            active_update_site=0x169e4 in seen)
-    return dict(direct_flow=cases, assumes_stable_selection=True, indirect_targets_verified=False,
+        reached, pending = walk(pe, 0x25afc, decisions(a, b), tables=tables)
+        sites = reached.intersection(tables)
+        switches[name] = dict(table_sites=len(sites),
+                              distinct_targets=len(set().union(*(tables[p] for p in sites))),
+                              additional_instructions=len(reached - seen),
+                              unresolved_indirect_sites=len(pending),
+                              setter_sites=len(reached & SETTERS),
+                              mark_current_site=0x16db4 in reached,
+                              boot_lun_query=0x17954 in reached,
+                              active_update_site=0x169e4 in reached)
+    return dict(direct_flow=cases, with_switches=switches, assumes_stable_selection=True, indirect_targets_verified=False,
                 persistent_write_ruled_out=False, independent_recovery_verified=False)
