@@ -5,17 +5,20 @@ target=$(cd "${1:?target build output}" && pwd)
 images=$(cd "${2:?verified OTA images}" && pwd)
 test -f "$target/Image"
 for part in boot init_boot vendor_boot dtbo; do test -f "$images/$part.img"; done
-mount_abl=()
+mount_fw=()
 if (( $# == 3 )); then
     test -f "$3"
-    mount_abl=(-v "$(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/abl.img:ro")
+    mount_fw=(-v "$(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/abl.img:ro")
+elif (( $# == 4 )) && [[ "$3" == --ota ]]; then
+    test -f "$4"
+    mount_fw=(-v "$(cd "$(dirname "$4")" && pwd)/$(basename "$4"):/ota.zip:ro")
 elif (( $# != 2 )); then
     exit 2
 fi
 proof=$(mktemp -d "$PWD/out/07m1/target/image.XXXXXX")
 echo "$proof"
 docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
-    ${mount_abl[@]+"${mount_abl[@]}"} -v "$target/Image:/target/Image:ro" -v "$images/boot.img:/boot.img:ro" \
+    ${mount_fw[@]+"${mount_fw[@]}"} -v "$target/Image:/target/Image:ro" -v "$images/boot.img:/boot.img:ro" \
     -v "$images/init_boot.img:/init_boot.img:ro" -v "$images/vendor_boot.img:/vendor_boot.img:ro" \
     -v "$images/dtbo.img:/dtbo.img:ro" -v "$PWD/docs/07-m1:/record:ro" \
     -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \

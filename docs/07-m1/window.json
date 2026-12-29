@@ -1,0 +1,26 @@
+{
+  "board_dynamic_nodes": 15,
+  "board_fixed_ranges": 39,
+  "board_placeholder_ranges": 2,
+  "dynamic_reservations_verified": false,
+  "kernel_base": "0xa8000000",
+  "native_boot_verified": false,
+  "ota": {
+    "dtb_start": "0xb6ab9000",
+    "kernel_end_exclusive": "0xaa2a0000",
+    "kernel_headroom_bytes": 209817600,
+    "ramdisk_start": "0xb6cba000"
+  },
+  "physical_placement_verified": false,
+  "runtime_parameters_verified": false,
+  "velox": {
+    "dtb_start": "0xb6ab9000",
+    "kernel_end_exclusive": "0xaa2f0000",
+    "kernel_headroom_bytes": 209489920,
+    "ramdisk_start": "0xb6cba000"
+  },
+  "window_bytes": 268435456,
+  "window_end_exclusive": "0xb8000000",
+  "xbl_config_sha256": "d87718dbe8756acfc074d7e8e32281d724959098eed7c2f8fa6c95f376858260",
+  "xbl_other_regions": 24
+}

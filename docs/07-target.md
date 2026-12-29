@@ -244,3 +244,24 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 | Velox | 58,945,536 | 30,707,712 |
 
 备用路径下两者均可容纳。动态窗口若介于两个最小值之间，原内核可容纳而 Velox 会重叠。当前 PJD110 在 crDroid B 槽正常运行时，普通 USB 调试 shell 无法读取设备树 chosen 下的 linux,initrd-start、linux,initrd-end 或 /proc/iomem。尚未确认实际窗口、所选路径和固件追加内容。本次未重启手机，未验证真机启动或返回。
+
+### 用 XBL 配置交叉检查主板保留区
+
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查和七组虚拟启动，输出目录额外生成 [window.json](07-m1/window.json)。
+
+```sh
+tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
+```
+
+工具在无网络容器内校验 ZIP、ABL 和 xbl_config 的摘要，临时提取两个固件分区，不执行固件。该版本 xbl_config 中第二棵设备树的 /soc/memorymap 下，MemLabel 为 Kernel 的唯一节点声明了 256 MiB 区间 `[0xa8000000, 0xb8000000)`。前一段 UEFI_RESV 结束于起点，后一段 DXE_Heap 从终点开始。整个窗口与其余 24 个 XBL 区间、base2 与 board11 合并后的 39 段固定保留区均无重叠。边界恰好相接可通过，重叠一个字节就会中止检查。
+
+若 ABL 取得的 KernelBaseAddr 和 KernelSize 与这份配置相同，并沿用本次内存盘与模拟启动配置，则有以下布局。地址只用于离线比对。
+
+| 项目 | 条件推算值 |
+| --- | --- |
+| Velox 内核末端（不含） | `0xaa2f0000` |
+| 设备树起点 | `0xb6ab9000` |
+| 内存盘起点 | `0xb6cba000` |
+| 内核末端到设备树起点 | 209,489,920 字节 |
+
+合并后的 /memory 仍为零值。另有 15 个按大小动态申请的保留节点、2 个全零占位项，无法据此确定运行时内存图。尚未确认已安装固件与 OTA 一致，也没有观测到实际参数传递。该结果不能证明临时启动安全、引导器接受镜像或手机能返回原系统。

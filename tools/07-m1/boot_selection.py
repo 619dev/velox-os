@@ -17,9 +17,10 @@ from rehearse import record
 
 ABL = "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c"
 PE = "4e27abf30d66eba24edb580394e162114af9d8cc9da961a771fb19fc489c1fb1"
+XBL_CONFIG = "d87718dbe8756acfc074d7e8e32281d724959098eed7c2f8fa6c95f376858260"
 
 
-def firmware(ota, receipt):
+def firmware_images(ota, receipt, *, include_config=False):
     with ota.open("rb") as stream:
         require(hashlib.file_digest(stream, "sha256").hexdigest() == receipt["zip_sha256"], "wrong OTA")
         with zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory() as tmp:
@@ -28,9 +29,19 @@ def firmware(ota, receipt):
                 require(magic == b"CrAU" and version == 2 and 0 < size <= 64 << 20, "payload header")
                 parts = targets(src.read(size))
             require(parts.get("abl") == dict(size=278528, sha256=ABL), "unknown ABL")
-            unpack(archive, parts, Path(tmp), abl_only=True)
-            image = (Path(tmp) / "abl.img").read_bytes()
-    return application(image)
+            names = ["abl"]
+            if include_config:
+                require(parts.get("xbl_config") == dict(size=237568, sha256=XBL_CONFIG), "unknown XBL config")
+                names.append("xbl_config")
+            unpack(archive, parts, Path(tmp), firmware=names)
+            images = {name: (Path(tmp) / (name + ".img")).read_bytes() for name in names}
+            for name, data in images.items():
+                require(hashlib.sha256(data).hexdigest() == parts[name]["sha256"], "bad " + name)
+            return images
+
+
+def firmware(ota, receipt):
+    return application(firmware_images(ota, receipt)["abl"])
 
 
 def application(image):

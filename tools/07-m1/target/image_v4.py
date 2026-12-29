@@ -122,11 +122,19 @@ def run():
     board = record("boot-path")
     require((board["reported_base"], board["reported_overlay"], board["reported_project"]) ==
             (2, 11, 22825), "unexpected board")
-    packed_size = identity_tree(board)
-    if Path("/abl.img").is_file():
+    merged = identity_tree(board)
+    packed_size = struct.unpack_from(">I", merged.buf, 4)[0]
+    if Path("/abl.img").is_file() or Path("/ota.zip").is_file():
+        from boot_selection import firmware_images
         from target.placement import compare
-        placement = compare(Path("/abl.img").read_bytes(), original_memory, footprint,
-                            len(ram), len(config_for("board", config, board)), packed_size)
+        from target.window import audit
+        images = (firmware_images(Path("/ota.zip"), record("receipt"), include_config=True)
+                  if Path("/ota.zip").is_file() else {"abl": Path("/abl.img").read_bytes()})
+        inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
+        placement = compare(images["abl"], *inputs)
+        if "xbl_config" in images:
+            window = audit(images["xbl_config"], merged, *inputs)
+            Path("window.json").write_text(json.dumps(window, indent=2, sort_keys=True) + "\n")
         Path("placement.json").write_text(json.dumps(placement, indent=2, sort_keys=True) + "\n")
     # QEMU receives only the extracted Image and the virt DT with identity fields.
     Path("Image").write_bytes(kernel)
