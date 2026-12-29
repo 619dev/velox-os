@@ -128,6 +128,10 @@ def check_uefi_services(image, project_guid):
     second = uefi_volume(image[0x1932a0:0x2df57b], 3907592,
                          '96dd3f277a202d2ed5829ba0d57f241d9840b97927766eb7cc310269bb975bc4')
     project, charger, glink = 0x14ceac, 0x165f3c, 0x158ef4
+    require(struct.unpack_from('<Q', image, 0x40488)[0] == 0xa701a080
+            and struct.unpack_from('<6I', image, 0x3cb00) ==
+            (115200, 7372800, 64, 3000000, 48000000, 16),
+            'UART service method and command 5 rates')
     require(len(project_guid) == 16 and second.startswith(project_guid, project+0x90a8)
             and struct.unpack_from('<Q', second, project+0xaa20)[0] == 0
             and struct.unpack_from('<Q', second, project+0xa6e0+0x50)[0] == 0x164c,
@@ -187,6 +191,9 @@ def check_uefi_services(image, project_guid):
                 edges.append((pc, target))
     require(edges == [(0x27c58, 0x27ff8), (0x27fcc, 0x27ff8)]
             and struct.pack('<I', 0xa702bc14) not in image, 'UART handler and refill entries')
+    require(image[0x3ae62:0x3ae66] == bytes((0, 5, 10, 13)),
+            'UART control selector offsets')
+    require(first.startswith(b'\0PlatformInfoDxe', 0x143604), 'platform unload guard')
     # The outer firmware registers the serial table before writing its +16 slot.
     require(image.startswith(b'SerialPort Lib\0', 0x3ae66)
             and image[0x40340:0x40350] == first[phy_page(0x1f3d54)+0x28:phy_page(0x1f3d54)+0x38]
@@ -197,6 +204,13 @@ def check_uefi_services(image, project_guid):
             (0x28134, 0x28178, '5167ba5207c0b431223f125dbab58ba39df00d91e516ff3ac7a518b3525f8c33'),
             (0x282cc, 0x2832c, 'd369499ad452529d41043c8becffb3d880212a5f2507982a4a35725b40639548'),
             (0x285c8, 0x285e0, 'c41074dd69091e005a1f15444d131b53786b8112abfa45a47678a7ed4c48231d'),
+            (0x28468, 0x28580, 'dd66c9c6f3a2efee29f9c557186abb148636a584673422c169702abf1885364f'),
+            (0x29870, 0x29880, 'e3dd7365477fb160a9f383f85addf2c1dfdc6e72eb3bb4b51760f5a49b998872'),
+            (0x29d80, 0x29d90, '0a4f925677301f623977a488867c1dc1c3bf914df4883dd097b1d332c3e11570'),
+            (0x1b080, 0x1b134, '21d9afc7e13e5d395ec599d0ae6eba41c4f1fcf356d6c0c2c9a479fd4abfef00'),
+            (0x28364, 0x28580, '2063ec0d795d47ffbb1154de65e6c1d2dccb605def7b191a05494618d2cbe3ed'),
+            (0x28a90, 0x28bf0, '46ac54d0cd470158cfebd4a12d537f15d06438f38cfc476bfbac58a4f73f2ec1'),
+            (0x29388, 0x29474, '1391def71933babbe97b4fcd6338a090858c27c0875e55afc7690ed95613ec0a'),
             (0x27ff8, 0x28134, '8b5a8eda747fd3954c0cdd42ba50e55517a81f7cf649fb4cd6ca139e4a873de5'),
             (0x1a798, 0x1a7e0, '51d956724e8ab7a582216a956e7e581686681c5ce7297adffd0375488527cc3f'),
             (0x1a574, 0x1a780, '931c6b828b0140716ded93eb1438804ac41df9b9783d47f30e3d4d05b35717e6'),
@@ -295,6 +309,15 @@ def check_uefi_services(image, project_guid):
             (0x14113c, 0x141324, 'e4713d7c5bf47818bfecbdbd9c4cb301d8e6a268801bc47c16ba16311d0dd6d3'),
             (0x1f86ec, 0x1f8750, '61d044844f645ba1ed127cd9a8d1b156ea8779196b2a9122a60dfc9f4bfbba57'),
             (0x33663c, 0x3367ac, '4b0df570a00cb5eb296dac48f9661008e3a70038d34b5d6da5d2f1f0ac75d10f'),
+            (0x309958, 0x309994, '96af540980c041a4a4c63d0d08ac21762b7abf6f2d6f6a35022dcadeea6e2280'),
+            (0x334d60, 0x334da4, 'f72cabe918c4cd1c65d136d770494eba99eb969bb7b80bfd32a6d78efcebd738'),
+            (0x335f6c, 0x336128, '46c6d21ef1588ab0ec9dadfa3d68906ffdcec7e40021bc2ec3486da2aa70f5da'),
+            (0x335c74, 0x335d40, '656b37a22fa9680fe64c2c33a30f8aa2e86c0cf502f949d75a6f3bcf990e17df'),
+            (0x140f58, 0x141118, 'aa1c95d63b63b7aa98d0b7648f6c6f245fbc8e12b270bc3ece29c33d6d91c1ae'),
+            (0x149e68, 0x14a0ac, '3272a618a415d0087589fc2a4ccac0e7ee79c768a0634180349431272efeb334'),
+            (0x13ff48, 0x14006c, '457a188083ab505d39002f70b78eb97fd918d8c55eb08244b366b9cc2c4c9fa8'),
+            (0x140218, 0x14021c, '110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91'),
+            (0x2029c0, 0x2029d0, '11964cd802b4a04439533b05995e41f3e774e1f42687f934d85291f4e98f24d8'),
             (0x335d40, 0x335fa4, '8c776f4817c3d42ceef32a2c318a9d6621db05e521a5fcce92a80921534de22d'),
             (0x3349e0, 0x334aa0, '670e3923a928de108ad301e89ecdf158b19caf22d33692822f79067db9e30922'),
             (0x334d60, 0x334dac, '6e66416d88ee61f62a11c08b75eab785f8e6b477f9d3669834fafba14a38c291'),
@@ -361,6 +384,27 @@ def check_uefi_services(image, project_guid):
             (0x15c3e4, 0x15c410, '692b48493280210105f39e39ab2ec6ce84c2f4cb9f82fe54c8b481112393fbb6'),
             (0x15bfbc, 0x15c004, '0eb0cde076e180cfd8d8908c329cab451a60db9ca4a53285a6a88042c388457d'),
             (0x15c0d4, 0x15c2c4, 'aca16b7e4a6f58be77b1dac64dd19d61f08b6b9d0fe5401f7a107117aba2ed9d'),
+            (0x15b174, 0x15b1a0, '0f2f26726a9fca7a74d483d7445eae306bbbace180f73d01fef019faac1a4bb3'),
+            (0x15b374, 0x15b458, '8a4d54348abc1f9908b6309c2f4e979ccb8ea4842535fac7e8535a5e17340e6e'),
+            (0x15b674, 0x15b7b8, 'f5d264e8bd433d95e8b2ea21b15578f8eec7225eb127fc8da745824ccd9568f3'),
+            (0x15b8a4, 0x15ba94, '2dc94bf679c0c74af38ae721f2030ea60cbcc73290f5fc7989827f694094d6a9'),
+            (0x132f60, 0x132fa4, '5fba72fcf7474cc3b780731ba5e9b50026723ad990210b28445d2940ecb3c35b'),
+            (0x1423a8, 0x142404, '3a0e4fdff09cfa7054123d443d81d39359581faf6e07ca3615064f971bd40429'),
+            (0x142dc4, 0x142dd4, 'd5917ee8c7657011e9d177b511f0bc6364ecc1a0dd6e23d2192cf2423c2222e9'),
+            (0x1431b0, 0x143208, 'e7fe22e969f92adc18aa921b445e5b4a8b82a093322aaf90afe64ccf9f6e4a19'),
+            (0x13f384, 0x13f3b4, '3c806f598c91733a1599d3c0a81b99dde6b817fde2b33178531e77c8a0cf52a9'),
+            (0x13f3f8, 0x13f430, '1daa72dddd5b144b2324e94d7c141846b446002f3c481eece46d3746d59dfa5b'),
+            (0x13f468, 0x13f4a0, '6b12b58c998ef295ab50131fffe4d39259b98d9fc7f55e382dacd8ba34832596'),
+            (0x13f6d0, 0x13f708, 'b95711551d1f9463a713e0e33a93b2a3a7a7f9ab30ab7e33b231b42688616da0'),
+            (0x13ff18, 0x13ff80, '00dcb490039678319fe95a9859a408da5a6a8e318d292f112fa258956f5912a3'),
+            (0x1403e4, 0x1404c4, '808809ee2189a8419922eeaddb726d9969b046c1796c324cb6a970e25f8c08dd'),
+            (0x140b34, 0x140c24, '87c7565794a4b798764466382425b58c0274c6598d8bb61cfca3b0a630c702b0'),
+            (0x142c9c, 0x142cac, '79407ce1e8a2dab45980a3287e450f0671cac465c767e9afb43213bbdb775045'),
+            (0x15ae94, 0x15aeac, 'd319de7da5606dba6aeb04d547b65fe158d5bdf14f59e8ae3575863a167089de'),
+            (0x15af14, 0x15af74, '4481ad3a15b2cfbb4c4bee8b4830f83076e1795892e27afb24b95b1479dfd40d'),
+            (0x15b024, 0x15b16c, 'b08debd8db347faaa6288f0ca8f571f66fa9e88ca9bf47bf429b195072054ce7'),
+            (0x15b1a4, 0x15b32c, '3049ae0c9eca86112b9eb27662629718e57e2c0ad024d8d7e32946c685be6674'),
+            (0x15b458, 0x15b590, '2b9ae54418c6a892dc927f9defa5c485964af86b53980fb0ff854dd21e7a7975'),
             (0x17b724, 0x17b7e0, '16261770662d77b947002a701ca32e50e14888e9a59e00ed03110792cce14101'),
             (0x177bcc, 0x177d18, 'e4c3a958e419b7038016a95bc60582ec18ed06267098eb5a13c05ef986978132'),
             (0x176220, 0x176224, '1b91ae6ed1f5957ad6a73674f4b73a2d6e9f68163f9f30c44760e59fa3da29cd'),
@@ -494,6 +538,14 @@ def check_uefi_services(image, project_guid):
     # Link-state callback 2780 posts six 4 KiB intents via GlinkDxe.
     # These capacity requests are independent of the 80-byte parser gate.
     transport = 0x13de5c
+    transport_guid = bytes.fromhex('4df6fc3bcd00cb41bea5a76c3a243ded')
+    require(first.count(transport_guid) == 1 and first.startswith(transport_guid, 0x31b630)
+            and second.count(transport_guid) == 3
+            and all(second.startswith(transport_guid, off) for off in
+                    (0x13bedc, transport+0xd068, glink+0xb078))
+            and tuple(struct.unpack_from('<Q', second, transport+0xd0c8+off)[0]
+                      for off in (0, 16, 32, 128)) == (0x10001, 0x159c, 0x160c, 0x1874),
+            'GLINK protocol consumers and close provider')
     require(struct.unpack_from('<Q', second, transport+0xd190+0x58)[0] == 0x8ab4,
             'UEFI receive dispatch')
     for start, end, digest in (
@@ -2029,6 +2081,26 @@ def remote_current(image):
                               (17, 0x60000000, segment), (18, 0x602ee000, tables)]:
         require(struct.unpack_from('<I4xI4xI', header, 52+index*32) == (1, base, len(part)),
                 'ADSP load segment')
+    # PMIC peripheral 7 is a charger initializer for each eligible scan index.
+    require(struct.unpack_from('<3I', tables, 0x7488) == (7, 0x600ee140, 0x600ee6b0)
+            and tables[0x7494:0x749f] == bytes((32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0))
+            and tuple(struct.unpack_from('<I', tables, off+52)[0]
+                      for off in (0x7e90, 0x7ef8, 0x7f60, 0x7fc8, 0x8030)) ==
+            (0x600eb090,)*2 + (0x600ec240,)*3, 'charger initializer and enable getters')
+    routes = {32: 0xee3d0, 41: 0xee310, 46: 0xee5a0, 50: 0xee41c,
+              71: 0xee468, 76: 0xee4b4, 89: 0xee548}
+    require(struct.unpack_from('<58I', segment, 0x294ea4) ==
+            tuple(0x60000000 + routes.get(model, 0xee5c8) for model in range(32, 90)),
+            'charger model dispatch')
+    # Aligned immediate candidates with end-of-packet bits set.
+    hits = {0x7808c840: [], 0x7813c8c0: []}
+    for index, (op,) in enumerate(struct.iter_unpack('<I', memoryview(segment)[:len(segment) & ~3])):
+        if op & 0xffffffe0 in hits:
+            hits[op & 0xffffffe0].append(index*4)
+    require(hits[0x7808c840] == [0xea1c8, 0xeb0f0, 0x1f61dc]
+            and hits[0x7813c8c0] == [0x44260, 0x5d200, 0xebc38, 0xec2a0, 0x19c75c,
+                                      0x19dbec, 0x1f78c4, 0x1f7934],
+            'charger register immediate candidates')
     # Property 34 selects charger row 7. These are candidate method tables.
     require(tuple(struct.unpack_from('<I', tables, offset+4)[0]
                   for offset in (0x7e90, 0x7ef8, 0x7f60, 0x7fc8, 0x8030)) ==
@@ -3446,6 +3518,7 @@ def remote_current(image):
             (17, 0x25e78, 0x25ec0, '73ce841b046b871546fd9d5d7a653fc861ecd05db107aa364194b9e9b1905b73'),
             (17, 0x18753c, 0x187578, 'c44650d53e1bbf7d6848591169ce5a6ad662390f9ff9c5d8f72a026c002f13c2'),
             (17, 0x8c80, 0x8ce0, '61130ecb10b881c7009b9f3f65215b62292a74e7029e76096c3e884ae522a430'),
+            (4, 0x17dc, 0x1824, '1d2ba30b0c687f7fbbb75b6292e0409a6f949bb11f7031f1d307ce4d75729f7c'),
             (4, 0x45ec, 0x4688, 'c9ad7bbba3d904bcead61cb6ec81002e68d1b21cc04db79534f55a26684cd378'),
             (4, 0x5a30, 0x5b28, 'd7884045bb62ee8ce5b83a4e52a85ee9320f5685c057d3af27b63a2f5d1b0515'),
             (9, 0x30ee0, 0x30f24, '6f9a9189d094848db7ccf8e56c4be3da3f3913829ae3362ada36f581156d5b72'),
@@ -4955,6 +5028,18 @@ def remote_current(image):
         (0xee6b0, 0xee7c4, '0cab870e9acf0fdf51e58c903a40855d2c361d0a6ca917a76516574fc7d33d09'),
         (0xea170, 0xea1ec, '938f7ae902210fea471a04011d37a30da2e344e09067f4d7dc06b5f9f063accc'),
         (0xebbe0, 0xebc5c, '165b9488c886559a20e3f2139c93db595d9b23c58d1baed00b4227659b7184ed'),
+        (0x3bb8, 0x3bc4, 'a7e56f07f6a85ab5bc6a89ac73791e00aa26d8d36c7961ef67783ae5679db5cd'),
+        (0xc704, 0xc70c, '2c0db181ed14d1dea94efee58ee7b45a78e8f40e159b3d390ba837b34df43728'),
+        (0xcad70, 0xcaf80, '54b24abc843a5c6a2ab897ede22f5512f90fd6d0be709c248f6c03995cffed81'),
+        (0xeb090, 0xeb13c, 'c3b83eb8d0c1f73b7c228f54c8731785e89ef462a91b573f46eefd48d8a8e3ff'),
+        (0xec240, 0xec2ec, 'af2a3a569049adbb02262d0e1abb957f1344f15bf5f07c4f21dcce8a110519b9'),
+        (0x1ff540, 0x1ff778, '73bb5f99f51d96af6215f0b52385c5f802ef2bc8ae7ee34053946f2cdef9a948'),
+        (0xbbeb0, 0xbbf60, '46e3bcf5e0f784dcf2d79474fd091d325a9d9d49ada783046e56de9b1f35fede'),
+        (0xbbe50, 0xbbeb0, 'ddea5137b5f956b06e72981c5cbc4d4b540cfc7a16f71db6e5545884c503ac02'),
+        (0xa2000, 0xa20a0, '725413111b3f4f701da308315c5def01d12e849c4b685431c8fda0f67885ea0e'),
+        (0x44254, 0x44280, '7e7b14760628c2255177619e4e4b97e11e05793c45e75f5e33f32f799a16b3f9'),
+        (0x5d1f4, 0x5d220, '1b848a10c62cd69df4f190265537bc953733b1b20216d8364f428f63ef072272'),
+        (0x1f78b8, 0x1f7950, '66c2f5301cd0e00b3ab1122b9b5f8939d12fc3a8afe990ff0ee9320b0dfb8c46'),
         (0x2009d8, 0x200aac, 'd5ce28541e87264b7dfba608ef066e4be12bd9245328ce2d9322efdf980f414e'),
         (0xbbfb4, 0xbc090, 'c0b162ad8ade8f8a41d98e2433d1d55aa5f68088dc4c8d9f1478d77fa88e32d2'),
         (0xbcd38, 0xbcd40, 'f8145671adf79dac77025bde79d2dec317120de2f9ac67218423e57862bbf51e'),

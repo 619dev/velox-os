@@ -37,6 +37,12 @@ _PMIC_PREFIX = (
 )
 
 
+_CHARGER_MODELS = {32: 0x7e90, 41: 0x7ef8, 46: 0x7e90, 50: 0x7f60,
+                   71: 0x7fc8, 76: 0x8030, 89: 0x8030}
+_CHARGER_REGISTERS = {0x7e90: 0x1042, 0x7ef8: 0x1042, 0x7f60: 0x2646,
+                      0x7fc8: 0x2646, 0x8030: 0x2646}
+
+
 class WaffleHal:
     PROFILE_SELECTORS = (0, 0, 2, 2, 0, 1, 2)
 
@@ -2522,6 +2528,294 @@ class WaffleHal:
                     lookup=True)
 
     @staticmethod
+    def property24_reply(*, raw, status):
+        """Decoded b17 normal reply only. On failure the stack word is unknown."""
+        if (type(status) is not int or not 0 <= status <= 0xffff
+                or (status == 0) != (raw is not None)
+                or raw is not None and (type(raw) is not int or not 0 <= raw <= 255)):
+            raise ValueError('invalid property 24 sample')
+        # 1ff6ac compares with one. Only model the successful value store.
+        if status:
+            return None
+        return Reply(opcode=48, index=24, value=int(raw == 1))
+
+    @staticmethod
+    def replay_output_query(*, soccp, cached, sent, request_epoch, received=()):
+        """Function 204, stable selector, link skip or a prefix of decoded
+        successful/failed numeric replies up to the first shared completion.
+        Epochs are lab observations absent from the GLINK response.
+        """
+        if (type(soccp) is not bool or type(sent) is not bool
+                or type(cached) is not int or not 0 <= cached < 2**32
+                or type(request_epoch) is not int or request_epoch < 0
+                or type(received) is not tuple or (received and not sent)):
+            raise ValueError('invalid output query')
+        opcode, index, entries = (0x301, 70, 135) if soccp else (48, 24, 70)
+        completed = updated = matched = False
+        for event in received:
+            if completed or type(event) is not tuple or len(event) != 2:
+                raise ValueError('invalid completion order')
+            epoch, rx = event
+            if (type(epoch) is not int or epoch < 0 or type(rx) is not Reply
+                    or any(type(x) is not int or not 0 <= x < 2**32 for x in
+                           (rx.opcode, rx.index, rx.value, rx.status, rx.size, rx.owner))):
+                raise ValueError('invalid output response')
+            if (rx.channel != 'PMIC_RTR_ADSP_APPS' or rx.owner != 0x800a
+                    or rx.size != 24 or rx.status):
+                continue
+            limit = {48: 70, 0x301: 135}.get(rx.opcode)
+            completed = rx.opcode == 49 or (limit is not None and rx.index < limit)
+            if completed and (rx.opcode, rx.index) == (opcode, index):
+                cached = rx.value
+                updated = True
+                matched = epoch == request_epoch
+        return dict(query=(opcode, index), entries=entries, completed=completed, updated=updated,
+                    cached=cached, host_boolean=bool(cached) if completed or not sent else None,
+                    matched_in_lab=matched, freshness_verified=False, trip_verified=False,
+                    release_allowed=False)
+
+    @classmethod
+    def replay_charger_rescan(cls, first, second, *, reset):
+        """A second scan may skip device 7, fail at it or overwrite its SID.
+        Keep physical row selection independent of the scan count.
+        """
+        retry = cls.replay_scan_retry(first, second, reset=reset)
+        if not retry['bounded']:
+            raise ValueError('unbounded charger rescan')
+        # A failed read writes model 92 without changing the SID byte.
+        model, sid = retry['records'][57], retry['records'][63]
+        table = _CHARGER_MODELS.get(model)
+        return dict(model=model, sid=sid, table=table, rewritten=7 in retry['rewritten'],
+                    residual=7 in retry['residual_matches'], count_matches=retry['count_matches'],
+                    binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_transport_close(cls, *, connected, close_status, polls, callbacks):
+        """Located protocol, non-null endpoint. Each +128 observation is
+        (connected, provider result). Assume no state change after the last
+        sample. Replay callback ownership independently of the +16 attempt.
+        """
+        if (type(connected) is not bool or type(polls) is not tuple
+                or (close_status is not None) != connected
+                or connected and (type(close_status) is not int or not -2**31 <= close_status < 2**31)):
+            raise ValueError('invalid transport close')
+        waiting = connected and close_status == 0
+        for sample in polls:
+            if (not waiting or type(sample) is not tuple or len(sample) != 2
+                    or type(sample[0]) is not bool or type(sample[1]) is not int
+                    or not -2**31 <= sample[1] < 2**31):
+                raise ValueError('invalid close poll')
+            waiting = sample[0] or sample[1] != 0
+        fence = cls.replay_callback_retirement(callbacks)
+        return dict(fence, waiting=waiting, unregister_attempted=not waiting and not close_status,
+                    wrapper_status=None if waiting else 0, unregister_verified=False)
+
+    @classmethod
+    def replay_transport_retirement(cls, *, list_hit, free_status, **close):
+        """Non-null +16 argument. The list result and EFI FreePool status
+        are injected independently. Neither establishes callback quiescence.
+        """
+        row = cls.replay_transport_close(**close)
+        if (not row['unregister_attempted'] or type(list_hit) is not bool
+                or type(free_status) is not int or not 0 <= free_status < 2**64):
+            raise ValueError('invalid transport retirement')
+        return dict(row, unlink_status=0 if list_hit else -1, free_attempted=True,
+                    free_status=free_status, provider_status=0)
+
+    @classmethod
+    def replay_lock_save(cls, *, elr, r28, thread40, **resume):
+        """Assume the initial trap 39 vector and a save at b4+17ec.
+        Observe +64 on return independently of the initial save.
+        """
+        saved = cls.replay_trap_resume_slot(entry=0xfe004679, r28=r28, elr=elr, thread40=thread40)
+        row = cls.replay_lock_resume(**resume)
+        return dict(row, saved_pc=saved['slot64'], slot_changed=saved['slot64'] != resume['pc'],
+                    save_path_verified=False)
+
+    @staticmethod
+    def replay_uart_rate(*, rate, callback, busy=(), result=None):
+        """Command 5 with a readable argument block. Model the local
+        helper's result separately from the dispatcher at 1b124.
+        """
+        if (type(rate) is not int or not 0 <= rate < 2**32 or type(callback) is not bool
+                or type(busy) is not tuple or any(type(x) is not bool for x in busy)
+                or False in busy[:-1]):
+            raise ValueError('invalid UART rate request')
+        clock = {115200: 7372800, 3000000: 48000000}.get(rate) if callback else None
+        waiting = clock is not None and all(busy)
+        invoked = clock is not None and not waiting
+        if (busy and clock is None or invoked != (result is not None)
+                or invoked and (type(result) is not int or not 0 <= result < 2**32)):
+            raise ValueError('invalid UART rate callback')
+        success = invoked and bool(result & 255)
+        helper = 0 if success else 0x8000000000000003
+        return dict(waiting=waiting, callback_clock=clock if invoked else None,
+                    helper_status=None if waiting else helper,
+                    dispatch_status=None if waiting else 0, wire_complete=False, release_allowed=False)
+
+    @classmethod
+    def replay_charger_row7(cls, previous, reads, *, selected, phase, prior=None):
+        """Peripheral row 7 for one device index, assuming earlier initializers
+        returned success. Observe individual publication or removal stores.
+        prior is (table offset, SID, active) for that index before this call.
+        """
+        model, scanned_sid, rewritten = cls._scan_device(previous, reads, selected=selected)
+        if (type(phase) is not str or phase not in ('before', 'table', 'sid', 'active',
+                                                   'unlink', 'inactive')
+                or prior is not None and (type(prior) is not tuple or len(prior) != 3
+                    or type(prior[0]) is not int or prior[0] not in _CHARGER_REGISTERS
+                    or type(prior[1]) is not int or not 0 <= prior[1] <= 255
+                    or type(prior[2]) is not bool)):
+            raise ValueError('invalid charger publication')
+        table, sid, active = prior if prior is not None else (None, None, None)
+        target = _CHARGER_MODELS.get(model)
+        if phase != 'before':
+            if target is None:
+                raise ValueError('no successful charger initialization')
+            table = target
+            if phase != 'table':
+                sid = scanned_sid
+            if phase in ('active', 'unlink', 'inactive'):
+                active = phase != 'inactive'
+            if phase in ('unlink', 'inactive'):
+                table = None
+        return dict(peripheral=7, device=selected, model=model, rewritten=rewritten,
+                    table=table, sid=sid, active=active, register=_CHARGER_REGISTERS.get(table),
+                    binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_enable_readback(cls, *, write, read, status, output, previous):
+        """Separate +4 and +52 invocations on device 7. Each trace is a tuple
+        of table snapshots and the SID sampled inside the chosen callback.
+        Model only the raw getter output before any property conversion.
+        """
+        if (type(write) is not tuple or len(write) != 3 or type(read) is not tuple or len(read) != 2
+                or type(status) is not int or not 0 <= status < 65536
+                or type(previous) is not int or not 0 <= previous <= 255
+                or (status == 0) != (output is not None)
+                or output is not None and (type(output) is not int or output not in (0, 1))):
+            raise ValueError('invalid charger readback')
+        setter = cls.replay_property34(value=write[0], snapshots=write[1], sid=write[2], observed=None)
+        getter = cls._charger_route(read[0], read[1])
+        if setter['register'] is None or getter['register'] is None:
+            raise ValueError('missing charger method')
+        consistent = (not setter['table_changed'] and not getter['table_changed']
+                      and write[1][-1] == read[0][-1] and write[2] == read[1])
+        return dict(read_method=52, read_register=getter['register'], write_register=setter['register'],
+                    consistent=consistent, stored=previous if status else output,
+                    agrees=output == (write[0] & 1) if consistent and not status else None,
+                    write_confirmed=False, trip_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_glink_poll(*, stage, retries, completed):
+        """Observe retries before an optional successful exit. No host spin.
+        At 15bb14 only, the counter is a word and reaches the timeout check.
+        """
+        if (type(stage) is not str or stage not in ('link', 'open', 'submit', 'tx', 'reply', 'close')
+                or type(retries) is not int or retries < 0 or type(completed) is not bool
+                or stage == 'reply' and retries + int(completed) > 1000):
+            raise ValueError('invalid GLINK wait prefix')
+        outer = stage == 'reply'
+        expired = outer and retries == 1000
+        return dict(counter=retries if outer else retries & 255,
+                    wraps=0 if outer else retries >> 8, timeout_branch=expired,
+                    waiting=not (completed or expired), drained_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_notification_clear(cls, *, before, racing, late):
+        """Classified RX events before 15bbd0, before 15bc4c and after it.
+        Assume no other flag stores, then a ready submission clears at 15badc.
+        """
+        counts = []
+        for batch in (before, racing, late):
+            if type(batch) is not tuple:
+                raise ValueError('invalid notification batch')
+            counts.append(sum(cls.replay_charger_notification(rx)['signalled'] for rx in batch))
+        seen, lost, pending = counts
+        return dict(observed=bool(seen), coalesced=max(0, seen-1), cleared_unseen=lost,
+                    pending_after_clear=bool(pending), next_submit_clears=pending,
+                    drained_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_serial_control(*, source, event, subtype=None, busy=()):
+        """Two registered command-4 callbacks. Each busy sample is +40 bit 0
+        at 28424, after any bounded +640 loop. Stop at the first idle sample.
+        """
+        if (type(source) is not int or source not in (0x28b84, 0x28bac)
+                or type(event) is not int or not 0 <= event < 2**32
+                or (source == 0x28bac) != (subtype is not None)
+                or subtype is not None and (type(subtype) is not int or not 0 <= subtype < 2**32)
+                or type(busy) is not tuple or any(type(x) is not bool for x in busy)):
+            raise ValueError('invalid serial callback')
+        handled = event in (1, 2) and subtype in (None, 1)
+        wait = handled and event == 1
+        if (busy and not wait) or False in busy[:-1]:
+            raise ValueError('unexpected UART status')
+        return dict(command=4 if handled else None, target=(0x28364 if wait else 0x28434)
+                    if handled else None, waiting=wait and all(busy), tx_refill=False,
+                    wire_complete=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_refill(*, warm, entries, enumerated):
+        """One complete hardware scan and a separate optional SID enumeration
+        gate. Assume successful outer setup. entries pairs mappings with
+        injected 3368a4 returns. None means no call for peripheral zero.
+        """
+        if (type(warm) is not bool or type(enumerated) is not bool or type(entries) is not tuple):
+            raise ValueError('invalid SDAM scan')
+        failed = []
+        for index, entry in enumerate(entries):
+            if (type(entry) is not tuple or len(entry) != 2 or type(entry[0]) is not int
+                    or not 0 <= entry[0] < 2**32):
+                raise ValueError('invalid mapping')
+            mapping, status = entry
+            if (bool(mapping & 0xff00) != (status is not None)
+                    or status is not None and (type(status) is not int or status not in (0, 11, 25, 27))):
+                raise ValueError('invalid channel insertion')
+            if status:
+                failed.append(index)
+        return dict(warm=warm, setup_repeated=not warm, failed=tuple(failed), scan_status=0,
+                    enumerate_if_called=not enumerated, binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_lock_resume(cls, *, r7, sp, trapped, restored, pc, link):
+        """Conditional continuation for c704 -> 16f0 only. link is the
+        restored r31 after any deallocframe, not the live trap entry value.
+        """
+        row = cls.replay_lock_trap(r7=r7, sp=sp)
+        if (not cls._object_identity(trapped) or not cls._object_identity(restored)
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in (pc, link))):
+            raise ValueError('invalid lock continuation')
+        matched = trapped == restored and pc == 0x60000000 + row['fallthrough']
+        return dict(row, context_matches=matched, caller_matches=matched and link == 0x6000c708,
+                    lock_recovered=False)
+
+    @staticmethod
+    def replay_dal_increments(*, initial, order):
+        """Hypothetical overlap of two 141254 calls on one stable object.
+        Each actor alternates load/store for device, driver, then client.
+        """
+        if (type(initial) is not tuple or len(initial) != 3
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in initial)
+                or type(order) is not tuple or len(order) != 12):
+            raise ValueError('invalid DAL increments')
+        values = list(initial)
+        steps = [0, 0]
+        loaded = [None, None]
+        for actor in order:
+            if type(actor) is not int or actor not in (0, 1) or steps[actor] >= 6:
+                raise ValueError('invalid DAL operation order')
+            index, store = divmod(steps[actor], 2)
+            if store:
+                values[index] = (loaded[actor] + 1) & 0xffffffff
+            else:
+                loaded[actor] = values[index]
+            steps[actor] += 1
+        lost = tuple(i for i in range(3) if values[i] != (initial[i] + 2) & 0xffffffff)
+        return dict(counts=tuple(values), lost=lost, runtime_overlap_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
     def replay_platform_refs(*, counts, attach=False):
         """Platform client, device and driver counts. One optional successful
         reattach followed by an old handle's +8 release, no concurrent writer.
@@ -2546,32 +2840,33 @@ class WaffleHal:
                     cache_invalidated=False, readers_drained=False, release_allowed=False)
 
     @staticmethod
-    def replay_property34(*, value, snapshots, sid, observed):
-        """One remote setter on the indirect-call path. Three successive
-        (b18 table offset, generation) observations, then an independent SID
-        load. None denotes a missing table or unavailable register sample.
-        """
-        targets = {0x7e90: 0x1042, 0x7ef8: 0x1042, 0x7f60: 0x2646,
-                   0x7fc8: 0x2646, 0x8030: 0x2646}
-        if (type(value) is not int or not 0 <= value < 2**32
-                or type(snapshots) is not tuple or not 1 <= len(snapshots) <= 3):
-            raise ValueError('invalid property 34 trace')
+    def _charger_route(snapshots, sid):
+        """Both +4 and +52 reload the table before indirect dispatch."""
+        if type(snapshots) is not tuple or not 1 <= len(snapshots) <= 3:
+            raise ValueError('invalid charger snapshots')
         for entry in snapshots:
             if entry is not None and (type(entry) is not tuple or len(entry) != 2
-                                      or type(entry[0]) is not int or entry[0] not in targets
+                                      or type(entry[0]) is not int or entry[0] not in _CHARGER_REGISTERS
                                       or type(entry[1]) is not int or entry[1] < 0):
                 raise ValueError('unknown charger table')
         called = snapshots[-1] is not None
         if (None in snapshots[:-1] or called and len(snapshots) != 3
                 or called != (sid is not None)
-                or called and (type(sid) is not int or not 0 <= sid < 256)
-                or observed is not None and (not called or type(observed) is not int
-                                              or not 0 <= observed < 256)):
+                or called and (type(sid) is not int or not 0 <= sid < 256)):
             raise ValueError('inconsistent charger callback history')
         # A null reload after the first check is an observation boundary.
-        return dict(row=7, method_offset=4, table_changed=len(set(snapshots)) > 1,
-                    bus=0 if called else None, sid=sid,
-                    register=targets[snapshots[-1][0]] if called else None,
+        return dict(table_changed=len(set(snapshots)) > 1, bus=0 if called else None, sid=sid,
+                    register=_CHARGER_REGISTERS[snapshots[-1][0]] if called else None)
+
+    @classmethod
+    def replay_property34(cls, *, value, snapshots, sid, observed):
+        """One +4 setter. None denotes an unavailable register sample."""
+        route = cls._charger_route(snapshots, sid)
+        if (type(value) is not int or not 0 <= value < 2**32
+                or observed is not None and (route['register'] is None or type(observed) is not int
+                                              or not 0 <= observed < 256)):
+            raise ValueError('invalid property 34 trace')
+        return dict(route, row=7, method_offset=4,
                     proposed=None if observed is None else (observed & 0xfe) | (value & 1),
                     hardware_verified=False, binding_verified=False, release_allowed=False)
 
@@ -3642,8 +3937,7 @@ class WaffleHal:
                     shunt_verified=False, hardware_feedback=False, release_allowed=False)
 
     @classmethod
-    def replay_adsp_row5(cls, previous, reads, *, selected):
-        """Assume the scan reaches this index and preceding initializers succeeded."""
+    def _scan_device(cls, previous, reads, *, selected):
         if type(selected) is not int or not 0 <= selected <= 10:
             raise ValueError('invalid registration index')
         scan = cls.replay_scan_reuse(previous, reads, initialized=False)
@@ -3651,13 +3945,18 @@ class WaffleHal:
             raise ValueError('unbounded scan')
         offset = 1 + selected * 8
         model = scan['records'][offset]
+        return model, scan['records'][offset+6], selected in scan['rewritten']
+
+    @classmethod
+    def replay_adsp_row5(cls, previous, reads, *, selected):
+        """Assume the scan reaches this index and preceding initializers succeeded."""
+        model, sid, rewritten = cls._scan_device(previous, reads, selected=selected)
         # dc240 examines all eleven bytes, including the two trailing zeroes.
         called = model in (32, 41, 50, 71, 68, 60, 46, 76, 89, 0)
-        sid = scan['records'][offset+6]
         installed = model in _PMIC_ROUTES
         return dict(model=model, sid=sid if installed else None, called=called,
                     init_status=(0 if installed else 513) if called else None,
-                    rewritten=selected in scan['rewritten'], sid_matches_index=sid == selected,
+                    rewritten=rewritten, sid_matches_index=sid == selected,
                     binding_verified=False, release_allowed=False)
 
     @classmethod

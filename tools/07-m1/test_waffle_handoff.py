@@ -2,11 +2,225 @@
 import struct
 import unittest
 
+from controller.link import Reply
 from controller.waffle_hal import WaffleHal as Hal
 from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_property24_exact_one_and_failure(self):
+        for raw in range(256):
+            reply = Hal.property24_reply(raw=raw, status=0)
+            self.assertEqual(reply, Reply(48, 24, int(raw == 1)))
+        self.assertIsNone(Hal.property24_reply(raw=None, status=512))
+        with self.assertRaises(ValueError):
+            Hal.property24_reply(raw=1, status=512)
+
+    def test_output_query_late_same_index_can_update_cache(self):
+        for soccp, reply in ((False, Hal.property24_reply(raw=1, status=0)), (True, Reply(769, 70, 1))):
+            for epoch in (1, 2):
+                row = Hal.replay_output_query(soccp=soccp, cached=0, sent=True,
+                                              request_epoch=2, received=((epoch, reply),))
+                self.assertTrue(row['completed'] and row['updated'] and row['host_boolean'])
+                self.assertEqual(row['matched_in_lab'], epoch == 2)
+                self.assertFalse(row['freshness_verified'] or row['trip_verified'])
+
+    def test_output_query_unrelated_completion_and_skipped_send(self):
+        def run(*events, sent=True):
+            return Hal.replay_output_query(soccp=False, cached=2, sent=sent,
+                                           request_epoch=2, received=events)
+        self.assertTrue(run(sent=False)['host_boolean'])
+        for rx in (Reply(48, 23, 0), Reply(49, 24, 0), Reply(769, 70, 0)):
+            row = run((2, rx))
+            self.assertTrue(row['host_boolean'] and row['completed'])
+            self.assertFalse(row['updated'])
+        for rx in (Reply(48, 24, 0, 512), Reply(48, 70, 0), Reply(48, 24, 0, size=23)):
+            self.assertIsNone(run((2, rx))['host_boolean'])
+        with self.assertRaises(ValueError):
+            run((2, Reply(48, 24, 0)), (2, Reply(49, 24, 0)))
+
+    def test_repeated_device7_scan_with_equal_sid(self):
+        fail = (1, (8,), b'')
+
+        def scan(index, model):
+            ok = (1, (1,), bytes((1, 2, 3, 4, 5, model, 2)))
+            return (fail,)*index + (ok,) + (fail,)*(12-index)
+
+        first = scan(7, 71)
+        for reset in ('none', 'count', 'cold'):
+            row = Hal.replay_charger_rescan(first, scan(6, 32), reset=reset)
+            self.assertEqual(row['residual'], reset != 'cold')
+            self.assertEqual(row['sid'], 0 if reset == 'cold' else 7)
+            self.assertFalse(row['rewritten'] or row['binding_verified'])
+        row = Hal.replay_charger_rescan(first, scan(7, 32), reset='count')
+        self.assertEqual((row['sid'], row['table'], row['rewritten']), (7, 0x7e90, True))
+        failed = Hal.replay_charger_rescan(first, (fail,)*14, reset='none')
+        self.assertEqual((failed['sid'], failed['model'], failed['table']), (7, 92, None))
+
+    def test_transport_close_poll_and_unchecked_release(self):
+        row = Hal.replay_transport_retirement(connected=True, close_status=0,
+                                              polls=((True, 0), (False, -8), (False, 0)),
+                                              callbacks=('post', 'start', 'stop', 'retire'),
+                                              list_hit=False, free_status=2**63+2)
+        self.assertEqual((row['unlink_status'], row['running'], row['rejected']), (-1, 1, 1))
+        self.assertTrue(row['free_attempted'])
+        self.assertEqual((row['provider_status'], row['wrapper_status']), (0, 0))
+        self.assertFalse(row['host_retired'] or row['callback_drain_verified'])
+        clean = Hal.replay_transport_retirement(connected=False, close_status=None, polls=(),
+                                                callbacks=('stop', 'retire'), list_hit=True, free_status=0)
+        self.assertTrue(clean['host_retired'])
+        self.assertFalse(clean['unregister_verified'])
+
+    def test_transport_close_refusal_and_unfinished_poll(self):
+        for status, polls, expected in ((-7, (), 0), (0, ((True, 0),)*1024, None)):
+            row = Hal.replay_transport_close(connected=True, close_status=status, polls=polls,
+                                             callbacks=())
+            self.assertFalse(row['unregister_attempted'])
+            self.assertEqual(row['wrapper_status'], expected)
+        with self.assertRaises(ValueError):
+            Hal.replay_transport_close(connected=True, close_status=0, callbacks=(),
+                                       polls=((False, 0), (True, 0)))
+
+    def test_uart_rate_errors_are_hidden_by_dispatch(self):
+        for rate, clock in ((115200, 7372800), (3000000, 48000000)):
+            for result in (0, 1, 256):
+                row = Hal.replay_uart_rate(rate=rate, callback=True, busy=(True, False), result=result)
+                self.assertEqual(row['callback_clock'], clock)
+                self.assertEqual(row['helper_status'] == 0, result == 1)
+                self.assertEqual(row['dispatch_status'], 0)
+                self.assertFalse(row['wire_complete'])
+        self.assertTrue(Hal.replay_uart_rate(rate=0, callback=True)['helper_status'])
+        self.assertIsNone(Hal.replay_uart_rate(rate=115200, callback=True, busy=(True,))['dispatch_status'])
+        with self.assertRaises(ValueError):
+            Hal.replay_uart_rate(rate=115200, callback=False, result=1)
+
+    def test_trap39_save_and_resume_are_distinct(self):
+        for pc in (0x600102ac, 0x600102b8):
+            row = Hal.replay_lock_save(elr=0x600102ac, r28=9, thread40=128, r7=9, sp=16,
+                                       trapped=(100, 1), restored=(100, 1), pc=pc, link=0x6000c708)
+            self.assertEqual(row['saved_pc'], 0x600102ac)
+            self.assertEqual(row['slot_changed'], pc != row['saved_pc'])
+            self.assertFalse(row['save_path_verified'] or row['resumed_verified'])
+
+    def test_charger_initializer_and_device_are_separate(self):
+        fail = (1, (8,), b'')
+
+        def run(model, phase, index=7):
+            ok = (1, (1,), bytes((1, 2, 3, 4, 5, model, 2)))
+            reads = (fail,)*index + (ok,) + (fail,)*(12-index)
+            return Hal.replay_charger_row7(bytes(113), reads, selected=index,
+                                           phase=phase, prior=(0x7e90, 3, True))
+
+        for model, table in ((32, 0x7e90), (41, 0x7ef8), (46, 0x7e90), (50, 0x7f60),
+                             (71, 0x7fc8), (76, 0x8030), (89, 0x8030)):
+            row = run(model, 'active', 0)
+            self.assertEqual((row['peripheral'], row['device'], row['table'], row['sid']),
+                             (7, 0, table, 0))
+            self.assertFalse(row['binding_verified'])
+        for phase, expected in (('table', (0x7fc8, 3, True)), ('sid', (0x7fc8, 7, True)),
+                                ('unlink', (None, 7, True)), ('inactive', (None, 7, False))):
+            row = run(71, phase)
+            self.assertEqual((row['table'], row['sid'], row['active']), expected)
+        with self.assertRaises(ValueError):
+            run(68, 'active')
+
+    def test_charger_skipped_scan_can_retain_old_sid(self):
+        previous = bytearray(113)
+        previous[57], previous[63] = 71, 11
+        fail = (1, (8,), b'')
+        ok = (1, (1,), bytes((1, 2, 3, 4, 5, 71, 2)))
+        row = Hal.replay_charger_row7(bytes(previous), (fail,)*6 + (ok,) + (fail,)*6,
+                                       selected=7, phase='active')
+        self.assertFalse(row['rewritten'])
+        self.assertEqual((row['sid'], row['register']), (11, 0x2646))
+
+    def test_enable_getter_is_not_a_trip_sensor(self):
+        for table in (0x7e90, 0x7ef8, 0x7f60, 0x7fc8, 0x8030):
+            slots = ((table, 1),)*3
+
+            def read(trace=slots, sid=7, status=0, output=1):
+                return Hal.replay_enable_readback(write=(1, slots, 7), read=(trace, sid),
+                                                  status=status, output=output, previous=1)
+            row = read()
+            self.assertEqual(row['read_register'], 0x1042 if table < 0x7f60 else 0x2646)
+            self.assertTrue(row['agrees'])
+            self.assertFalse(row['write_confirmed'] or row['trip_verified'])
+            self.assertIs(read(output=0)['agrees'], False)
+            failed = read(status=512, output=None)
+            self.assertEqual(failed['stored'], 1)
+            self.assertIsNone(failed['agrees'])
+            for changed in (read(sid=3), read(((table, 2),)*3), read(((table, 2),)+slots[1:])):
+                self.assertIsNone(changed['agrees'])
+            with self.assertRaises(ValueError):
+                read(status=512)
+            with self.assertRaises(ValueError):
+                read((None,), None)
+
+    def test_glink_counter_width_and_reply_limit(self):
+        run = Hal.replay_glink_poll
+        for stage in ('link', 'open', 'submit', 'tx', 'close'):
+            row = run(stage=stage, retries=999, completed=False)
+            self.assertEqual((row['counter'], row['wraps'], row['waiting']), (231, 3, True))
+            row = run(stage=stage, retries=1024, completed=True)
+            self.assertEqual(row['counter'], 0)
+            self.assertFalse(row['timeout_branch'] or row['waiting'] or row['drained_verified'])
+        self.assertTrue(run(stage='reply', retries=1000, completed=False)['timeout_branch'])
+        self.assertFalse(run(stage='reply', retries=999, completed=True)['timeout_branch'])
+        with self.assertRaises(ValueError):
+            run(stage='reply', retries=1000, completed=True)
+
+    def test_glink_notifications_around_clear(self):
+        rx = (0x800a, 49, 24)
+        row = Hal.replay_notification_clear(before=(rx, rx), racing=((0x800a, 7, 16, 3),),
+                                            late=(rx, (0x800b, 19, 16, 128)))
+        self.assertTrue(row['observed'] and row['pending_after_clear'])
+        self.assertEqual((row['coalesced'], row['cleared_unseen'], row['next_submit_clears']),
+                         (1, 1, 1))
+        self.assertFalse(row['drained_verified'])
+
+    def test_uart_indirect_control_is_not_tx_completion(self):
+        run = Hal.replay_serial_control
+        self.assertTrue(run(source=0x28b84, event=1, busy=(True,))['waiting'])
+        row = run(source=0x28b84, event=1, busy=(True, False))
+        self.assertEqual(row['target'], 0x28364)
+        self.assertFalse(row['waiting'] or row['tx_refill'] or row['wire_complete'])
+        self.assertEqual(run(source=0x28bac, event=2, subtype=1)['target'], 0x28434)
+        self.assertIsNone(run(source=0x28bac, event=2, subtype=2)['command'])
+        with self.assertRaises(ValueError):
+            run(source=0x28b84, event=1, busy=(False, True))
+
+    def test_refill_failure_does_not_reset_enumeration(self):
+        for warm in (False, True):
+            for error in (11, 25, 27):
+                row = Hal.replay_sdam_refill(warm=warm, enumerated=True,
+                                             entries=((0, None), (0x70700, error), (0x21200, 0)))
+                self.assertEqual((row['failed'], row['scan_status']), ((1,), 0))
+                self.assertEqual(row['setup_repeated'], not warm)
+                self.assertFalse(row['enumerate_if_called'] or row['binding_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_sdam_refill(warm=True, enumerated=False, entries=((0, 0),))
+
+    def test_trap_caller_requires_the_same_saved_context(self):
+        for r7, pc in ((8, 0x600102b8), (9, 0x600102ac)):
+            def run(generation=1, link=0x6000c708):
+                return Hal.replay_lock_resume(r7=r7, sp=16, trapped=(100, 1),
+                                              restored=(100, generation), pc=pc, link=link)
+            row = run()
+            self.assertTrue(row['caller_matches'])
+            self.assertFalse(row['lock_recovered'] or row['resumed_verified'])
+            self.assertFalse(run(2)['caller_matches'])
+            self.assertFalse(run(link=0x60001734)['caller_matches'])
+
+    def test_dal_two_attach_interleavings(self):
+        run = Hal.replay_dal_increments
+        serial = run(initial=(1,)*3, order=(0,)*6 + (1,)*6)
+        self.assertEqual((serial['counts'], serial['lost']), ((3,)*3, ()))
+        race = run(initial=(1,)*3, order=(0, 1)*6)
+        self.assertEqual((race['counts'], race['lost']), ((2,)*3, (0, 1, 2)))
+        self.assertFalse(race['runtime_overlap_verified'])
+        with self.assertRaises(ValueError):
+            run(initial=(1,)*3, order=(0,)*12)
+
     def test_platform_old_handle_and_last_driver_reference(self):
         run = Hal.replay_platform_refs
         final = run(counts=(1, 1, 1))
