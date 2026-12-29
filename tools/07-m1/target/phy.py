@@ -21,6 +21,13 @@ PROVIDERS = ("redriver", "debug_symbol", "qcom_hwspinlock", "smem", "secure_buff
              "qmi_helpers", "pdr_interface", "pmic_glink", "ucsi_glink", "qti-regmap-debugfs",
              "oplus_mm_kevent", "oplus_mm_kevent_fb",
              "oplusboot", "oplus_ftm_mode", "oplus_charger_present", "boot_mode")
+SUPPLIERS = ("cmd-db", "gcc-pineapple", "icc-debug", "iommu-logger", "msm_gpi", "qcom_iommu_util",
+             "qcom-spmi-pmic", "qnoc-qos", "socinfo", "spmi-pmic-arb", "tcsrcc-pineapple",
+             "arm_smmu", "i2c-msm-geni", "qcom_rpmh", "clk-rpmh", "icc-bcm-voter",
+             "rpmh-regulator", "icc-rpmh", "qnoc-pineapple")
+CONTROLLER = ("buildvariant", "oplus_bsp_boot_projectinfo", "device_info", "kernel_fb", "olc",
+              "panel_event_notifier", "test-kit", "ufcs_class", "oplus_bsp_fw_update",
+              "oplus_chg_v2", "wcd_usbss_i2c", "dwc3-msm")
 DRIVERS = {"phy-msm-ssusb-qmp": "msm-usb-ssphy-qmp",
            "repeater-qti-pmic-eusb2": "eusb2-repeater", "phy-msm-snps-eusb2": "msm_eusb2_phy"}
 
@@ -35,19 +42,42 @@ def validate(log, name, mode):
     files = sorted(x[9:] for x in log.splitlines() if x.startswith("BTF_FILE "))
     warnings = [x.split("] ")[-1] for x in log.splitlines() if "BTF mismatch" in x or "BPF:" in x]
     require(not warnings or name == "target", "unexpected stock BTF warning")
-    if mode in ("phy", "providers"):
-        require("Unknown symbol" not in log and "vmlinux" in files, "module or BTF inventory failure")
-        selected = MODULES + (PROVIDERS if mode == "providers" else ())
-        expected = sorted(["vmlinux"] + [s.replace("-", "_") for s in selected])
-        require(files == expected or (name == "target" and files == ["vmlinux"]
-                and any("BTF mismatch" in s for s in warnings)), "unexpected module BTF inventory")
+    if mode in ("phy", "providers", "controller", "resources", "no-charger"):
+        selected = MODULES if mode == "phy" else MODULES + PROVIDERS
+        if mode != "no-charger":
+            require("Unknown symbol" not in log and "vmlinux" in files, "module or BTF inventory failure")
+            extra = SUPPLIERS if mode == "resources" else ()
+            loaded = selected + extra + (CONTROLLER if mode in ("controller", "resources") else ())
+            expected = sorted(["vmlinux"] + [s.replace("-", "_") for s in loaded])
+            require(files == expected or (name == "target" and files == ["vmlinux"]
+                    and any("BTF mismatch" in s for s in warnings)), "unexpected module BTF inventory")
         for module in selected:
             sequence.append(f"PHY /lib/modules/{module}.ko errno=0\n")
             if module in DRIVERS:
                 sequence.append(f"PHY {module.replace('-', '_')} platform:{DRIVERS[module]}\n")
-        if mode == "providers":
+        if mode != "phy":
             sequence.extend(["PHY pmic_glink platform:pmic_glink\n", "PHY ucsi_glink platform:ucsi_glink\n"])
-        sequence.append("VELOX07 phy drivers registered\n")
+        if mode == "resources":
+            sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in SUPPLIERS)
+        if mode in ("controller", "resources"):
+            for module in CONTROLLER:
+                if module == "oplus_chg_v2":
+                    sequence.append("find 60 oplus chg module")
+                sequence.append(f"PHY /lib/modules/{module}.ko errno=0\n")
+            sequence.extend(["PHY wcd_usbss_i2c i2c:wcd-usbss-i2c-driver\n",
+                             "PHY dwc3_msm platform:msm-dwc3\n", "PHY unbound no-udc\n"])
+        if mode == "no-charger":
+            require(not files and log.count("Unknown symbol") == 4, "bad switch control")
+            for driver, module, symbols in (
+                    ("wcd_usbss_i2c", "wcd_usbss_i2c", ("register_chg_glink_notifier",
+                                                        "unregister_chg_glink_notifier")),
+                    ("dwc3_msm", "dwc3-msm", ("wcd_usbss_dpdm_switch_update", "wcd_usbss_switch_update"))):
+                missing = [f"{driver}: Unknown symbol {symbol} (err -2)" for symbol in symbols]
+                sequence.extend(sorted(missing, key=log.find))
+                sequence.append(f"PHY /lib/modules/{module}.ko errno=2\n")
+            sequence.append("VELOX07 controller dependency rejected\n")
+        else:
+            sequence.append("VELOX07 phy drivers registered\n")
     elif mode == "no-pmic":
         missing = ["Unknown symbol pmic_glink_" + key + " (err -2)"
                    for key in ("register_client", "unregister_client", "write")]
@@ -70,12 +100,13 @@ def validate(log, name, mode):
     require(all(log.count(x) == 1 for x in sequence), "missing or repeated event")
     positions = [log.index(x) for x in sequence]
     require(positions == sorted(positions), "wrong event order")
-    warnings.extend(x.split("] ")[-1] for x in log.splitlines() if "DebugSymbol:" in x)
+    warnings.extend(x.split("] ")[-1] for x in log.splitlines() if any(
+        marker in x for marker in ("DebugSymbol:", "[ERROR]", "feedback: cmd pointer is null")))
     return dict(btf_files=files, diagnostics=warnings, result=sequence[-2].strip())
 
 
 def frontier(modules, group):
-    # Follow actual versioned imports. Never insert the controller or charger.
+    # Snapshot after the 41-module baseline, before the controller trial.
     loaded = {n.replace("-", "_") for n in MODULES + PROVIDERS}
     require(loaded <= group, "unexpected module selection")
     remaining = group - loaded
@@ -97,8 +128,8 @@ def run():
     for module in MODULES + PROVIDERS:
         loaded.add(module.replace("-", "_"))
         require(not compare(core, modules, loaded)["errors"], "provider ordering changed: " + module)
-    report = dict(controller=frontier(modules, groups["usb"]), cases={}, modules=MODULES, extra_providers=PROVIDERS,
-                  native_boot_verified=False, physical_usb_verified=False, controller_loaded=False)
+    report = dict(baseline_controller=frontier(modules, groups["usb"]), cases={}, modules=MODULES, extra_providers=PROVIDERS,
+                  native_boot_verified=False, physical_usb_verified=False, controller_modules=CONTROLLER, controller_bound=False)
 
     switch = compare(core, modules, loaded | {"wcd_usbss_i2c"})["errors"]
     require(set(switch) == {"wcd_usbss_i2c"} and set(switch["wcd_usbss_i2c"]) == {"missing"},
@@ -111,7 +142,26 @@ def run():
             providers[key] = sorted(supplied)
     require(missing and set().union(*providers.values()) == missing, "missing USB switch provider")
     report["switch_missing_direct_providers"] = providers
-    print(providers, flush=True)
+    require(providers == {"oplus_chg_v2": ["register_chg_glink_notifier",
+                                         "unregister_chg_glink_notifier"]}, "unexpected notifier owner")
+    for module in CONTROLLER:
+        key = module.replace("-", "_")
+        require(key in groups["usb"] - loaded, "unknown or repeated controller module")
+        loaded.add(key)
+        require(not compare(core, modules, loaded)["errors"], "controller ordering changed: " + key)
+    require(loaded == groups["usb"], "incomplete USB module set")
+    report["usb_module_count"] = len(loaded)
+    audit = json.loads(Path("/record/usb-resources.json").read_text())
+    require([s.replace("-", "_") for s in SUPPLIERS] == audit["symbol_order_after_usb"],
+            "resource audit changed")
+    extended = {s.replace("-", "_") for s in MODULES + PROVIDERS}
+    for module in SUPPLIERS + CONTROLLER:
+        key = module.replace("-", "_")
+        require(key not in extended, "duplicate module " + key)
+        extended.add(key)
+        require(not compare(core, modules, extended)["errors"], "resource ordering changed: " + key)
+    report["resource_modules"] = SUPPLIERS
+    report["qemu_module_count"] = len(extended)
 
     record = json.loads(Path("/record/target.json").read_text())
     boot = Path("/boot.img").read_bytes()
@@ -128,7 +178,7 @@ def run():
     Path("test.initrd").write_bytes(extra + ram)
     for name, kernel, args in (("stock", "stock", "bootconfig rdinit=/velox-init"),
                                ("target", "/target/Image", "")):
-        for mode in ("no-pmic", "providers", "phy", "orphan"):
+        for mode in ("resources", "no-charger", "controller", "no-pmic", "providers", "phy", "orphan"):
             log = Path(f"{name}-{mode}.log")
             subprocess.run(COMMAND + ["-kernel", kernel, "-initrd", "test.initrd",
                                       "-serial", "file:" + str(log), "-append",
@@ -136,7 +186,7 @@ def run():
                            check=True, timeout=90)
             evidence = validate(log.read_text(errors="replace"), name, mode)
             report["cases"][log.stem] = evidence
-            print(log, evidence, flush=True)
+            print(log, evidence["result"], flush=True)
     Path("report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 

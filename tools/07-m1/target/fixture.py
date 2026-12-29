@@ -16,9 +16,9 @@ CASES = {"board": "board checks complete", "wrong-slot": "reject split inputs",
          "missing-identity": "reject split inputs"}
 
 
-def identity_tree(record):
+def merged_board(record):
     from controller.stage import trees
-    from controller.tree import Tree, checked, lib
+    from controller.tree import Tree
     from builtin.check import digest
 
     headers = json.loads(Path("/record/layout.json").read_text())
@@ -31,6 +31,12 @@ def identity_tree(record):
         merged.apply(Tree(folder / f"board{record['reported_overlay']}.dtbo"))
     require(merged.strings(0, "compatible") == ["qcom,pineapple"] and
             merged.cells(0, "qcom,msm-id") == [557, 131072], "unexpected SoC")
+    return merged
+
+
+def identity_tree(record):
+    from controller.tree import Tree, checked, lib
+    merged = merged_board(record)
     subprocess.run(COMMAND + ["-machine", "dumpdtb=virt.dtb"], check=True, timeout=30)
     # Preserve virt's model, memory, CPUs, interrupts and peripherals.
     for wrong in (False, True):

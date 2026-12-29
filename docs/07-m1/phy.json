@@ -1,5 +1,85 @@
 {
+  "baseline_controller": {
+    "missing_direct_providers": {
+      "wcd_usbss_i2c": [
+        "wcd_usbss_dpdm_switch_update",
+        "wcd_usbss_switch_update"
+      ]
+    },
+    "remaining_including_controller": 12
+  },
   "cases": {
+    "stock-controller": {
+      "btf_files": [
+        "boot_mode",
+        "buildvariant",
+        "clk_qcom",
+        "crm",
+        "debug_regulator",
+        "debug_symbol",
+        "device_info",
+        "dwc3_msm",
+        "gdsc_regulator",
+        "gh_arm_drv",
+        "gh_dbl",
+        "gh_mem_notifier",
+        "gh_msgq",
+        "gh_rm_drv",
+        "kernel_fb",
+        "mem_buf_dev",
+        "minidump",
+        "msm_dma_iommu_mapping",
+        "olc",
+        "oplus_bsp_boot_projectinfo",
+        "oplus_bsp_fw_update",
+        "oplus_charger_present",
+        "oplus_chg_v2",
+        "oplus_ftm_mode",
+        "oplus_mm_kevent",
+        "oplus_mm_kevent_fb",
+        "oplusboot",
+        "panel_event_notifier",
+        "pdr_interface",
+        "phy_msm_snps_eusb2",
+        "phy_msm_ssusb_qmp",
+        "pmic_glink",
+        "proxy_consumer",
+        "qcom_aoss",
+        "qcom_dma_heaps",
+        "qcom_glink",
+        "qcom_glink_smem",
+        "qcom_hwspinlock",
+        "qcom_ipc_logging",
+        "qcom_scm",
+        "qcom_smd",
+        "qmi_helpers",
+        "qti_regmap_debugfs",
+        "redriver",
+        "repeater",
+        "repeater_qti_pmic_eusb2",
+        "rproc_qcom_common",
+        "secure_buffer",
+        "smem",
+        "test_kit",
+        "ucsi_glink",
+        "ufcs_class",
+        "vmlinux",
+        "wcd_usbss_i2c"
+      ],
+      "diagnostics": [
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 phy drivers registered"
+    },
+    "stock-no-charger": {
+      "btf_files": [],
+      "diagnostics": [
+        "DebugSymbol: cannot get compatible node"
+      ],
+      "result": "VELOX07 controller dependency rejected"
+    },
     "stock-no-pmic": {
       "btf_files": [],
       "diagnostics": [],
@@ -76,6 +156,127 @@
       ],
       "result": "VELOX07 phy drivers registered"
     },
+    "stock-resources": {
+      "btf_files": [
+        "arm_smmu",
+        "boot_mode",
+        "buildvariant",
+        "clk_qcom",
+        "clk_rpmh",
+        "cmd_db",
+        "crm",
+        "debug_regulator",
+        "debug_symbol",
+        "device_info",
+        "dwc3_msm",
+        "gcc_pineapple",
+        "gdsc_regulator",
+        "gh_arm_drv",
+        "gh_dbl",
+        "gh_mem_notifier",
+        "gh_msgq",
+        "gh_rm_drv",
+        "i2c_msm_geni",
+        "icc_bcm_voter",
+        "icc_debug",
+        "icc_rpmh",
+        "iommu_logger",
+        "kernel_fb",
+        "mem_buf_dev",
+        "minidump",
+        "msm_dma_iommu_mapping",
+        "msm_gpi",
+        "olc",
+        "oplus_bsp_boot_projectinfo",
+        "oplus_bsp_fw_update",
+        "oplus_charger_present",
+        "oplus_chg_v2",
+        "oplus_ftm_mode",
+        "oplus_mm_kevent",
+        "oplus_mm_kevent_fb",
+        "oplusboot",
+        "panel_event_notifier",
+        "pdr_interface",
+        "phy_msm_snps_eusb2",
+        "phy_msm_ssusb_qmp",
+        "pmic_glink",
+        "proxy_consumer",
+        "qcom_aoss",
+        "qcom_dma_heaps",
+        "qcom_glink",
+        "qcom_glink_smem",
+        "qcom_hwspinlock",
+        "qcom_iommu_util",
+        "qcom_ipc_logging",
+        "qcom_rpmh",
+        "qcom_scm",
+        "qcom_smd",
+        "qcom_spmi_pmic",
+        "qmi_helpers",
+        "qnoc_pineapple",
+        "qnoc_qos",
+        "qti_regmap_debugfs",
+        "redriver",
+        "repeater",
+        "repeater_qti_pmic_eusb2",
+        "rpmh_regulator",
+        "rproc_qcom_common",
+        "secure_buffer",
+        "smem",
+        "socinfo",
+        "spmi_pmic_arb",
+        "tcsrcc_pineapple",
+        "test_kit",
+        "ucsi_glink",
+        "ufcs_class",
+        "vmlinux",
+        "wcd_usbss_i2c"
+      ],
+      "diagnostics": [
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 phy drivers registered"
+    },
+    "target-controller": {
+      "btf_files": [
+        "vmlinux"
+      ],
+      "diagnostics": [
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 phy drivers registered"
+    },
+    "target-no-charger": {
+      "btf_files": [],
+      "diagnostics": [
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node"
+      ],
+      "result": "VELOX07 controller dependency rejected"
+    },
     "target-no-pmic": {
       "btf_files": [],
       "diagnostics": [],
@@ -114,18 +315,45 @@
         "DebugSymbol: cannot get compatible node"
       ],
       "result": "VELOX07 phy drivers registered"
+    },
+    "target-resources": {
+      "btf_files": [
+        "vmlinux"
+      ],
+      "diagnostics": [
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 phy drivers registered"
     }
   },
-  "controller": {
-    "missing_direct_providers": {
-      "wcd_usbss_i2c": [
-        "wcd_usbss_dpdm_switch_update",
-        "wcd_usbss_switch_update"
-      ]
-    },
-    "remaining_including_controller": 12
-  },
-  "controller_loaded": false,
+  "controller_bound": false,
+  "controller_modules": [
+    "buildvariant",
+    "oplus_bsp_boot_projectinfo",
+    "device_info",
+    "kernel_fb",
+    "olc",
+    "panel_event_notifier",
+    "test-kit",
+    "ufcs_class",
+    "oplus_bsp_fw_update",
+    "oplus_chg_v2",
+    "wcd_usbss_i2c",
+    "dwc3-msm"
+  ],
   "extra_providers": [
     "redriver",
     "debug_symbol",
@@ -173,10 +401,33 @@
   ],
   "native_boot_verified": false,
   "physical_usb_verified": false,
+  "qemu_module_count": 72,
+  "resource_modules": [
+    "cmd-db",
+    "gcc-pineapple",
+    "icc-debug",
+    "iommu-logger",
+    "msm_gpi",
+    "qcom_iommu_util",
+    "qcom-spmi-pmic",
+    "qnoc-qos",
+    "socinfo",
+    "spmi-pmic-arb",
+    "tcsrcc-pineapple",
+    "arm_smmu",
+    "i2c-msm-geni",
+    "qcom_rpmh",
+    "clk-rpmh",
+    "icc-bcm-voter",
+    "rpmh-regulator",
+    "icc-rpmh",
+    "qnoc-pineapple"
+  ],
   "switch_missing_direct_providers": {
     "oplus_chg_v2": [
       "register_chg_glink_notifier",
       "unregister_chg_glink_notifier"
     ]
-  }
+  },
+  "usb_module_count": 53
 }

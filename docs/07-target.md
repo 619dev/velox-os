@@ -2,7 +2,7 @@
 
 [开发计划](plan-0.7.md) · [精简内核对照](07-builtin.md) · [USB 身份记录](07-m1/boot-path.json)
 
-**已构建 6.1.174-velox-target，在 QEMU 完成 7 组测试。另在虚拟机加载了 41 个 OTA 模块。真机启动、硬件绑定与独立救援均未验证。**
+**已构建 6.1.174-velox-target，在 QEMU 完成 7 组测试。另在虚拟机加载了 53 个 USB 相关模块和 19 个设备树资源相关模块。真机启动、硬件绑定与独立救援均未验证。**
 
 [构建回执](07-m1/target.json) · [串口摘录](07-m1/target-serial.txt) · [接口检查](07-m1/target-interfaces.json) · [配置差异](07-m1/target-config-delta.json)
 
@@ -107,7 +107,7 @@ tools/07-m1/acm/run "$TARGET"
 
 ## OTA 驱动加载对照
 
-[八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)
+[十四次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)
 
 用 crDroid 原内核和现有 Velox 目标内核分别启动无磁盘 ARM64 virt。为运行专用测试入口，实验在外部 normal.initrd 前加了只包含 /velox-init 的内存盘片段。原内核额外指定 rdinit。两套内核文件均保持原样，测试不验证引导器会接受该片段。复用目标构建目录和已核验的 OTA 镜像目录执行
 
@@ -119,9 +119,35 @@ tools/07-m1/target/phy "$TARGET" "$RUN/images"
 | --- | --- |
 | 物理层及依赖 | 9 个模块加载成功。sysfs 显示 msm-usb-ssphy-qmp、msm_eusb2_phy、eusb2-repeater 三个平台注册记录。 |
 | 扩展依赖 | 共加载 41 个模块。除物理层外，还核实了 pmic_glink 和 ucsi_glink 的平台注册。两套内核的 DebugSymbol 都找不到对应硬件节点。 |
+| 41 个模块后直接尝试开关和控制器 | 两次加载均返回 ENOENT。内核分别报出两个缺失的充电通知接口和两个缺失的开关接口。 |
+| 完整 USB 依赖 | 53 个模块按顺序加载成功。wcd-usbss-i2c-driver 和 msm-dwc3 均完成注册。sysfs 核验两者都未绑定设备，UDC 列表为空。 |
+| 加入板级资源 | 在 41 个模块之后、充电管理和开关之前加载额外的 19 个模块。两套内核均加载全部 72 个模块，控制器仍未绑定。 |
 | 单独加载 ucsi_glink | 两套内核均拒绝加载，报告缺少三个 PMIC GLINK 和三个 IPC 日志接口。 |
 | 省略 repeater | 两套内核均报告缺少 usb_add_repeater_dev 和 usb_remove_repeater_dev，拒绝加载中继器。 |
 
 原内核在 /sys/kernel/btf 下列出全部测试模块。Velox 目标内核仅列出 vmlinux，同时报告 BTF 类型信息不匹配。模块成功注册不能证明调试类型信息或运行时行为一致。未调整内核校验选项。后续需对照构建工具链和内核类型布局。
 
-按 vendor_boot 版本符号核验，53 个 USB 依赖集合成员中有 12 个未加载，包含控制器本身。dwc3_msm 尚缺的直接模块接口为 wcd_usbss_i2c 导出的 wcd_usbss_dpdm_switch_update 和 wcd_usbss_switch_update。按前 41 个模块的导出表核对，该开关还缺 oplus_chg_v2 的 register_chg_glink_notifier 和 unregister_chg_glink_notifier。充电管理模块涉及 [NVMEM 和固件路径](07-m1/controller-modules.json)。实验没有加载开关、充电管理或主控制器，也没有模拟板上供电、USB 角色和物理连线。真机入口编译时排除该测试。
+在 41 个模块的基线上，wcd_usbss_i2c 需要 oplus_chg_v2 提供 register_chg_glink_notifier 和 unregister_chg_glink_notifier。开关加载失败会让 dwc3_msm 缺少 wcd_usbss_dpdm_switch_update 和 wcd_usbss_switch_update。两套内核的反向测试均复现了这四个缺失符号。完整实验按顺序补齐依赖，未使用替代函数或强制加载。
+
+充电管理初始化报告发现 60 个子模块。日志还包含 optiga 初始化的 ERROR 级别 start 信息以及关机时的 feedback 空指针提示，详见 JSON 中的 diagnostics。虚拟机没有一加 12 的板上设备，无法判断实际回调、供电、USB 角色以及 [NVMEM 和固件路径](07-m1/controller-modules.json) 的行为。真机入口编译时排除该测试。独立救援与安全返回仍待验证。
+
+## base2 与 board11 的 USB 资源
+
+[设备树检查结果](07-m1/usb-resources.json) · [解析代码](../tools/07-m1/target/resources.py)
+
+按实机记录的项目号 22825，在内存中合并 OTA 的 base2 和 board11。解析控制器、PHY、中继器、开关及其 I²C 总线的时钟、复位、互连、IOMMU 和供电引用。每条引用按提供者声明的参数个数解析，保留互连两端和共享时钟。未把手机设备树交给 QEMU 执行。
+
+在原 53 个模块之外，找到 9 个候选资源驱动和 10 个附加依赖。新增模块中，i2c_msm_geni 和 msm_gpi 不在 vendor_boot 常规 modules.load 的依赖集合中。72 个模块的 3,665 个版本化符号引用全部匹配。记录中的 symbol_order_after_usb 只描述相对于原集合的符号依赖顺序。虚拟机还单独验证了把这些模块提前到第 41 个模块之后的顺序。
+
+of_alias 表示模块别名匹配，module_string 只表示模块内含兼容字符串。ancestor 为真时，匹配发生在祖先节点。固定时钟和 GENI 总线仅核对了内核配置与内核镜像中的兼容字符串。实际驱动探测仍取决于板上的电源、时钟、固件和总线状态。下一步需对照真机正常系统的只读绑定信息，确认哪些驱动实际接管了这些节点。
+
+复核时从项目根目录运行
+
+```sh
+tools/07-m1/target/resources "$RUN/images" "$TARGET" > "$RUN/usb-resources.json"
+diff -u docs/07-m1/usb-resources.json "$RUN/usb-resources.json"
+```
+
+### 正常系统只读对照
+
+在机主同意并接好已授权的手机后，从项目根目录运行 `PYTHONPATH=tools/07-m1 python3 -B -m target.bindings`。检查前后均核对 crDroid 构建、内核、B 槽及设备树编号。脚本仅对预设的总线设备路径读取设备树链接和驱动链接。只有设备树完整路径相同时才记录驱动名。空值表示无法确认，可能是权限或设备命名差异。模块目录可见也不能单独证明设备绑定成功。
