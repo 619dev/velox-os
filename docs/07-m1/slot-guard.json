@@ -1,5 +1,18 @@
 {
   "active_flag_alone_proves_equality": false,
+  "active_scan": {
+    "attribute_byte_offset": 54,
+    "matching_current_slot": 1152,
+    "outcomes": {
+      "a": 1344,
+      "b": 1152,
+      "initialize-a": 0,
+      "no-candidate": 1600
+    },
+    "shared_selector": true,
+    "synthetic_pairs": 4096,
+    "unchanged_table_since_query_verified": false
+  },
   "compared_bytes": 33792,
   "entry_bytes": 132,
   "equal_tables_skip_this_update": true,

@@ -144,13 +144,15 @@ def run():
     packed_size = struct.unpack_from(">I", merged.buf, 4)[0]
     window = None
     if Path("/abl.img").is_file() or Path("/ota.zip").is_file():
-        from boot_selection import firmware_images
+        from boot_selection import application, firmware_images, slot_evidence
         from target.download import check
         from target.placement import compare
         from target.window import audit
         images = (firmware_images(Path("/ota.zip"), record("receipt"), include_config=True)
                   if Path("/ota.zip").is_file() else {"abl": Path("/abl.img").read_bytes()})
         inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
+        slots = slot_evidence(application(images["abl"]), fast, board)
+        Path("slot-guard.json").write_text(json.dumps(slots, indent=2, sort_keys=True) + "\n")
         download = check(images["abl"], payload, fast)
         download["command_line"] = cmdline.audit(images["abl"])
         Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")

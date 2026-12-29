@@ -134,14 +134,17 @@ def comparison_exit(working, reference, index):
 
 
 def slot_evidence(pe, fastboot, observed):
+    from slot_scan import observed_scan, review_scan
     require(hashlib.sha256(pe).hexdigest() == PE, "wrong slot review input")
     review(pe)
+    review_scan(pe)
     require(fastboot["is-userspace"] == "no" and fastboot["product"] == "pineapple"
             and fastboot["slot-count"] == "2" and fastboot["has-slot:boot"] == "yes"
             and fastboot["current-slot"] == observed["slot"] == "b", "wrong slot evidence")
     require(fastboot["slot-unbootable:b"] == "no" and fastboot["slot-successful:b"] == "yes"
             and fastboot["slot-unbootable:a"] == "yes", "changed slot flags")
-    return dict(ota_abl_sha256=ABL, observed_slot="b", observed_unbootable=False,
+    return dict(active_scan=observed_scan(fastboot), ota_abl_sha256=ABL,
+                observed_slot="b", observed_unbootable=False,
                 compared_bytes=TABLE_BYTES, entry_bytes=ENTRY_BYTES,
                 equal_tables_skip_this_update=True, active_flag_alone_proves_equality=False,
                 live_table_equality_verified=False, installed_abl_match_verified=False,
