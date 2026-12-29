@@ -16,6 +16,35 @@
   "compared_bytes": 33792,
   "entry_bytes": 132,
   "equal_tables_skip_this_update": true,
+  "fallback": {
+    "assumes_stable_selection": true,
+    "direct_flow": {
+      "a_eligible": {
+        "active_update_site": true,
+        "boot_lun_query": true,
+        "mark_current_site": false,
+        "setter_sites": 2,
+        "unresolved_indirect_sites": 276
+      },
+      "b_unsuccessful": {
+        "active_update_site": true,
+        "boot_lun_query": true,
+        "mark_current_site": true,
+        "setter_sites": 0,
+        "unresolved_indirect_sites": 275
+      },
+      "recorded": {
+        "active_update_site": true,
+        "boot_lun_query": true,
+        "mark_current_site": false,
+        "setter_sites": 0,
+        "unresolved_indirect_sites": 274
+      }
+    },
+    "independent_recovery_verified": false,
+    "indirect_targets_verified": false,
+    "persistent_write_ruled_out": false
+  },
   "installed_abl_match_verified": false,
   "live_table_equality_verified": false,
   "loader_check": {
