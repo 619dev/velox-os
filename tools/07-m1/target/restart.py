@@ -48,11 +48,16 @@ def evidence(log, name, mode, token):
     return result
 
 
-def run():
-    prepare(restart=True)
+def run(smc=False):
+    inputs = prepare(restart=True)
     command = COMMAND.copy()
     command.remove("-no-reboot")
+    if smc:
+        command[command.index("-machine") + 1] += ",virtualization=on"
     device_tree(command)
+    if smc:
+        from target.smc import check_trees
+        comparison = check_trees(inputs["early_order"])
     cases = {}
     for name, kernel, args in (("target", "/target/Image", ""),
                                ("stock", "stock", "bootconfig rdinit=/velox-init")):
@@ -63,10 +68,16 @@ def run():
                            "-serial", "file:" + str(output), "-append",
                            f"console=ttyAMA0 ro panic=0 {args} CASE={mode} RETURN_ID={token}"],
                            timeout=55, check=True)
-            cases[output.stem] = evidence(output.read_text(errors="replace"), name, mode, token)
+            log = output.read_text(errors="replace")
+            cases[output.stem] = evidence(log, name, mode, token)
+            if smc:
+                from target.smc import check_boot
+                check_boot(log)
             print(output.stem, cases[output.stem], flush=True)
     report = dict(cases=cases, resets_per_case=1, native_boot_verified=False,
                   android_return_verified=False, independent_recovery_verified=False)
+    if smc:
+        report["psci"] = comparison
     Path("report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 

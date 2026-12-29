@@ -189,3 +189,15 @@ tools/07-m1/target/phy "$TARGET" "$RUN/images" --restart
 ```
 
 真机入口不编入本实验的重启逻辑。实验未切换系统、启动 Android 或访问手机。它不能证明引导器能安全临时加载，也不能证明一加 12 在失败后可以返回 crDroid。
+
+### 按一加 12 的 PSCI 调用方式复测
+
+[十组重启记录](07-m1/restart-smc.json) · [设备树与日志检查](../tools/07-m1/target/smc.py)
+
+OTA 的 base2 与 board11 合并后，/soc/psci 节点声明 arm,psci-1.0 和 smc，目标内核内置 ARM_PSCI_FW。为匹配该调用方式，给 QEMU virt 开启 virtualization，并检查实际生成的 /psci 节点。实验只使用虚拟机自己的设备树，未加载 qcom_dload_mode 或 qcom_reboot_reason 模块。
+
+两套内核各复测上表五个场景。每次重启前后都从设备树初始化 PSCI，虚拟固件报告 PSCI 1.1，上一轮结果均可读回。未跟踪具体固件调用。此结果不能证明手机的固件实现、内存保留、启动槽选择或 crDroid 返回行为。
+
+```sh
+tools/07-m1/target/phy "$TARGET" "$RUN/images" --restart-smc
+```

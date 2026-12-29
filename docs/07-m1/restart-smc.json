@@ -1,0 +1,38 @@
+{
+  "android_return_verified": false,
+  "cases": {
+    "stock-fifo": "reject readiness",
+    "stock-missing": "reject exec",
+    "stock-ready": "worker complete",
+    "stock-stall": "reject worker timeout",
+    "stock-wait-board": "stopped before charger",
+    "target-fifo": "reject readiness",
+    "target-missing": "reject exec",
+    "target-ready": "worker complete",
+    "target-stall": "reject worker timeout",
+    "target-wait-board": "stopped before charger"
+  },
+  "independent_recovery_verified": false,
+  "native_boot_verified": false,
+  "psci": {
+    "firmware_call_traced": false,
+    "guest": {
+      "compatible": [
+        "arm,psci-1.0",
+        "arm,psci-0.2",
+        "arm,psci"
+      ],
+      "method": "smc",
+      "path": "/psci"
+    },
+    "ota": {
+      "compatible": [
+        "arm,psci-1.0"
+      ],
+      "method": "smc",
+      "path": "/soc/psci"
+    },
+    "target_psci_builtin": true
+  },
+  "resets_per_case": 1
+}

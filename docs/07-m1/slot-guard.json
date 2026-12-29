@@ -1,0 +1,13 @@
+{
+  "active_flag_alone_proves_equality": false,
+  "compared_bytes": 33792,
+  "entry_bytes": 132,
+  "equal_tables_skip_this_update": true,
+  "installed_abl_match_verified": false,
+  "live_table_equality_verified": false,
+  "observed_slot": "b",
+  "observed_unbootable": false,
+  "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",
+  "persistent_write_ruled_out": false,
+  "temporary_boot_verified": false
+}

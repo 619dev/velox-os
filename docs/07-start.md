@@ -70,6 +70,17 @@ cmp docs/07-m1/boot-selection.json "$RUN/selection.json"
 
 stock-only 是无盘虚拟机的失败对照。缺少 /velox-init 时，内核在 prepare_namespace 阶段停止，既未运行 Velox，也未观察到 Android /init 兜底。不能据此预测手机实际错误。stock-first 和 stock-last 只证明入口已送达时能够运行。后续[内核内置入口实验](07-builtin.md)已在虚拟板验证 /velox-init 能在原有内存盘加载后保留。尚未验证真机引导。
 
+### 槽位标志与分区表更新条件
+
+[槽位检查记录](07-m1/slot-guard.json)只适用于已核验摘要的 OTA 引导器。处理程序进入 ClearUnbootable 并成功找到活动 boot 条目时，会清除属性中的第 55 位（从 0 起）。随后更新例程比较内存中的两份表，每份 33,792 字节。若相同，该例程直接返回。若不同，会继续执行更新逻辑，是否发生物理写入还取决于后续条件。这里比较的两份内存数据不能直接等同于磁盘上的主、备 GPT。
+
+这台手机上次报告 B 槽成功且未标记为不可启动。即使清除该标志本身没有改变 B 槽条目，其他条目或字段仍可能不同。离线测试用合成表覆盖了该情形。没有读取手机的运行时表，也未核实手机实际安装的 ABL 与 OTA 完全一致。仍不能排除持久化写入，不能据此放行临时引导。
+
+```sh
+python3 -B tools/07-m1/boot_selection.py --slot-review "$OTA" > "$RUN/slot-guard.json"
+cmp docs/07-m1/slot-guard.json "$RUN/slot-guard.json"
+```
+
 ## 实机前还缺什么
 
 优先确认独立救援和备份恢复，再核实引导器是否支持临时启动、如何选取 init_boot 和厂商片段，以及如何在手机上取得启动日志。虚拟板没有验证实际设备树、bootconfig、UFS、USB、屏幕或供电。不得据此认定 M2 通过。

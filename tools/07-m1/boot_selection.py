@@ -30,6 +30,10 @@ def firmware(ota, receipt):
             require(parts.get("abl") == dict(size=278528, sha256=ABL), "unknown ABL")
             unpack(archive, parts, Path(tmp), abl_only=True)
             image = (Path(tmp) / "abl.img").read_bytes()
+    return application(image)
+
+
+def application(image):
     require(hashlib.sha256(image).hexdigest() == ABL, "ABL mismatch")
     # Fixed offsets are valid only for this pinned firmware volume.
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
@@ -54,9 +58,16 @@ def review(pe):
         delta = ((op & 0x3ffffff) ^ 0x2000000) - 0x2000000
         require(op >> 26 == (37 if link else 5) and pc + 4 * delta == target, "branch mismatch")
 
+    branch(0x25bd0, 0x135d0)
     branch(0x25be0, 0x170a0)  # Conditional ClearUnbootable before image loading
+    branch(0x170f8, 0x18b10)
+    branch(0x18b14, 0x15c8c, False)
+    branch(0x15d34, 0x18a6c)
     branch(0x1710c, 0x18b38)
     branch(0x18b44, 0x13ffc, False)
+    branch(0x14048, 0x18bcc)
+    branch(0x18cc0, 0x18d40, False)
+    review_table_guard(pe)
     branch(0x25bf8, 0x286b4)
     branch(0x286c4, 0x32944, False)
     branch(0x25c8c, 0x6cc4)
@@ -68,6 +79,60 @@ def review(pe):
                      (0x32b20, 0x39117268), (0x6fe0, 0x39517268),   # flag +1116
                      (0x81a4, 0x39517268), (0x81b8, 0x54000048), (0x81bc, 0xaa1803fa)):
         require(struct.unpack_from("<I", pe, pc)[0] == word, "selector mismatch")
+
+
+TABLE_BYTES = 0x8400
+ENTRY_BYTES = 132
+
+
+def review_table_guard(pe):
+    # Pinned AArch64 application only. The two compared regions are in RAM.
+    # Check the slot lookup, attribute operation, table addresses and equal exit.
+    for offset, text in ((0x8dd8a, "boot"), (0x8d9c0, "boot_a"), (0x8ddc8, "boot_b")):
+        raw = (text + "\0").encode("utf-16le")
+        require(pe[offset:offset+len(raw)] == raw, "different slot names")
+    words = {
+        0x25bd4: 0x72001c1f, 0x25bdc: 0x540000c0,  # low byte zero skips the call
+        0x15d30: 0x52801088, 0x15d38: 0x9b282400,  # index * 132
+        0x18a6c: 0xd0000449, 0x18a70: 0x91352129,  # same working table
+        0x17100: 0x29c62408, 0x17104: 0xd3607d29, 0x17108: 0x9248f929,
+        0x18b38: 0xd360fd29, 0x18b3c: 0x29002408, 0x18b40: 0x52800020,
+        0x14024: 0xd0000460, 0x14028: 0x91352000, 0x1402c: 0x52908002,
+        0x14034: 0xf0000501, 0x14038: 0x91062021, 0x1404c: 0xb40037e0,
+        0x18d5c: 0xf8408403, 0x18d60: 0xf8408424, 0x18d68: 0xca040066,
+        0x18d70: 0xb4ffff67, 0x18db4: 0xcb44e060, 0x18db8: 0xd65f03c0,
+        0x14764: 0xd65f03c0,
+    }
+    require(all(struct.unpack_from("<I", pe, pc)[0] == op for pc, op in words.items()),
+            "unreviewed slot comparison")
+    require((words[0x1402c] >> 5) & 0xffff == TABLE_BYTES and
+            (words[0x15d30] >> 5) & 0xffff == ENTRY_BYTES, "table shape")
+
+
+def comparison_exit(working, reference, index):
+    """Model the equal exit for synthetic table snapshots. No disk input or output."""
+    require(type(index) is int and 0 <= index < TABLE_BYTES // ENTRY_BYTES, "entry index")
+    require(len(working) == len(reference) == TABLE_BYTES, "table length")
+    # The reviewed operation preserves every attribute bit except bit 55.
+    offset = index * ENTRY_BYTES + 48 + 6
+    return (working[:offset] == reference[:offset] and
+            (working[offset] & 0x7f) == reference[offset] and
+            working[offset+1:] == reference[offset+1:])
+
+
+def slot_evidence(pe, fastboot, observed):
+    require(hashlib.sha256(pe).hexdigest() == PE, "wrong slot review input")
+    review(pe)
+    require(fastboot["is-userspace"] == "no" and fastboot["product"] == "pineapple"
+            and fastboot["slot-count"] == "2" and fastboot["has-slot:boot"] == "yes"
+            and fastboot["current-slot"] == observed["slot"] == "b", "wrong slot evidence")
+    require(fastboot["slot-unbootable:b"] == "no" and fastboot["slot-successful:b"] == "yes"
+            and fastboot["slot-unbootable:a"] == "yes", "changed slot flags")
+    return dict(ota_abl_sha256=ABL, observed_slot="b", observed_unbootable=False,
+                compared_bytes=TABLE_BYTES, entry_bytes=ENTRY_BYTES,
+                equal_tables_skip_this_update=True, active_flag_alone_proves_equality=False,
+                live_table_equality_verified=False, installed_abl_match_verified=False,
+                persistent_write_ruled_out=False, temporary_boot_verified=False)
 
 
 def assess(headers, members):
@@ -96,7 +161,14 @@ def check(ota, images):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--slot-review", action="store_true", help="review only the OTA slot comparison")
     parser.add_argument("ota", type=Path)
-    parser.add_argument("images", type=Path)
+    parser.add_argument("images", type=Path, nargs="?")
     args = parser.parse_args()
-    print(json.dumps(check(args.ota, args.images), indent=2, sort_keys=True))
+    if args.slot_review and not args.images:
+        result = slot_evidence(firmware(args.ota, record("receipt")), record("fastboot"), record("boot-path"))
+    elif args.images and not args.slot_review:
+        result = check(args.ota, args.images)
+    else:
+        parser.error("use OTA IMAGES or --slot-review OTA")
+    print(json.dumps(result, indent=2, sort_keys=True))
