@@ -154,6 +154,20 @@ def check_uefi_services(image, project_guid):
         delta = ((op >> 5 & 0x7ffff) << 2) | (op >> 29 & 3)
         return phy + ((pc - phy) & ~4095) + (((delta ^ 0x100000) - 0x100000) << 12)
 
+    require(first.startswith(b'SerialPort Lib\0', phy_page(0x1f5818) + 0xbb9)
+            and phy_page(0x1f5820) == phy_page(0x1f5854)
+            and second[0x70468:0x70478] == bytes(16),
+            'PHY serial sink and initial I2C mode, guard and handle')
+    # Static DAL provider candidate. Runtime protocol selection is unobserved.
+    platform_pe = 0x13ee3c
+    require(first.startswith(b'MZ', platform_pe)
+            and first[0x144ec4:0x144ed4] == second[0x6fb80:0x6fb90]
+            == bytes.fromhex('42b937ae7f45914ca196d9669fd347a3')
+            and struct.unpack_from('<3Q', first, 0x144f4c) == (0x02000139, 0x1df0, 0x1e20)
+            and struct.unpack_from('<Q', first, 0x1439bc)[0] + platform_pe == 0x140bb4
+            and struct.unpack_from('<Q', first, 0x1439bc + 72)[0] + platform_pe == 0x140cac
+            and first.startswith(b'DAL_PLATFORM_INFO\0', 0x143a2c),
+            'I2C platform query and DAL method 72')
     flag = phy_page(0x1f12e4) + 0x5bd
     require(flag == phy_page(0x1f1864) + 0x5bd == 0x22667d and first[flag] == 0
             and struct.unpack_from('<Q', first, phy+0x37848+104)[0] == 0x1f1d58-phy
@@ -196,6 +210,24 @@ def check_uefi_services(image, project_guid):
             (0x200480, 0x200a58, '562aead0d31e547bc3b94ef7ecd1b7a8329cab2cda8bd9e1b379d9cf12877f3e'),
             (0x201298, 0x201420, '0a2536d322f6b82e8590580c7fabaf3d9b4663932872a425d02538f7e2ee0b0e'),
             (0x20243c, 0x2025fc, '037336be6a27638001074f921c2cf13ae14e263deed1bd8e6ea69c66084ba14e'),
+            (0x208be8, 0x208c14, '6e0b46de47499f78606e05d92d16098c40af0a7ddda40836dddcf40f70d8c322'),
+            (0x1f5804, 0x1f5844, 'fc0ed31e9f9e757ea901b0c57f884f6b700b28c9b6ac90edaa92ea18be23a13a'),
+            (0x20f808, 0x20f89c, '8eac0b2c24e5e943a0923b4b6d2f07c370b22110ad87751c9bc20e378f324663'),
+            (0x20bd24, 0x20bd7c, 'e51f889af8689317c7af10e273f5e5a4f95718f698b76ba96b855307018c641b'),
+            (0x2022d4, 0x202430, '8725ffb532a23c7523dcd43191dde43c62afe11fda10a003c37bda47197b25ac'),
+            (0x1f3f7c, 0x1f409c, '00e108b4d364a457c7d7dc9403e845bab8e26f2aa00e0b1c986283916366c413'),
+            (0x1f3e9c, 0x1f3edc, '0555cd403fc3fffcaedd34ce9f0100a959877445552da5a120f3d1e04f3500a3'),
+            (0x1f80a8, 0x1f80b8, '3afc9eb2681c7881cd5a06f8c7c2b707c0a22106da98d2580a99cb8c774023e2'),
+            (0x20158c, 0x2015f4, '06821464475381364bbb39b7e49b77854156f71d49219e3afa247729c01065e5'),
+            (0x1f87c4, 0x1f8848, '13304a659a3f02da1e40ff04be0fa8c2eea611143cddc5584ea8ef8cb2323a43'),
+            (0x1f8638, 0x1f86e0, '3e7febaabe517e6d547e3def49891c73d23986c7f2cd7a3234ed2ef48fd54e33'),
+            (0x1f8300, 0x1f8394, 'c2b69aebf1e00023aff36456afadee3e3135d177eb50cd469a4d4e1070058a4d'),
+            (0x1f4424, 0x1f4448, 'd6d579acc474342063dcdfb46acbe9bf8160cb98dc48f13f353a978dc695d9ac'),
+            (0x140efc, 0x140f58, 'db708b548c26b98897f81fa75051ef8c4943246a42dc8c1a927970224677ffbb'),
+            (0x140d08, 0x140e10, 'ed3e922f21bc9dc72d04cee0bae587da75368ccd493f0c4bf9cd5d834c333d7c'),
+            (0x140cac, 0x140ce4, '63c97d8a5e4885a512a9933dd904fe916fb28b4859af3c87787db3b93fe0590b'),
+            (0x140bb4, 0x140c60, 'c5589e18011f28a5c34f139645da3287ae0bc0900085d87a283263abe535c89d'),
+            (0x1f3d4c, 0x1f3d70, '8774011edf17725a500e723238f605e0578acb90b8328b58f2eac6189fe9b7ec'),
             (0x1f1364, 0x1f159c, '58336531f15cea1c2a8dbc823b9bbfed369571c5df7c693f7f886715a6f3a3e1'),
             (0x1f1b54, 0x1f1c2c, '18e6d143c51174fc089fd489238b36a3f4e5476195a52eeb6dc22ef2b782ecd3'),
             (0x1f1d58, 0x1f1e6c, 'b531be3a1d88a0607f4661c835e5b9dfdefd08a72e4f556097a4e1231d78800b'),
@@ -221,6 +253,10 @@ def check_uefi_services(image, project_guid):
             (0x69a44, 0x69b98, '304b35086b328f1025f9086846e5427b897855f121a7f688e0e5da6b5ef7abdc'),
             # FIFO progress, descriptor total, completion and status propagation.
             (0x6a064, 0x6a254, '8d42cf1d342236e6ddefef21c10d5ae2415630cfec8f7cc65e83a3dd4929fc57'),
+            (0x69524, 0x6952c, '4c35419f9a7dadf29e0d7880f2b0926ed1d1464e3a931105da280b6210f887b7'),
+            (0x6b6bc, 0x6b6d8, 'a0020f03794a846e8fc858c73aad1fd4d2ca6907bfb61ccbba0a4d05cc836d85'),
+            (0x6b570, 0x6b62c, '62ffea008f3263bf1c5f3797794a03a7e18ddc7113b3211ca2fec38b3548df69'),
+            (0x693a0, 0x6941c, '437eb7174efd7c21741d3a9548bc2c040b47ba61f6f23e71acf03cc63ebcfe35'),
             (0x6a254, 0x6a384, 'b57cabc9c451d35643d92b8e044d7cf9f3359b109fc676956d2fdb78a6d6750d'),
             (0x6a384, 0x6a87c, '3c2a6cf3249cdcbd6f4ec2e7e9840cdd8e5f839ad83820849ee9d2babf79f292'),
             (0x6a9d8, 0x6ac7c, 'e4bfb1d65de2336aad52a3e3b0fb9b51e377fe0696c603367449952e8b6ceed9'),
@@ -1346,10 +1382,18 @@ def check_remote_dispatch(segment):
             tuple(0x60000000 + branches.get(model, 0xe550c) for model in range(32, 90)),
             'PMIC registration jump table including unsupported models')
     for start, end, digest in (
+            (0x209f0, 0x20a48, '3c7592f176a4a0fa5132ff97ab69f1c0e436cd1976693fe051383f8b96b07522'),
             (0x209c0, 0x209f0, 'd995cd804875db331e260c977b79ab9b69033e454d8ac2bdc8b46a4bab874d00'),
             (0x21428, 0x21510, '53bb1022be13aee5a4267022f3da08e0232c9d29a15db37b8221f4941d6b0822'),
             (0xc1558, 0xc168c, '99f58010f3dd4ea309bf5297c3891d4e17a80549c0c6e7e609b1ae6182a65582'),
             (0xdbf90, 0xdc230, 'a71e71052e618e7607f3b84408a176a1b4b0fc8b9d081b73eab716917e0faecf'),
+            (0x2b3cc, 0x2b3e0, 'ba6cf264e67cb003f98917c97b458227384574ca6dcdfd225563fcb465bf7937'),
+            (0x25fec, 0x26034, '7e5aeaba9890d2faf93f1896646b6bb3f567348118b53e41bf99ad613cba650b'),
+            (0x2b030, 0x2b094, '7a9ea4760c7264adea4297c56584d608ceb25ed08e5851fcc22a99422e8f4aff'),
+            (0xe56d8, 0xe5700, 'fa51b51f014290d6108b6d7e828e4b5f91da4990668f09739fc4dae6f6ccb287'),
+            (0x24ea20, 0x24ea98, '2d1b2b7b90b3f2276b995250acdb179aa87546bc5314732ce40dd82530274c3c'),
+            (0xb92c, 0xb9f0, 'c7ffd56299dacbbec945ba81493ccce07181b14a5bfe36df36b70e428adba528'),
+            (0x20944, 0x209c0, '70590057a5bf8e1e393891bb71403e3d215323793c661eec831dde94c3dabb07'),
             (0xe2300, 0xe23c0, '4026906f75deaa024356e9e7a10118f605b13386a7e471c0723ed9cfa822902f'),
             (0xe2a90, 0xe2ba0, 'f346d1b93abd76a3b35910a70cc24e6fc4bfc2f31ab575e164e75cd26ecb2dbb'),
             (0xe52b0, 0xe52e4, '7adabcc9d9347cc8dedd5fc52e07a6712a0354aaef1453a00bc4ddb0bd30ee2a'),
@@ -1850,6 +1894,7 @@ def remote_current(image):
             'PMIC models preceding row 5')
     require(struct.unpack_from('<3I', tables, 0x7458) == (5, 0x600e52b0, 0x600e5600)
             and tables[0x7464:0x746f] == bytes((32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0))
+            and struct.unpack_from('<2I', segment, 0x25afd8+8) == (0x60020944, 0x600209f0)
             and struct.unpack_from('<2I', segment, 0x25afd8+36) == (0x60020ac0, 0x60020bac),
             'PMIC peripheral row 5 and local SPMI read/write methods')
     require(all(struct.unpack_from('<I32xI32xI', tables, 0x7938+148*i) ==

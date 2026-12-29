@@ -2522,8 +2522,189 @@ class WaffleHal:
                     lookup=True)
 
     @classmethod
+    def replay_sc8517_platform(cls, *, platform, fallback_word=None):
+        """Cold, successful attachment to the candidate DAL_PLATFORM_INFO provider.
+        platform is the cached +16 word after the optional 20-byte record copy.
+        """
+        if (type(platform) is not int or not 0 <= platform < 2**32
+                or (platform == 0) != (fallback_word is not None)
+                or fallback_word is not None and (type(fallback_word) is not int
+                                                  or not 0 <= fallback_word < 2**32)):
+            raise ValueError('invalid platform source')
+        mode = platform or (0, 15, 0, 16)[fallback_word & 3]
+        return dict(cls.replay_sc8517_mode(attach_status=0, query_status=0, output=mode),
+                    fallback_used=platform == 0, binding_verified=False)
+
+    @staticmethod
+    def replay_sc8517_poll(initial, delayed):
+        """Opened 1f1638 path after initial transport success. A delayed
+        observation is (status, output byte or None if untouched). The byte
+        is retained across attempts. No protocol meaning is assigned to bit 2.
+        """
+        if (type(initial) is not int or not 0 <= initial <= 255
+                or type(delayed) is not tuple or len(delayed) > 4):
+            raise ValueError('invalid status poll')
+        byte = initial
+        seen = bool(byte & 4)
+        for item in delayed:
+            if seen or type(item) is not tuple or len(item) != 2:
+                raise ValueError('unexpected poll')
+            status, output = item
+            if (type(status) is not int or not 0 <= status < 2**32
+                    or output is not None and (type(output) is not int or not 0 <= output <= 255)):
+                raise ValueError('invalid poll output')
+            if output is not None:
+                byte = output
+            seen = status == 0 and bool(byte & 4)
+        if not seen and len(delayed) != 4:
+            raise ValueError('incomplete poll')
+        return dict(bit2_seen=seen, attempts=len(delayed), latch_clear_verified=False,
+                    hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dal_spmi_attach(*, references, init_status=None):
+        """Local DAL handle after successful lookup, under the same valid
+        lock throughout. Model a returning nested detach on init failure.
+        Independent transfer readers need their own lifetime evidence.
+        """
+        if (type(references) is not int or not 1 <= references < 2**32
+                or (references == 1) != (init_status is not None)
+                or init_status is not None and (type(init_status) is not int
+                                                or not 0 <= init_status < 2**32)):
+            raise ValueError('invalid local DAL registration')
+        failed = bool(init_status)
+        calls = () if references > 1 else (8, 12, 4) if failed else (8,)
+        return dict(method_offsets=calls, nested_lock=failed, handle_cleared=failed,
+                    readers_drained=False, release_allowed=False)
+
+    @classmethod
+    def replay_sdam_selector_trace(cls, *, size_status, size_output, selector_status,
+                                   selector_output, uefi_sid, model, adsp_sid, proposed, raw):
+        """First block 0x7000, fresh zeroed size slot and a QBG registration.
+        Outputs describe actual byte stores, independently of wrapper status.
+        XBL's optional 435b4 write forces SID argument zero.
+        """
+        for value in (size_status, selector_status):
+            if value is not None and (type(value) is not int or value not in (0, 128)):
+                raise ValueError('invalid SDAM wrapper status')
+        for value in (size_output, selector_output, proposed):
+            if value is not None and (type(value) is not int or not 0 <= value <= 255):
+                raise ValueError('invalid SDAM byte')
+        if (size_status is None or type(model) is not int or model not in (47, 74, 76)
+                or type(uefi_sid) is not int or not 0 <= uefi_sid < 14
+                or type(adsp_sid) is not int or not 0 <= adsp_sid < 16
+                or type(raw) is not int or not -32768 <= raw <= 32767):
+            raise ValueError('invalid QBG route')
+        size = ((size_output or 4) << 5)
+        issued = size >= 128
+        if issued != (selector_status is not None) or not issued and selector_output is not None:
+            raise ValueError('inconsistent selector access')
+        size_fresh = size_status == 0 and size_output is not None
+        selector_fresh = selector_status == 0 and selector_output is not None
+        sample = None
+        if size_fresh and selector_fresh:
+            sample = cls.replay_uefi_ibat(raw=raw, external=True, selector=selector_output)
+        sid_match = uefi_sid == adsp_sid == 0
+        comparable = sample is not None and sid_match and proposed is not None
+        return dict(size=size, issued=issued, size_fresh=size_fresh, selector_fresh=selector_fresh,
+                    sample=sample, sid_arguments_match=sid_match,
+                    byte_equal=selector_output == proposed if comparable else None,
+                    write_verified=False, same_generation_verified=False,
+                    shunt_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sc8517_mode(*, cached=None, attach_status=None, query_status=None, output=None):
+        """693a0, cold handle absent or guard already set. Output is the
+        observed stack word, including possible residue on a failed query.
+        """
+        for word in (cached, attach_status, query_status, output):
+            if word is not None and (type(word) is not int or not 0 <= word < 2**32):
+                raise ValueError('invalid controller query word')
+        if (cached is None) != (attach_status is not None):
+            raise ValueError('inconsistent controller guard')
+        queried = attach_status == 0
+        if queried != (query_status is not None) or queried != (output is not None):
+            raise ValueError('missing or unexpected mode query')
+        mode = output if queried else (cached if cached is not None else 0)
+        return dict(mode=mode, guard=True, queried=queried, double_sample=mode == 15,
+                    query_succeeded=query_status == 0, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_old_reader(cls, previous, reads, *, selected, outcomes, old_model,
+                               old_sid, sid_phase, base_phase, revoke_first=False):
+        """Inject a retry after a failed pass. A +36 reader already captured
+        its method. Phase counts visible stores (table, base, SID, ready)
+        at e2b48 and e2b50, assuming ordered visibility for this experiment.
+        """
+        if (type(revoke_first) is not bool or type(old_sid) is not int or not 0 <= old_sid < 16
+                or type(old_model) is not int or old_model not in _PMIC_ROUTES
+                or type(sid_phase) is not int or type(base_phase) is not int
+                or not 0 <= sid_phase <= base_phase <= 4):
+            raise ValueError('invalid prior registration or read order')
+        attempt = cls.replay_adsp_registration_order(previous, reads, selected=selected,
+                                                     outcomes=outcomes, old_sid=old_sid)
+        installed = attempt['row5_status'] == 0
+        if base_phase and not installed:
+            raise ValueError('no row 5 replacement stores')
+        old_table, base = _PMIC_ROUTES[old_model]
+        if base_phase >= 2:
+            base = _PMIC_ROUTES[attempt['model']][1]
+        sid = attempt['stored_sid'] if sid_phase >= 3 else old_sid
+        # e56f0 removes the published method, leaving captured calls and fields separate.
+        active = None if revoke_first and not installed else attempt['active_sid']
+        return dict(attempt, active_sid=active, captured_table=old_table, reader_sid=sid,
+                    address=base | 0x46,
+                    mixed_fields=sid_phase < 3 and base_phase >= 2,
+                    reader_drained=False, hardware_feedback=False)
+
+    @classmethod
+    def replay_sdam_readback(cls, probes, *, proposed=None, read=None):
+        """Device zero, successful SID lookup. Each probe is None for an ID
+        error or (type, observed size word before fallback). Stop at the
+        target block, a fatal type mismatch or the end of the 72 entries.
+        A proposed XBL byte carries no assumption about write success.
+        """
+        if (type(probes) is not tuple or len(probes) > 72 or
+                proposed is not None and (type(proposed) is not int or not 0 <= proposed <= 255)):
+            raise ValueError('invalid enumeration')
+        first = target = fatal = None
+        result = None
+        for index, probe in enumerate(probes):
+            if fatal is not None or target is not None:
+                raise ValueError('unexpected probe after stop')
+            if probe is None:
+                continue
+            if (type(probe) is not tuple or len(probe) != 2 or
+                    type(probe[0]) is not int or not 0 <= probe[0] <= 255):
+                raise ValueError('invalid peripheral')
+            kind, size = probe
+            if kind != 46:
+                if size is not None:
+                    raise ValueError('unexpected size on type failure')
+                fatal = index
+                continue
+            if type(size) is not int or not 0 <= size <= 255:
+                raise ValueError('missing size code')
+            if first is None:
+                first = index
+            if index == first + 22:
+                target = index
+                if type(read) is not tuple or len(read) != 3:
+                    raise ValueError('expected current, status and selector')
+                raw, status, selector = read
+                result = cls.replay_ibat_selector(raw=raw, first_block=0x7000 + first * 256,
+                                                  size_code=size, status=status, selector=selector)
+        if result is None and (read is not None or fatal is None and len(probes) != 72):
+            raise ValueError('incomplete enumeration or unbound read')
+        comparable = bool(result and result['matches_qbg'] and not result['error']
+                          and proposed is not None)
+        return dict(first_index=first, target_index=target, fatal_index=fatal, result=result,
+                    byte_equal=proposed == read[2] if comparable else None,
+                    write_verified=False, shunt_verified=False, release_allowed=False)
+
+    @classmethod
     def replay_sc8517_handoff(cls, *, deferred, lines, cleanup, start_status,
-                               old_irq, first_irq, mode=0, reread=None):
+                               old_irq, first_irq, mode=0, reread=None, auxiliary=None):
         """Valid controller, polling enabled, first address descriptor.
         Snapshot equality is ambiguous even if the acknowledgement covered it.
         """
@@ -2537,23 +2718,46 @@ class WaffleHal:
             if required != (word is not None) or (required and (
                     type(word) is not int or not 0 <= word < 2**32)):
                 raise ValueError('inconsistent interrupt snapshot')
+        if auxiliary is not None and (first_irq is None or type(auxiliary) is not int
+                                      or not 0 <= auxiliary < 2**32):
+            raise ValueError('invalid auxiliary snapshot')
+        dispatch = reread if mode == 15 else first_irq
+        bit10_error = None
+        if dispatch is not None and dispatch & 0x400 and auxiliary is not None:
+            bit10_error = 25 if auxiliary else 26
         ack = None if old_irq is None else old_irq & 0xfff3ffff
         overlap = None if old_irq is None or first_irq is None else old_irq & first_irq
         return dict(start, ack=ack, overlap=overlap,
-                    dispatch_irq=reread if mode == 15 else first_irq,
+                    dispatch_irq=dispatch, bit10_error=bit10_error,
+                    changed_bits=None if reread is None else first_irq ^ reread,
                     masked_overlap=None if overlap is None else overlap & ~ack,
                     reassertion_or_residue=bool(overlap), clear_readback=False,
                     generation_verified=False, hardware_feedback=False)
 
     @classmethod
-    def replay_sc8517_log(cls, *, handle_open, reads, mask, sink):
+    def replay_sc8517_log(cls, *, handle_open, reads, mask, sink, returns=None):
         """1f1bd4 -> 1f4368 -> optional +16 callback. Sink presence after lookup."""
         if type(mask) is not int or not 0 <= mask < 2**32 or type(sink) is not bool:
             raise ValueError('invalid log route')
         dump = cls.replay_sc8517_dump(handle_open=handle_open, reads=reads)
         formatted = bool(mask & 0x80000000)
         rows = dump['logged'] if formatted and sink else ()
-        return dict(dump, forwarded=tuple((reg, row[0]) for reg, row in enumerate(rows)),
+        # One injected (requested, returned) pair per forwarded register line.
+        # The caller advances regardless of x0. Treat byte counts as a hypothesis.
+        short = []
+        if returns is not None:
+            if type(returns) is not tuple or len(returns) != len(rows):
+                raise ValueError('unexpected serial observations')
+            for reg, pair in enumerate(returns):
+                if (type(pair) is not tuple or len(pair) != 2
+                        or any(type(x) is not int for x in pair)
+                        or not 0 <= pair[1] <= pair[0] < 512):
+                    raise ValueError('invalid serial count')
+                if pair[1] < pair[0]:
+                    short.append(reg)
+        return dict(dump, sink_name='SerialPort Lib',
+                    short_lines=None if returns is None else tuple(short),
+                    forwarded=tuple((reg, row[0]) for reg, row in enumerate(rows)),
                     uncertain=tuple(reg for reg, row in enumerate(rows) if not row[2]),
                     delivery_verified=False)
 
@@ -2580,7 +2784,7 @@ class WaffleHal:
         reached = failed is None and row['called']
         installed = reached and row['init_status'] == 0
         stored = row['sid'] if installed else old_sid
-        return dict(called=matches[:len(outcomes)], failed=failed, row5_called=reached,
+        return dict(model=row['model'], called=matches[:len(outcomes)], failed=failed, row5_called=reached,
                     row5_status=row['init_status'] if reached else None,
                     stored_sid=stored, active_sid=None if unregister else stored,
                     retained=stored is not None and not installed, rollback_observed=False,

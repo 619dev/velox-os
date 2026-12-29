@@ -7,6 +7,144 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_platform_provider_and_fallback(self):
+        run = Hal.replay_sc8517_platform
+        for bits, mode in enumerate((0, 15, 0, 16)):
+            row = run(platform=0, fallback_word=0xfffffffc | bits)
+            self.assertEqual((row['mode'], row['double_sample']), (mode, bits == 1))
+            self.assertFalse(row['binding_verified'])
+        self.assertTrue(run(platform=15)['double_sample'])
+        for args in (dict(platform=0), dict(platform=1, fallback_word=0), dict(platform=True)):
+            with self.assertRaises(ValueError):
+                run(**args)
+
+    def test_serial_return_is_not_a_poll_or_delivery_ack(self):
+        args = dict(handle_open=True, reads=((0, 2, 4),)*22, mask=0x80000400, sink=True)
+        counts = ((32, 32),)*10 + ((32, 0), (32, 31)) + ((32, 32),)*10
+        row = Hal.replay_sc8517_log(**args, returns=counts)
+        self.assertEqual(row['short_lines'], (10, 11))
+        self.assertEqual(row['forwarded'][-1], (21, 4))
+        self.assertFalse(row['delivery_verified'] or row['latch_clear_verified'])
+        for bad in (counts[:-1], ((1, 2),)*22, ((1, False),)*22):
+            with self.assertRaises(ValueError):
+                Hal.replay_sc8517_log(**args, returns=bad)
+
+    def test_bit_two_stops_poll_without_clear_confirmation(self):
+        poll = Hal.replay_sc8517_poll
+        for n in range(5):
+            row = poll(0 if n else 4, ((0, 0),)*(n-1) + ((0, 4),) if n else ())
+            self.assertEqual((row['attempts'], row['bit2_seen']), (n, True))
+            self.assertFalse(row['latch_clear_verified'])
+        self.assertFalse(poll(0, ((0, 1),)*4)['bit2_seen'])
+        self.assertTrue(poll(0, ((1, 4), (0, None)))['bit2_seen'])
+        with self.assertRaises(ValueError):
+            poll(4, ((0, 0),))
+
+    def test_dal_failure_reenters_detach_under_outer_lock(self):
+        run = Hal.replay_dal_spmi_attach
+        self.assertEqual(run(references=2)['method_offsets'], ())
+        self.assertEqual(run(references=1, init_status=0)['method_offsets'], (8,))
+        failed = run(references=1, init_status=13)
+        self.assertEqual(failed['method_offsets'], (8, 12, 4))
+        self.assertTrue(failed['nested_lock'] and failed['handle_cleared'])
+        self.assertFalse(failed['readers_drained'])
+        with self.assertRaises(ValueError):
+            run(references=2, init_status=13)
+
+    def test_sdam_size_short_read_and_sid_correlation(self):
+        def trace(**changes):
+            args = dict(size_status=0, size_output=0, selector_status=0, selector_output=1,
+                        uefi_sid=0, model=76, adsp_sid=0, proposed=1, raw=1000)
+            return Hal.replay_sdam_selector_trace(**dict(args, **changes))
+
+        for model in (47, 74, 76):
+            row = trace(model=model)
+            self.assertTrue(row['byte_equal'])
+            self.assertEqual(row['sample']['factor'], 20)
+            self.assertFalse(row['write_verified'] or row['same_generation_verified'])
+        for changes in (dict(size_status=128), dict(size_output=None), dict(selector_status=128),
+                        dict(selector_output=None)):
+            row = trace(**changes)
+            self.assertEqual((row['size'], row['issued']), (128, True))
+            self.assertIsNone(row['sample'])
+            self.assertIsNone(row['byte_equal'])
+        for sid in range(1, 14):
+            self.assertIsNone(trace(uefi_sid=sid, adsp_sid=sid)['byte_equal'])
+        self.assertFalse(trace(size_output=3, selector_status=None, selector_output=None)['issued'])
+        for changes in (dict(size_output=3), dict(uefi_sid=14), dict(adsp_sid=True),
+                        dict(model=71), dict(selector_status=None)):
+            with self.assertRaises(ValueError):
+                trace(**changes)
+
+    def test_controller_mode_guard_and_split_samples(self):
+        mode = Hal.replay_sc8517_mode
+        failed = mode(attach_status=5)
+        self.assertTrue(failed['guard'])
+        self.assertFalse(mode(cached=failed['mode'])['queried'])
+        for status in (0, 9):
+            observed = mode(attach_status=0, query_status=status, output=15)
+            self.assertEqual(observed['query_succeeded'], status == 0)
+            self.assertTrue(observed['double_sample'])
+            for first, second, aux, code in ((1, 1025, 0, 26), (1, 1024, 2, 25),
+                                             (1024, 1, 1, None)):
+                row = Hal.replay_sc8517_handoff(
+                    deferred=False, lines=3, cleanup=None, start_status=0, old_irq=None,
+                    first_irq=first, mode=observed['mode'], reread=second, auxiliary=aux)
+                self.assertEqual((row['changed_bits'], row['bit10_error']), (first ^ second, code))
+                self.assertFalse(row['hardware_feedback'])
+        for args in (dict(cached=15, attach_status=0), dict(attach_status=0),
+                     dict(attach_status=5, output=15), dict(cached=False)):
+            with self.assertRaises(ValueError):
+                mode(**args)
+
+    def test_retained_method_during_retry(self):
+        reads = ((1, (1,), bytes((1, 2, 3, 4, 5, 76, 2))),) + ((1, (8,), b''),)*12
+        revoked = Hal.replay_adsp_old_reader(
+            bytes(113), reads, selected=0, old_model=32, old_sid=7, outcomes=(512,),
+            sid_phase=0, base_phase=0, revoke_first=True)
+        self.assertIsNone(revoked['active_sid'])
+        self.assertEqual((revoked['reader_sid'], revoked['address']), (7, 0x1546))
+
+        def reader(sid, base, outcomes=(0, 0, 0)):
+            return Hal.replay_adsp_old_reader(bytes(113), reads, selected=0,
+                                              old_model=32, old_sid=7, outcomes=outcomes,
+                                              sid_phase=sid, base_phase=base)
+        self.assertEqual(reader(0, 0, (512,))['reader_sid'], 7)
+        for base in range(5):
+            for sid in range(base+1):
+                row = reader(sid, base)
+                self.assertEqual(row['reader_sid'], 7 if sid < 3 else 0)
+                self.assertEqual(row['address'], 0x1546 if base < 2 else 0x2b46)
+                self.assertEqual(row['mixed_fields'], sid < 3 and base >= 2)
+                self.assertFalse(row['reader_drained'] or row['release_allowed'])
+        with self.assertRaises(ValueError):
+            reader(1, 2, (512,))
+        with self.assertRaises(ValueError):
+            reader(3, 2)
+
+    def test_first_sdam_and_selector_comparison(self):
+        run = Hal.replay_sdam_readback
+        block = (46, 0)
+        for skipped in range(72):
+            probes = (None,)*skipped + (block,)*min(23, 72-skipped)
+            read = (1, 0, 2) if skipped <= 49 else None
+            row = run(probes, proposed=2, read=read)
+            if read:
+                self.assertEqual(row['result']['address'], 0x86bf + 256*skipped)
+            else:
+                self.assertIsNone(row['result'])
+            self.assertIs(row['byte_equal'], True if skipped == 0 else None)
+            self.assertFalse(row['write_verified'] or row['release_allowed'])
+        self.assertFalse(run((block,)*23, proposed=1, read=(2, 0, 2))['byte_equal'])
+        for size, status in ((1, 0), (4, 128)):
+            row = run((block,)*22 + ((46, size),), proposed=1, read=(2, status, None))
+            self.assertIsNone(row['byte_equal'])
+        self.assertEqual(run((None, (1, None)))['fatal_index'], 1)
+        self.assertIsNone(run((block,)*22 + (None,) + (block,)*49)['result'])
+        for probes in ((None,)*73, (block,)*22, ((1, None), block), ((46, False),)):
+            with self.assertRaises(ValueError):
+                run(probes)
+
     def test_irq_handoff_distinguishes_masked_and_repeated_bits(self):
         run = Hal.replay_sc8517_handoff
         args = dict(deferred=True, lines=3, cleanup=(None, None), start_status=0,
@@ -62,6 +200,15 @@ class HandoffTests(unittest.TestCase):
         self.assertFalse(success['retained'])
         with self.assertRaises(ValueError):
             run(bytes(113), reads, selected=0, outcomes=(512, 0))
+
+    def test_old_channel_during_failed_owner_publication(self):
+        publish = Hal.replay_spmi_owner_publish(initialized=False, previous_owner=2,
+                                                 property_word=3, maps=(False,))
+        self.assertFalse(publish['pointer_published'])
+        old = Hal.replay_adsp_owner(model=76, sid=7, channels=((0x72b00, 2),),
+                                    lookup_owner=2, transfer_owner=publish['owner'])
+        self.assertTrue(old['owner_changed'])
+        self.assertFalse(old['completion_verified'] or old['release_allowed'])
 
     def test_spmi_owner_change_precedes_mapping_failure(self):
         run = Hal.replay_spmi_owner_publish
