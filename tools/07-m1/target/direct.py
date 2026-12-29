@@ -4,6 +4,8 @@ import struct
 import subprocess
 
 from ram.verify import require
+from ram.warm import reserve
+from target.quiet import capture
 from target.entry import validate
 from target.fixture import COMMAND, verify_board
 
@@ -16,7 +18,7 @@ def trampoline(kernel, dtb):
                        0x58000084, 0xd61f0080, dtb, kernel)
 
 
-def run(window, args, mode):
+def run(window, args, mode, *, silent=False):
     from controller.tree import Tree, checked, lib
     require(mode in ("board", "wrong-slot"), "unknown direct case")
     layout = window["velox"]
@@ -34,15 +36,22 @@ def run(window, args, mode):
         checked(lib.fdt_setprop(tree.buf, tree.node("/chosen"), name, data, len(data)))
     tree.validate()
     size = struct.unpack_from(">I", tree.buf, 4)[0]
-    require(dtb + size <= ram, "virt DT overlaps initrd")
-    Path("direct.dtb").write_bytes(tree.buf.raw[:size])
+    raw = tree.buf.raw[:size]
+    if silent:
+        require(kernel >= 0x70240000 and "console=ttyAMA0" not in args and "loglevel=6" in args.split(),
+                "invalid silent placement or command line")
+        raw = reserve(raw)
+    require(dtb + len(raw) <= ram, "virt DT overlaps initrd")
+    Path("direct.dtb").write_bytes(raw)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     log = Path(f"direct-{mode}.log")
-    cmd = COMMAND + ["-serial", "file:" + str(log)]
+    load = []
     for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""
-        cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
-    subprocess.run(cmd, check=True, timeout=60)
+        load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+    if silent:
+        return capture(load, mode == "board")
+    subprocess.run(COMMAND + ["-serial", "file:" + str(log)] + load, check=True, timeout=60)
     text = log.read_text(errors="replace")
     require(text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
             text.count("Freeing initrd memory: 19728K") == 1, "unexpected initrd delivery")

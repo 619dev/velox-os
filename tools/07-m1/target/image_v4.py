@@ -127,11 +127,14 @@ def run():
     window = None
     if Path("/abl.img").is_file() or Path("/ota.zip").is_file():
         from boot_selection import firmware_images
+        from target.download import check
         from target.placement import compare
         from target.window import audit
         images = (firmware_images(Path("/ota.zip"), record("receipt"), include_config=True)
                   if Path("/ota.zip").is_file() else {"abl": Path("/abl.img").read_bytes()})
         inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
+        download = check(images["abl"], payload, fast)
+        Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
             from target.handoff import review
@@ -160,6 +163,7 @@ def run():
         if window and mode in ("board", "wrong-slot"):
             from target.direct import run as direct
             direct_results[mode] = direct(window, serial_args, mode)
+            direct_results[mode]["silent"] = direct(window, args, mode, silent=True)
         if mode in ("board", "missing-identity"):
             results[mode] = quiet("test.initrd", args, mode == "board", kernel="Image", tree="board.dtb")
         else:

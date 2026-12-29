@@ -6,6 +6,11 @@
     "kernel": "0xa8000000",
     "native_boot_verified": false,
     "shutdown": true,
+    "silent": {
+      "console_bytes": 1752,
+      "marker_count": 1,
+      "shutdown": true
+    },
     "virtual_hardware": true,
     "worker_ready": true
   },
@@ -16,6 +21,11 @@
     "kernel": "0xa8000000",
     "native_boot_verified": false,
     "shutdown": true,
+    "silent": {
+      "console_bytes": 1688,
+      "marker_count": 0,
+      "shutdown": true
+    },
     "virtual_hardware": true,
     "worker_ready": false
   }

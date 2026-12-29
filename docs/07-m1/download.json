@@ -1,0 +1,13 @@
+{
+  "bootloader_acceptance_verified": false,
+  "command_line_nul_offset": 1579,
+  "compared_bytes_if_length_preserved": 35971072,
+  "download_bytes": 35975168,
+  "header_unchanged": true,
+  "minimum_header_bytes": 1632,
+  "payload_sha256": "d66cc383c29f6d8b3973c0741eb9dfb8d52286438c9b6377fa706c08bc191b61",
+  "post_load_length_observed": false,
+  "recorded_download_limit": 805306368,
+  "slot_metadata_update_possible": true,
+  "temporary_boot_verified": false
+}
