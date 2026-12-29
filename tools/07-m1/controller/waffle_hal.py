@@ -2527,9 +2527,250 @@ class WaffleHal:
         return dict(supported=value, cache=value, writes=((1468, int(value)), (1464, 1)),
                     lookup=True)
 
+    @classmethod
+    def replay_pt_generation(cls, *, checked, cached, current, captured, installed, **sample):
+        """Inject array[0] identities at check, cache and use, and +252
+        method identities at capture and dispatch. Generations are lab inputs.
+        """
+        if (not all(cls._object_identity(k) for k in (checked, cached, captured))
+                or any(k is not None and not cls._object_identity(k) for k in (current, installed))):
+            raise ValueError('invalid passthrough generation')
+        row = cls.replay_pt_overcurrent(**sample)
+        stable = checked == cached == current and captured == installed
+        if not stable:
+            row['candidate_bit'] = None
+        return dict(row, same_generation=stable, binding_verified=False, latch_clear_verified=False)
+
+    @classmethod
+    def replay_property24_copy(cls, *, raw, status, following=(), samples=(0, 0, 0, 0), **tx):
+        """Inject snapshots for +8/+12/+16/+20 at method 82. The four
+        observations model possible reuse, without assuming a copy order.
+        """
+        original = cls.replay_property24_buffer(raw=raw, status=status)['original']
+        if (type(following) is not tuple or any(type(r) is not tuple or len(r) != 4
+                or type(r[3]) is not int or not 0 <= r[3] <= 65535 for r in following)
+                or type(samples) is not tuple or len(samples) != 4
+                or any(type(t) is not int or not 0 <= t <= len(following) for t in samples)):
+            raise ValueError('invalid reply copy trace')
+        trace = ((48, 24, original.value),) + tuple(r[:3] for r in following)
+        rows = cls.replay_dc_buffer(trace)['rows']
+        statuses = (original.status,) + tuple(r[3] for r in following)
+        op, prop, value, result = samples
+        record = cls._replay_glink_tx(24, **tx)
+        fields = (rows[op]['opcode'], rows[prop]['property'], rows[value]['word16'], statuses[result])
+        # A completion for this allocation alone cannot identify the source reply.
+        candidate = (record['completion_candidate'] and samples == (0, 0, 0, 0)
+                     and original.status == 0)
+        return dict(record, sampled_fields=fields, mixed=len(set(samples)) > 1,
+                    original_sample_candidate=candidate,
+                    value_origin=rows[value]['written_by'], copy_time_verified=False,
+                    exact_length_verified=False, delivery_verified=False)
+
+    @staticmethod
+    def replay_glink_rearm(*, capacity, cursor, reader, pending, queued, retry_reader=None):
+        """Second volume 1437a8. Stop before data submission. Command 13
+        samples the peer cursor again after setting +368.
+        """
+        if (type(capacity) is not int or not 33 <= capacity < 2**32
+                or any(type(x) is not int or not 0 <= x < capacity for x in (reader, cursor))
+                or type(pending) is not bool or type(queued) is not bool):
+            raise ValueError('invalid GLINK ring')
+        space = (reader - cursor) % capacity or capacity
+        attempt = not pending and not queued and space < 33
+        if ((type(retry_reader) is not int or not 0 <= retry_reader < 2**32)
+                if attempt else retry_reader is not None):
+            raise ValueError('unexpected command 13 observation')
+        fits = (retry_reader < capacity and ((retry_reader - cursor) % capacity or capacity) >= 16
+                if attempt else None)
+        return dict(pending=pending or queued or attempt, command13_fits=fits,
+                    payload_budget=0 if pending or queued or attempt else space - 32,
+                    callbacks_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_control_requeue(*, command_ok, reset, arrivals=0):
+        """One successful control append at 1434f8. Inject later appends
+        between releasing +304/+336 and clearing +368 in a peer-zero reset.
+        """
+        if (type(command_ok) is not bool or type(reset) is not bool or type(arrivals) is not int
+                or not 0 <= arrivals < 2**32 or arrivals and not reset):
+            raise ValueError('invalid reset window')
+        return dict(command13_ok=command_ok, enqueue_status=0, remaining=arrivals if reset else 1,
+                    pending_cleared=reset, callbacks_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dal_first_attach(events):
+        """Two successful increments starting at zero. Each caller first
+        increments, then tests the shared count at 149db8 before init.
+        """
+        if (type(events) is not tuple or len(events) != 4
+                or any(type(x) is not int or x not in (0, 1) for x in events) or events.count(0) != 2):
+            raise ValueError('invalid DAL attach schedule')
+        seen = set()
+        init = []
+        for caller in events:
+            if caller not in seen:
+                seen.add(caller)
+            elif len(seen) == 1:
+                init.append(caller)
+        return dict(initializers=tuple(init), outer_lock_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_trap39_vector(*, evb, offset):
+        """Only observed vector offsets distinguish these candidate entries."""
+        if type(evb) is not int or evb != 0xfe001400 or type(offset) is not int or offset not in (8, 32):
+            raise ValueError('unknown trap vector')
+        return dict(target=0xfe001550 if offset == 8 else 0xfe001790,
+                    save_candidate=offset == 32, actual_vector_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_pt_overcurrent(*, model, status=None, observed=None):
+        """Conditional +252 dispatch through 1fa650. None for model means
+        no object/method. Otherwise assume the 1f0a40 binding is still live.
+        observed is a byte copied by the helper, including a possible write
+        before an error. With no copy the local byte stays at one.
+        """
+        # 1f052c reaches 1f05ac, which skips all +352 stores for model 84.
+        bases = {53: 0x2600, 57: 0x2600, 84: None, 89: 0x2300}
+        if (model is None and (status is not None or observed is not None)
+                or model is not None and (type(model) is not int or model not in bases
+                    or type(status) is not int or not 0 <= status <= 65535)
+                or observed is not None and (type(observed) is not int or not 0 <= observed <= 255)):
+            raise ValueError('invalid passthrough observation')
+        called = model is not None
+        register = bases[model] + 0x110 if bases.get(model) is not None else None
+        value = (1 if observed is None else observed) & 1 if called else 0
+        return dict(register=register, returned=value, copied=observed is not None,
+                    candidate_bit=value if register is not None and status == 0 and observed is not None else None,
+                    input_direction_verified=False, trip_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_property24_buffer(cls, *, raw, status, following=(), sampled_after=0):
+        """One successful allocation, stable 603d4934 pointer. Inject the
+        time of a deferred observation after zero or more sequential reuses.
+        The original request is property 24, not an arbitrary high-word alias.
+        """
+        sample = cls.property24_reply(raw=raw, status=status)
+        # bbe68 clears the output before the call. On getter failure the
+        # caller's output stays zero and 1ff698 replaces the status with 512.
+        original = sample if sample is not None else Reply(48, 24, 0, 512)
+        if (type(following) is not tuple or type(sampled_after) is not int
+                or not 0 <= sampled_after <= len(following)):
+            raise ValueError('invalid property 24 observation')
+        trace = ((48, 24, original.value),) + following
+        rows = cls.replay_dc_buffer(trace)['rows']
+        observed = rows[sampled_after]
+        return dict(original=original, sample_available=sample is not None, observed=observed,
+                    reused=sampled_after != 0, value_retained=observed['written_by'] == 0,
+                    copy_time_verified=False, delivery_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_scan_entry(*, skip, modes, prerequisites, ready):
+        """One entry at 2b030. Supply results only for calls reached:
+        aa7e0, then addf0, af5b0 and a7950. No implicit second entry.
+        """
+        if (type(skip) is not bool or type(ready) is not bool or type(modes) is not tuple
+                or type(prerequisites) is not tuple or not prerequisites
+                or any(type(v) is not int or not 0 <= v < 2**32 for v in modes)
+                or any(type(v) is not int or not 0 <= v <= 65535 for v in prerequisites)):
+            raise ValueError('invalid PMIC entry')
+        if prerequisites[0]:
+            if modes or len(prerequisites) != 1:
+                raise ValueError('entry failed before mode query')
+        else:
+            if not modes or len(modes) != (1 if modes[0] == 15 else 2):
+                raise ValueError('invalid PMIC mode history')
+            if modes[0] == 15 or modes[-1] == 16:
+                skip = False
+            if len(prerequisites) > (1 if skip else 4) or any(prerequisites[:-1]):
+                raise ValueError('unreachable PMIC prerequisite')
+            if not skip and not prerequisites[-1] and len(prerequisites) != 4:
+                raise ValueError('missing PMIC prerequisite')
+        entered = not skip and not prerequisites[-1]
+        return dict(skip=skip, entered=entered, scan=entered and not ready,
+                    retry_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_transport_poll(*, queue, results, pending):
+        """143ed4 after RX success, stable transport and list, returning
+        helpers. Each head result is (header_ok, optional_payload_ok).
+        No payload uses None after a successful header.
+        """
+        if (type(queue) is not int or not 0 <= queue < 2**32 or type(results) is not tuple
+                or type(pending) is not bool or len(results) > queue):
+            raise ValueError('invalid transport queue')
+        retired = 0
+        blocked = restored = False
+        for result in results:
+            if (blocked or type(result) is not tuple or len(result) != 2
+                    or type(result[0]) is not bool
+                    or result[1] is not None and (type(result[1]) is not bool or not result[0])):
+                raise ValueError('invalid transport progress')
+            header, payload = result
+            restored = payload is False
+            blocked = not header or restored
+            retired += int(not blocked)
+        if not blocked and retired != queue:
+            raise ValueError('missing queue head result')
+        return dict(retired=retired, remaining=queue-retired, cursor_restored=restored,
+                    publish_attempted=queue > 0, notification_attempted=pending,
+                    poll_status=0, callbacks_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_dal_init_window(*, interleave):
+        """Fixed single-slot PlatformInfo driver, same device ID. The
+        second caller runs its lookup after the flag store but before the
+        first caller clears IDs. Assume no other writers and both return.
+        """
+        if type(interleave) is not bool:
+            raise ValueError('invalid DAL entry')
+        # 14113c sets the flag before clearing +36. 141200 resets +32
+        # (device count) on insertion. A retained client is reused at 14121c.
+        device = driver = client = 0
+
+        def attach(found):
+            nonlocal device, driver, client
+            if not found:
+                device = 0
+            device += 1
+            driver += 1
+            client += 1
+
+        if interleave:
+            attach(False)
+        attach(False)
+        if not interleave:
+            attach(True)
+        return dict(device=device, driver=driver, client=client, balanced=device == client,
+                    overlap_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_error(*, started, current, status, count, cursor, attempts):
+        """One failed transfer, stable diagnostic slot during finalization.
+        Keys are (operation, bus, SID, address, length). The five-slot
+        error history is separate from the ten live transfer records.
+        """
+        for key in (started, current):
+            if (type(key) is not tuple or len(key) != 5
+                    or any(type(x) is not int or not 0 <= x < 1 << bits
+                           for x, bits in zip(key, (32, 8, 8, 16, 8)))):
+                raise ValueError('invalid SDAM key')
+        if (type(status) is not int or not 1 <= status < 2**32
+                or type(count) is not int or not 0 <= count <= 65535
+                or type(cursor) is not int or not 0 <= cursor < 5
+                or type(attempts) is not int or not 0 <= attempts < 2**32):
+            raise ValueError('invalid SDAM diagnostic ring')
+        matched = started == current
+        increment = matched and status <= 30
+        slot = (cursor + 1) % 5
+        return dict(key_match=matched, mismatch_flag=not matched,
+                    counter=(count + int(increment)) & 65535,
+                    slot=slot, recorded_status=status if matched else None,
+                    attempt_byte=attempts & 255 if matched else None, returned=status,
+                    attribution_verified=False, release_allowed=False)
+
     @staticmethod
     def property24_reply(*, raw, status):
-        """Decoded b17 normal reply only. On failure the stack word is unknown."""
+        """Only a successful b17 read yields a sample. See replay_property24_buffer for failures."""
         if (type(status) is not int or not 0 <= status <= 0xffff
                 or (status == 0) != (raw is not None)
                 or raw is not None and (type(raw) is not int or not 0 <= raw <= 255)):
@@ -2621,6 +2862,21 @@ class WaffleHal:
             raise ValueError('invalid transport retirement')
         return dict(row, unlink_status=0 if list_hit else -1, free_attempted=True,
                     free_status=free_status, provider_status=0)
+
+    @classmethod
+    def replay_trap39_entry(cls, *, ssr, inherited, **frame):
+        """Conditional b4+1420 entry with trap number 39. Only the three
+        initial vectors have pinned +39 entries. No live target is inferred.
+        """
+        if (type(ssr) is not int or not 0 <= ssr < 2**32
+                or type(inherited) is not int or not 0 <= inherited <= 255):
+            raise ValueError('invalid trap 39 selector')
+        vector = 0 if ssr & (1 << 19) else inherited
+        if vector > 2:
+            raise ValueError('unknown trap 39 vector')
+        row = cls.replay_lock_save(**frame)
+        return dict(row, vector=vector, initial_entry=0xfe004679,
+                    saved_continuation=row['saved_pc'] == 0x60000000 + row['fallthrough'])
 
     @classmethod
     def replay_lock_save(cls, *, elr, r28, thread40, **resume):
@@ -9059,6 +9315,11 @@ class WaffleHal:
         the service's TX record have independent lifetimes. tx_result is
         the lower transport return at 20aac, before signed-byte narrowing.
         """
+        return cls._replay_glink_tx(36, source=source, copied=copied, allocation=allocation,
+                                    copy_result=copy_result, tx_result=tx_result, callback=callback)
+
+    @classmethod
+    def _replay_glink_tx(cls, size, *, source, copied, allocation, copy_result, tx_result, callback):
         if (not all(cls._object_identity(k) for k in (source, copied, allocation))
                 or type(copy_result) is not int or not -2**31 <= copy_result < 2**31
                 or ((type(tx_result) is not int or not -2**31 <= tx_result < 2**31)
@@ -9070,7 +9331,7 @@ class WaffleHal:
         status = None if tx_result is None else ((tx_result + 128) & 255) - 128
         accepted = copy_result >= 0 and status == 0
         paired = accepted and callback is not None and callback[1] == allocation
-        return dict(allocated_bytes=52, source_matches=source == copied, accepted=accepted, tx_status=status,
+        return dict(allocated_bytes=size + 16, source_matches=source == copied, accepted=accepted, tx_status=status,
                     inline_free=not accepted, callback_free_candidate=paired,
                     completion_candidate=paired and callback[0] == 2 and source == copied and tx_result == 0,
                     unexpected_callback=callback is not None and not paired,
@@ -18108,9 +18369,9 @@ class WaffleHal:
         value = origin = None
         for index, row in enumerate(replies):
             if (type(row) is not tuple or len(row) != 3 or type(row[0]) is not int
-                    or row[0] not in (50, 51, 52, 53) or type(row[1]) is not int
+                    or row[0] not in (48, 49, 50, 51, 52, 53) or type(row[1]) is not int
                     or not 0 <= row[1] <= 0xffffffff
-                    or (row[2] is None) != (row[0] in (51, 53))
+                    or (row[2] is None) != (row[0] in (49, 51, 53))
                     or row[2] is not None and (type(row[2]) is not int or not 0 <= row[2] <= 0xffffffff)):
                 raise ValueError('invalid reply record')
             opcode, prop, output = row

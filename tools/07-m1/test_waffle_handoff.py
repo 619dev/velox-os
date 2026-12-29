@@ -8,6 +8,231 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_array_and_cached_callback_generations(self):
+        args = dict(checked=(1, 1), cached=(1, 1), current=(1, 1), captured=(2, 1),
+                    installed=(2, 1), model=53, observed=1, status=0)
+        self.assertEqual(Hal.replay_pt_generation(**args)['candidate_bit'], 1)
+        for change in (dict(current=None), dict(current=(1, 2)), dict(checked=(3, 1)),
+                       dict(installed=None), dict(installed=(2, 2)), dict(cached=(1, 2))):
+            row = Hal.replay_pt_generation(**(args | change))
+            self.assertEqual(row['returned'], 1)
+            self.assertIsNone(row['candidate_bit'])
+            self.assertFalse(row['same_generation'] or row['trip_verified'] or row['latch_clear_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_pt_generation(**(args | dict(captured=(2, False))))
+
+    def test_method82_shared_source_snapshots(self):
+        args = dict(raw=None, status=11, following=((49, 34, None, 0), (52, 8, 900, 0)),
+                    source=(1, 1), copied=(1, 1), allocation=(2, 1), copy_result=0,
+                    tx_result=0, callback=(2, (2, 1)))
+        for times, expected, origin in (
+                ((0, 0, 0, 0), (48, 24, 0, 512), 0),
+                ((0, 0, 0, 1), (48, 24, 0, 0), 0),
+                ((1, 1, 1, 1), (49, 34, 0, 0), 0),
+                ((0, 0, 2, 2), (48, 24, 900, 0), 2)):
+            row = Hal.replay_property24_copy(**args, samples=times)
+            self.assertEqual(row['allocated_bytes'], 40)
+            self.assertEqual(row['sampled_fields'], expected)
+            self.assertEqual(row['value_origin'], origin)
+            self.assertEqual(row['mixed'], times[0] != times[-1])
+            self.assertFalse(row['delivery_verified'] or row['exact_length_verified'])
+            self.assertFalse(row['original_sample_candidate'])
+        success = args | dict(raw=1, status=0)
+        self.assertTrue(Hal.replay_property24_copy(**success)['original_sample_candidate'])
+        late = Hal.replay_property24_copy(**success, samples=(0, 0, 0, 1))
+        self.assertFalse(late['original_sample_candidate'])
+        with self.assertRaises(ValueError):
+            Hal.replay_property24_copy(**args, samples=(0, 0, 0, 3))
+
+    def test_method82_rejection_and_nonnegative_return(self):
+        for result, tx, freed in ((-1, None, True), (0, -1, True), (1, 0, False)):
+            row = Hal.replay_property24_copy(raw=1, status=0, source=(1, 1), copied=(1, 2),
+                                             allocation=(2, 1), copy_result=result, tx_result=tx,
+                                             callback=None)
+            self.assertEqual(row['inline_free'], freed)
+            self.assertFalse(row['source_matches'] or row['release_allowed'])
+
+    def test_glink_rearm_after_poll(self):
+        poll = Hal.replay_transport_poll(queue=1, results=((False, None),), pending=True)
+        self.assertTrue(poll['notification_attempted'])
+        for pending, queued in ((False, bool(poll['remaining'])), (True, False)):
+            row = Hal.replay_glink_rearm(capacity=64, cursor=0, reader=0, pending=pending, queued=queued)
+            self.assertTrue(row['pending'])
+            self.assertIsNone(row['command13_fits'])
+
+    def test_glink_peer_cursor_resampled(self):
+        args = dict(capacity=64, cursor=48, pending=False, queued=False)
+        for retry, fits in ((63, False), (0, True), (64, False), (48, True)):
+            row = Hal.replay_glink_rearm(**args, reader=16, retry_reader=retry)
+            self.assertTrue(row['pending'])
+            self.assertEqual(row['command13_fits'], fits)
+        for reader, budget in ((17, 1), (48, 32)):
+            row = Hal.replay_glink_rearm(**args, reader=reader)
+            self.assertEqual(row['payload_budget'], budget)
+            self.assertFalse(row['pending'])
+        with self.assertRaises(ValueError):
+            Hal.replay_glink_rearm(**args, reader=16)
+
+    def test_glink_reset_after_control_rejection(self):
+        for reset, count in ((False, 0), (True, 0), (True, 2)):
+            row = Hal.replay_control_requeue(command_ok=False, reset=reset, arrivals=count)
+            self.assertEqual(row['enqueue_status'], 0)
+            self.assertEqual(row['remaining'], count if reset else 1)
+            self.assertFalse(row['callbacks_drained'])
+
+    def test_first_attach_shared_count(self):
+        for a, b in ((0, 1), (1, 0)):
+            self.assertEqual(Hal.replay_dal_first_attach((a, a, b, b))['initializers'], (a,))
+            for tail in ((a, b), (b, a)):
+                self.assertEqual(Hal.replay_dal_first_attach((a, b) + tail)['initializers'], ())
+        with self.assertRaises(ValueError):
+            Hal.replay_dal_first_attach((0, 1, 1, 1))
+
+    def test_trap_number_does_not_select_vector(self):
+        for offset, target in ((8, 0xfe001550), (32, 0xfe001790)):
+            row = Hal.replay_trap39_vector(evb=0xfe001400, offset=offset)
+            self.assertEqual(row['target'], target)
+            self.assertEqual(row['save_candidate'], offset == 32)
+            self.assertFalse(row['actual_vector_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_trap39_vector(evb=0xfe001400, offset=39)
+
+    def test_passthrough_status_is_not_an_independent_trip(self):
+        for model, register in ((53, 0x2710), (57, 0x2710), (89, 0x2410)):
+            for byte in (0, 1, 0xfe, 0xff):
+                row = Hal.replay_pt_overcurrent(model=model, status=0, observed=byte)
+                self.assertEqual((row['register'], row['candidate_bit']), (register, byte & 1))
+                self.assertFalse(row['input_direction_verified'] or row['trip_verified'])
+
+    def test_passthrough_missing_and_error_defaults(self):
+        run = Hal.replay_pt_overcurrent
+        self.assertEqual(run(model=None)['returned'], 0)
+        skipped = run(model=84, status=0, observed=1)
+        self.assertEqual(skipped['returned'], 1)
+        self.assertIsNone(skipped['register'])
+        self.assertIsNone(skipped['candidate_bit'])
+        for status, byte, returned in ((0, None, 1), (512, None, 1), (512, 0, 0), (11, 1, 1)):
+            row = run(model=89, status=status, observed=byte)
+            self.assertEqual(row['returned'], returned)
+            self.assertIsNone(row['candidate_bit'])
+        with self.assertRaises(ValueError):
+            run(model=None, status=0)
+        with self.assertRaises(ValueError):
+            run(model=71, status=0, observed=1)
+
+    def test_failed_property24_is_not_a_zero_reading(self):
+        for status in (1, 512, 0xffff):
+            failed = Hal.replay_property24_buffer(raw=None, status=status)
+            self.assertEqual(failed['original'], Reply(48, 24, 0, 512))
+            self.assertFalse(failed['sample_available'])
+            row = Hal.replay_output_query(soccp=False, sent=True, cached=1, request_epoch=2,
+                                          received=((2, failed['original']),))
+            self.assertEqual(row['cached'], 1)
+            self.assertFalse(row['updated'] or row['completed'])
+        zero = Hal.replay_property24_buffer(raw=0, status=0)
+        self.assertEqual(zero['original'], Reply(48, 24, 0, 0))
+        self.assertTrue(zero['sample_available'])
+
+    def test_property24_delayed_observation_across_ack_and_other_reads(self):
+        following = ((49, 34, None), (52, 8, 900), (53, 8, None))
+
+        def observe(after):
+            return Hal.replay_property24_buffer(raw=1, status=0, following=following,
+                                                sampled_after=after)
+        self.assertFalse(observe(0)['reused'])
+        ack = observe(1)
+        self.assertTrue(ack['reused'] and ack['value_retained'])
+        self.assertEqual(ack['observed']['opcode'], 49)
+        self.assertTrue(ack['observed']['stale_word'])
+        for after in (2, 3):
+            row = observe(after)
+            self.assertEqual(row['observed']['word16'], 900)
+            self.assertFalse(row['value_retained'] or row['delivery_verified'])
+        with self.assertRaises(ValueError):
+            observe(4)
+
+    def test_scan_modes_do_not_override_ready(self):
+        run = Hal.replay_scan_entry
+        for modes in ((15,), (9, 16)):
+            for ready in (True, False):
+                row = run(skip=True, modes=modes, prerequisites=(0,)*4, ready=ready)
+                self.assertTrue(row['entered'])
+                self.assertEqual(row['scan'], not ready)
+                self.assertFalse(row['retry_verified'])
+        self.assertFalse(run(skip=True, modes=(16, 15), prerequisites=(0,), ready=False)['entered'])
+        self.assertTrue(run(skip=False, modes=(0, 0), prerequisites=(0,)*4, ready=False)['scan'])
+
+    def test_scan_prerequisite_failures_stop_before_registration(self):
+        for i in range(4):
+            row = Hal.replay_scan_entry(skip=False, modes=(15,) if i else (),
+                                        prerequisites=(0,)*i + (1,), ready=False)
+            self.assertFalse(row['scan'] or row['entered'])
+        for modes, statuses in (((15, 16), (0,)*4), ((16,), (0,)), ((15,), (0, 1, 0))):
+            with self.assertRaises(ValueError):
+                Hal.replay_scan_entry(skip=True, modes=modes, prerequisites=statuses, ready=False)
+
+    def test_transport_poll_can_return_zero_with_a_pending_head(self):
+        for result in ((True, False), (False, None)):
+            poll = Hal.replay_transport_poll(queue=3, results=((True, None), result), pending=True)
+            self.assertEqual((poll['retired'], poll['remaining']), (1, 2))
+            self.assertTrue(poll['notification_attempted'] and poll['publish_attempted'])
+            self.assertEqual(poll['cursor_restored'], result[0])
+            close = Hal.replay_transport_close(connected=True, close_status=0,
+                                               polls=((False, poll['poll_status']),), callbacks=())
+            self.assertTrue(close['unregister_attempted'])
+            self.assertFalse(close['callback_drain_verified'] or poll['callbacks_drained'])
+        for invalid in ((), ((False, True),), ((False, None), (True, None))):
+            with self.assertRaises(ValueError):
+                Hal.replay_transport_poll(queue=2, results=invalid, pending=True)
+
+    def test_transport_poll_empty_and_recycled_heads(self):
+        for size in (0, 2):
+            row = Hal.replay_transport_poll(queue=size, results=((True, True),)*size, pending=False)
+            self.assertEqual(row['retired'], size)
+            self.assertEqual(row['publish_attempted'], bool(size))
+            self.assertFalse(row['callbacks_drained'] or row['notification_attempted'])
+
+    def test_dal_attach_before_device_clear(self):
+        serial = Hal.replay_dal_init_window(interleave=False)
+        race = Hal.replay_dal_init_window(interleave=True)
+        self.assertTrue(serial['balanced'])
+        self.assertEqual((race['device'], race['driver'], race['client']), (1, 2, 2))
+        self.assertFalse(race['balanced'] or race['overlap_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_dal_init_window(interleave=1)
+
+    def test_sdam_error_record_key_collision_and_wrap(self):
+        key = (1, 0, 7, 0x2646, 1)
+
+        def run(current, status=11):
+            return Hal.replay_sdam_error(started=key, current=current, status=status,
+                                         count=65535, cursor=4, attempts=257)
+        for status in (11, 25, 27, 30, 31):
+            row = run(key, status)
+            self.assertEqual((row['slot'], row['attempt_byte']), (0, 1))
+            self.assertEqual(row['counter'], 0 if status <= 30 else 65535)
+            self.assertFalse(row['attribution_verified'])
+        for i in range(5):
+            row = run(key[:i] + (key[i] ^ 1,) + key[i+1:])
+            self.assertTrue(row['mismatch_flag'])
+            self.assertIsNone(row['recorded_status'])
+            self.assertEqual((row['counter'], row['slot'], row['returned']), (65535, 0, 11))
+
+    def test_trap39_vector_and_saved_continuation(self):
+        def run(ssr, inherited, pc=0x600102ac):
+            return Hal.replay_trap39_entry(ssr=ssr, inherited=inherited, elr=pc, r28=1,
+                                           thread40=128, r7=9, sp=16, trapped=(1, 1),
+                                           restored=(1, 2), pc=pc, link=0x6000c708)
+        for vector in range(3):
+            row = run(0, vector)
+            self.assertEqual((row['vector'], row['initial_entry']), (vector, 0xfe004679))
+            self.assertTrue(row['saved_continuation'])
+            self.assertFalse(row['context_matches'] or row['save_path_verified'])
+        self.assertEqual(run(1 << 19, 255)['vector'], 0)
+        self.assertFalse(run(0, 1, 0x600102b8)['saved_continuation'])
+        with self.assertRaises(ValueError):
+            run(0, 3)
+
     def test_property24_exact_one_and_failure(self):
         for raw in range(256):
             reply = Hal.property24_reply(raw=raw, status=0)

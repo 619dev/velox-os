@@ -119,6 +119,39 @@ def uefi_volume(payload, size, digest):
     return data
 
 
+def check_uart_wrappers(volume, expected, commands):
+    """Exact cached +48 tail-call wrappers, direct B/BL and selected address references."""
+    words = [v for v, in struct.iter_unpack('<I', memoryview(volume)[:len(volume) & ~3])]
+    wrappers = {i-12 for i in range(12, len(words)-6)
+                if words[i] == 0xf9401902 and words[i+6] == 0xd61f0040
+                and words[i-12] == 0xa9bd7bfd}
+    # Check two possible address-taking forms in addition to direct branches.
+    for entry in wrappers:
+        base = volume.rfind(b'MZ', 0, entry * 4)
+        require(base >= 0, 'UART wrapper image')
+        pe = base + struct.unpack_from('<I', volume, base + 60)[0]
+        require(volume[pe:pe+4] == b'PE\0\0', 'UART wrapper PE')
+        end = base + struct.unpack_from('<I', volume, pe + 80)[0]
+        require(volume.find(struct.pack('<Q', entry * 4 - base), base, end) < 0,
+                'review UART wrapper RVA')
+    sites = {}
+    for i, word in enumerate(words):
+        if word & 0x9f000000 == 0x10000000:
+            delta = ((word >> 29) & 3) | (((word >> 5) & 0x7ffff) << 2)
+            target = i * 4 + (delta ^ 0x100000) - 0x100000
+            require(target % 4 or target // 4 not in wrappers, 'review UART wrapper ADR')
+        if word & 0x7c000000 != 0x14000000:
+            continue
+        target = i + ((word & 0x3ffffff) ^ 0x2000000) - 0x2000000
+        if target in wrappers:
+            require(i >= 2 and words[i-2] & 0xffe0001f == 0x52800000
+                    and words[i-1] in (0x52800021, 0xaa1f03e1),
+                    'review UART wrapper command source')
+            command = (words[i-2] >> 5) & 0xffff
+            sites[command] = sites.get(command, 0) + 1
+    require(len(wrappers) == expected and sites == commands, 'UART wrapper callers')
+
+
 def check_uefi_services(image, project_guid):
     """Match static protocol registrations across two pinned gzip sections."""
     require(len(image) == 3158016 and hashlib.sha256(image).hexdigest() ==
@@ -127,6 +160,11 @@ def check_uefi_services(image, project_guid):
                         'c44d7338547c79c66c29ee8a9bf63bf1be57ebc51405760cc94538d68c86a0ae')
     second = uefi_volume(image[0x1932a0:0x2df57b], 3907592,
                          '96dd3f277a202d2ed5829ba0d57f241d9840b97927766eb7cc310269bb975bc4')
+    check_uart_wrappers(first, 53, {3: 53, 4: 1})
+    check_uart_wrappers(second, 54, {3: 55, 2: 1})
+    require(struct.unpack_from('<Q', second, 0x14afec+128)[0] == 0x387c
+            and struct.unpack_from('<Q', second, 0x14b10c+128)[0] == 0,
+            'transport notification slots')
     project, charger, glink = 0x14ceac, 0x165f3c, 0x158ef4
     require(struct.unpack_from('<Q', image, 0x40488)[0] == 0xa701a080
             and struct.unpack_from('<6I', image, 0x3cb00) ==
@@ -173,6 +211,11 @@ def check_uefi_services(image, project_guid):
             and struct.unpack_from('<Q', first, 0x16ff5c+16)[0] == 0x1483c8-0x146ea4
             and second.startswith(b'ChargerLibTarget_SetChgEnable\0', 0x186458),
             'SPMI alternate reader, DAL removal and charger callback')
+    # Five SDAM history slots. Check aligned image-relative pointers only.
+    base = 0x3335f4
+    history = 0x7000 + 752 + 488
+    require(not any(history <= rva < history + 5 * 64 for rva, in
+                    struct.iter_unpack('<Q', first[base:base+0xb000])), 'review SDAM history export')
     require(struct.unpack_from('<4Q', first, 0x1439bc) ==
             tuple(pc-0x13ee3c for pc in (0x140bb4, 0x140c64, 0x140c6c, 0x140c74))
             and struct.unpack_from('<QQII', first, 0x144f54) == (0x1df0, 0x1e20, 1, 104),
@@ -312,6 +355,13 @@ def check_uefi_services(image, project_guid):
             (0x309958, 0x309994, '96af540980c041a4a4c63d0d08ac21762b7abf6f2d6f6a35022dcadeea6e2280'),
             (0x334d60, 0x334da4, 'f72cabe918c4cd1c65d136d770494eba99eb969bb7b80bfd32a6d78efcebd738'),
             (0x335f6c, 0x336128, '46c6d21ef1588ab0ec9dadfa3d68906ffdcec7e40021bc2ec3486da2aa70f5da'),
+            (0x1f58a4, 0x1f5904, 'ed8019f5cb53a07d62bad494d0711fbbb2007664265aa96c0d8717d529932f7f'),
+            (0x1f5948, 0x1f5954, 'e3ec5dc6059db2b748b8acc508cf3e14f8c508e57e0ac906fadb0a4963cc8d96'),
+            (0x1f44bc, 0x1f44c8, '65545d1e7f66872a3e09fe0c9556bf5c439d262f9136a0f19fc48488b04d2ae0'),
+            (0x336128, 0x336148, 'a0ca434066fbbfb5f508f843de133fef6b4c8b7feef7f2f758e9ca138e6aa78a'),
+            (0x149d08, 0x149e0c, '957aaed803b1f083bd0e0207930786028a6a58cdb9d5580f6f2cb1f8aac46ec1'),
+            (0x336314, 0x336330, '3399ea9cf44aa09957631abf03fe71fc92e96893e6d4abc87eafb3051d232412'),
+            (0x336410, 0x33643c, '2b90e410ec4e5f968b3cd6323120040d01e794bb3ab1840f866e64a585c9098c'),
             (0x335c74, 0x335d40, '656b37a22fa9680fe64c2c33a30f8aa2e86c0cf502f949d75a6f3bcf990e17df'),
             (0x140f58, 0x141118, 'aa1c95d63b63b7aa98d0b7648f6c6f245fbc8e12b270bc3ece29c33d6d91c1ae'),
             (0x149e68, 0x14a0ac, '3272a618a415d0087589fc2a4ccac0e7ee79c768a0634180349431272efeb334'),
@@ -402,6 +452,24 @@ def check_uefi_services(image, project_guid):
             (0x142c9c, 0x142cac, '79407ce1e8a2dab45980a3287e450f0671cac465c767e9afb43213bbdb775045'),
             (0x15ae94, 0x15aeac, 'd319de7da5606dba6aeb04d547b65fe158d5bdf14f59e8ae3575863a167089de'),
             (0x15af14, 0x15af74, '4481ad3a15b2cfbb4c4bee8b4830f83076e1795892e27afb24b95b1479dfd40d'),
+            (0x1402e4, 0x1403e4, '05c93361f4fb3e4eeedb68f40e4214518c82d1cdb1f83bd502526bdea413e6c5'),
+            (0x1416d8, 0x141774, 'f18d6cafecdebecf0e3e347ac261b1e7a2a85133daee1fd056cbcc9478599c3a'),
+            (0x141aec, 0x141d20, '29042087fc3220d43c500ce52b44c8277f6dbf43177988266c6e158f374fd7f0'),
+            (0x1420d8, 0x14223c, '818c942c49ffb8892683a0b3308da6a2533053fa5bfc2ee7e0ffcfa54609aff4'),
+            (0x143ad4, 0x143b08, 'aed31b13b5a4cb9d1b678ec30f2ac34544e17befee7808da12c8635de7e02dc4'),
+            (0x1433b0, 0x143558, 'a245b6db5789b36562b8d91165a923537c66266e052c61143c84d24b7f8033f6'),
+            (0x143880, 0x1438f8, 'f906a65df4fda7d6eb3d210473b4949ceac52fea0b3fe88058db37ce88497e79'),
+            (0x143b08, 0x143bcc, '9bf05e2cf5c897b85a82f8998401065931aabeba496ca1186550ef9ea148c843'),
+            (0x143c70, 0x143d18, 'b7de367af8b6496356950cabadfed3be4140c3b2de9ccdae6de9bb377666a932'),
+            (0x143d4c, 0x143dcc, '009b4a944b092d970ceab45acc8993646d3b40e8f6a7a07df5ca922f68740f7b'),
+            (0x1437a8, 0x143880, 'c88f8c1f439e1dab08fd71716eb3bd107ea843542b3b9c023cef5867bb7ac64a'),
+            (0x143d18, 0x143d4c, '5b7169bde88ca603b6c3d1d131344744501d8931f44b0f5e552784b151d10ef2'),
+            (0x143dcc, 0x143df8, 'dbe201bdc9ce01c500ba84207dc0cdd2ea5d4c56d2200c8a219a3fb9ae3c6224'),
+            (0x143ed4, 0x144390, '2b385fb7c976b3db57748f4bef43ad6fa714dc68672cfe3ac60ea21571ca7b08'),
+            (0x144a98, 0x144d08, '90216f247dca9242daf1764fe263be4ff42ed99d6a125ca66d373f9c70e8039c'),
+            (0x146424, 0x146488, 'c5ccc50932f98d28cf2ef2edfc891ffd0edfb039fe8bf8d57e519f4a2005ebb0'),
+            (0x146a20, 0x146a38, '1c9f168c80afce38a23fb6c63ca5801bbfad5202e259dfe52f64e38b936f8b52'),
+            (0x146abc, 0x146b1c, 'cd7ad0b9dffe804cd0c643c9992d85fb66ba05da9eb7ebf5f65bf914e456ce2c'),
             (0x15b024, 0x15b16c, 'b08debd8db347faaa6288f0ca8f571f66fa9e88ca9bf47bf429b195072054ce7'),
             (0x15b1a4, 0x15b32c, '3049ae0c9eca86112b9eb27662629718e57e2c0ad024d8d7e32946c685be6674'),
             (0x15b458, 0x15b590, '2b9ae54418c6a892dc927f9defa5c485964af86b53980fb0ff854dd21e7a7975'),
@@ -580,6 +648,24 @@ def check_feedback_offsets(base, part):
 
 
 def check_feedback_references(index, part):
+    # Specific ready-byte materialization and two absolute pointer stores.
+    require(struct.pack('<I', 0x603d6998) not in part, 'review scan ready pointer')
+    for high, low, sites in (
+            (0x060375a6, 0x3c42c018, (0xc046c, 0xc057c, 0xc0fb0)),
+            (0x06037b40, 0x4880c00c, (0x1c73a8,)),
+            (0x06034c19, 0x4880c02c, (0x8389c, 0x83bf8, 0x8478c, 0x84c6c))):
+        pattern = struct.pack('<II', high, low)
+        expected = sites if index == 17 else ()
+        require(part.count(pattern) == len(expected) and all(part.startswith(pattern, a) for a in expected),
+                'review scan or passthrough binding')
+    if index == 17:
+        # Adjacent +352 base load and add of 0x110 only.
+        hits = []
+        for pos in range(0x1ef000, 0x1f5600, 4):
+            x, y = struct.unpack_from('<II', part, pos)
+            if x & 0xffe0ffe0 == 0x9180cb00 and y & 0xffe0fe00 == 0xb000e200:
+                hits.append(pos)
+        require(hits == [0x1f17b4, 0x1f1a04, 0x1f49cc], 'review passthrough status accesses')
     if index in (3, 4, 9, 17, 18):
         # Neighboring FCC words, ring cursor and reason-13 side records.
         for alias in (0x60302020, 0x60302024, 0x60302028, 0xfe0115b8, 0xfe0122b8, 0xfe0122c0):
@@ -1494,18 +1580,33 @@ def check_remote_dispatch(segment):
     # Multiword packets with a leading direct call or tail jump. These
     # encodings are candidates only. The reviewed packet ranges are pinned below.
     waits = {addr: [] for addr in (0x8d98, 0x8df8, 0x17f654, 0x24f2c)}
+    require(segment.startswith(b'pt_overcurrent\0', 0x2cc32c)
+            and struct.unpack_from('<2I', segment, 0x1f0a40) == (0x06017d26, 0x3c42df90)
+            and struct.unpack_from('<2I', segment, 0x1f4a60) == (0x0602730c, 0x3c42c02c),
+            'passthrough overcurrent method +252 and diagnostic')
+    scan_edges = []
     for index, (word,) in enumerate(struct.iter_unpack('<I', segment)):
         kind = word & 0xfe00c001
-        if kind not in (0x5a00c000, 0x5a004000, 0x58004000):
+        if kind not in (0x5a00c000, 0x5a004000, 0x58004000, 0x5800c000):
             continue
         # Signed 22-bit displacement in words, split around the packet bits.
         raw = ((word >> 16 & 511) << 13) | (word >> 1 & 8191)
         target = 4 * (index + (raw ^ 0x200000) - 0x200000)
+        if target in (0x25fec, 0x2b030, 0xc0fa0, 0xdc2e0):
+            scan_edges.append((4 * index, target))
+        if kind == 0x5800c000:
+            continue
         if kind != 0x5a00c000:
             if target in waits:
                 waits[target].append((4 * index, kind == 0x58004000))
         elif target in targets:
             targets[target].append(4 * index)
+    require(scan_edges == [(0x26004, 0x2b030), (0x2b0fc, 0xc0fa0), (0xc1128, 0xdc2e0),
+                           (0x24e9fc, 0x25fec)], 'PMIC rescan direct transfer candidates')
+    require(struct.unpack_from('<2I', segment, 0xbbe68) == (0xbffeef82, 0x3c42c000)
+            and struct.unpack_from('<4I', segment, 0x1ff698) ==
+            (0xbffeffc2, 0x00004008, 0x3c22c000, 0x5800c066),
+            'property 24 output initialization and error 512')
     require(targets[0xc0460] == [0x4a6fc, 0x159e84] and targets[0x159e50] == [0x1599e8],
             'PMIC scan copy consumers')
     require([targets[x] for x in (0xc0fa0, 0xdbcb0, 0xb67c0, 0x113df0, 0x122200, 0x122260, 0x122580)]
@@ -5035,6 +5136,22 @@ def remote_current(image):
         (0xec240, 0xec2ec, 'af2a3a569049adbb02262d0e1abb957f1344f15bf5f07c4f21dcce8a110519b9'),
         (0x1ff540, 0x1ff778, '73bb5f99f51d96af6215f0b52385c5f802ef2bc8ae7ee34053946f2cdef9a948'),
         (0xbbeb0, 0xbbf60, '46e3bcf5e0f784dcf2d79474fd091d325a9d9d49ada783046e56de9b1f35fede'),
+        (0x2b030, 0x2b11c, '5cb44a51fda597b5f263e19d444fdf8f310fdd4905e2446a6d8b7b066017f9d8'),
+        (0xc178c, 0xc17ac, '02e272287d50c9325d1cc1803413ce7f003d8259575e7e6f5f10d2b2740c98c0'),
+        (0x24e9f0, 0x24ea08, 'b34416096f818879d1dfb747077e0c882ad5766710bf98a8d542b15cb38fd5f0'),
+        (0x1f04f0, 0x1f05f4, 'e808dff977c8d89c526e6980a9a8f135af5dcb9d46d58d6ad29ab21a51ea4030'),
+        (0x1f0700, 0x1f0a48, 'dfa316b935fcec387cf027da4936a0e2680565111f7d4e395d8084a2dd107a0e'),
+        (0x1f1798, 0x1f18a4, 'aeb94a9b6929e6685c8fae6a4430c486a653da0134ae2979bd95e9bd1dd85869'),
+        (0x1f19e0, 0x1f1b04, '3df7f25da19c99d9a016b68bceaede1ab74972337d1eeee46def841026d26d77'),
+        (0x1c5624, 0x1c5650, 'e050cb0c872027405ad2eba21a68444fa2ded2a5df0d50aa826da8fb4f95d21d'),
+        (0x83894, 0x838ac, 'f41ade94198b10eaa463e6c7728cf09ffba8ecf36389259139e9fec2cfa0437d'),
+        (0x83bf0, 0x83c08, 'd281d0ad43d382b6c8cf517de4ae5c94c797852a7a32b2e24a93b52f6dd3b6f3'),
+        (0x1f4990, 0x1f4aa4, '56b8755d090e82a85561efb3857d8f7cb1005bfc45ebbdd923175f0338d5af74'),
+        (0x1fa650, 0x1fa6a8, '805a9a6d267ab15409281c6536ca465cc3efa1a105f6edb7eda001a31bba765c'),
+        (0x1c7390, 0x1c73c8, 'c6e94c10d6b10d68874dd557138cbd83737046cba606e41d7d01c5f59fe9e8c9'),
+        (0x82640, 0x82704, 'e59bc76eb48692fcafd02577eb48e57c0d99555401d403541eda9d9fa543d559'),
+        (0x1c5d10, 0x1c5d94, '5e971cebd98c732e93c4704bbf167ff95921888f0ae3b0502c6edfeb2381b2e6'),
+        (0x1c5e84, 0x1c5efc, 'f44643a60411ae4e51a22125f8409de518426d3de603a44032240c4249edb6c9'),
         (0xbbe50, 0xbbeb0, 'ddea5137b5f956b06e72981c5cbc4d4b540cfc7a16f71db6e5545884c503ac02'),
         (0xa2000, 0xa20a0, '725413111b3f4f701da308315c5def01d12e849c4b685431c8fda0f67885ea0e'),
         (0x44254, 0x44280, '7e7b14760628c2255177619e4e4b97e11e05793c45e75f5e33f32f799a16b3f9'),
