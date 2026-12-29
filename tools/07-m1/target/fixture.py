@@ -49,6 +49,8 @@ def identity_tree(record):
         dt.validate()
         size = struct.unpack_from(">I", dt.buf, 4)[0]
         Path("other.dtb" if wrong else "board.dtb").write_bytes(dt.buf.raw[:size])
+    merged.validate()
+    return struct.unpack_from(">I", merged.buf, 4)[0]
 
 
 def config_for(mode, vendor_config, record):

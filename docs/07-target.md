@@ -223,3 +223,24 @@ tools/07-m1/target/phy "$TARGET" "$RUN/images" --restart-smc
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images"
 ```
+
+### 一加 12 的启动内存布局
+
+[离线计算记录](07-m1/placement.json)使用同一份 OTA 的 ABL、boot、vendor_boot、init_boot、dtbo 和目标 Image。可选的第三个参数指向本地提取的 abl.img。工具只读取并解压 ABL，核对分区和 PE 摘要，不执行固件。保留原有两参数用法时只运行镜像和虚拟启动检查。
+
+```sh
+tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
+```
+
+以下数值仅适用于已核对的普通 v4 分拆启动输入、未压缩 ARM64 Image 和当前模拟启动配置。所有偏移都相对内存窗口起点。计算假设地址无回绕，备用基址的 0x80000 位为零。
+
+- ABL 的 0x745c 至 0x7504 尝试取得 KernelBaseAddr 和 KernelSize。查询失败时，ARM64 备用窗口为 86 MiB，内核偏移为 512 KiB。查询成功时，0x768c 至 0x76b0 对这两份 Image 采用头部的零偏移。
+- 0x76b4 至 0x76f8 从窗口顶部扣除合并内存盘向上对齐到 4 KiB 后的长度，再扣一页。设备树起点在内存盘之前 2 MiB 加一页。0x7a18 至 0x7a2c 比较内核运行时长度与设备树起点到内核起点的距离。
+- 本次将 base2 和 board11 合并压紧后为 980,473 字节。设备树间隔余量为 1,120,775 字节。两个内存盘合计 20,203,857 字节，加上含尾部的 351 字节模拟配置后余量为 5,456 字节。真机追加的属性、配置和其他保留区未测量。
+
+| 内核 | 动态路径最小窗口（字节） | 备用路径内核至设备树余量（字节） |
+| --- | ---: | ---: |
+| crDroid OTA | 58,617,856 | 31,035,392 |
+| Velox | 58,945,536 | 30,707,712 |
+
+备用路径下两者均可容纳。动态窗口若介于两个最小值之间，原内核可容纳而 Velox 会重叠。当前 PJD110 在 crDroid B 槽正常运行时，普通 USB 调试 shell 无法读取设备树 chosen 下的 linux,initrd-start、linux,initrd-end 或 /proc/iomem。尚未确认实际窗口、所选路径和固件追加内容。本次未重启手机，未验证真机启动或返回。

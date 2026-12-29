@@ -122,7 +122,12 @@ def run():
     board = record("boot-path")
     require((board["reported_base"], board["reported_overlay"], board["reported_project"]) ==
             (2, 11, 22825), "unexpected board")
-    identity_tree(board)
+    packed_size = identity_tree(board)
+    if Path("/abl.img").is_file():
+        from target.placement import compare
+        placement = compare(Path("/abl.img").read_bytes(), original_memory, footprint,
+                            len(ram), len(config_for("board", config, board)), packed_size)
+        Path("placement.json").write_text(json.dumps(placement, indent=2, sort_keys=True) + "\n")
     # QEMU receives only the extracted Image and the virt DT with identity fields.
     Path("Image").write_bytes(kernel)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " loglevel=6 init=/init ro panic=1"

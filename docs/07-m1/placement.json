@@ -1,0 +1,33 @@
+{
+  "fixture_config_bytes": 351,
+  "ota": {
+    "fallback": {
+      "dtb_headroom_bytes": 1120775,
+      "dtb_offset": 67866624,
+      "kernel_headroom_bytes": 31035392,
+      "kernel_offset": 524288,
+      "minimum_window_bytes": 59142144,
+      "ramdisk_headroom_bytes": 5456,
+      "ramdisk_offset": 69967872,
+      "window_bytes": 90177536
+    },
+    "minimum_dynamic_window_bytes": 58617856
+  },
+  "packed_board_bytes": 980473,
+  "physical_placement_verified": false,
+  "ramdisk_bytes": 20203857,
+  "runtime_parameters_verified": false,
+  "velox": {
+    "fallback": {
+      "dtb_headroom_bytes": 1120775,
+      "dtb_offset": 67866624,
+      "kernel_headroom_bytes": 30707712,
+      "kernel_offset": 524288,
+      "minimum_window_bytes": 59469824,
+      "ramdisk_headroom_bytes": 5456,
+      "ramdisk_offset": 69967872,
+      "window_bytes": 90177536
+    },
+    "minimum_dynamic_window_bytes": 58945536
+  }
+}
