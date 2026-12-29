@@ -20,7 +20,11 @@ def trampoline(kernel, dtb):
 
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
     from controller.tree import Tree, checked, lib
-    require(mode in ("board", "wrong-slot", "missing-init"), "unknown direct case")
+    require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
+    reset = mode == "root-fault"
+    if reset:
+        # Override only the virtual DT after normal payload/argument checks.
+        args += " rdinit=/missing"
     missing = mode == "missing-init"
     layout = window["velox"]
     kernel = int(window["kernel_base"], 16)
@@ -51,9 +55,15 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
     if silent:
-        return capture(load, mode, run_id=run_id, dropped_id=dropped_id, smc=True)
-    shutdown = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + load)
+        return capture(load, mode, run_id=run_id, dropped_id=dropped_id,
+                       smc=True, timed="panic=1" in args.split())
+    shutdown = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + load, reset=reset)
     text = log.read_text(errors="replace")
+    if reset:
+        from target.quiet import fault_evidence
+        return fault_evidence(text.encode(), shutdown, timed=True)
+    from target.cmdline import verify_guest
+    verify_guest(text.encode(), None)
     poweroff.check_start(text)
     freed = 16868 if missing else 19728
     require("unable to open an initial console" not in text and

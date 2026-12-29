@@ -1,5 +1,6 @@
 """Compare selected Android boot properties with visible kernel inputs. No reboot."""
 import json
+import re
 import subprocess
 import sys
 
@@ -25,6 +26,27 @@ def classify(lines):
                 bootconfig_flags=2, selected_androidboot_keys_in_cmdline=[])
 
 
+def panic_settings(shell):
+    # Boot arguments and the running Android sysctl may differ. Read only
+    # the selected integers, never the complete command line.
+    command = r"""args=$(cat /proc/cmdline) || exit 1
+printf '%s\n' "$args" | tr ' ' '\n' | grep -E '^panic(=|$)' || [ $? = 1 ]"""
+    tokens = shell(command).splitlines()
+    compiled = shell("zcat /proc/config.gz | grep '^CONFIG_PANIC_TIMEOUT='")
+    require(compiled.startswith("CONFIG_PANIC_TIMEOUT="), "missing panic configuration")
+    current = shell("cat /proc/sys/kernel/panic 2>/dev/null || echo unavailable")
+
+    def seconds(value):
+        require(re.fullmatch(r"-?[0-9]{1,10}", value) and -2**31 <= int(value) < 2**31,
+                "unexpected panic timeout")
+        return int(value)
+
+    require(len(tokens) <= 1 and all(t.startswith("panic=") for t in tokens), "ambiguous panic setting")
+    return dict(compiled_seconds=seconds(compiled.partition("=")[2]),
+                cmdline_seconds=seconds(tokens[0][6:]) if tokens else None,
+                android_runtime_seconds=None if current == "unavailable" else seconds(current))
+
+
 def collect(run=adb):
     shell = usb_shell(run)
     expected = record("receipt")["build"]
@@ -40,6 +62,7 @@ def collect(run=adb):
     cmd = (r"tr ' ' '\n' </proc/cmdline | grep -E '^(androidboot\.(" + names +
            r")|rdinit|init|bootconfig|console|loglevel)(=|$)'")
     report = classify(shell(cmd))
+    report["panic"] = panic_settings(shell)
     access = shell("if [ -r /proc/bootconfig ]; then echo yes; else echo no; fi")
     require(access in ("yes", "no"), "unknown bootconfig access")
     require(shell("getprop", "ro.boot.slot_suffix") == "_b", "slot changed")

@@ -63,3 +63,30 @@ class PoweroffTests(unittest.TestCase):
             cases.extend([boot, boot["silent"]])
         for case in cases:
             self.assertEqual(case["poweroff"], poweroff.check_exit(events(), TRACE))
+
+
+class EarlyFaultTests(unittest.TestCase):
+    def test_reset_is_not_shutdown(self):
+        reset = poweroff.check_exit(events(True, "guest-reset"), TRACE, reset=True)
+        self.assertEqual(reset["qmp_reason"], "guest-reset")
+        with self.assertRaises(ValueError):
+            poweroff.check_exit(events(), TRACE, reset=True)
+
+    def test_fault_evidence(self):
+        from target.outcomes import ROOT_PANIC, COUNTDOWN, STOP_CPUS
+        from target.quiet import fault_evidence
+        reset = poweroff.check_exit(events(True, "guest-reset"), TRACE, reset=True)
+        log = ("Kernel command line: rdinit=/velox-init init=/init rdinit=/missing\n"
+               + ROOT_PANIC + "\n" + STOP_CPUS + "\n")
+        timed = log.replace(" rdinit=/missing", " panic=1 rdinit=/missing") + COUNTDOWN + "\n"
+        for data, timer in ((log, False), (timed, True)):
+            result = fault_evidence(data.encode(), reset, timed=timer)
+            self.assertFalse(result["android_return_verified"])
+            self.assertEqual(result["previous_pid1_category"], "ambiguous")
+            with self.assertRaises(ValueError):
+                fault_evidence(data.encode(), reset, timed=not timer)
+        for bad in (log + STOP_CPUS, log + COUNTDOWN, log.replace(STOP_CPUS, ""),
+                    log + "VELOX07 waffle pid1 root-ro worker-ready", log + "reboot: Power down",
+                    log + ROOT_PANIC, log.replace("/missing", "/init"), log + "Run /init as init process"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                fault_evidence(bad.encode(), reset, timed=False)

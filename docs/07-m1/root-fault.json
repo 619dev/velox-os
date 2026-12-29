@@ -1,0 +1,38 @@
+{
+  "serial": {
+    "android_return_verified": false,
+    "native_boot_verified": false,
+    "panic_argument_seconds": 1,
+    "previous_console_fault": "root-mount-panic",
+    "previous_pid1_category": "ambiguous",
+    "reset": {
+      "qmp_reason": "guest-reset",
+      "terminal_psci_smc": true
+    },
+    "virtual_hardware": true
+  },
+  "silent": {
+    "android_return_verified": false,
+    "native_boot_verified": false,
+    "panic_argument_seconds": 1,
+    "previous_console_fault": "root-mount-panic",
+    "previous_pid1_category": "ambiguous",
+    "reset": {
+      "qmp_reason": "guest-reset",
+      "terminal_psci_smc": true
+    },
+    "virtual_hardware": true
+  },
+  "silent-default": {
+    "android_return_verified": false,
+    "native_boot_verified": false,
+    "panic_argument_seconds": null,
+    "previous_console_fault": "root-mount-panic",
+    "previous_pid1_category": "ambiguous",
+    "reset": {
+      "qmp_reason": "guest-reset",
+      "terminal_psci_smc": true
+    },
+    "virtual_hardware": true
+  }
+}

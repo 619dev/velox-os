@@ -32,14 +32,15 @@ def prepare(board):
     Path("smc.dtb").write_bytes(dt.buf.raw[:size])
 
 
-def check_exit(messages, trace):
+def check_exit(messages, trace, *, reset=False):
+    reason = "guest-reset" if reset else "guest-shutdown"
     rows = [json.loads(line) for line in messages.splitlines()]
     require(len(rows) == 3 and all(isinstance(row, dict) for row in rows)
             and isinstance(rows[0].get("QMP"), dict) and rows[1] == {"return": {}}
             and rows[2].get("event") == "SHUTDOWN"
             and isinstance(rows[2].get("data"), dict)
             and rows[2]["data"].get("guest") is True
-            and rows[2]["data"].get("reason") == "guest-shutdown",
+            and rows[2]["data"].get("reason") == reason,
             "unexpected QMP shutdown sequence")
     # Inspect the terminal exception, not earlier PSCI calls during SMP startup.
     lines = trace.splitlines()
@@ -47,7 +48,7 @@ def check_exit(messages, trace):
                                               lines[-4]) and
             lines[-3:] == ["...from EL2 to EL3", "...with ESR 0x17/0x5e000000",
                            "...handled as PSCI call"], "missing terminal SMC/PSCI trace")
-    return dict(terminal_psci_smc=True, qmp_reason="guest-shutdown")
+    return dict(terminal_psci_smc=True, qmp_reason=reason)
 
 
 def check_start(log):
@@ -59,7 +60,7 @@ def check_start(log):
             "unexpected EL2 or protected KVM startup")
 
 
-def observe(cmd):
+def observe(cmd, *, reset=False):
     require("virtualization=on" in cmd[cmd.index("-machine") + 1], "expected SMC machine")
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "exceptions"
@@ -68,4 +69,4 @@ def observe(cmd):
                               check=True, timeout=90)
         with trace.open("rb") as f:
             f.seek(max(0, trace.stat().st_size - 4096))
-            return check_exit(proc.stdout, f.read().decode("ascii", errors="replace"))
+            return check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset)

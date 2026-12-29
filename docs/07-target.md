@@ -2,7 +2,7 @@
 
 [开发计划](plan-0.7.md) · [精简内核对照](07-builtin.md) · [USB 身份记录](07-m1/boot-path.json)
 
-**已构建 6.1.174-velox-target，在 QEMU 完成 7 组构建测试和 15 组载荷测试。另在虚拟机加载了 53 个 USB 相关模块和 19 个设备树资源相关模块。真机启动、硬件绑定与独立救援均未验证。**
+**已构建 6.1.174-velox-target，在 QEMU 完成 7 组构建测试和 18 组载荷测试。另在虚拟机加载了 53 个 USB 相关模块和 19 个设备树资源相关模块。真机启动、硬件绑定与独立救援均未验证。**
 
 [构建回执](07-m1/target.json) · [串口摘录](07-m1/target-serial.txt) · [接口检查](07-m1/target-interfaces.json) · [配置差异](07-m1/target-config-delta.json)
 
@@ -248,7 +248,7 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 
 ### 用 XBL 配置交叉检查主板保留区
 
-在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动和七组固定地址启动，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动、七组固定地址关机和三组固定地址故障复位实验，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
 
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
@@ -283,6 +283,14 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
 [七组固定地址实验](07-m1/direct.json)在 QEMU 上开启 EL2，分别检查 OTA 合并后的主板设备树和虚拟设备树都启用了 PSCI，且调用方式为 SMC。三组串口日志按顺序确认 PSCI 初始化、所有 CPU 从 EL2 启动、受保护的 KVM 初始化、执行 `/velox-init` 和关机。另四组关闭串口，从虚拟内存中核对启动结果。八组常规启动保留默认的 HVC 作为对照。
 
 七组实验均要求 QEMU 记录的最后一次异常为从 EL2 到 EL3 的 SMC，且由 PSCI 处理。QMP 还必须报告客体主动关机（`guest-shutdown`）。这样可以排除启动早期的 PSCI 调用、客体重启和宿主机关闭虚拟机造成的误判。检查没有读取调用号寄存器，也没有验证一加固件响应或关机后能否重新进入 crDroid。
+
+### 在 Velox 入口运行前发生故障
+
+一加 12 正常运行 crDroid 时，[只读检查](07-m1/early-args.json)确认内核配置为 `CONFIG_PANIC_TIMEOUT=-1`，可见命令行无 `panic=`。普通 USB 调试 shell 无法读取运行时的 `/proc/sys/kernel/panic`。目标内核的 derived.config 与[构建记录](07-m1/target.json)中的摘要一致，编译默认值也为 -1。之前虚拟启动中的 `panic=1` 是测试参数。
+
+[三组故障实验](07-m1/root-fault.json)沿用缺失外部 /init 的内存盘，仅在虚拟设备树末尾追加 `rdinit=/missing`，让内核无法进入内置的 /velox-init。虚拟机没有可挂载的根磁盘，内核报根文件系统挂载失败并停止其他 CPU。串口和无串口各一组保留 `panic=1`，日志出现一秒倒计时。第三组关闭串口并移除该参数，日志中没有倒计时。三组均观察到末次 SMC 由 PSCI 处理，QMP 报告 `guest-reset`。QEMU 在请求复位时退出，没有执行下一轮启动。原有七组关机实验仍要求 `guest-shutdown`，并检查内核实际收到的入口和超时参数没有被覆盖。
+
+Recovery 只读检查仅在 PID 1 结果不明确且日志可读时进一步筛查。若根挂载故障后出现停止其他 CPU 的记录，且没有冲突的入口、故障或关机标记，报告 `previous_console_fault=root-mount-panic`。该字段无法确认日志属于哪次启动，也不能证明发生了复位。手机上只检查了正常系统配置，未触发故障、重启或验证日志保留。
 
 ### 临时启动载荷与无串口对照
 

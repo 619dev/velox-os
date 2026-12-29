@@ -88,3 +88,26 @@ while IFS= read -r line || [ -n "$line" ]; do
 done
 if [ "$stopped" != yes ] && [ "$result" != absent ]; then result=ambiguous; fi
 printf '%s\\n' "$result" """
+
+
+ROOT_PANIC = "Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)"
+STOP_CPUS = "SMP: stopping secondary CPUs"
+COUNTDOWN = "Rebooting in 1 seconds.."
+
+
+def root_fault_filter():
+    """Recognize a complete VFS panic sequence, without attributing it to a trial."""
+    return f"""stage=none
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        *'VELOX07 '*|*' as init process'*|*'reboot:'*|*'Oops:'*|*'BUG:'*) stage=other; break ;;
+        *'{ROOT_PANIC}')
+            if [ "$stage" != none ]; then stage=other; break; fi
+            stage=panic ;;
+        *'{STOP_CPUS}')
+            if [ "$stage" != panic ]; then stage=other; break; fi
+            stage=root-mount-panic ;;
+        *'Kernel panic'*|*'SMP: stopping secondary CPUs'*) stage=other; break ;;
+    esac
+done
+if [ "$stage" = root-mount-panic ]; then echo root-mount-panic; else echo inconclusive; fi"""

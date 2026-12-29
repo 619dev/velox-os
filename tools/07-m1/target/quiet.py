@@ -8,7 +8,8 @@ from ram.verify import require
 from ram.warm import reserve
 from target.fixture import COMMAND
 from target.cmdline import verify_guest
-from target.outcomes import PREFIX, STATUS, console_filter, verify_status
+from target.outcomes import (COUNTDOWN, PREFIX, ROOT_PANIC, STOP_CPUS, STATUS, console_filter,
+                             root_fault_filter, verify_status)
 
 MARKER = (PREFIX + STATUS["board"]).encode()
 MISSING = (PREFIX + STATUS["missing-init"]).encode()
@@ -35,7 +36,7 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode, *, run_id=None, dropped_id=None, smc=False):
+def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True):
     require("-serial" not in load, "serial device in quiet run")
     from target import poweroff
     cmd = poweroff.command() if smc else COMMAND.copy()
@@ -45,12 +46,14 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False):
         cmd += ["-object", f"memory-backend-file,id=ram,size=2G,mem-path={backing},share=on",
                 "-serial", "none"] + load
         if smc:
-            shutdown = poweroff.observe(cmd)
+            shutdown = poweroff.observe(cmd, reset=mode == "root-fault")
         else:
             subprocess.run(cmd, timeout=90, check=True)
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
+    if mode == "root-fault" and smc:
+        return fault_evidence(console, shutdown, timed=timed)
     result = evidence(console, mode, run_id)
     if smc:
         result["poweroff"] = shutdown
@@ -61,10 +64,10 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False):
     require(category(run_id) == (mode + "\n").encode(), "Recovery filter disagrees with virtual console")
     if dropped_id is not None:
         require(run_id is None and category(dropped_id) == b"ambiguous\n", "dropped label accepted")
-        verify_guest(console, None)
         result.update(run_id_matched=False, dropped_label_rejected=True)
-    if run_id is not None:
+    if smc:
         verify_guest(console, run_id)
+    if run_id is not None:
         result["guest_order_verified"] = True
         other = ("0" if run_id[0] != "0" else "1") + run_id[1:]
         require(category(other) == category(None) == b"ambiguous\n", "unbound or stale marker accepted")
@@ -83,3 +86,25 @@ def evidence(console, mode, run_id=None):
     if mode == "missing-init":
         result["missing_init_count"] = console.count(MISSING)
     return result
+
+
+def fault_evidence(console, reset, *, timed):
+    text = console.decode("utf-8", errors="replace")
+    commands = [line.partition("Kernel command line: ")[2].split() for line in text.splitlines()
+                if "Kernel command line: " in line]
+    expected = ["rdinit=/velox-init", "init=/init", "panic=1", "rdinit=/missing"]
+    if not timed:
+        expected.remove("panic=1")
+    require(len(commands) == 1 and [arg for arg in commands[0] if arg.startswith(
+            ("rdinit=", "init=", "panic="))] == expected, "unexpected fault injection")
+    require(text.count("Kernel panic") == text.count(ROOT_PANIC) == text.count(STOP_CPUS) == 1
+            and text.index("Kernel command line: ") < text.index(ROOT_PANIC) < text.index(STOP_CPUS)
+            and text.count("Rebooting in ") == int(timed)
+            and (not timed or text.find(COUNTDOWN) > text.index(STOP_CPUS))
+            and reset == dict(terminal_psci_smc=True, qmp_reason="guest-reset"), "missing panic reset")
+    for script, result in ((console_filter(), b"ambiguous\n"), (root_fault_filter(), b"root-mount-panic\n")):
+        require(subprocess.check_output(["/bin/sh", "-c", script], input=console, timeout=5) == result,
+                "unexpected Recovery fault classification")
+    return dict(reset=reset, panic_argument_seconds=1 if timed else None,
+                previous_pid1_category="ambiguous", previous_console_fault="root-mount-panic",
+                virtual_hardware=True, native_boot_verified=False, android_return_verified=False)

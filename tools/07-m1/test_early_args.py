@@ -1,6 +1,6 @@
 import unittest
 
-from early_args import EXPECTED, classify
+from early_args import EXPECTED, classify, panic_settings
 from recovery_logs import observe
 from target.entry import validate
 from rehearse import record
@@ -13,6 +13,19 @@ class EarlyTests(unittest.TestCase):
         for extra in ("rdinit=/init", "init=/init", "androidboot.dtbo_idx=7", "unknown"):
             self.assertRaises(ValueError, classify, args + "\n" + extra)
         self.assertRaises(ValueError, classify, args.replace("init=/init", "init=/other"))
+
+    def test_panic_sources(self):
+        def read(*answers):
+            replies = iter(answers)
+            return panic_settings(lambda command: next(replies))
+
+        config = "CONFIG_PANIC_TIMEOUT=-1"
+        self.assertEqual(read("", config, "unavailable"), record("early-args")["panic"])
+        self.assertEqual(read("panic=3", config, "0"),
+                         dict(compiled_seconds=-1, cmdline_seconds=3, android_runtime_seconds=0))
+        for bad in ("panic", "panic=", "panic=0\npanic=0", "panic=2147483648", "unrelated"):
+            self.assertRaises(ValueError, read, bad, config, "0")
+        self.assertRaises(ValueError, read, "", config, "not an integer")
 
     def test_entry_visibility(self):
         quiet = ("Linux version 6.1.174-velox-target (lab)\nKernel command line: console=ttynull "
@@ -69,6 +82,16 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual(tagged["previous_pid1_category"], "board")
         self.assertFalse(tagged["native_boot_verified"] or tagged["velox_marker_verified"])
         self.assertNotIn(label, str(tagged))
+        def fault(*args):
+            if "result=absent" in args[-1]:
+                return "ambiguous"
+            if "stage=none" in args[-1]:
+                return "root-mount-panic"
+            return run(*args)
+
+        failed = observe(fault, run_id=label)
+        self.assertEqual(failed["previous_console_fault"], "root-mount-panic")
+        self.assertFalse(failed["run_id_matched"] or failed["native_boot_verified"])
         for mode in ("device", "sideload", "unauthorized", "offline"):
             self.assertRaises(ValueError, observe, lambda *a: f"private {mode} usb:1 transport_id:3")
 

@@ -62,6 +62,9 @@ def verify_guest(console, run_id):
              if b"Kernel command line: " in line]
     require(len(lines) == 1, "missing or duplicate kernel command")
     args = lines[0]
+    require([arg for arg in args if arg.startswith((b"rdinit=", b"init=", b"panic="))] ==
+            [b"rdinit=/velox-init", b"init=/init", b"panic=1"] and b"--" not in args,
+            "unexpected entry or panic timeout")
     labels = [a for a in args if a.startswith(b"VELOX_RUN=")]
     if run_id is None:
         require(not labels, "unexpected trial ID")

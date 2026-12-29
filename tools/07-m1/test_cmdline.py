@@ -40,6 +40,8 @@ class CommandLine(unittest.TestCase):
         verify_guest(log(VENDOR, SUFFIX), None)
         self.assertRaises(ValueError, verify_guest, correct, None)
         for bad in (log(VENDOR, SUFFIX, TOKEN), log(VENDOR, SUFFIX), correct*2, b"",
+                    log(VENDOR, TOKEN, SUFFIX, "panic=0"), log(VENDOR, TOKEN, SUFFIX, "rdinit=/missing"),
+                    log(VENDOR, TOKEN, SUFFIX, "--"),
                     log(TOKEN, VENDOR, TOKEN, SUFFIX), log(VENDOR, TOKEN+"a", SUFFIX)):
             self.assertRaises(ValueError, verify_guest, bad, RUN)
 

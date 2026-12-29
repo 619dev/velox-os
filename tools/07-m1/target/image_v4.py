@@ -173,8 +173,9 @@ def run():
     direct_results = {}
     run_ids = {}
 
+    from target.direct import run as direct
+
     def fixed_case(mode):
-        from target.direct import run as direct
         result = direct(window, serial_args, mode)
         run_id = secrets.token_hex(16)
         require(run_id not in run_ids.values(), "duplicate trial ID")
@@ -214,6 +215,10 @@ def run():
         require(0 < vendor_size < len(ram), "missing split ramdisk boundary")
         Path("test.initrd").write_bytes(ram[:vendor_size] + config_for("board", config, board))
         direct_results["missing-init"] = fixed_case("missing-init")
+        faults = {key: direct(window, line, "root-fault", silent=silent)
+                  for key, line, silent in (("serial", serial_args, False), ("silent", args, True),
+                                            ("silent-default", args.removesuffix(" panic=1"), True))}
+        Path("root-fault.json").write_text(json.dumps(faults, indent=2, sort_keys=True) + "\n")
         Path("virtual-run-ids.json").write_text(json.dumps(run_ids, indent=2) + "\n")
         Path("direct.json").write_text(json.dumps(direct_results, indent=2, sort_keys=True) + "\n")
     report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,

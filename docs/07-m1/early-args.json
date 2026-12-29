@@ -5,6 +5,11 @@
   "init": "/init",
   "loglevel": 6,
   "native_boot_verified": false,
+  "panic": {
+    "android_runtime_seconds": null,
+    "cmdline_seconds": null,
+    "compiled_seconds": -1
+  },
   "properties": {
     "dtb_idx": "2",
     "dtbo_idx": "11",

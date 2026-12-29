@@ -8,7 +8,7 @@ import sys
 from device import adb, require
 from early_args import EXPECTED
 from rehearse import record
-from target.outcomes import STATUS, console_filter
+from target.outcomes import STATUS, console_filter, root_fault_filter
 
 
 def observe(run=adb, *, run_id=None):
@@ -49,6 +49,11 @@ def observe(run=adb, *, run_id=None):
         outcome = shell(f"( {script} ) < {path}")
         require(outcome in {*STATUS, "absent", "ambiguous"}, "unexpected PID 1 category")
 
+    fault = "unavailable"
+    if outcome == "ambiguous":
+        fault = shell(f"( {root_fault_filter()} ) < {path}")
+        require(fault in ("root-mount-panic", "inconclusive"), "unexpected fault category")
+
     def permitted(test):
         value = shell(f"if [ {test} ]; then echo yes; else echo no; fi")
         require(value in ("yes", "no"), "unexpected access result")
@@ -66,7 +71,8 @@ def observe(run=adb, *, run_id=None):
                 pstore_mounted=mounted == "1", pstore_directory_searchable=searchable,
                 bootconfig_readable=readable, recovery_bootconfig=matched, previous_console_signature=console,
                 run_id_matched=run_id is not None and outcome in STATUS,
-                previous_pid1_category=outcome, independent_recovery_verified=False, velox_marker_verified=False,
+                previous_console_fault=fault, previous_pid1_category=outcome,
+                independent_recovery_verified=False, velox_marker_verified=False,
                 native_boot_verified=False)
 
 
