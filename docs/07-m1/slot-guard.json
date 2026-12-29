@@ -195,6 +195,27 @@
         ]
       }
     },
+    "error_propagation": {
+      "assumes_helpers_return": true,
+      "assumes_stack_checks_pass": true,
+      "clear_unbootable": {
+        "next_call": "0x25bf8",
+        "result": 0
+      },
+      "error_conditions": {
+        "entries_crc": "nonzero",
+        "flush": "bit63",
+        "header_crc": "nonzero",
+        "read": "bit63",
+        "write": "bit63"
+      },
+      "find_bootable_slot": {
+        "next_call": "0x32d80",
+        "result": 0
+      },
+      "media_success_verified": false,
+      "physical_continuation_observed": false
+    },
     "firmware_lun_mapping_verified": false,
     "live_media_verified": false,
     "retry_observed": false,

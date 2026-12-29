@@ -1,6 +1,7 @@
 """Synthetic mode-1 UFS passes for the recorded waffle partition grouping."""
 from device import require
 from slot_handoff import ACTIVE, active_changes
+from slot_status import evidence as status_evidence
 
 
 def review_media(pe):
@@ -88,4 +89,5 @@ def media_evidence(pe, storage):
     failures = {key: simulate(luns, before, before, before, before, fail=(4, key))
                 for key in ("primary", "backup")}
     return dict(single_active_bit_drift=cases, abl_a_write_error=failures,
+                error_propagation=status_evidence(pe),
                 firmware_lun_mapping_verified=False, retry_observed=False, live_media_verified=False)
