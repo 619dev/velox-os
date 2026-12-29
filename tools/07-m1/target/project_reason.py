@@ -9,12 +9,17 @@ from target.handoff import address, word
 PROJECT = "c80725e4fde601947328927edeb8445c134d48ca8ff11c39e10eaf394059375c"
 
 
-def project_image(raw):
+def second_volume(raw):
     require(digest(raw) == UEFI, "unreviewed UEFI")
     decoder = zlib.decompressobj(31)
     volume = decoder.decompress(raw[0x1932a0:0x2df57b], 3907593)
     require(decoder.eof and not decoder.unused_data and len(volume) == 3907592,
             "unexpected second firmware volume")
+    return volume
+
+
+def project_image(raw):
+    volume = second_volume(raw)
     start, end = 0x14ceac, 0x158eac
     require(volume[start-4:start] == bytes.fromhex("04c00010") and
             volume.startswith("OplusProject\0".encode("utf-16le"), end+4), "wrong PE section")

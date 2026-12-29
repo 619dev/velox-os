@@ -2,6 +2,20 @@
   "board_dynamic_nodes": 15,
   "board_fixed_ranges": 39,
   "board_placeholder_ranges": 2,
+  "button_mode": {
+    "final_boot_mode_verified": false,
+    "independent_recovery_verified": false,
+    "live_callback_verified": false,
+    "module_sha256": "444d72c9d7d6508576ae55cec821f3a17a75a89164d6676c32ccc24b495e43e7",
+    "project_guid_matches": true,
+    "setter_offset": 48,
+    "shared_reason_offset": 56,
+    "synthetic_vol_down_pressed": {
+      "callback_low_nonzero": 2,
+      "callback_low_zero": 1,
+      "lookup_failure": 1
+    }
+  },
   "dynamic_reservations_verified": false,
   "firmware_handoff": {
     "both_reads_required": true,
