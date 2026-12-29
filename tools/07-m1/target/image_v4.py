@@ -1,0 +1,160 @@
+"""Round-trip the pinned waffle v4 payload in RAM. Never sign or write a partition."""
+import json
+from pathlib import Path
+import struct
+import subprocess
+
+from builtin.check import digest
+from layout import aligned, parse
+from ram.start import bootconfig
+from ram.verify import require
+from target.entry import validate
+from target.fixture import COMMAND, config_for, identity_tree, verify_board
+from target.quiet import quiet
+
+PAGE = 4096
+
+
+def arm64(image):
+    require(len(image) >= 68 and image[:2] == b"MZ" and image[56:60] == b"ARM\x64",
+            "unexpected ARM64 Image")
+    offset, footprint, flags, a, b, c = struct.unpack_from("<6Q", image, 8)
+    require((offset, flags, a, b, c) == (0, 10, 0, 0, 0) and footprint >= len(image),
+            "unexpected target Image layout")
+    pe, = struct.unpack_from("<I", image, 60)
+    require(pe == 64 and image[pe:pe+4] == b"PE\0\0", "unexpected EFI header")
+    # Both reviewed kernels describe exactly two contiguous sections. The final
+    # section needs more RAM than its on-disk data; never size RAM by file length.
+    require(len(image) >= 328, "truncated EFI header")
+    machine, count, _, _, _, optional, _ = struct.unpack_from("<HHIIIHH", image, pe+4)
+    require((machine, count, optional) == (0xaa64, 2, 160), "unexpected PE machine or sections")
+    start = pe + 24
+    magic, = struct.unpack_from("<H", image, start)
+    memory, headers = struct.unpack_from("<II", image, start+56)
+    require(magic == 0x20b and memory == footprint and headers == 65536,
+            "inconsistent EFI memory size")
+    cursor = headers
+    for i, name in enumerate((b".text", b".data")):
+        key, virtual, address, raw, position = struct.unpack_from("<8sIIII", image, start+optional+40*i)
+        require(key.rstrip(b"\0") == name and address == position == cursor and
+                0 < raw <= virtual and cursor + raw <= len(image), "invalid section bounds")
+        if i == 0:
+            require(virtual == raw, "unexpected text gap")
+        else:
+            require(cursor + virtual == footprint, "invalid final memory extent")
+        cursor += raw
+    require(cursor == len(image), "unexpected trailing kernel bytes")
+    return footprint
+
+
+def encode(kernel, os_version):
+    # This OTA uses no boot ramdisk, header signature, or boot command line.
+    # Do not copy the stock footer, signature data or partition padding.
+    arm64(kernel)
+    page = bytearray(PAGE)
+    struct.pack_into("<8s9I", page, 0, b"ANDROID!", len(kernel), 0, os_version,
+                     1584, 0, 0, 0, 0, 4)
+    return bytes(page) + kernel + bytes(aligned(len(kernel)) - len(kernel))
+
+
+def decode(payload, original_header, expected, limit):
+    info = parse("boot", payload[:PAGE], len(payload))
+    size = info["kernel_bytes"]
+    require(len(payload) == PAGE + aligned(size) <= limit, "unexpected payload length")
+    require(payload[:8] == original_header[:8] and payload[12:PAGE] == original_header[12:PAGE],
+            "unexpected header changes")
+    kernel = payload[PAGE:PAGE+size]
+    require(not any(payload[PAGE+size:]) and digest(kernel) == expected, "kernel or padding changed")
+    arm64(kernel)
+    return kernel
+
+
+def original_payload(boot):
+    # Footer geometry is read only after checking the full OTA partition digest.
+    magic, major, minor, length, start, size = struct.unpack_from(">4sIIQQQ", boot, len(boot)-64)
+    require((magic, major, minor) == (b"AVBf", 1, 0) and length == start and
+            size >= 256 and start + size <= len(boot)-64 and boot[start:start+4] == b"AVB0",
+            "unexpected stock boot footer")
+    info = parse("boot", boot[:PAGE], length)
+    original = boot[PAGE:PAGE+info["kernel_bytes"]]
+    os_version, = struct.unpack_from("<I", boot, 16)
+    require(encode(original, os_version) == boot[:length], "stock round trip failed")
+    return os_version, length, arm64(original)
+
+
+def split(vendor, init):
+    v = parse("vendor_boot", vendor[:PAGE], len(vendor))
+    i = parse("init_boot", init[:PAGE], len(init))
+    table = PAGE + aligned(v["ramdisk_bytes"]) + aligned(v["dtb_bytes"])
+    size, offset, kind = struct.unpack_from("<III", vendor, table)
+    require(v["fragments"] == 1 and (size, offset, kind) == (v["ramdisk_bytes"], 0, 1)
+            and not any(vendor[table+12:table+108]), "unexpected vendor fragment")
+    require(init[44:PAGE] == bytes(PAGE-44), "unexpected init_boot command or signature")
+    return vendor[PAGE:PAGE+size] + init[PAGE:PAGE+i["ramdisk_bytes"]], bootconfig(vendor)
+
+
+def run():
+    def record(name):
+        return json.loads(Path(f"/record/{name}.json").read_text())
+
+    parts = record("receipt")["partitions"]
+
+    def partition(name):
+        raw = Path(f"/{name}.img").read_bytes()
+        require(len(raw) == parts[name]["size"] and digest(raw) == parts[name]["sha256"],
+                "unexpected " + name)
+        return raw
+
+    boot = partition("boot")
+    os_version, original_size, original_memory = original_payload(boot)
+    fast = record("fastboot")
+    require(fast["product"] == "pineapple" and fast["current-slot"] == "b"
+            and int(fast["partition-size:boot_b"], 0) == len(boot), "wrong device record")
+    limit = min(len(boot), int(fast["max-download-size"], 0))
+    target = record("target")
+    payload = encode(Path("/target/Image").read_bytes(), os_version)
+    kernel = decode(payload, boot[:PAGE], target["kernel_sha256"], limit)
+    require(len(kernel) == target["kernel_bytes"], "wrong Image length")
+    footprint = arm64(kernel)
+    vendor = partition("vendor_boot")
+    ram, config = split(vendor, partition("init_boot"))
+    require(digest(ram + config) == target["external_initrd_sha256"], "external initrd mismatch")
+    board = record("boot-path")
+    require((board["reported_base"], board["reported_overlay"], board["reported_project"]) ==
+            (2, 11, 22825), "unexpected board")
+    identity_tree(board)
+    # QEMU receives only the extracted Image and the virt DT with identity fields.
+    Path("Image").write_bytes(kernel)
+    args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " loglevel=6 init=/init ro panic=1"
+    require("rdinit=" not in args, "external entry override")
+    results = {}
+    for mode in ("board", "wrong-slot", "missing-identity", "wrong-overlay", "wrong-soc"):
+        Path("test.initrd").write_bytes(ram + config_for(mode, config, board))
+        log = Path(mode + ".log")
+        tree = "other.dtb" if mode == "wrong-soc" else "board.dtb"
+        subprocess.run(COMMAND + ["-kernel", "Image", "-dtb", tree, "-initrd", "test.initrd",
+                                  "-serial", "file:" + str(log), "-append",
+                                  args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"],
+                       check=True, timeout=90)
+        text = log.read_text(errors="replace")
+        verify_board(mode, text)
+        if mode == "board":
+            validate(text, 7)
+        if mode in ("board", "missing-identity"):
+            results[mode] = quiet("test.initrd", args, mode == "board", kernel="Image", tree="board.dtb")
+        else:
+            results[mode] = {"marker_count": 0}
+    report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,
+                  original_arm64_memory_bytes=original_memory, arm64_memory_bytes=footprint,
+                  additional_memory_vs_ota=footprint-original_memory, memory_over_file=footprint-len(kernel),
+                  efi_layout_checked=True, serial_boots=5, quiet_boots=2,
+                  kernel_bytes=len(kernel), payload_bytes=len(payload), kernel_sha256=digest(kernel),
+                  payload_sha256=digest(payload), external_initrd_sha256=digest(ram + config),
+                  cases=results, physical_load_address_verified=False, bootloader_acceptance_verified=False,
+                  native_boot_verified=False, flashable_image_exported=False)
+    Path("report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    run()

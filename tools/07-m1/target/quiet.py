@@ -24,16 +24,16 @@ def unpack_console(zone):
     return data[cursor:] + data[:cursor]
 
 
-def quiet(payload, args, expected):
+def quiet(payload, args, expected, *, kernel="/target/Image", tree="/target/board.dtb"):
     # This address belongs to the QEMU fixture, never the phone.
-    dt = reserve(Path("/target/board.dtb").read_bytes())
+    dt = reserve(Path(tree).read_bytes())
     Path("quiet.dtb").write_bytes(dt)
     cmd = COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
     with tempfile.TemporaryDirectory() as folder:
         backing = Path(folder) / "virt.mem"
         subprocess.run(cmd + ["-object", f"memory-backend-file,id=ram,size=2G,mem-path={backing},share=on",
-                              "-kernel", "/target/Image", "-dtb", "quiet.dtb", "-initrd", payload,
+                              "-kernel", kernel, "-dtb", "quiet.dtb", "-initrd", payload,
                               "-serial", "none", "-append", args], timeout=90, check=True)
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)

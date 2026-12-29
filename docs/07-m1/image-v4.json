@@ -1,0 +1,41 @@
+{
+  "additional_memory_vs_ota": 327680,
+  "arm64_memory_bytes": 36634624,
+  "bootloader_acceptance_verified": false,
+  "cases": {
+    "board": {
+      "console_bytes": 1752,
+      "marker_count": 1,
+      "shutdown": true
+    },
+    "missing-identity": {
+      "console_bytes": 1688,
+      "marker_count": 0,
+      "shutdown": true
+    },
+    "wrong-overlay": {
+      "marker_count": 0
+    },
+    "wrong-slot": {
+      "marker_count": 0
+    },
+    "wrong-soc": {
+      "marker_count": 0
+    }
+  },
+  "efi_layout_checked": true,
+  "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
+  "flashable_image_exported": false,
+  "kernel_bytes": 35969536,
+  "kernel_sha256": "f6e7913ca72f277d52a74d38eba4e946ef82178e50890bc67526d1ab39120ae8",
+  "memory_over_file": 665088,
+  "native_boot_verified": false,
+  "original_arm64_memory_bytes": 36306944,
+  "original_payload_bytes": 35647488,
+  "ota_payload_roundtrip": true,
+  "payload_bytes": 35975168,
+  "payload_sha256": "d66cc383c29f6d8b3973c0741eb9dfb8d52286438c9b6377fa706c08bc191b61",
+  "physical_load_address_verified": false,
+  "quiet_boots": 2,
+  "serial_boots": 5
+}
