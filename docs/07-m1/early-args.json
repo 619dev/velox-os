@@ -1,0 +1,19 @@
+{
+  "bootconfig_flags": 2,
+  "console": "ttynull",
+  "early_identity_verified": false,
+  "init": "/init",
+  "loglevel": 6,
+  "native_boot_verified": false,
+  "properties": {
+    "dtb_idx": "2",
+    "dtbo_idx": "11",
+    "hardware": "qcom",
+    "prjname": "22825",
+    "slot_suffix": "_b",
+    "usbcontroller": "a600000.dwc3"
+  },
+  "rdinit_present": false,
+  "selected_androidboot_keys_in_cmdline": [],
+  "shell_can_read_bootconfig": false
+}

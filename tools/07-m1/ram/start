@@ -1,0 +1,16 @@
+#!/bin/bash
+# Run from the project root with the verified boot.img next to vendor_boot.img and init_boot.img.
+set -euo pipefail
+test -f "${1:?provide boot.img}"
+images=$(cd "$(dirname "$1")" && pwd)
+test -f "$images/vendor_boot.img" && test -f "$images/init_boot.img" || exit 1
+mkdir -p out/07m1
+d=$(mktemp -d "$PWD/out/07m1/startup.XXXXXX")
+echo "$d"
+docker run --rm --network none --pull never -w /proof \
+  -v "$images/$(basename "$1"):/boot.img:ro" \
+  -v "$images/init_boot.img:/init_boot.img:ro" \
+  -v "$images/vendor_boot.img:/vendor_boot.img:ro" \
+  -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12/ram:/board:ro" \
+  -v "$PWD/tools/07-m1/ram:/tools:ro" -v "$d:/proof" \
+  "$(cat out/05m6/builder.id)" python3 -B /tools/start.py

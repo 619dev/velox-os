@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Both ends of the serial link live inside a single diskless QEMU guest.
+#pragma once
+#include <poll.h>
+#include <termios.h>
+#include <time.h>
+
+#ifdef VELOX_WAFFLE_PROBE
+#error Dummy USB must never be built into the board probe
+#endif
+
+static bool attribute(const char *path, const char *value) {
+    int fd = open(path, O_WRONLY|O_NOFOLLOW);
+    if (fd < 0) return false;
+    ssize_t written = write(fd, value, strlen(value));
+    return !close(fd) && written == (ssize_t)strlen(value);
+}
+
+static int serial_port(const char *name) {
+    char path[80];
+    snprintf(path, sizeof path, "/sys/class/tty/%s/dev", name);
+    FILE *f = NULL;
+    for (int i = 0; i < 200 && !(f = fopen(path, "r")); ++i) usleep(20000);
+    if (!f) return -1;
+    unsigned maj, min;
+    int count = fscanf(f, "%u:%u", &maj, &min);
+    fclose(f);
+    snprintf(path, sizeof path, "/run/ports/%s", name);
+    if (count != 2 || !maj || mknod(path, S_IFCHR|0600, makedev(maj, min))) return -1;
+    int fd = open(path, O_RDWR|O_NONBLOCK|O_NOCTTY|O_NOFOLLOW);
+    if (fd < 0) return -1;
+    struct termios t;
+    if (!tcgetattr(fd, &t)) {
+        cfmakeraw(&t);
+        if (!tcsetattr(fd, TCSANOW, &t)) return fd;
+    }
+    close(fd);
+    return -1;
+}
+
+static long now_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts)) return -1;
+    return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static bool frame(int fd, char *buf, size_t size, long end) {
+    struct pollfd p = { .fd = fd, .events = POLLIN };
+    while (size) {
+        long now = now_ms();
+        if (now < 0 || now >= end || poll(&p, 1, end-now) != 1 || !(p.revents & POLLIN))
+            return false;
+        ssize_t n = read(fd, buf, size);
+        if (n <= 0) return false;
+        buf += n;
+        size -= n;
+    }
+    return true;
+}
+
+static const char *exchange(int host, int device, const char *mode) {
+    // The test harness supplies a fresh challenge on each QEMU invocation.
+    const char *nonce = getenv("NONCE");
+    if (!nonce || strlen(nonce) != 32 || strspn(nonce, "0123456789abcdef") != 32)
+        return "reject fixture";
+    char ping[39], request[38];
+    snprintf(ping, sizeof ping, "PING %s\n", nonce);
+    if (!strcmp(mode, "invalid")) ping[5] = '/';
+    long end = now_ms() + 2500;
+    if (write(host, ping, 3) != 3) return "reject host";
+    usleep(40000);
+    if (strcmp(mode, "partial") && write(host, ping + 3, 35) != 35) return "reject host";
+    if (!frame(device, request, sizeof request, end)) return "reject request timeout";
+    if (memcmp(request, "PING ", 5) || request[37] != '\n') return "reject request";
+    for (int i = 5; i < 37; ++i)
+        if (!memchr("0123456789abcdef", request[i], 16)) return "reject request";
+    char reply[] = "VELOX07 worker-ready 00000000000000000000000000000000\n";
+    memcpy(reply + 21, request + 5, 32);
+    char received[sizeof reply - 1], expected[sizeof reply];
+    snprintf(expected, sizeof expected, "VELOX07 worker-ready %s\n", nonce);
+    if (!strcmp(mode, "stale")) expected[21] ^= 1;
+    if (write(device, reply, sizeof received) != sizeof received ||
+        !frame(host, received, sizeof received, end)) return "reject response timeout";
+    if (memcmp(received, expected, sizeof received)) return "reject response";
+    char ack[4];
+    if (write(host, !strcmp(mode, "badack") ? "NOK\n" : "ACK\n", 4) != 4 ||
+        !frame(device, ack, sizeof ack, end) || memcmp(ack, "ACK\n", 4)) return "reject ack";
+    dprintf(1, "HOST ttyACM0 %.*s", (int)sizeof received, received);
+    return "acm verified";
+}
+
+static const char *acm_lab(const char *mode) {
+    if (!lab() || access("/sys/class/udc/dummy_udc.0", F_OK)) return "reject dummy";
+    unsigned long flags = MS_NOSUID|MS_NOEXEC;
+    if (mkdir("/run/ports", 0700) || mkdir("/run/cfg", 0700) ||
+        mount("tmpfs", "/run/ports", "tmpfs", flags, "size=64k,mode=0700"))
+        return "reject ports";
+    if (mount("configfs", "/run/cfg", "configfs", flags|MS_NODEV, NULL)) {
+        umount("/run/ports");
+        return "reject configfs";
+    }
+    const char *result = "reject gadget";
+    if (!chdir("/run/cfg/usb_gadget") && !mkdir("velox", 0700) && !chdir("velox") &&
+        attribute("idVendor", "0x1d6b") && attribute("idProduct", "0x0104") &&
+        !mkdir("functions/acm.usb0", 0700) && !mkdir("configs/c.1", 0700) &&
+        !symlink("/run/cfg/usb_gadget/velox/functions/acm.usb0", "configs/c.1/acm.usb0") &&
+        attribute("UDC", "dummy_udc.0")) {
+        int device = serial_port("ttyGS0"), host = serial_port("ttyACM0");
+        result = device < 0 ? "reject device port" : host < 0 ? "reject host port" :
+                 exchange(host, device, mode);
+        if (host >= 0) close(host);
+        if (device >= 0) close(device);
+        if (!attribute("UDC", "\n") || unlink("configs/c.1/acm.usb0") ||
+            rmdir("configs/c.1") || rmdir("functions/acm.usb0") ||
+            chdir("..") || rmdir("velox")) result = "reject unbind";
+    }
+    if (!strcmp(result, "reject gadget")) dprintf(1, "configfs errno %d\n", errno);
+    if (chdir("/") || umount("/run/cfg") || umount("/run/ports")) return "reject mounts";
+    return result;
+}

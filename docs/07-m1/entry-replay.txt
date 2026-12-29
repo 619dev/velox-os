@@ -1,0 +1,24 @@
+[QEMU loglevel=6]
+[    0.000000][    T0] Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off kvm-arm.mode=protected bootconfig ioremap_guard rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig loglevel=6 init=/init console=ttyAMA0 ro panic=1
+[    0.983470][    T1] VELOX07 waffle pid1 root-ro worker-ready
+VELOX07 board checks complete
+[    0.991893][    T1] reboot: Power down
+[QEMU loglevel=7]
+[    0.000000][    T0] Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off kvm-arm.mode=protected bootconfig ioremap_guard rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig loglevel=7 init=/init console=ttyAMA0 ro panic=1
+[    1.492248][    T1] Run /velox-init as init process
+[    1.600490][    T1] VELOX07 waffle pid1 root-ro worker-ready
+VELOX07 board checks complete
+[    1.611515][    T1] reboot: Power down
+[QEMU serial disabled]
+{
+  "matched": {
+    "marker_count": 1,
+    "console_bytes": 1752,
+    "shutdown": true
+  },
+  "missing_identity": {
+    "marker_count": 0,
+    "console_bytes": 1688,
+    "shutdown": true
+  }
+}

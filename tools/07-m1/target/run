@@ -1,0 +1,20 @@
+#!/bin/bash
+# Run at project root. All inputs are local and mounted read-only.
+set -euo pipefail
+images=$(cd "${1:?directory of verified OTA images}" && pwd)
+base=$PWD/out/07m1/builtin
+(cd "$base" && shasum -a 256 -c "$OLDPWD/tools/07-m1/builtin/sources.sha256")
+for img in boot init_boot vendor_boot dtbo; do test -f "$images/$img.img"; done
+target=$PWD/out/07m1/target
+proof=$(mktemp -d "$target/run.XXXXXX")
+echo "$proof"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -v "$base/oplus.tar.gz:/oplus.tar.gz:ro" \
+    -v "$base/kernel.tar.gz:/kernel.tar.gz:ro" \
+    -v "$images/dtbo.img:/dtbo.img:ro" \
+    -v "$images/boot.img:/boot.img:ro" -v "$images/init_boot.img:/init_boot.img:ro" \
+    -v "$images/vendor_boot.img:/vendor_boot.img:ro" \
+    -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12/ram:/board:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+    -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$proof:/proof" \
+    -v "velox-lab-f870a38a2536-690cda35:/work" "$(cat "$target/builder.id")" \
+    bash /project/tools/07-m1/target/build 2>&1 | tee "$proof/build.log"

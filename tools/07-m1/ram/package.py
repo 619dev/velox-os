@@ -7,7 +7,7 @@ import stat
 import subprocess
 
 
-def archive(probe, fixture=None, modules=None):
+def archive(probe, fixture=None, modules=None, *, overlay=False):
     data = bytearray()
 
     def add(name, mode=0, blob=b"", major=0, minor=0):
@@ -18,15 +18,18 @@ def archive(probe, fixture=None, modules=None):
         data.extend(blob)
         data.extend(bytes(-len(data) % 4))
 
-    add("dev", stat.S_IFDIR | 0o755)
-    add("sys", stat.S_IFDIR | 0o755)
-    add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
+    if overlay and (fixture or modules):
+        raise ValueError("overlay must contain only the Velox executable")
+    if not overlay:
+        add("dev", stat.S_IFDIR | 0o755)
+        add("sys", stat.S_IFDIR | 0o755)
+        add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
     if fixture:
         add("dev/ttyACM0", stat.S_IFCHR | 0o600, major=166, minor=0)
         add("init", stat.S_IFREG | 0o500, fixture)
         for name, blob in sorted(modules.items()):
             add(name, stat.S_IFREG | 0o400, blob)
-    add("probe" if fixture else "init", stat.S_IFREG | 0o500, probe)
+    add("velox-init" if overlay else ("probe" if fixture else "init"), stat.S_IFREG | 0o500, probe)
     add("TRAILER!!!")
     data.extend(bytes(-len(data) % 512))
     return gzip.compress(bytes(data), mtime=0)

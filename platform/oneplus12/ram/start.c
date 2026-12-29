@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Standalone early userspace exercise. QEMU only, no modules or Android init.
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <grp.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/prctl.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <sys/sysmacros.h>
+#include <unistd.h>
+#include "isolation.h"
+#ifdef VELOX_PHY_TEST
+#include "phy_lab.h"
+#endif
+#ifdef VELOX_ACM_TEST
+#include "acm_lab.h"
+#endif
+#ifdef VELOX_WAFFLE_PROBE
+#include "waffle.h"
+#endif
+
+static int worker(void) {
+    if (getppid() != 1 || setgroups(0, NULL) || setgid(65534) || setuid(65534)) return 1;
+    int fd = open("/run/ready", O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, 0600);
+    if (fd < 0 || write(fd, "ready\n", 6) != 6 || close(fd)) return 1;
+    return 0;
+}
+
+// Virtual machine only. Never read or clear an Android log.
+static const char *warm_boot(unsigned long flags) {
+    static const char marker[] = "VELOX07 pid1 warm-check";
+    if (mkdir("/logs", 0700) || mount("pstore", "/logs", "pstore", flags|MS_RDONLY, NULL))
+        return "reject pstore";
+    int fd = open("/logs/console-ramoops-0", O_RDONLY|O_NOFOLLOW);
+    if (fd >= 0) {
+        static char buf[262144];
+        size_t used = 0;
+        while (used < sizeof buf) {
+            ssize_t n = read(fd, buf + used, sizeof buf - used);
+            if (n < 0) return "reject read";
+            if (!n) break;
+            used += n;
+        }
+        close(fd);
+        return memmem(buf, used, marker, sizeof marker - 1) ? "warm marker recovered" : "reject marker";
+    }
+    if (errno != ENOENT || mknod("/dev/kmsg", S_IFCHR|0600, makedev(1, 11)))
+        return "reject kmsg";
+    fd = open("/dev/kmsg", O_WRONLY|O_NOFOLLOW);
+    if (fd < 0 || write(fd, marker, sizeof marker - 1) != sizeof marker - 1)
+        return "reject write";
+    close(fd);
+    dprintf(1, "VELOX07 warm restart requested\n");
+    reboot(RB_AUTOBOOT);
+    return "reject reboot";
+}
+
+// The split-boot lab keeps Android /init as data. Never execute it.
+static bool split_inputs(unsigned long flags, bool board) {
+    struct stat st;
+    if (lstat("/init", &st) || !S_ISREG(st.st_mode) || st.st_size != 3436376 ||
+        lstat("/velox-init", &st) || !S_ISREG(st.st_mode) ||
+        mount("proc", "/proc", "proc", flags|MS_RDONLY, NULL)) return false;
+    FILE *f = fopen("/proc/bootconfig", "r");
+    if (!f) return false;
+    if (board) {
+#ifdef VELOX_WAFFLE_PROBE
+        bool ok = waffle_config(f);
+        fclose(f);
+        return !umount("/proc") && ok;
+#else
+        fclose(f);
+        return false;
+#endif
+    }
+    char line[256];
+    bool hardware = false, usb = false;
+    while (fgets(line, sizeof line, f)) {
+        if (!strcmp(line, "androidboot.hardware = \"qcom\"\n")) hardware = true;
+        if (!strcmp(line, "androidboot.usbcontroller = \"a600000.dwc3\"\n")) usb = true;
+    }
+    fclose(f);
+    return !umount("/proc") && hardware && usb;
+}
+
+static const char *start(const char *entry) {
+    const unsigned long flags = MS_NODEV|MS_NOSUID|MS_NOEXEC;
+    if (mount("sysfs", "/sys", "sysfs", flags|MS_RDONLY, NULL)) return "reject platform";
+    bool board = !lab();
+#ifdef VELOX_WAFFLE_PROBE
+    if (board && (strcmp(entry, "/velox-init") || !pineapple_v2())) return "reject platform";
+#else
+    if (board) return "reject platform";
+#endif
+    if (!isolated()) return "reject storage";
+    const char *mode = board ? NULL : getenv("CASE");
+    if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
+    bool split = !strcmp(entry, "/velox-init");
+    if (split && !split_inputs(flags, board)) return "reject split inputs";
+#ifdef VELOX_WAFFLE_PROBE
+    // Open only after identity and isolation checks, before the nodev remount.
+    int log_fd = board ? waffle_log() : -1;
+    if (board && log_fd < 0) return "reject log device";
+#endif
+    if (mkdir("/run", 0755) || mount("/", "/", NULL, MS_BIND|MS_REC, NULL) ||
+        mount(NULL, "/", NULL, MS_REMOUNT|MS_BIND|MS_RDONLY|MS_NOSUID|MS_NODEV, NULL) ||
+        chdir("/") || chroot(".") || chdir("/")) return "reject root";
+    if (open("/write-test", O_CREAT|O_EXCL|O_WRONLY, 0600) >= 0 || errno != EROFS)
+        return "reject writable-root";
+    if (mount("tmpfs", "/run", "tmpfs", flags, "size=1m,mode=0700,uid=65534") ||
+        prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return "reject runtime";
+    if (split || (mode && !strcmp(mode, "vendor"))) {
+        struct stat st;
+        if (lstat("/lib/modules/modules.load", &st) || !S_ISREG(st.st_mode) || st.st_size != 1652)
+            return "reject vendor";
+    }
+    pid_t pid = fork();
+    if (pid < 0) return "reject fork";
+    if (!pid) {
+        execl(mode && !strcmp(mode, "missing") ? "/missing" : entry, "worker", "run", NULL);
+        _exit(127);
+    }
+    int status;
+    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return "reject wait";
+    if (WEXITSTATUS(status) == 127) return "reject exec";
+    if (WEXITSTATUS(status)) return "reject worker";
+    char buf[7];
+    int fd = open("/run/ready", O_RDONLY|O_NOFOLLOW);
+    if (fd < 0 || read(fd, buf, sizeof buf) != 6 || memcmp(buf, "ready\n", 6) || close(fd))
+        return "reject readiness";
+#ifdef VELOX_ACM_TEST
+    if (!split || board || !isolated()) return "reject acm platform";
+    const char *result = acm_lab(mode ? mode : "");
+    if (!isolated() || umount("/run")) return "reject cleanup";
+    return result;
+#endif
+    if (!isolated() || umount("/run")) return "reject cleanup";
+#ifdef VELOX_PHY_TEST
+    if (!split || board || !mode) return "reject phy platform";
+    return phy_lab(mode);
+#endif
+#ifdef VELOX_WAFFLE_PROBE
+    if (board) return waffle_marker(log_fd) ? "board checks complete" : "reject kmsg";
+#endif
+    if (split) return "pid1 split bootconfig root-ro tmpfs worker-ready";
+    if (mode && !strcmp(mode, "vendor")) return "pid1 vendor-present root-ro tmpfs worker-ready";
+    return "pid1 root-ro tmpfs worker-ready";
+}
+
+int main(int argc, char **argv) {
+    if (getpid() != 1) return argc == 2 && !strcmp(argv[1], "run") ? worker() : 1;
+    const char *entry = argc ? argv[0] : "";
+    const char *result = !strcmp(entry, "/init") || !strcmp(entry, "/velox-init")
+                         ? start(entry) : "reject entry";
+    dprintf(1, "VELOX07 %s\n", result);
+    reboot(RB_POWER_OFF);
+    for (;;) pause();
+}

@@ -1,0 +1,31 @@
+#!/bin/bash
+# Run inside a disposable offline ARM64 builder, never on a phone.
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target LOCALVERSION=-velox-target
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+cd /work
+mkdir -p linux sm8650-modules
+if [[ ! -f linux/.source-ready ]]; then
+    tar -xzf /kernel.tar.gz -C linux --no-same-owner --strip-components=1
+    tar -xzf /oplus.tar.gz -C sm8650-modules --no-same-owner --strip-components=1 \
+        android_kernel_oneplus_sm8650-modules-690cda3570b1087fe69ff9f906dfe34eced7ed7a/oplus
+    test -f linux/drivers/base/kernelFwUpdate/Kconfig
+    touch linux/.source-ready
+fi
+gcc -DVELOX_WAFFLE_PROBE -std=c11 -Wall -Wextra -Werror -Os -static -s -Wl,--build-id=none /board/start.c -o velox-init
+touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init
+echo 'file /velox-init /work/velox-init 0500 0 0' > velox.list
+python3 -B /project/tools/07-m1/builtin/config.py
+mkdir -p target
+if ! cmp -s /proof/derived.config target/.config; then
+    cp /proof/derived.config target/.config
+fi
+make -C linux O=/work/target -j"$(nproc)" Image > /proof/kernel.log 2>&1 || {
+    grep -E 'error:|Error |No rule|not found|fatal:' /proof/kernel.log | head -20 || true
+    tail -8 /proof/kernel.log
+    exit 1
+}
+cmp target/.config /proof/derived.config
+cp target/arch/arm64/boot/Image target/vmlinux.symvers target/usr/initramfs_data.cpio target/usr/initramfs_inc_data velox-init /proof/
+cd /proof
+PYTHONPATH=/project/tools/07-m1 python3 -B /project/tools/07-m1/target/check.py

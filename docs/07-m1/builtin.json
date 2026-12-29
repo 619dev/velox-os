@@ -1,0 +1,13 @@
+{
+  "cases": {
+    "builtin": "pid1 split bootconfig root-ro tmpfs worker-ready",
+    "control": "expected failure before PID 1",
+    "no-config": "reject split inputs",
+    "ota": "expected failure before PID 1"
+  },
+  "control_sha256": "9ae5380df7a2c34841211c5451d8423c4ea049c8601e07eba4a76247da1bb939",
+  "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
+  "init_sha256": "cd66ba9122072b9ae93d8b8b953df949f2ed9cfe09724a66c548c6054d60749a",
+  "kernel_sha256": "e1a8d124883fac0bc23bd1815f7f45422990d70d0b23b47fa932752f8ea6304a",
+  "native_boot_verified": false
+}

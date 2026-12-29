@@ -1,0 +1,46 @@
+{
+  "driver_load_verified": false,
+  "groups": {
+    "all": {
+      "affected_modules": 0,
+      "errors": {},
+      "matching_references": {
+        "kernel": 16413,
+        "peer": 1960
+      },
+      "modules": 374
+    },
+    "normal": {
+      "affected_modules": 0,
+      "errors": {},
+      "matching_references": {
+        "kernel": 4822,
+        "peer": 540
+      },
+      "modules": 124
+    },
+    "ufs": {
+      "affected_modules": 0,
+      "errors": {},
+      "matching_references": {
+        "kernel": 1884,
+        "peer": 102
+      },
+      "modules": 33
+    },
+    "usb": {
+      "affected_modules": 0,
+      "errors": {},
+      "matching_references": {
+        "kernel": 2596,
+        "peer": 187
+      },
+      "modules": 53
+    }
+  },
+  "kernel_exports": 15576,
+  "module_layout_crc": "0xea759d7f",
+  "vermagic": [
+    "6.1.174-gf870a38a2536 SMP preempt mod_unload modversions aarch64"
+  ]
+}

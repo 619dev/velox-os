@@ -1,0 +1,11 @@
+{
+  "boot_handler_in_ota": true,
+  "downloaded_ramdisk_delivery_verified": false,
+  "installed_abl_match_verified": false,
+  "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",
+  "slot_metadata_update_possible": true,
+  "split_header_conditions_met": true,
+  "stock_has_init": true,
+  "stock_has_velox_init": false,
+  "temporary_boot_verified": false
+}

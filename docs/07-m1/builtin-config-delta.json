@@ -1,0 +1,66 @@
+{
+  "CONFIG_AS_VERSION": [
+    "210000",
+    "190107"
+  ],
+  "CONFIG_CC_CAN_LINK": [
+    "n",
+    "y"
+  ],
+  "CONFIG_CC_CAN_LINK_STATIC": [
+    "n",
+    "y"
+  ],
+  "CONFIG_CC_VERSION_TEXT": [
+    "\"Android (14054515, +pgo, +bolt, +lto, +mlgo, based on r563880c) clang version 21.0.0 (https://android.googlesource.com/toolchain/llvm-project 5e96669f06077099aa41290cdb4c5e6fa0f59349)\"",
+    "\"Debian clang version 19.1.7 (3+b1)\""
+  ],
+  "CONFIG_CLANG_VERSION": [
+    "210000",
+    "190107"
+  ],
+  "CONFIG_DEBUG_INFO_BTF_MODULES": [
+    "y",
+    "n"
+  ],
+  "CONFIG_INITRAMFS_COMPRESSION_GZIP": [
+    "n",
+    "y"
+  ],
+  "CONFIG_INITRAMFS_ROOT_GID": [
+    "n",
+    "0"
+  ],
+  "CONFIG_INITRAMFS_ROOT_UID": [
+    "n",
+    "0"
+  ],
+  "CONFIG_LLD_VERSION": [
+    "210000",
+    "190107"
+  ],
+  "CONFIG_MODULE_ALLOW_BTF_MISMATCH": [
+    "y",
+    "n"
+  ],
+  "CONFIG_PAHOLE_HAS_BTF_TAG": [
+    "y",
+    "n"
+  ],
+  "CONFIG_PAHOLE_HAS_LANG_EXCLUDE": [
+    "y",
+    "n"
+  ],
+  "CONFIG_PAHOLE_HAS_SPLIT_BTF": [
+    "y",
+    "n"
+  ],
+  "CONFIG_PAHOLE_VERSION": [
+    "125",
+    "0"
+  ],
+  "CONFIG_RUST_IS_AVAILABLE": [
+    "y",
+    "n"
+  ]
+}

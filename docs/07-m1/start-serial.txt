@@ -1,0 +1,75 @@
+[first]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    1.588580][    T1] Run /init as init process
+VELOX07 pid1 root-ro tmpfs worker-ready
+[    1.691951][    T1] reboot: Power down
+[missing]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    1.512147][    T1] Run /init as init process
+VELOX07 reject exec
+[    1.585594][    T1] reboot: Power down
+[vendor]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    1.595375][    T1] Run /init as init process
+VELOX07 pid1 vendor-present root-ro tmpfs worker-ready
+[    1.697359][    T1] reboot: Power down
+[restart]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    1.532458][    T1] Run /init as init process
+VELOX07 pid1 root-ro tmpfs worker-ready
+[    1.616260][    T1] reboot: Power down
+[stock-only]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
+[    0.000000][    T0] Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off kvm-arm.mode=protected bootconfig ioremap_guard sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig console=ttyAMA0 rdinit=/velox-init ro panic=1 CASE=stock-only
+[    0.000000][    T0] Unknown kernel command line parameters "CASE=stock-only", will be passed to user space.
+[    1.490268][    T1] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+[stock-first]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
+[    1.536069][    T1] Run /velox-init as init process
+VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready
+[    1.647871][    T1] reboot: Power down
+[stock-last]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
+[    1.530685][    T1] Run /velox-init as init process
+VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready
+[    1.613777][    T1] reboot: Power down
+[no-config]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    1.592992][    T1] Run /velox-init as init process
+VELOX07 reject split inputs
+[    1.652488][    T1] reboot: Power down
+[warm]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    0.158771][    T1] pstore: Registered ramoops as persistent store backend
+[    0.158821][    T1] ramoops: using 0x240000@0x70000000, ecc: 0
+[    1.443273][    T1] pstore: Invalid compression size for deflate: 0
+[    1.564459][    T1] Run /init as init process
+VELOX07 warm restart requested
+[    1.616706][    T1] VELOX07 pid1 warm-check
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
+[    0.187165][    T1] pstore: Registered ramoops as persistent store backend
+[    0.187216][    T1] ramoops: using 0x240000@0x70000000, ecc: 0
+[    1.401618][    T1] pstore: Invalid compression size for deflate: 0
+[    1.521126][    T1] Run /init as init process
+VELOX07 warm marker recovered
+[    1.586256][    T1] reboot: Power down

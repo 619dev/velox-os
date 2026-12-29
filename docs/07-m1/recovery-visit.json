@@ -1,0 +1,38 @@
+{
+  "android_inventory_sha256": "74a68ee34ed98bd015281288c4ec6f19d46be3aa3455e0ff980f76ff4d7a71ae",
+  "crdroid": "v12.11-20260703",
+  "independent_recovery_verified": false,
+  "inventory_unchanged": true,
+  "kernel": "6.1.174-gf870a38a2536",
+  "recovery": {
+    "bootconfig_readable": false,
+    "independent_recovery_verified": false,
+    "mode": "recovery",
+    "native_boot_verified": false,
+    "previous_console_signature": "unknown",
+    "properties": {
+      "dtb_idx": "2",
+      "dtbo_idx": "11",
+      "hardware": "qcom",
+      "prjname": "22825",
+      "slot_suffix": "_b",
+      "usbcontroller": "a600000.dwc3"
+    },
+    "pstore_directory_searchable": false,
+    "pstore_mounted": true,
+    "recovery_bootconfig": {
+      "dtb_idx": "unknown",
+      "dtbo_idx": "unknown",
+      "hardware": "unknown",
+      "prjname": "unknown",
+      "slot_suffix": "unknown",
+      "usbcontroller": "unknown"
+    },
+    "selinux": "Enforcing",
+    "shell_uid": 2000,
+    "velox_marker_verified": false
+  },
+  "slot": "b",
+  "temporary_boot_attempted": false,
+  "user_data_restore_tested": false
+}

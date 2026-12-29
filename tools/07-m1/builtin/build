@@ -1,0 +1,39 @@
+#!/bin/bash
+# Run inside a disposable offline ARM64 builder, never on a phone.
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=lab
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+cd /work
+mkdir -p linux obj sm8650-modules
+if [[ ! -f linux/.source-ready ]]; then
+    tar -xzf /kernel.tar.gz -C linux --no-same-owner --strip-components=1
+    tar -xzf /oplus.tar.gz -C sm8650-modules --no-same-owner --strip-components=1 \
+        android_kernel_oneplus_sm8650-modules-690cda3570b1087fe69ff9f906dfe34eced7ed7a/oplus
+    test -f linux/drivers/base/kernelFwUpdate/Kconfig
+    touch linux/.source-ready
+fi
+gcc -std=c11 -Wall -Wextra -Werror -Os -static -s -Wl,--build-id=none /board/start.c -o velox-init
+touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init
+echo 'file /unused-lab /work/velox-init 0500 0 0' > velox.list
+echo 'Checking target configuration'
+python3 -B /tools/builtin/config.py
+echo 'Configuring virtual board'
+make -s -C linux O=/work/obj KCONFIG_ALLCONFIG=/tools/builtin/virt.config allnoconfig
+cp obj/.config /proof/virt.config
+for setting in BLK_DEV_INITRD RD_LZ4 BOOT_CONFIG CMDLINE_EXTEND SERIAL_AMBA_PL011_CONSOLE BINFMT_ELF MULTIUSER SYSFS PROC_FS TMPFS BLOCK; do
+    grep -qx "CONFIG_$setting=y" obj/.config || { echo "missing $setting"; exit 1; }
+done
+grep -qx 'CONFIG_INITRAMFS_SOURCE="/work/velox.list"' obj/.config
+grep -qx 'CONFIG_CMDLINE="bootconfig rdinit=/velox-init"' obj/.config
+echo 'Building virtual board'
+make -s -C linux O=/work/obj -j"$(nproc)" Image
+cp obj/arch/arm64/boot/Image /proof/control
+cp obj/.config /proof/control.config
+echo 'file /velox-init /work/velox-init 0500 0 0' > velox.list
+make -s -C linux O=/work/obj -j"$(nproc)" Image
+cmp obj/.config /proof/control.config
+cp obj/arch/arm64/boot/Image /proof/Image
+cp obj/usr/initramfs_data.cpio /proof/builtin.cpio
+cp velox-init /proof/velox-init
+cd /proof
+PYTHONPATH=/tools python3 -B /tools/builtin/check.py

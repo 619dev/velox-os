@@ -1,0 +1,13 @@
+{
+  "charger_enhance_seen": false,
+  "kernel": "6.1.174-gf870a38a2536",
+  "physical_log_retrieval_verified": false,
+  "pstore_directory_access": false,
+  "pstore_mounted": true,
+  "ramoops_bound": true,
+  "reported_base": 2,
+  "reported_overlay": 11,
+  "reported_project": 22825,
+  "slot": "b",
+  "temporary_boot_verified": false
+}

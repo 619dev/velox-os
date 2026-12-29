@@ -27,14 +27,14 @@ def decode(op, blob, length):
     return result
 
 
-def operations(manifest, found):
+def operations(manifest, found, *, abl_only=False):
     require(selected(manifest, {3: 0}).get(3, 4096) == 4096, "unexpected block size")
     jobs = []
     for tag, wire, part in fields(manifest):
         if tag != 13:
             continue
         name = selected(part, {1: 2})[1].decode("ascii")
-        if name not in PROFILE["support"]:
+        if name not in (("abl",) if abl_only else PROFILE["support"]):
             continue
         size = found[name]["size"]
         require(size <= 256 * 1024**2, "partition too large")
@@ -55,12 +55,12 @@ def operations(manifest, found):
     return sorted(jobs)
 
 
-def unpack(archive, found, folder):
+def unpack(archive, found, folder, *, abl_only=False):
     with archive.open("payload.bin") as stream:
         _, _, length, signatures = struct.unpack(">4sQQI", stream.read(24))
         manifest = stream.read(length)
         cursor = 24 + length + signatures
-        for offset, size, name, position, length, code, digest in operations(manifest, found):
+        for offset, size, name, position, length, code, digest in operations(manifest, found, abl_only=abl_only):
             gap = cursor + offset - stream.tell()
             require(gap >= 0, "overlapping payload")
             while gap:

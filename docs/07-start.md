@@ -1,0 +1,75 @@
+# 一加 12 启动验证 · 独立 PID 1
+
+[当前计划](plan-0.7.md) · [M1 真机记录](07-m1.md) · [串口摘录](07-m1/start-serial.txt)
+
+本实验在 QEMU 的 ARM64 virt 板上使用 crDroid 12.11 OTA 的一加 12 内核。没有使用 Android init、磁盘、网络、模拟 USB 控制器或手机。M1 仍未完成。
+
+## 复现
+
+在项目根目录使用既有 ARM64 Docker 构建环境（镜像 ID 位于 out/05m6/builder.id）。传入[已校验的镜像目录](07-m1.md#只读检查)中的 boot.img，同目录需有 vendor_boot.img 和 init_boot.img。
+
+```sh
+tools/07-m1/ram/start "$RUN/images/boot.img"
+python3 -B -m unittest discover -s tools/07-m1
+```
+
+[测试程序](../tools/07-m1/ram/start.py)按仓库记录核对三个镜像的 SHA-256。每次创建独立输出目录，保留完整日志和测试用内存文件系统。不要刷入或在手机上加载这些产物。
+
+## 结果
+
+[启动进程](../platform/oneplus12/ram/start.c)只接受虚拟板，检查块设备，将根目录绑定为只读并尝试写入确认 EROFS。在 /run 挂载 1 MiB tmpfs，启动降权子进程，读取就绪记录后卸载。没有启动桌面或完整系统服务。
+
+| 场景 | 观察结果 |
+| --- | --- |
+| first | PID 1 启动，子进程就绪并关机 |
+| missing | 子进程可执行文件缺失，报告 reject exec 后关机 |
+| vendor | 厂商模块清单存在且大小匹配，Velox 子进程就绪，未加载厂商模块 |
+| restart | 新建虚拟机再启动成功，不计为手机重启 |
+
+初次将厂商 legacy LZ4 片段与 gzip 格式的 Velox 包直接拼接时，内核报告 Decoding failed，随后无法挂载根目录。改用两个连续的 legacy LZ4 流后通过。vendor 场景只包含 vendor_boot 的 ramdisk 片段和 Velox 自己的归档，未引入 init_boot 中的 Android /init。
+
+## 同时保留 Android 与 Velox 入口
+
+使用同一 OTA 的 boot 内核、vendor_boot 厂商内存盘、命令行和 232 字节 bootconfig，以及 init_boot 原始内存盘。测试程序按 4 KiB 对齐跳过设备树和分片表，给配置附上长度、字节和与尾标。设备树仍由 QEMU 提供。追加包只有 /velox-init 一个文件，不覆盖原有 /init。用 QEMU 命令行显式传入 rdinit=/velox-init，子进程重新执行相同的 Velox 入口。
+
+| 场景 | 结果 |
+| --- | --- |
+| stock-only | 只加载厂商和 init_boot，指定 /velox-init，内核在 PID 1 前因找不到根文件系统而停止（预期失败） |
+| stock-first | 厂商、init_boot、Velox 依次加载，进入 Velox |
+| stock-last | 厂商、Velox、init_boot 依次加载，进入 Velox |
+| no-config | 移除 bootconfig，PID 1 拒绝启动子进程并关机 |
+
+两次成功均要求内核只报告一次启动入口。PID 1 检查原 /init 和模块清单的类型和大小，从只读 proc 读取实际解析出的硬件名及 USB 控制器名，再运行降权子进程。没有启动 Android 服务。拒绝结果只覆盖已进入 Velox 的情况。如果引导器丢弃 rdinit 或不加载追加包，Velox 无法控制内核选择。这些测试文件仅供虚拟机使用。
+
+## 重启后取证
+
+场景 [warm](../tools/07-m1/ram/warm.py) 使用同一虚拟机连续启动两次。先在虚拟设备树中保留 2304 KiB（控制台 256 KiB、pmsg 2048 KiB），第一次由 PID 1 写入固定内核日志标记并请求重启，第二次以只读方式挂载 pstore，从 console-ramoops-0 找回标记后关机。日志中有 deflate 压缩大小为 0 的警告，验收只覆盖控制台标记。虚拟地址 0x70000000 仅用于 QEMU，不能用于手机。手机设备树使用动态分配，是否能原址保留仍未知。
+
+## 手机只读检查
+
+在正常运行的 crDroid 上执行 `python3 -B tools/07-m1/boot_path.py`。工具固定单一 USB transport，前后比对启动身份，不读取日志内容。[实测回执](07-m1/boot-path.json)记录 B 槽、内核及配置匹配，系统属性报告 dtb_idx=2、dtbo_idx=11、prjname=22825，与[离线候选](07-m1/controller-trees.json)中 base2.dtb 和 board11.dtbo 一致。后续优先验证这组配置。未读取实际分区，未独立确认充电属性，charger_enhance_seen=false 不能证明该特性关闭。
+
+手机上 ramoops 已绑定，pstore 已挂载。普通 ADB shell 无法列出 /sys/fs/pstore，也无法读取设备树属性值。不能把日志通道视为已打通。未使用 root，未重启。下次实验前须先确定能从恢复环境或获授权的日志接口只读取得单次启动标记，不能仅依赖 USB 枚举。
+
+本轮复查时，系统诊断服务的 SYSTEM_LAST_KMSG 查询为空，普通 shell 无法读取 /proc/last_kmsg，logcat -L 也未提供可用记录。仅在手机端过滤状态，未保存日志正文。OTA 中的 Recovery 初始化脚本含挂载 pstore 的指令，尚无证据表明 Recovery 菜单能导出上次控制台标记。
+
+## OTA 引导器核查
+
+[离线检查器](../tools/07-m1/boot_selection.py)只读整包和六份本地镜像。先核对 ZIP 和分区摘要，再将 ABL 单独提取到临时目录，核对固件卷和解压后程序的摘要。仅适用于本版，不执行固件，不调用 ADB 或 Fastboot。复现命令如下。
+
+```sh
+python3 -B tools/07-m1/boot_selection.py "$OTA" "$RUN/images" > "$RUN/selection.json"
+cmp docs/07-m1/boot-selection.json "$RUN/selection.json"
+```
+
+[检查结果](07-m1/boot-selection.json)仅覆盖 OTA 副本。固定版本的人工核查和自动复核区分三个问题。
+
+- 命令表中有 boot 处理程序。手机实际安装的 ABL 未逐字节核对，运行时注册状态未验证。
+- 该处理程序在加载镜像前有条件调用 ClearUnbootable。它查找活动槽，处理 boot 条目标志，再进入含 GPT 更新逻辑的例程。不能承诺没有持久化副作用，也没有证据表明本机已改写槽位。A 槽仍不作回退路径。
+- 在成功读到 init_boot 且其头版本至少为 4、内存盘非空时，有设置分离式启动标志的路径。后续代码按该标志和 boot 头版本选择内存盘来源。当前 OTA 满足这些头部条件。尚未证明真机临时启动一定进入此分支，或会额外拼接下载包里的内存盘。
+
+stock-only 是无盘虚拟机的失败对照。缺少 /velox-init 时，内核在 prepare_namespace 阶段停止，既未运行 Velox，也未观察到 Android /init 兜底。不能据此预测手机实际错误。stock-first 和 stock-last 只证明入口已送达时能够运行。后续[内核内置入口实验](07-builtin.md)已在虚拟板验证 /velox-init 能在原有内存盘加载后保留。尚未验证真机引导。
+
+## 实机前还缺什么
+
+优先确认独立救援和备份恢复，再核实引导器是否支持临时启动、如何选取 init_boot 和厂商片段，以及如何在手机上取得启动日志。虚拟板没有验证实际设备树、bootconfig、UFS、USB、屏幕或供电。不得据此认定 M2 通过。

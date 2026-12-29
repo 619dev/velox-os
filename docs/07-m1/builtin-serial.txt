@@ -1,0 +1,28 @@
+[ota]
+Linux version 6.1.174-gf870a38a2536
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
+[    0.000000][    T0] Kernel command line: console=ttynull stack_depot_disable=on cgroup_disable=pressure kasan.page_alloc.sample=10 kasan.stacktrace=off kvm-arm.mode=protected bootconfig ioremap_guard sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig console=ttyAMA0 ro panic=1 rdinit=/velox-init
+[    1.497211][    T1] Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+[control]
+Linux version 6.1.174-velox-lab
+Machine model: linux,dummy-virt
+Load bootconfig: 232 bytes 18 nodes
+Kernel command line: bootconfig rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig console=ttyAMA0 ro panic=1
+Kernel panic - not syncing: VFS: Unable to mount root fs on unknown-block(0,0)
+[builtin]
+Linux version 6.1.174-velox-lab
+Machine model: linux,dummy-virt
+Load bootconfig: 232 bytes 18 nodes
+Kernel command line: bootconfig rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig console=ttyAMA0 ro panic=1
+Run /velox-init as init process
+VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready
+reboot: Power down
+[no-config]
+Linux version 6.1.174-velox-lab
+Machine model: linux,dummy-virt
+'bootconfig' found on command line, but no bootconfig found
+Kernel command line: bootconfig rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 bootconfig console=ttyAMA0 ro panic=1
+Run /velox-init as init process
+VELOX07 reject split inputs
+reboot: Power down

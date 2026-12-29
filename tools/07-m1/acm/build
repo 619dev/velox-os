@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=acm
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+cd /work
+test -f linux/.source-ready
+sed 's|/work/velox.list|/work/acm.list|' /tools/builtin/virt.config > acm.config
+for key in USB_SUPPORT USB USB_GADGET USB_DUMMY_HCD USB_ACM USB_CONFIGFS USB_CONFIGFS_ACM CONFIGFS_FS; do
+    echo "CONFIG_$key=y" >> acm.config
+done
+gcc -DVELOX_ACM_TEST -std=c11 -Wall -Wextra -Werror -Os -static -s -Wl,--build-id=none /board/start.c -o acm-init
+echo 'file /velox-init /work/acm-init 0500 0 0' > acm.list
+make -s -C linux O=/work/acm KCONFIG_ALLCONFIG=/work/acm.config allnoconfig
+cp acm/.config /proof/acm.config
+for key in USB_DUMMY_HCD USB_ACM USB_CONFIGFS_ACM CONFIGFS_FS; do
+    grep -qx "CONFIG_$key=y" acm/.config || { echo "missing $key"; exit 1; }
+done
+make -s -C linux O=/work/acm -j"$(nproc)" Image
+cp acm/arch/arm64/boot/Image /proof/
+cd /proof
+python3 -B /tools/acm/check.py

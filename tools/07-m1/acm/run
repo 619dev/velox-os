@@ -1,0 +1,13 @@
+#!/bin/bash
+# Offline, QEMU only. Uses the prepared builtin source tree.
+set -euo pipefail
+target=$(cd "${1:?target run directory}" && pwd)
+test -f "$target/normal.initrd"
+mkdir -p out/07m1/acm
+proof=$(mktemp -d "$PWD/out/07m1/acm/run.XXXXXX")
+echo "$proof"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -v "$target:/target:ro" -v "$PWD/platform/oneplus12/ram:/board:ro" \
+    -v "$PWD/tools/07-m1:/tools:ro" -v "$proof:/proof" \
+    -v velox-lab-f870a38a2536-690cda35:/work "$(cat out/07m1/target/builder.id)" \
+    bash /tools/acm/build 2>&1 | tee "$proof/build.log"

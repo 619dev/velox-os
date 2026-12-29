@@ -1,0 +1,127 @@
+# 一加 12 · 用手机内核配置验证早期启动
+
+[开发计划](plan-0.7.md) · [精简内核对照](07-builtin.md) · [USB 身份记录](07-m1/boot-path.json)
+
+**已构建 6.1.174-velox-target，在 QEMU 完成 7 组测试。另在虚拟机加载了 41 个 OTA 模块。真机启动、硬件绑定与独立救援均未验证。**
+
+[构建回执](07-m1/target.json) · [串口摘录](07-m1/target-serial.txt) · [接口检查](07-m1/target-interfaces.json) · [配置差异](07-m1/target-config-delta.json)
+
+| 场景 | 结果 |
+| --- | --- |
+| 原有外部内存盘 | 内核选择 /velox-init，完成只读根和降权子进程验证 |
+| 无 bootconfig | 拒绝进入子进程 |
+| 模拟匹配的主板输入 | 子进程就绪后记录内核日志标记 |
+| 模拟错误槽位、覆盖编号、芯片版本或缺少身份参数 | 四组均拒绝，未发出成功标记 |
+
+首次模拟时，在 nodev 挂载之后打开内核日志设备失败。调整为通过身份与隔离检查后、重新挂载前打开日志设备。修复后既保留 nodev，又能在 QEMU 串口观察到成功标记。尚未证明可从真机重启后读回标记。
+
+## 构建范围
+
+基于 crDroid 12.11 的 PJD110，沿用已核验的源码归档及 OPlus 候选驱动目录。从匹配的 boot.img 提取配置并与手机采集的摘要比对。指定内置归档和 rdinit=/velox-init，保留厂商外部内存盘。用 -velox-target 后缀区分本地内核与手机内核。构建只生成 ARM64 Image，不生成手机刷机包。
+
+工具链为 Debian Clang 19.1.7、LLD 19 和 pahole 1.30。手机记录为 Android Clang 21、LLD 21 和 pahole 1.25。olddefconfig 后额外变化 11 项，上轮为 16 项。模块 BTF 及其兼容配置已恢复。其余差异包括工具版本、链接能力检测、Rust 探测和内置内存盘选项。
+
+## 主板检查
+
+[入口代码](../platform/oneplus12/ram/start.c)仅在编译目标实验时启用[主板检查](../platform/oneplus12/ram/waffle.h)。除 QEMU 独立对照外，要求设备树兼容项为 qcom,pineapple，SoC 编号和版本为 557、131072。只读检查 sysfs 里的 UFS 和块设备，并检查原有 /init、模块清单和 bootconfig。要求 qcom、a600000.dwc3、设备树索引 2、覆盖索引 11、项目号 22825 和 B 槽。实际引导器是否逐项通过 bootconfig 提供这些值仍未知。Android 属性与内核早期参数不能直接等同。
+
+入口在重新挂载根目录前核对 /dev/kmsg 是 1:11 字符设备，以只写模式打开，执行子程序时自动关闭。子进程降权后只在临时内存中报告就绪，父进程复查隔离和卸载情况，随后才发送固定内核日志标记。程序不加载模块，不执行 Android /init，不挂载用户分区。该标记只供实验诊断，不能认证设备或证明独立恢复。
+
+[模拟输入](../tools/07-m1/target/fixture.py)取本地 vendor_boot 和 dtbo 的已记录索引，在内存里合并设备树。只将根节点的两个身份属性复制到 QEMU virt 设备树，其余内存、CPU 和外设仍为虚拟机配置。四个 androidboot 参数依据 USB 记录合成。此项检查验证匹配与拒绝逻辑，不证明真机已将这些字段传入内核。
+
+## 真机命令行与无串口对照
+
+[Android 只读采集器](../tools/07-m1/early_args.py)只回传白名单中的参数。正常运行的 PJD110 在 B 槽报告 init=/init、console=ttynull、loglevel=6 和两个 bootconfig 标记，未见 rdinit 覆盖项。[实测记录](07-m1/early-args.json)显示六个 ro.boot 属性与预期一致，但对应的 androidboot 键均未出现在可读命令行中。普通 shell 不能读取 /proc/bootconfig。不能由此证明真实的早期参数与模拟输入完全相同。
+
+匹配源码的 [init/main.c](https://github.com/crdroidandroid/android_kernel_oneplus_sm8650/blob/f870a38a253682fa9cedc3c2982b30b18e26836a/init/main.c#L1674-L1694) 先尝试 ramdisk_execute_command，再处理 execute_command。入口缺失或执行失败后的行为需单独验证，不能假设会安全返回。
+
+[参数重放结果](07-m1/entry-replay.txt)来自已记录的目标内核和虚拟设备树。外部命令行添加实测 init=/init 与日志级别，rdinit=/velox-init 仍来自内核。重放只覆盖筛选出的启动参数。主板身份字段沿用模拟值，未读取任何手机内存。
+
+| 对照 | 观察 |
+| --- | --- |
+| loglevel=6，虚拟串口 | Velox 内核标记和标准输出就绪，内核入口提示被过滤 |
+| loglevel=7，虚拟串口 | 明确出现一次 Run /velox-init as init process，未运行 Android /init |
+| 无串口，模拟匹配身份 | 关机后在虚拟 ramoops 控制台找到一次标记 |
+| 无串口，缺少身份参数 | 关机记录存在，未找到成功标记 |
+
+无串口实验只检查 QEMU 临时内存文件中为本次测试保留的 256 KiB 控制台，退出后删除临时文件。地址为虚拟机专用。实验未证明真机内存跨重启保留或 Recovery 有读取权限。固定标记也不区分不同轮次。
+
+[Recovery 只读检查器](../tools/07-m1/recovery_logs.py)要求单一已授权的 recovery 传输、匹配的内核和主板属性。仅在设备端比对六个配置项并检查上一轮控制台是否有内核或重启特征，不导出日志。无法进入 Recovery shell 时停止。工具没有重启、刷写或修改授权的功能。由 Android 发起的 Recovery 往返不算独立救援。
+
+## 实机 Recovery 往返
+
+[本次实测](07-m1/recovery-visit.json)由正常运行的 B 槽发起。机主授权后使用 ADB 重启到现有 Recovery，待机主在菜单允许 ADB 后，核对了内核和六项 ro.boot 属性。Recovery 与正常 Android 的可见 init、console、loglevel 和 bootconfig 标记一致。此处仅核对筛选出的字段。
+
+Recovery 提供 UID 2000 的 shell，SELinux Enforcing。pstore 已挂载，但 shell 无权访问目录，/proc/bootconfig 也不可读。unknown 表示无法核实，不代表没有日志或缺少参数。没有提权、读取原始分区、修改挂载或加载测试镜像。
+
+ADB 正常重启返回 crDroid 12.11，确认 sys.boot_completed=1、ro.bootmode=normal、槽位为 B。重启前后设备清单逐字节相同，重新采集的早期参数检查结果一致。未读取或验证用户数据内容。可用[离线比对器](../tools/07-m1/recovery_visit.py)复核本轮 before.json、recovery-final.json 和 after.json。此路径依赖可启动的原系统，不能计入 H1。后续不应依赖普通 Recovery ADB 直接读出 Velox 标记。
+
+## 驱动接口检查
+
+[静态检查器](../tools/07-m1/target/interfaces.py)在临时目录中解析已核对摘要的 vendor_boot 内存盘。按 modules.dep 计算 USB、UFS 和正常启动列表的依赖，另检查全部模块。各组存在重叠。逐项比较模块 __versions 要求的 CRC 与内核 vmlinux.symvers 或同组模块 __kcrctab 中的导出 CRC，单独报告缺失、多个候选和不一致。各项计数为引用次数。同一个符号可被多个模块引用。
+
+| 范围 | 模块数 | 内核引用匹配 | 模块间引用匹配 | 有差异的模块 |
+| --- | ---: | ---: | ---: | ---: |
+| USB | 53 | 2596 | 187 | 0 |
+| UFS | 33 | 1884 | 102 | 0 |
+| 正常启动依赖 | 124 | 4822 | 540 | 0 |
+| 全部 vendor_boot 模块 | 374 | 16413 | 1960 | 0 |
+
+内核导出 15576 个符号，module_layout CRC 为 0xea759d7f。此检查仅覆盖声明版本的符号。没有插入模块，也没有验证签名、命名空间、初始化次序、设备树绑定、实际供电、存储写入行为和驱动运行。内核源码 kernel/module/version.c 的 same_magic 在有 CRC 时单独处理版本前缀，不能只看版本字符串判断兼容性。
+
+## 本地复现
+
+先按[内置入口实验](07-builtin.md)准备两份核对过摘要的源码归档和构建镜像。以下命令从仓库根目录运行，RUN/images 中应有已核验的 boot、init_boot、vendor_boot 和 dtbo 镜像。首次创建工具镜像需要联网，其余编译和验证在断网容器内运行。请依次运行两个实验，它们共享编译缓存。
+
+```sh
+mkdir -p out/07m1/target
+docker tag "$(cat out/07m1/builtin/builder.id)" velox-local:kernel-lab-cfe37658
+docker build --pull=false --iidfile out/07m1/target/builder.id - < tools/07-m1/target/Dockerfile
+tools/07-m1/target/run "$RUN/images"
+python3 -B -m unittest discover -s tools/07-m1
+```
+
+对已有实验记录，TARGET 指向与 target.json 摘要一致且含 board.dtb 的构建输出目录。执行以下离线对照，无需接手机。
+
+```sh
+tools/07-m1/target/replay "$TARGET" "$RUN/images"
+```
+
+不得把本地 Image 作为真机启动包。引导器分区标记的潜在更新、独立救援和真机早期日志读取仍待核实。
+
+## 不依赖 Recovery 的启动回执实验
+
+[七组测试记录](07-m1/acm.json) · [虚拟串口实现](../platform/oneplus12/ram/acm_lab.h) · [日志检查](../tools/07-m1/acm/check.py)
+
+使用同一份 normal.initrd 和精简 ARM64 虚拟内核。PID 1 确认根目录只读、存储隔离和降权工作进程就绪后，通过 ConfigFS 在 dummy_udc.0 上注册 ACM。虚拟主机分两次发送带 128 位随机值的请求，核对带原值的 worker-ready 回执并确认。检查器还要求串口枚举、应答、断开和关机顺序正确。随机值用于区分测试轮次，不能认证设备身份。
+
+缺少 bootconfig 或工作进程启动失败时不得枚举。非法字符、请求不完整、主机预期值不匹配和错误确认均不得产生成功记录。收发两端都在同一虚拟机内，测试结果由 QEMU 串口日志核对。实验用 USB 标识只用于虚拟总线，编译时禁止与 VELOX_WAFFLE_PROBE 同时启用。
+
+复用上文已准备的源码卷和目标构建目录，在项目根目录执行
+
+```sh
+tools/07-m1/acm/run "$TARGET"
+```
+
+两个内核配置都内置了 ConfigFS 和 ACM 所需的七项功能。目标配置没有虚拟控制器，USB_DWC3_MSM 为模块。仍需验证一加 12 在没有 Android 服务时能否初始化控制器、进入设备模式并对外枚举。此次实验没有加载厂商模块，也没有验证物理 USB 或真机返回路径。
+
+## OTA 驱动加载对照
+
+[八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)
+
+用 crDroid 原内核和现有 Velox 目标内核分别启动无磁盘 ARM64 virt。为运行专用测试入口，实验在外部 normal.initrd 前加了只包含 /velox-init 的内存盘片段。原内核额外指定 rdinit。两套内核文件均保持原样，测试不验证引导器会接受该片段。复用目标构建目录和已核验的 OTA 镜像目录执行
+
+```sh
+tools/07-m1/target/phy "$TARGET" "$RUN/images"
+```
+
+| 每套内核的场景 | 观察结果 |
+| --- | --- |
+| 物理层及依赖 | 9 个模块加载成功。sysfs 显示 msm-usb-ssphy-qmp、msm_eusb2_phy、eusb2-repeater 三个平台注册记录。 |
+| 扩展依赖 | 共加载 41 个模块。除物理层外，还核实了 pmic_glink 和 ucsi_glink 的平台注册。两套内核的 DebugSymbol 都找不到对应硬件节点。 |
+| 单独加载 ucsi_glink | 两套内核均拒绝加载，报告缺少三个 PMIC GLINK 和三个 IPC 日志接口。 |
+| 省略 repeater | 两套内核均报告缺少 usb_add_repeater_dev 和 usb_remove_repeater_dev，拒绝加载中继器。 |
+
+原内核在 /sys/kernel/btf 下列出全部测试模块。Velox 目标内核仅列出 vmlinux，同时报告 BTF 类型信息不匹配。模块成功注册不能证明调试类型信息或运行时行为一致。未调整内核校验选项。后续需对照构建工具链和内核类型布局。
+
+按 vendor_boot 版本符号核验，53 个 USB 依赖集合成员中有 12 个未加载，包含控制器本身。dwc3_msm 尚缺的直接模块接口为 wcd_usbss_i2c 导出的 wcd_usbss_dpdm_switch_update 和 wcd_usbss_switch_update。按前 41 个模块的导出表核对，该开关还缺 oplus_chg_v2 的 register_chg_glink_notifier 和 unregister_chg_glink_notifier。充电管理模块涉及 [NVMEM 和固件路径](07-m1/controller-modules.json)。实验没有加载开关、充电管理或主控制器，也没有模拟板上供电、USB 角色和物理连线。真机入口编译时排除该测试。
