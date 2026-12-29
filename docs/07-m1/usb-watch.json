@@ -1,0 +1,12 @@
+{
+  "elapsed_ms": 10021,
+  "events": [],
+  "fastboot_exchange_verified": false,
+  "independent_recovery_verified": false,
+  "initial_interface": "adb_interface",
+  "initial_model": "PJD110",
+  "initial_slot": "b",
+  "last_interface": "adb_interface",
+  "native_boot_verified": false,
+  "samples": 38
+}

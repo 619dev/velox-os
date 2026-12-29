@@ -107,6 +107,12 @@
       }
     },
     "independent_recovery_verified": false,
+    "link_events_zero_flag": {
+      "connect": "poll_event",
+      "connect_error": "event_error_exit",
+      "connect_special": "poll_event",
+      "disconnect": "poll_event"
+    },
     "next_command_verified": false,
     "synchronous_return": {
       "nonzero_flag": "exit_path",

@@ -1,7 +1,7 @@
 import unittest
 
 from rehearse import record
-from target.boot_transport import after_return, audit, release_case
+from target.boot_transport import after_return, audit, link_event, release_case
 
 
 class TransportTests(unittest.TestCase):
@@ -30,6 +30,17 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(after_return(flag), "exit_path" if flag else "poll_event")
         for bad in (-1, 256, True, None):
             self.assertRaises(ValueError, after_return, bad)
+
+    def test_reconnection_status(self):
+        special = 0x8000000000000015
+        for flag in (0, 1, 255):
+            self.assertEqual(link_event(False, None, flag), after_return(flag))
+            for status in (0, 1, (1 << 63)-1, special):
+                self.assertEqual(link_event(True, status, flag), after_return(flag))
+            for status in (1 << 63, special-1, special+1, (1 << 64)-1):
+                self.assertEqual(link_event(True, status, flag), "event_error_exit")
+        for args in ((False, 0, 0), (True, None, 0), (1, 0, 0), (True, -1, 0), (True, 1 << 64, 0)):
+            self.assertRaises(ValueError, link_event, *args)
 
     def test_report_keeps_transport_unconfirmed(self):
         report = record("download")
