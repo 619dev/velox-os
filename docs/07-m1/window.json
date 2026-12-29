@@ -62,6 +62,34 @@
     "ramdisk_start": "0xb6cba000"
   },
   "physical_placement_verified": false,
+  "power_input": {
+    "down_index": 2,
+    "down_scan": 2,
+    "independent_recovery_verified": false,
+    "live_console_verified": false,
+    "observed_exit_explained": false,
+    "platform_key_map": [
+      1,
+      2,
+      3,
+      0,
+      0
+    ],
+    "power_index": 0,
+    "power_only_scan": 258,
+    "reset_after_read": true,
+    "simultaneous_scan": 8,
+    "synthetic_after_both": {
+      "both_up": null,
+      "down_only": null,
+      "power_only": 100
+    },
+    "synthetic_confirm_at": {
+      "held": 300,
+      "idle": null,
+      "next_not_ready": 50
+    }
+  },
   "project_reason": {
     "conditional_edl_request": true,
     "independent_recovery_verified": false,
