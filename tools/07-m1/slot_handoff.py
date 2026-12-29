@@ -47,6 +47,53 @@ def review_handoff(pe):
         require(pe.startswith(literal, address(pe, pc, pc+4, reg)), "unexpected storage or slot literal")
 
 
+def review_lun_query(pe):
+    from target.handoff import address, word
+    # FindBootableSlot clears its output word before calling the getter.
+    # Distinguish protocol lookup/version errors from a callback error.
+    checks = {
+        0x17484: 0xb9000fff, 0x17950: 0x910033e0, 0x17954: 0x9400049c,
+        0x18bc4: 0x52800021, 0x18bc8: 0x17ffd2bf, 0xd6dc: 0x2a0103f5,
+        0xd6e0: 0xaa0003f3, 0xd700: 0xd28001d6, 0xd704: 0xf2f00016,
+        0xd748: 0xb4000280, 0xd79c: 0x52800049, 0xd7a0: 0x72a00029,
+        0xd7a8: 0xeb09011f, 0xd7ac: 0x54000408, 0xd800: 0xaa1603f4,
+        0xd82c: 0x12001ea8, 0xd830: 0x7100051f, 0xd834: 0x540002e1,
+        0xd838: 0xf9400808, 0xd83c: 0xaa1303e1, 0xd840: 0xd63f0100,
+        0xd844: 0xb5000540, 0xd890: 0xf9400c08, 0xd894: 0xb9400261,
+        0xd898: 0xd63f0100, 0xd8ec: 0xaa1f03f4, 0xd8f0: 0x17ffffc5,
+        0xd814: 0xaa1403e0, 0xd828: 0xd65f03c0, 0x17958: 0xb40002e0,
+        0x179b4: 0xb9400fe8, 0x179bc: 0x540000e1, 0x179dc: 0x540000c1,
+        0x179fc: 0x54fff260, 0x17a3c: 0x17ffff83, 0x17848: 0xb2410ff4,
+    }
+    require(all(word(pe, pc) == op for pc, op in checks.items()), "different UFS query path")
+    for pc, text in ((0xd884, b"Get BootLun =%u\n"), (0xd8dc, b"SetBootLun =%u\n")):
+        require(pe.startswith(text + b"\0", address(pe, pc, pc+4, 1)), "different UFS operation")
+
+
+def lun_case(slot, revision, callback_ok, output):
+    """Protocol found. None means the callback left the zeroed output untouched."""
+    require(slot in ("a", "b") and type(revision) is int and 0 <= revision < 1 << 64
+            and type(callback_ok) is bool and (output is None or
+            (type(output) is int and 0 <= output < 1 << 32)), "invalid query case")
+    called = revision > 0x10002
+    value = output if called and output is not None else 0
+    matches = value == {"a": 1, "b": 2}[slot]
+    # A match after a failed callback is not reliable evidence of the selected LUN.
+    return dict(getter_called=called, wrapper_returns_zero=called, slot_matches=matches,
+                confirmed_by_callback=matches and callback_ok)
+
+
+def query_evidence(pe):
+    review_lun_query(pe)
+    return dict(operation="get", minimum_revision=0x10003, simulated_b={
+        "older_protocol": lun_case("b", 0x10002, False, None),
+        "success": lun_case("b", 0x10003, True, 2),
+        "wrong_unit": lun_case("b", 0x10003, True, 1),
+        "error_untouched": lun_case("b", 0x10003, False, None),
+        "error_with_matching_output": lun_case("b", 0x10003, False, 2),
+    }, installed_protocol_verified=False, callback_observed=False)
+
+
 def active_changes(entries, suffix, boot_lun):
     """Assume successful lookup, distinct boot/abl types and UFS query."""
     require(suffix in ("_a", "_b") and type(boot_lun) is int and
@@ -71,7 +118,7 @@ def handoff_evidence(pe):
             delta = active_changes({"boot_a": a << 48, "boot_b": b << 48}, "_b", 2)
             require(delta in ([], ["boot_a"]), "unexpected active flag difference")
             cases["clear_boot_a" if delta else "unchanged"] += 1
-    return dict(ufs_required_lun={"a": 1, "b": 2}, active_flag_bit=50,
+    return dict(ufs_query=query_evidence(pe), ufs_required_lun={"a": 1, "b": 2}, active_flag_bit=50,
                 successful_slot_skips_retry_decrement=True, synthetic_boot_pairs=dict(cases),
                 other_entries_assumed_aligned=True, actual_boot_lun_verified=False,
                 live_active_bits_verified=False, persistent_write_ruled_out=False)

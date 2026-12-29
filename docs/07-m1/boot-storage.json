@@ -4,10 +4,30 @@
     "boot_a",
     "boot_b",
     "abl_a",
-    "abl_b"
+    "abl_b",
+    "xbl_a",
+    "xbl_b",
+    "xbl_config_a",
+    "xbl_config_b"
   ],
   "firmware_boot_lun_verified": false,
   "native_boot_verified": false,
   "partition_attributes_verified": false,
-  "slot": "b"
+  "scsi_luns": {
+    "abl_a": 4,
+    "abl_b": 4,
+    "boot_a": 4,
+    "boot_b": 4,
+    "xbl_a": 1,
+    "xbl_b": 2,
+    "xbl_config_a": 1,
+    "xbl_config_b": 2
+  },
+  "slot": "b",
+  "ufs_boot_lun_enabled": null,
+  "unit_boot_lun_ids": {
+    "1": null,
+    "2": null,
+    "4": null
+  }
 }

@@ -29,6 +29,44 @@
       "clear_boot_a": 384,
       "unchanged": 768
     },
+    "ufs_query": {
+      "callback_observed": false,
+      "installed_protocol_verified": false,
+      "minimum_revision": 65539,
+      "operation": "get",
+      "simulated_b": {
+        "error_untouched": {
+          "confirmed_by_callback": false,
+          "getter_called": true,
+          "slot_matches": false,
+          "wrapper_returns_zero": true
+        },
+        "error_with_matching_output": {
+          "confirmed_by_callback": false,
+          "getter_called": true,
+          "slot_matches": true,
+          "wrapper_returns_zero": true
+        },
+        "older_protocol": {
+          "confirmed_by_callback": false,
+          "getter_called": false,
+          "slot_matches": false,
+          "wrapper_returns_zero": false
+        },
+        "success": {
+          "confirmed_by_callback": true,
+          "getter_called": true,
+          "slot_matches": true,
+          "wrapper_returns_zero": true
+        },
+        "wrong_unit": {
+          "confirmed_by_callback": false,
+          "getter_called": true,
+          "slot_matches": false,
+          "wrapper_returns_zero": true
+        }
+      }
+    },
     "ufs_required_lun": {
       "a": 1,
       "b": 2
