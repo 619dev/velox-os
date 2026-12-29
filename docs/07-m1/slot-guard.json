@@ -22,5 +22,42 @@
   "observed_unbootable": false,
   "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",
   "persistent_write_ruled_out": false,
-  "temporary_boot_verified": false
+  "temporary_boot_verified": false,
+  "update": {
+    "fresh_snapshot_equal_exits": 1152,
+    "live_media_observed": false,
+    "mode": 1,
+    "physical_write_verified": false,
+    "snapshot_bytes": 33792,
+    "snapshot_freshness_verified": false,
+    "unrelated_attribute_drift": {
+      "backup": {
+        "comparison_exit": false,
+        "flush_reached": true,
+        "write_candidates": [
+          "backup"
+        ]
+      },
+      "both": {
+        "comparison_exit": false,
+        "flush_reached": true,
+        "write_candidates": [
+          "primary",
+          "backup"
+        ]
+      },
+      "neither": {
+        "comparison_exit": false,
+        "flush_reached": true,
+        "write_candidates": []
+      },
+      "primary": {
+        "comparison_exit": false,
+        "flush_reached": true,
+        "write_candidates": [
+          "primary"
+        ]
+      }
+    }
+  }
 }
