@@ -1,0 +1,22 @@
+{
+  "board": {
+    "dtb": "0xb6ab9000",
+    "initrd": "0xb6cba000",
+    "initrd_end": "0xb7ffeab0",
+    "kernel": "0xa8000000",
+    "native_boot_verified": false,
+    "shutdown": true,
+    "virtual_hardware": true,
+    "worker_ready": true
+  },
+  "wrong-slot": {
+    "dtb": "0xb6ab9000",
+    "initrd": "0xb6cba000",
+    "initrd_end": "0xb7ffeab0",
+    "kernel": "0xa8000000",
+    "native_boot_verified": false,
+    "shutdown": true,
+    "virtual_hardware": true,
+    "worker_ready": false
+  }
+}

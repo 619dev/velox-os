@@ -124,6 +124,7 @@ def run():
             (2, 11, 22825), "unexpected board")
     merged = identity_tree(board)
     packed_size = struct.unpack_from(">I", merged.buf, 4)[0]
+    window = None
     if Path("/abl.img").is_file() or Path("/ota.zip").is_file():
         from boot_selection import firmware_images
         from target.placement import compare
@@ -133,7 +134,9 @@ def run():
         inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
+            from target.handoff import review
             window = audit(images["xbl_config"], merged, *inputs)
+            window["firmware_handoff"] = review(images["uefi"], images["abl"])
             Path("window.json").write_text(json.dumps(window, indent=2, sort_keys=True) + "\n")
         Path("placement.json").write_text(json.dumps(placement, indent=2, sort_keys=True) + "\n")
     # QEMU receives only the extracted Image and the virt DT with identity fields.
@@ -141,22 +144,28 @@ def run():
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " loglevel=6 init=/init ro panic=1"
     require("rdinit=" not in args, "external entry override")
     results = {}
+    direct_results = {}
+    serial_args = args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
     for mode in ("board", "wrong-slot", "missing-identity", "wrong-overlay", "wrong-soc"):
         Path("test.initrd").write_bytes(ram + config_for(mode, config, board))
         log = Path(mode + ".log")
         tree = "other.dtb" if mode == "wrong-soc" else "board.dtb"
         subprocess.run(COMMAND + ["-kernel", "Image", "-dtb", tree, "-initrd", "test.initrd",
-                                  "-serial", "file:" + str(log), "-append",
-                                  args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"],
+                                  "-serial", "file:" + str(log), "-append", serial_args],
                        check=True, timeout=90)
         text = log.read_text(errors="replace")
         verify_board(mode, text)
         if mode == "board":
             validate(text, 7)
+        if window and mode in ("board", "wrong-slot"):
+            from target.direct import run as direct
+            direct_results[mode] = direct(window, serial_args, mode)
         if mode in ("board", "missing-identity"):
             results[mode] = quiet("test.initrd", args, mode == "board", kernel="Image", tree="board.dtb")
         else:
             results[mode] = {"marker_count": 0}
+    if direct_results:
+        Path("direct.json").write_text(json.dumps(direct_results, indent=2, sort_keys=True) + "\n")
     report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,
                   original_arm64_memory_bytes=original_memory, arm64_memory_bytes=footprint,
                   additional_memory_vs_ota=footprint-original_memory, memory_over_file=footprint-len(kernel),

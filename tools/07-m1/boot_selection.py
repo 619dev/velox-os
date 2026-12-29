@@ -17,6 +17,7 @@ from rehearse import record
 
 ABL = "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c"
 PE = "4e27abf30d66eba24edb580394e162114af9d8cc9da961a771fb19fc489c1fb1"
+UEFI = "2e28901b7bf619ee364ad67373579c22ceedfafacb9049101f04da2bcc71fc7b"
 XBL_CONFIG = "d87718dbe8756acfc074d7e8e32281d724959098eed7c2f8fa6c95f376858260"
 
 
@@ -32,7 +33,8 @@ def firmware_images(ota, receipt, *, include_config=False):
             names = ["abl"]
             if include_config:
                 require(parts.get("xbl_config") == dict(size=237568, sha256=XBL_CONFIG), "unknown XBL config")
-                names.append("xbl_config")
+                require(parts.get("uefi") == dict(size=3158016, sha256=UEFI), "unknown UEFI")
+                names.extend(("xbl_config", "uefi"))
             unpack(archive, parts, Path(tmp), firmware=names)
             images = {name: (Path(tmp) / (name + ".img")).read_bytes() for name in names}
             for name, data in images.items():

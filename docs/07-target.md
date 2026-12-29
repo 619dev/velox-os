@@ -247,13 +247,13 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 
 ### 用 XBL 配置交叉检查主板保留区
 
-在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查和七组虚拟启动，输出目录额外生成 [window.json](07-m1/window.json)。
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、七组原有虚拟启动和两组固定地址启动，额外生成 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
 
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
 ```
 
-工具在无网络容器内校验 ZIP、ABL 和 xbl_config 的摘要，临时提取两个固件分区，不执行固件。该版本 xbl_config 中第二棵设备树的 /soc/memorymap 下，MemLabel 为 Kernel 的唯一节点声明了 256 MiB 区间 `[0xa8000000, 0xb8000000)`。前一段 UEFI_RESV 结束于起点，后一段 DXE_Heap 从终点开始。整个窗口与其余 24 个 XBL 区间、base2 与 board11 合并后的 39 段固定保留区均无重叠。边界恰好相接可通过，重叠一个字节就会中止检查。
+工具在无网络容器内校验 ZIP、ABL、UEFI 和 xbl_config 的摘要，临时提取三个固件分区，不执行固件。该版本 xbl_config 中第二棵设备树的 /soc/memorymap 下，MemLabel 为 Kernel 的唯一节点声明了 256 MiB 区间 `[0xa8000000, 0xb8000000)`。前一段 UEFI_RESV 结束于起点，后一段 DXE_Heap 从终点开始。整个窗口与其余 24 个 XBL 区间、base2 与 board11 合并后的 39 段固定保留区均无重叠。边界恰好相接可通过，重叠一个字节就会中止检查。
 
 若 ABL 取得的 KernelBaseAddr 和 KernelSize 与这份配置相同，并沿用本次内存盘与模拟启动配置，则有以下布局。地址只用于离线比对。
 
@@ -265,3 +265,14 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
 | 内核末端到设备树起点 | 209,489,920 字节 |
 
 合并后的 /memory 仍为零值。另有 15 个按大小动态申请的保留节点、2 个全零占位项，无法据此确定运行时内存图。尚未确认已安装固件与 OTA 一致，也没有观测到实际参数传递。该结果不能证明临时启动安全、引导器接受镜像或手机能返回原系统。
+
+### 从 UEFI 传参到固定地址虚拟启动
+
+在相同 OTA 的 UEFI 分区中，检查首个 gzip 固件卷内的 QcomBds 模块。下列地址为各自 PE 内的相对地址。
+
+- QcomBds 在 0x6744 至 0x6758 查询 Kernel 区域。成功分支在 0x6794 至 0x67e0 将区域记录偏移 32 和 40 处的两个 8 字节字段分别传给 SetVariable，变量名为 KernelBaseAddr 和 KernelSize。
+- ABL 查询这两个变量时使用相同的厂商 GUID。0x7490 至 0x7494 合并两个返回状态，均为零才进入动态路径。静态检查无法确认区域查询和两次写入在手机上成功，也无法排除固件在运行时调整区域。
+
+上面的 `--ota` 命令还会按 XBL 配置推算的三个地址，使用 QEMU 通用加载器分别放置解包后的 Image、虚拟设备树和外部内存盘。入口代码仅用于虚拟机，传入设备树指针并清零 x1 至 x3，然后跳转至 Image。设备树保留 virt 的 CPU、内存和外设，填入模拟主板身份、启动参数和内存盘边界。实验没有执行一加固件。
+
+两组固定地址实验均读取 331 字节的启动配置，执行 /velox-init 并正常关机。模拟 B 槽时工作进程就绪，改为 A 槽后入口拒绝不匹配的输入且未发出就绪标记。该结果验证目标内核可以在虚拟机的这组物理地址上运行。真机实际地址、固件是否接受载荷和返回 crDroid 的能力仍未验证。

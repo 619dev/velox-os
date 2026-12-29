@@ -29,7 +29,7 @@ def decode(op, blob, length):
 
 def operations(manifest, found, *, firmware=()):
     require(selected(manifest, {3: 0}).get(3, 4096) == 4096, "unexpected block size")
-    require(set(firmware) <= {"abl", "xbl_config"}, "unexpected firmware selection")
+    require(set(firmware) <= {"abl", "xbl_config", "uefi"}, "unexpected firmware selection")
     jobs = []
     for tag, wire, part in fields(manifest):
         if tag != 13:

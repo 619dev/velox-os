@@ -1,0 +1,54 @@
+"""Enter the extracted Image at the candidate address on virtual hardware only."""
+from pathlib import Path
+import struct
+import subprocess
+
+from ram.verify import require
+from target.entry import validate
+from target.fixture import COMMAND, verify_board
+
+STUB = 0x40200000
+
+
+def trampoline(kernel, dtb):
+    # AArch64: load x0 from PC+24, clear x1..x3, load x4 from PC+16, branch.
+    return struct.pack("<6I2Q", 0x580000c0, 0xaa1f03e1, 0xaa1f03e2, 0xaa1f03e3,
+                       0x58000084, 0xd61f0080, dtb, kernel)
+
+
+def run(window, args, mode):
+    from controller.tree import Tree, checked, lib
+    require(mode in ("board", "wrong-slot"), "unknown direct case")
+    layout = window["velox"]
+    kernel = int(window["kernel_base"], 16)
+    dtb = int(layout["dtb_start"], 16)
+    ram = int(layout["ramdisk_start"], 16)
+    end = ram + Path("test.initrd").stat().st_size
+    limit = int(window["window_end_exclusive"], 16)
+    require(STUB + 40 <= kernel < int(layout["kernel_end_exclusive"], 16) <= dtb < ram < end
+            <= limit <= 0xc0000000, "outside virtual RAM or overlapping")
+    tree = Tree("board.dtb")
+    for name, data in ((b"bootargs", args.encode("ascii")+b"\0"),
+                       (b"linux,initrd-start", struct.pack(">Q", ram)),
+                       (b"linux,initrd-end", struct.pack(">Q", end))):
+        checked(lib.fdt_setprop(tree.buf, tree.node("/chosen"), name, data, len(data)))
+    tree.validate()
+    size = struct.unpack_from(">I", tree.buf, 4)[0]
+    require(dtb + size <= ram, "virt DT overlaps initrd")
+    Path("direct.dtb").write_bytes(tree.buf.raw[:size])
+    Path("entry.bin").write_bytes(trampoline(kernel, dtb))
+    log = Path(f"direct-{mode}.log")
+    cmd = COMMAND + ["-serial", "file:" + str(log)]
+    for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
+        cpu = ",cpu-num=0" if addr == STUB else ""
+        cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+    subprocess.run(cmd, check=True, timeout=60)
+    text = log.read_text(errors="replace")
+    require(text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
+            text.count("Freeing initrd memory: 19728K") == 1, "unexpected initrd delivery")
+    if mode == "board":
+        validate(text, 7)
+    else:
+        verify_board(mode, text)
+    return dict(kernel=hex(kernel), dtb=hex(dtb), initrd=hex(ram), initrd_end=hex(end),
+                virtual_hardware=True, worker_ready=(mode == "board"), shutdown=True, native_boot_verified=False)
