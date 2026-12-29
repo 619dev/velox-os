@@ -1,0 +1,30 @@
+{
+  "board": {
+    "android_return_verified": false,
+    "events": {
+      "prior_reset": "guest-reset",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "first_fault": "root-mount-panic",
+    "independent_recovery_verified": false,
+    "native_boot_verified": false,
+    "second_label_matched": true,
+    "second_pid1": "root-ro worker-ready",
+    "virtual_hardware": true
+  },
+  "missing-init": {
+    "android_return_verified": false,
+    "events": {
+      "prior_reset": "guest-reset",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "first_fault": "root-mount-panic",
+    "independent_recovery_verified": false,
+    "native_boot_verified": false,
+    "second_label_matched": true,
+    "second_pid1": "missing external init",
+    "virtual_hardware": true
+  }
+}

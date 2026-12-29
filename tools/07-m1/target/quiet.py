@@ -89,6 +89,11 @@ def evidence(console, mode, run_id=None):
 
 
 def fault_evidence(console, reset, *, timed):
+    require(reset == dict(terminal_psci_smc=True, qmp_reason="guest-reset"), "missing panic reset")
+    return dict(fault_console(console, timed=timed), reset=reset)
+
+
+def fault_console(console, *, timed):
     text = console.decode("utf-8", errors="replace")
     commands = [line.partition("Kernel command line: ")[2].split() for line in text.splitlines()
                 if "Kernel command line: " in line]
@@ -100,11 +105,10 @@ def fault_evidence(console, reset, *, timed):
     require(text.count("Kernel panic") == text.count(ROOT_PANIC) == text.count(STOP_CPUS) == 1
             and text.index("Kernel command line: ") < text.index(ROOT_PANIC) < text.index(STOP_CPUS)
             and text.count("Rebooting in ") == int(timed)
-            and (not timed or text.find(COUNTDOWN) > text.index(STOP_CPUS))
-            and reset == dict(terminal_psci_smc=True, qmp_reason="guest-reset"), "missing panic reset")
+            and (not timed or text.find(COUNTDOWN) > text.index(STOP_CPUS)), "unexpected panic sequence")
     for script, result in ((console_filter(), b"ambiguous\n"), (root_fault_filter(), b"root-mount-panic\n")):
         require(subprocess.check_output(["/bin/sh", "-c", script], input=console, timeout=5) == result,
                 "unexpected Recovery fault classification")
-    return dict(reset=reset, panic_argument_seconds=1 if timed else None,
+    return dict(panic_argument_seconds=1 if timed else None,
                 previous_pid1_category="ambiguous", previous_console_fault="root-mount-panic",
                 virtual_hardware=True, native_boot_verified=False, android_return_verified=False)

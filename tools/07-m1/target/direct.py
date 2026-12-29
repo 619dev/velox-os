@@ -18,14 +18,19 @@ def trampoline(kernel, dtb):
                        0x58000084, 0xd61f0080, dtb, kernel)
 
 
-def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
+def boot_tree(args, ram, end):
     from controller.tree import Tree, checked, lib
-    require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
-    reset = mode == "root-fault"
-    if reset:
-        # Override only the virtual DT after normal payload/argument checks.
-        args += " rdinit=/missing"
-    missing = mode == "missing-init"
+    tree = Tree("smc.dtb")
+    for name, data in ((b"bootargs", args.encode("ascii")+b"\0"),
+                       (b"linux,initrd-start", struct.pack(">Q", ram)),
+                       (b"linux,initrd-end", struct.pack(">Q", end))):
+        checked(lib.fdt_setprop(tree.buf, tree.node("/chosen"), name, data, len(data)))
+    tree.validate()
+    size = struct.unpack_from(">I", tree.buf, 4)[0]
+    return tree.buf.raw[:size]
+
+
+def addresses(window):
     layout = window["velox"]
     kernel = int(window["kernel_base"], 16)
     dtb = int(layout["dtb_start"], 16)
@@ -34,14 +39,18 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
     limit = int(window["window_end_exclusive"], 16)
     require(STUB + 40 <= kernel < int(layout["kernel_end_exclusive"], 16) <= dtb < ram < end
             <= limit <= 0xc0000000, "outside virtual RAM or overlapping")
-    tree = Tree("smc.dtb")
-    for name, data in ((b"bootargs", args.encode("ascii")+b"\0"),
-                       (b"linux,initrd-start", struct.pack(">Q", ram)),
-                       (b"linux,initrd-end", struct.pack(">Q", end))):
-        checked(lib.fdt_setprop(tree.buf, tree.node("/chosen"), name, data, len(data)))
-    tree.validate()
-    size = struct.unpack_from(">I", tree.buf, 4)[0]
-    raw = tree.buf.raw[:size]
+    return kernel, dtb, ram, end
+
+
+def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
+    require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
+    reset = mode == "root-fault"
+    if reset:
+        # Override only the virtual DT after normal payload/argument checks.
+        args += " rdinit=/missing"
+    missing = mode == "missing-init"
+    kernel, dtb, ram, end = addresses(window)
+    raw = boot_tree(args, ram, end)
     if silent:
         require(kernel >= 0x70240000 and "console=ttyAMA0" not in args and "loglevel=6" in args.split(),
                 "invalid silent placement or command line")

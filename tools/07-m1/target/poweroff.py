@@ -32,23 +32,30 @@ def prepare(board):
     Path("smc.dtb").write_bytes(dt.buf.raw[:size])
 
 
-def check_exit(messages, trace, *, reset=False):
+def check_exit(messages, trace, *, reset=False, restart=False):
     reason = "guest-reset" if reset else "guest-shutdown"
     rows = [json.loads(line) for line in messages.splitlines()]
-    require(len(rows) == 3 and all(isinstance(row, dict) for row in rows)
-            and isinstance(rows[0].get("QMP"), dict) and rows[1] == {"return": {}}
-            and rows[2].get("event") == "SHUTDOWN"
-            and isinstance(rows[2].get("data"), dict)
-            and rows[2]["data"].get("guest") is True
-            and rows[2]["data"].get("reason") == reason,
-            "unexpected QMP shutdown sequence")
+    require(not (reset and restart), "incompatible exit modes")
+    expected = [("SHUTDOWN", reason)]
+    if restart:
+        expected.insert(0, ("RESET", "guest-reset"))
+    require(len(rows) == 2 + len(expected) and all(isinstance(row, dict) for row in rows)
+            and isinstance(rows[0].get("QMP"), dict) and rows[1] == {"return": {}},
+            "unexpected QMP handshake or event count")
+    for row, (event, cause) in zip(rows[2:], expected):
+        require(row.get("event") == event and isinstance(row.get("data"), dict)
+                and row["data"].get("guest") is True and row["data"].get("reason") == cause,
+                "unexpected QMP reset or shutdown")
     # Inspect the terminal exception, not earlier PSCI calls during SMP startup.
     lines = trace.splitlines()
     require(len(lines) >= 4 and re.fullmatch(r"Taking exception 13 \[Secure Monitor Call\] on CPU [0-3]",
                                               lines[-4]) and
             lines[-3:] == ["...from EL2 to EL3", "...with ESR 0x17/0x5e000000",
                            "...handled as PSCI call"], "missing terminal SMC/PSCI trace")
-    return dict(terminal_psci_smc=True, qmp_reason=reason)
+    result = dict(terminal_psci_smc=True, qmp_reason=reason)
+    if restart:
+        result["prior_reset"] = "guest-reset"
+    return result
 
 
 def check_start(log):
@@ -60,7 +67,7 @@ def check_start(log):
             "unexpected EL2 or protected KVM startup")
 
 
-def observe(cmd, *, reset=False):
+def observe(cmd, *, reset=False, restart=False):
     require("virtualization=on" in cmd[cmd.index("-machine") + 1], "expected SMC machine")
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "exceptions"
@@ -69,4 +76,4 @@ def observe(cmd, *, reset=False):
                               check=True, timeout=90)
         with trace.open("rb") as f:
             f.seek(max(0, trace.stat().st_size - 4096))
-            return check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset)
+            return check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset, restart=restart)

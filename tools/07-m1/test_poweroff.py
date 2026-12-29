@@ -90,3 +90,41 @@ class EarlyFaultTests(unittest.TestCase):
                     log + ROOT_PANIC, log.replace("/missing", "/init"), log + "Run /init as init process"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 fault_evidence(bad.encode(), reset, timed=False)
+
+
+class ReentryTests(unittest.TestCase):
+    def test_single_guest_reset(self):
+        init, shutdown = events().rsplit(b"\r\n", 1)
+        reset = b'{"event":"RESET","data":{"guest":true,"reason":"guest-reset"}}'
+
+        def check(*rows):
+            return poweroff.check_exit(b"\n".join((init, *rows)), TRACE, restart=True)
+
+        result = check(reset, shutdown)
+        self.assertEqual(result["prior_reset"], "guest-reset")
+        self.assertEqual(result["qmp_reason"], "guest-shutdown")
+        for rows in ((shutdown,), (reset,), (shutdown, reset), (reset, reset, shutdown),
+                     (reset.replace(b"true", b"false"), shutdown),
+                     (reset.replace(b"guest-reset", b"host-qmp-system-reset"), shutdown),
+                     (reset, shutdown.replace(b"guest-shutdown", b"guest-reset"))):
+            self.assertRaises(ValueError, check, *rows)
+
+    def test_separate_consoles(self):
+        from target.reentry import validate
+        from target.outcomes import ROOT_PANIC, STOP_CPUS, PREFIX, STATUS
+        label = "ab" * 16
+        before = ("Kernel command line: rdinit=/velox-init init=/init rdinit=/missing\n"
+                  + ROOT_PANIC + "\n" + STOP_CPUS + "\n").encode()
+        for mode in ("board", "missing-init"):
+            after = ("Kernel command line: rdinit=/velox-init sysctl.kernel.firmware_config.force_sysfs_fallback=1 "
+                     f"bootconfig VELOX_RUN={label} loglevel=6 init=/init ro panic=1\n"
+                     f"{PREFIX}{STATUS[mode]} run={label}\nreboot: Power down\n").encode()
+            result = validate(before, after, mode, label)
+            self.assertEqual(result["second_pid1"], STATUS[mode])
+            self.assertFalse(result["android_return_verified"] or result["independent_recovery_verified"])
+            for a, b in ((before, before), (after, before), (before + after, after),
+                         (before, before + after), (before, after.replace(b"Power down", b"failed")),
+                         (before + b"VELOX_RUN=" + label.encode(), after)):
+                self.assertRaises(ValueError, validate, a, b, mode, label)
+            self.assertRaises(ValueError, validate, before, after, mode, "ff" * 16)
+            self.assertRaises(ValueError, validate, before, after, "wrong-slot", label)

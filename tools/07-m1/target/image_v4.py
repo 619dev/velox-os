@@ -175,19 +175,28 @@ def run():
 
     from target.direct import run as direct
 
-    def fixed_case(mode):
-        result = direct(window, serial_args, mode)
+    reentries = {}
+
+    def tagged_args(mode):
         run_id = secrets.token_hex(16)
         require(run_id not in run_ids.values(), "duplicate trial ID")
         run_ids[mode] = run_id
         tagged = trial_payload(payload, run_id)
         check(images["abl"], tagged, fast)
         # QEMU models forwarding of the extracted command line, not ABL.
-        forwarded = trial_args(tagged, payload, run_id, prefix, suffix)
+        return trial_args(tagged, payload, run_id, prefix, suffix), run_id
+
+    def fixed_case(mode):
+        result = direct(window, serial_args, mode)
+        forwarded, run_id = tagged_args(mode)
         result["silent"] = direct(window, forwarded, mode, silent=True, run_id=run_id)
         if mode == "board":
             # Keep the same kernel and initrd, omit only the boot-header token.
             result["dropped_label"] = direct(window, args, mode, silent=True, dropped_id=run_id)
+        if mode in ("board", "missing-init"):
+            from target.reentry import run as reenter
+            line, label = tagged_args("reentry-" + mode)
+            reentries[mode] = reenter(window, args, line, mode, label)
         return result
 
     serial_args = args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
@@ -218,6 +227,7 @@ def run():
         faults = {key: direct(window, line, "root-fault", silent=silent)
                   for key, line, silent in (("serial", serial_args, False), ("silent", args, True),
                                             ("silent-default", args.removesuffix(" panic=1"), True))}
+        Path("reentry.json").write_text(json.dumps(reentries, indent=2, sort_keys=True) + "\n")
         Path("root-fault.json").write_text(json.dumps(faults, indent=2, sort_keys=True) + "\n")
         Path("virtual-run-ids.json").write_text(json.dumps(run_ids, indent=2) + "\n")
         Path("direct.json").write_text(json.dumps(direct_results, indent=2, sort_keys=True) + "\n")

@@ -10,7 +10,7 @@ def device_tree(command):
     Path("warm.dtb").write_bytes(reserve(Path("virt.dtb").read_bytes()))
 
 
-def reserve(raw):
+def reserve(raw, *, after_reset=False):
     lib = c.CDLL("libfdt.so.1")
     buf = c.create_string_buffer(len(raw) + 4096)
 
@@ -27,9 +27,15 @@ def reserve(raw):
     for key in (b"#address-cells", b"#size-cells"):
         prop(parent, key, struct.pack(">I", 2))
     prop(parent, b"ranges", b"")
-    node = check(lib.fdt_add_subnode(buf, parent, b"ramoops@70000000"))
+    base = 0x70000000
+    if after_reset:
+        # Preserve the first virtual console while Linux uses a fresh ring.
+        previous = check(lib.fdt_add_subnode(buf, parent, b"previous@70000000"))
+        prop(previous, b"reg", struct.pack(">QQ", base, 0x240000))
+        base = 0x70400000
+    node = check(lib.fdt_add_subnode(buf, parent, f"ramoops@{base:x}".encode()))
     prop(node, b"compatible", b"ramoops\0")
-    prop(node, b"reg", struct.pack(">QQ", 0x70000000, 0x240000))
+    prop(node, b"reg", struct.pack(">QQ", base, 0x240000))
     prop(node, b"console-size", struct.pack(">I", 0x40000))
     prop(node, b"pmsg-size", struct.pack(">I", 0x200000))
     check(lib.fdt_pack(buf))
