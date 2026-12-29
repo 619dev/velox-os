@@ -7,6 +7,173 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_dal_removal_first_match_and_last_result(self):
+        empty = (None,)*32
+        duplicates = (9,) + (None,)*30 + (9,)
+        for devices, properties, first, last in ((empty, duplicates, -1, 0),
+                                                 (duplicates, empty, 0, -1)):
+            row = Hal.replay_dal_removal(devices=devices, properties=properties,
+                                         device_key=9, property_key=9, cached=15)
+            self.assertEqual((row['device_status'], row['returned']), (first, last))
+            self.assertEqual(row['properties' if first else 'devices'], empty[:-1]+(9,))
+            self.assertEqual(row['cached'], 15)
+            self.assertFalse(row['readers_drained'] or row['cache_invalidated'])
+
+    def test_serial_table_precedes_callback(self):
+        rows = [Hal.replay_serial_publication(phase=i) for i in range(6)]
+        for i, field in enumerate(('counted', 'name_visible', 'version_visible',
+                                   'table_visible', 'callback_visible'), 1):
+            self.assertEqual([r[field] for r in rows], [False]*i + [True]*(6-i))
+        self.assertEqual([i for i, r in enumerate(rows) if r['null_slot_window']], [4])
+        with self.assertRaises(ValueError):
+            Hal.replay_serial_publication(phase=6)
+
+    def test_serial_fifo_partial_and_tail(self):
+        for level, staged, control in ((0, 7, 0x620), (1, 4, 0x61c), (2, 0, 0x61c)):
+            row = Hal.replay_serial_fifo(requested=7, depth=2, occupied=level)
+            self.assertEqual((row['reported'], row['staged'], row['control_offset']),
+                             (7, staged, control))
+            self.assertFalse(row['wire_complete'] or row['delivery_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_serial_fifo(requested=1, depth=0, occupied=0)
+
+    def test_named_task_failure_cleanup_retains_prior_fields(self):
+        for step, slots in (('allocate36', ()), ('bind36', ('new',)),
+                            ('allocate72', (36,)), ('bind72', (36, 'new')),
+                            ('allocate76', (36, 72)), ('bind76', (36, 72, 'new')),
+                            ('bind68', (36, 72, 76))):
+            row = Hal.replay_adsp_task_failure(failed_at=step)
+            self.assertEqual(row['cleanup'], slots)
+            self.assertEqual(row['uncleared'], tuple(x for x in slots if x != 'new'))
+            self.assertEqual((row['status'], row['flags']),
+                             (11, 16) if step.startswith('bind') else (10, 8))
+            retry = Hal.replay_adsp_repeat(bootstrap=2, lock_present=True, task_flags=row['flags'])
+            self.assertTrue(retry['init_attempt'])
+            self.assertFalse(row['object_unlinked_verified'] or retry['task_created_verified'])
+
+    def test_bootstrap_null_lock_stops_before_lookup(self):
+        run = Hal.replay_adsp_repeat
+        row = run(bootstrap=0, lock_present=False, lock_failed=True, task_flags=None)
+        self.assertTrue(row['create_lock'] and row['null_lock_diagnostic'])
+        self.assertFalse(row['init_attempt'] or row['waiting'] or row['release_allowed'])
+        for boot, present, flags in ((2, False, None), (0, True, None), (0, False, 1)):
+            with self.assertRaises(ValueError):
+                run(bootstrap=boot, lock_present=present, lock_failed=True, task_flags=flags)
+
+    def test_alternate_spmi_read_chunk_and_secondary_status(self):
+        run = Hal.replay_spmi_protocol_read
+        for length in range(1, 9):
+            words = (0x03020100, 0x07060504)[:(length+3)//4]
+            row = run(length=length, ready=True, status=1, packed=words)
+            self.assertEqual((row['copied'], row['output']), (length, bytes(range(length))))
+            self.assertFalse(row['completion_fresh'] or row['count_forwarded'])
+        for status, fault, code in ((None, None, 1), (0, True, 2), (2, False, 8),
+                                    (15, None, 7), (7, None, 5), (5, None, 6)):
+            row = run(length=7, ready=status is not None, status=status, packed=(), fault=fault)
+            self.assertEqual((row['code'], row['copied']), (code, 0))
+        with self.assertRaises(ValueError):
+            run(length=5, ready=True, status=1, packed=(1,))
+
+    def test_sid_group_boundary_and_device_record_overlap(self):
+        probe = ((0, bytes((1, 2, 0x51, 76))), (0, bytes(7)))
+        skip = ((128, b''), None)
+        for bank in (0, 1):
+            row = Hal.replay_sid_bank((skip,)*13+(probe,), bank=bank)
+            self.assertEqual(row['stop'], 'cross_bank')
+            spill = row['spill']
+            self.assertEqual((spill['count'], spill['other_bank'], spill['past_table']),
+                             (2, 1-bank, bank))
+            self.assertEqual(spill['first_past_value'], 14 if bank else None)
+            self.assertFalse(row['binding_verified'])
+        self.assertEqual(Hal.replay_sid_span(bank=0, sid=0, count_byte=29)['first_past_value'], 28)
+        self.assertFalse(Hal.replay_sid_span(bank=1, sid=12, count_byte=2)['crosses'])
+
+    def test_sc8517_zero_consumers_and_failed_query_default(self):
+        def query(site, checks=(), reads=((0, 1, 0),)):
+            return Hal.replay_sc8517_consumer(site=site, checks=checks, supported=True,
+                                              opened=True, reads=reads)
+        first = query(0x169628, ((9, 0), (0, 1)))
+        self.assertTrue(first['disable_requested'])
+        self.assertFalse(first['disable_confirmed'] or first['latch_clear_verified'])
+        self.assertFalse(query(0x169628, ((0, 1), (9, 1)))['disable_requested'])
+        self.assertFalse(query(0x1699f8)['disable_requested'])
+        self.assertFalse(query(0x169628, reads=((1, 0, 0),)*3)['zero_exit'])
+        with self.assertRaises(ValueError):
+            query(0x1699f8, ((0, 1), (0, 1)))
+
+    def test_platform_partial_cache_skips_fallback_and_retry(self):
+        run = Hal.replay_platform_cache
+        failed = run(guard=False, ready=False, cached=0, record=15, allocation_failed=True)
+        self.assertFalse(failed['ready'])
+        self.assertTrue(failed['double_sample'])
+        hit = run(guard=failed['guard'], ready=False, cached=failed['mode'])
+        self.assertFalse(hit['refresh_attempted'] or hit['cache_freshness_verified'])
+        self.assertEqual(hit['mode'], 15)
+        self.assertEqual(run(guard=False, ready=False, cached=0, fallback_word=3)['mode'], 16)
+        with self.assertRaises(ValueError):
+            run(guard=True, ready=False, cached=0, fallback_word=1)
+
+    def test_serial_callback_returns_occupancy_sum_or_requested_length(self):
+        def run(drains, **changes):
+            args = dict(requested=3, capacity=8, queued=4, disabled=False, synchronous=True)
+            return Hal.replay_serial_write(drains=drains, **dict(args, **changes))
+
+        self.assertEqual(run((7,))['returned'], 0)
+        self.assertEqual(run((1, 4, 2))['returned'], 8)
+        self.assertIsNone(run((0, 0))['returned'])
+        dropped = run((), disabled=True, queued=8)
+        self.assertEqual((dropped['returned'], dropped['unqueued']), (3, 3))
+        async_row = run((2, 1), queued=7, synchronous=False)
+        self.assertEqual((async_row['queued'], async_row['returned']), (7, 3))
+        self.assertFalse(async_row['delivery_verified'])
+        for counts in ((8,), (7, 0), (True,)):
+            with self.assertRaises(ValueError):
+                run(counts)
+
+    def test_direct_sdam_read_copies_one_low_byte_per_word(self):
+        run = Hal.replay_sdam_direct_read
+        for size in range(1, 9):
+            row = run(length=size, ready=True, status=1,
+                      words=tuple(0xab00 + i for i in range(size)))
+            self.assertEqual((row['copied'], row['output']), (size, bytes(range(size))))
+            self.assertFalse(row['completion_fresh'])
+        for status, code in ((None, 1), (0, 8), (6, 8), (7, 5), (5, 6), (15, 7)):
+            row = run(length=4, ready=status is not None, status=status, words=())
+            self.assertEqual((row['code'], row['copied']), (code, 0))
+        with self.assertRaises(ValueError):
+            run(length=4, ready=True, status=1, words=(1, 2, 3))
+
+    def test_sid_probe_retains_scratch_across_skips_and_failed_count(self):
+        run = Hal.replay_sid_bank
+        good = (0, bytes((1, 2, 0x51, 76)))
+        first = (good, (0, bytes(6) + b'\x03'))
+        skipped = ((128, b''), None)
+        stale = ((0, b'\x01'), (128, b''))
+        row = run((first, skipped, stale))
+        self.assertEqual(row['slots'][:7], (0, 1, 2, None, 4, 5, 6))
+        self.assertEqual(row['uncertain'], (4,))
+        self.assertFalse(row['binding_verified'])
+        self.assertEqual(run(((good, (0, bytes(7))),))['next_sid'], 2)
+        self.assertEqual(run(((good, (128, b'')),))['stop'], 'unknown_count')
+        self.assertEqual(run((((0, b''), None),))['stop'], 'unknown_type')
+        self.assertEqual(run((skipped,)*13 + (first,))['stop'], 'cross_bank')
+        with self.assertRaises(ValueError):
+            run((skipped,)*15)
+
+    def test_repeat_bootstrap_and_named_task_have_separate_guards(self):
+        run = Hal.replay_adsp_repeat
+        self.assertTrue(run(bootstrap=0, lock_present=False, task_flags=0)['create_lock'])
+        self.assertTrue(run(bootstrap=1, lock_present=True, task_flags=None)['waiting'])
+        duplicate = run(bootstrap=2, lock_present=False, task_flags=3)
+        self.assertEqual(duplicate['task_status'], 4)
+        self.assertFalse(duplicate['create_lock'] or duplicate['init_attempt'])
+        for flags in (8, 16, 24):
+            row = run(bootstrap=2, lock_present=True, task_flags=flags)
+            self.assertTrue(row['init_attempt'])
+            self.assertFalse(row['task_created_verified'] or row['unregister_verified'])
+        with self.assertRaises(ValueError):
+            run(bootstrap=1, lock_present=False, task_flags=1)
+
     def test_platform_provider_and_fallback(self):
         run = Hal.replay_sc8517_platform
         for bits, mode in enumerate((0, 15, 0, 16)):
@@ -20,14 +187,27 @@ class HandoffTests(unittest.TestCase):
 
     def test_serial_return_is_not_a_poll_or_delivery_ack(self):
         args = dict(handle_open=True, reads=((0, 2, 4),)*22, mask=0x80000400, sink=True)
-        counts = ((32, 32),)*10 + ((32, 0), (32, 31)) + ((32, 32),)*10
+        counts = (32,)*10 + (0, 64) + (32,)*10
         row = Hal.replay_sc8517_log(**args, returns=counts)
-        self.assertEqual(row['short_lines'], (10, 11))
+        self.assertEqual(row['callback_returns'][10:12], (0, 64))
         self.assertEqual(row['forwarded'][-1], (21, 4))
         self.assertFalse(row['delivery_verified'] or row['latch_clear_verified'])
-        for bad in (counts[:-1], ((1, 2),)*22, ((1, False),)*22):
+        for bad in (counts[:-1], (-1,)*22, (False,)*22):
             with self.assertRaises(ValueError):
                 Hal.replay_sc8517_log(**args, returns=bad)
+
+    def test_preparation_masks_register_15_only(self):
+        run = Hal.replay_sc8517_prepare
+        for byte in range(256):
+            for statuses in ((0,), (9, 0), (9, 9, 0), (9, 9, 9)):
+                row = run(observed=byte, statuses=statuses)
+                self.assertEqual((row['register'], row['requested']), (21, byte & 252))
+                self.assertEqual(row['close_attempted'], bool(statuses[-1]))
+                self.assertEqual(row['outer_status'], 0)
+                self.assertFalse(row['latch_clear_verified'])
+        for statuses in ((), (0, 0), (1, 1), (True,)):
+            with self.assertRaises(ValueError):
+                run(observed=1, statuses=statuses)
 
     def test_bit_two_stops_poll_without_clear_confirmation(self):
         poll = Hal.replay_sc8517_poll

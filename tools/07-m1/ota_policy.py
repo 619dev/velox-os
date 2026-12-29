@@ -158,6 +158,43 @@ def check_uefi_services(image, project_guid):
             and phy_page(0x1f5820) == phy_page(0x1f5854)
             and second[0x70468:0x70478] == bytes(16),
             'PHY serial sink and initial I2C mode, guard and handle')
+    # Outer ELF executable segment, then the two library manager callbacks.
+    require(struct.unpack_from('<QQ', image, 0x80) == (0x1000, 0xa7000000)
+            and struct.unpack_from('<3Q', image, 0x40440) ==
+            (0x10001, 0xa7019574, 0xa701966c),
+            'UEFI library manager registration and lookup')
+    require(first[phy_page(0x20bcc4)+0x128:phy_page(0x20bcc4)+0x138] ==
+            first[0x33a64c:0x33a65c] == bytes.fromhex('6b305ffa7df4c44aa47d882f8204ec30')
+            and struct.unpack_from('<QQ', first, 0x33a68c) == (0x10003, 0x3349e0-0x3335f4)
+            and struct.unpack_from('<Q', first, 0x16ff5c+16)[0] == 0x1483c8-0x146ea4
+            and second.startswith(b'ChargerLibTarget_SetChgEnable\0', 0x186458),
+            'SPMI alternate reader, DAL removal and charger callback')
+    # The outer firmware registers the serial table before writing its +16 slot.
+    require(image.startswith(b'SerialPort Lib\0', 0x3ae66)
+            and image[0x40340:0x40350] == first[phy_page(0x1f3d54)+0x28:phy_page(0x1f3d54)+0x38]
+            and struct.unpack_from('<I12xQ', image, 0x40458) == (0x10002, 0),
+            'serial registry key and unpublished callback')
+    for start, end, digest in (
+            (0x27ff8, 0x28134, '8b5a8eda747fd3954c0cdd42ba50e55517a81f7cf649fb4cd6ca139e4a873de5'),
+            (0x1a798, 0x1a7e0, '51d956724e8ab7a582216a956e7e581686681c5ce7297adffd0375488527cc3f'),
+            (0x1a574, 0x1a780, '931c6b828b0140716ded93eb1438804ac41df9b9783d47f30e3d4d05b35717e6'),
+            (0x1b280, 0x1b310, '756e3c657eb7bc29c2f230bdc7e9f47d6894dac91c1b33521af585a89ff512c7'),
+            (0x1acc4, 0x1aeac, '10a1ae4606e9b96b2e0d13e7c9072ed7f41df1d3189c038025de3ad6c83b4510'),
+            (0x1af14, 0x1b080, 'fd5ca94664973a4ad750f55407e9b4e4239122ee25f1ff4c7e70235447c69635'),
+            (0x1b0c4, 0x1b150, 'c45355f0e9e35a94d68574de2160d21c3ed5b62b1fd40dc5b8618f2d0b008e31'),
+            (0x27f40, 0x27ff8, 'b9e751b683a2d3c7dd5af7dc1bd39d7e9045376b5c7e5f04ec5059a3a178ac46'),
+            (0x282b4, 0x2832c, '93dc848d603de14c669a2cce48a987f5c2f69766455406a8c5dfdf5a06e8223a'),
+            (0x2efe4, 0x2f008, '81c173003465263eecc812c11a8eb79e6b453a28b25d7bc57f7071566df4d58f'),
+    ):
+        require(hashlib.sha256(image[start:end]).hexdigest() == digest, 'serial service')
+    require(first[0x16ff0c:0x16ff1c] == first[0x144ec4:0x144ed4]
+            and struct.unpack_from('<2Q', first, 0x16ff5c) == (0x10002, 0x14a0)
+            and struct.unpack_from('<Q', first, 0x16ff74 + 200)[0] + 0x146ea4 == 0x149d08
+            and struct.unpack_from('<2Q', first, 0x144efc) == (1, 0x60a8)
+            and struct.unpack_from('<Q', first, 0x144ee4)[0] == 0x4b68
+            and struct.unpack_from('<3Q', first, 0x1439a4) == (0x1d78, 1, 0x6110)
+            and struct.unpack_from('<Q', first, 0x1439bc+16)[0] == 0x1e30,
+            'DAL installer, attach dispatcher and platform device descriptor')
     # Static DAL provider candidate. Runtime protocol selection is unobserved.
     platform_pe = 0x13ee3c
     require(first.startswith(b'MZ', platform_pe)
@@ -226,6 +263,27 @@ def check_uefi_services(image, project_guid):
             (0x140efc, 0x140f58, 'db708b548c26b98897f81fa75051ef8c4943246a42dc8c1a927970224677ffbb'),
             (0x140d08, 0x140e10, 'ed3e922f21bc9dc72d04cee0bae587da75368ccd493f0c4bf9cd5d834c333d7c'),
             (0x140cac, 0x140ce4, '63c97d8a5e4885a512a9933dd904fe916fb28b4859af3c87787db3b93fe0590b'),
+            (0x336c5c, 0x337070, '00b750d23a6ca5a0ce8a72f7d9ea2ad7cc2bb0e5c8de8e5e407413e13ae2addc'),
+            (0x335d40, 0x335fa4, '8c776f4817c3d42ceef32a2c318a9d6621db05e521a5fcce92a80921534de22d'),
+            (0x3349e0, 0x334aa0, '670e3923a928de108ad301e89ecdf158b19caf22d33692822f79067db9e30922'),
+            (0x334d60, 0x334dac, '6e66416d88ee61f62a11c08b75eab785f8e6b477f9d3669834fafba14a38c291'),
+            (0x2029b4, 0x2029c0, '33642ae7017619948945e7df3aaa51f463131fb885e70341dac4d9ac720bd552'),
+            (0x1ec510, 0x1ec550, '85ba69df072e422b639498336f27ca42604da9977edf42f3dc9f2517eae10ba4'),
+            (0x1f8b20, 0x1f8b4c, '886ae5f34312052187eb054f7d73a81701dc77d9b4d40260fa776a40301f20b5'),
+            (0x1f8750, 0x1f87c4, '88bdd329ed94ada3fb79befad7c439ea5d8120f36c44cb7f4fa90ab250740a18'),
+            (0x20bcb8, 0x20bd24, 'f49f89358ca79b11228871c7b404b72b5f33953e3b355ffb25946b23bc87dba3'),
+            (0x14aec0, 0x14af1c, 'f1377a000c18e7c027d91b170524b731f7b52b7abcdf0ebcc93962024d44060f'),
+            (0x14021c, 0x140360, 'f84a1e8336f3f6cca2b86d639014c77f9066cfaa7b1b7c3070e582947984feec'),
+            (0x140e10, 0x140f28, '0cf79e94e4039a5684bdce1e74a87486ba23b903f93ce6081cfb31f859b3058b'),
+            (0x140f58, 0x141118, 'aa1c95d63b63b7aa98d0b7648f6c6f245fbc8e12b270bc3ece29c33d6d91c1ae'),
+            (0x148344, 0x148444, '3f9c69043bc55a6b6f78ff94d0e1b8477569b3cdc9a4aafe90c5bae5fa829df2'),
+            (0x149c60, 0x149e68, '56357ac30270007169e2e155c7b605f14fb3b356f8b405b7b2abb51a96f8c371'),
+            (0x14a0ac, 0x14a150, 'f8605be1ed784eb2854a526dc1cc08eb34615d83b1928b48aec21422de5dcfd4'),
+            (0x1f80d8, 0x1f828c, '7bfd11277268af255ead64c49e53367063080d683ea6628d073b15555a20ccab'),
+            (0x20f89c, 0x20fb90, '22b4bdcfc798ad57a68bb42369281bf2f4455ab4a900c63d73de910bd5bed268'),
+            (0x2100fc, 0x2103c4, '399bdd391824fc083b837347fd4bcfba13aa2d90b107347f6e220e70ba9c3aff'),
+            (0x1f44e8, 0x1f4518, 'ad4b7f28c1ce04b0f08a30888f57bb65665c2422cc4dad98e232891f89c6cb96'),
+            (0x1f5904, 0x1f5948, 'c1cbfed6fa954ab18bedf76a22835d8ac853c4ccb9c326c4ce62792949f08d00'),
             (0x140bb4, 0x140c60, 'c5589e18011f28a5c34f139645da3287ae0bc0900085d87a283263abe535c89d'),
             (0x1f3d4c, 0x1f3d70, '8774011edf17725a500e723238f605e0578acb90b8328b58f2eac6189fe9b7ec'),
             (0x1f1364, 0x1f159c, '58336531f15cea1c2a8dbc823b9bbfed369571c5df7c693f7f886715a6f3a3e1'),
@@ -262,6 +320,11 @@ def check_uefi_services(image, project_guid):
             (0x6a9d8, 0x6ac7c, 'e4bfb1d65de2336aad52a3e3b0fb9b51e377fe0696c603367449952e8b6ceed9'),
             (0x14e388, 0x14e3a4, '9d129cdcf51824b8adb4419cefbd834b928d2c14a32a5eb4dcb1a164ed5b7722'),
             (0x167930, 0x167a10, '2820f4ff4228e3ba21d56c1bb5c87ecaad4098b8596a76d22ab6953144438c17'),
+            (0x17b724, 0x17b7e0, '16261770662d77b947002a701ca32e50e14888e9a59e00ed03110792cce14101'),
+            (0x177bcc, 0x177d18, 'e4c3a958e419b7038016a95bc60582ec18ed06267098eb5a13c05ef986978132'),
+            (0x176220, 0x176224, '1b91ae6ed1f5957ad6a73674f4b73a2d6e9f68163f9f30c44760e59fa3da29cd'),
+            (0x1699cc, 0x1699e0, 'bfca3b434958dd920e5dd686969c98ae7e40d40cf13bd4afd152cc74c90b7896'),
+            (0x169758, 0x1697a4, '35528c19613c755c6cdefabfb8301126d6234b8042f07262cf46f2b3be12beb4'),
             (0x169610, 0x169634, 'bcc5034c733ba9fee95c73ac2b72ac6451a537cb0282186dca5dfe181c2de41a'),
             (0x1699e0, 0x169a04, '05a91239ae3fd7a3e0d53cef28ceaa69eb723254648420e8f39bee7c8d323b60'),
             (0x169b3c, 0x169b50, '2419e20ab02c43f4cbc2caaa9ad18333f803e3123e5fbc7ea8ec6d8bd5f97f91'),
@@ -1393,6 +1456,13 @@ def check_remote_dispatch(segment):
             (0xe56d8, 0xe5700, 'fa51b51f014290d6108b6d7e828e4b5f91da4990668f09739fc4dae6f6ccb287'),
             (0x24ea20, 0x24ea98, '2d1b2b7b90b3f2276b995250acdb179aa87546bc5314732ce40dd82530274c3c'),
             (0xb92c, 0xb9f0, 'c7ffd56299dacbbec945ba81493ccce07181b14a5bfe36df36b70e428adba528'),
+            (0xbb38, 0xbbb8, 'c77037cc4bd8e90c40fd9da2c573f0c3299e51a68bc3b42f0b183bb48c78714c'),
+            (0x8130, 0x8134, 'cb6cb7025cb1d8d91d66a4d2b43c70b397af95ec3cd60b6d09d370ccb368fcc5'),
+            (0x16cc, 0x1738, '7c70a054e39ab958de46735a0dda1c2cd7900640ecc1434cf2a986c3b2f7d235'),
+            (0x22a54, 0x22b3c, 'c5c6ee287b34fd94802b37e4ad7682f4e9c43496881fe4fd873a01a5f36fb7d1'),
+            (0x17e8b4, 0x17e914, '739704fb0f1507c24ca7c2a00fd84d66ea29628c15c44f5c5405dff32e74e0b5'),
+            (0x22780, 0x22940, '0e306fa3a990c28fdbef7cdbd34a4c09284bb46e11786deeb021225fc55093d3'),
+            (0x23d84, 0x23ddc, '3d79fd270e0109681ec154fade685ec5103e692bf0e23b7b662df27100c5e29d'),
             (0x20944, 0x209c0, '70590057a5bf8e1e393891bb71403e3d215323793c661eec831dde94c3dabb07'),
             (0xe2300, 0xe23c0, '4026906f75deaa024356e9e7a10118f605b13386a7e471c0723ed9cfa822902f'),
             (0xe2a90, 0xe2ba0, 'f346d1b93abd76a3b35910a70cc24e6fc4bfc2f31ab575e164e75cd26ecb2dbb'),

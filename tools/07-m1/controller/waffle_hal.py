@@ -2521,6 +2521,312 @@ class WaffleHal:
         return dict(supported=value, cache=value, writes=((1468, int(value)), (1464, 1)),
                     lookup=True)
 
+    @staticmethod
+    def replay_dal_removal(*, devices, properties, device_key, property_key, cached):
+        """Local 1483c8 path. The two 32-slot searches use different pointers.
+        Model first-match deletion with no concurrent mutation or explicit reset.
+        """
+        def remove(slots, key):
+            if (type(slots) is not tuple or len(slots) != 32 or key is None
+                    or any(x is not None and (type(x) is not int or not 0 < x < 2**64)
+                           for x in (*slots, key))):
+                raise ValueError('invalid DAL directory')
+            if key not in slots:
+                return slots, -1
+            index = slots.index(key)
+            return slots[:index] + (None,) + slots[index+1:], 0
+
+        if type(cached) is not int or not 0 <= cached < 2**32:
+            raise ValueError('invalid platform cache')
+        devices, first = remove(devices, device_key)
+        properties, second = remove(properties, property_key)
+        return dict(devices=devices, properties=properties, device_status=first,
+                    returned=second, cached=cached, cache_invalidated=False,
+                    readers_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_serial_publication(*, phase):
+        """Only the new SerialPort Lib row, zero-version query, empty slot.
+        Ordered store prefixes at 1a62c, 1a644, 1a648, 1a64c and 1b2e8.
+        """
+        if type(phase) is not int or not 0 <= phase <= 5:
+            raise ValueError('invalid serial store prefix')
+        return dict(counted=phase >= 1, name_visible=phase >= 2, version_visible=phase >= 3,
+                    table_visible=phase >= 4, callback_visible=phase == 5,
+                    null_slot_window=phase == 4, runtime_overlap_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_serial_fifo(*, requested, depth, occupied):
+        """One enabled 27fa0 submission. requested is after the 28310 cap.
+        Model regular FIFO levels only. The return slot reads +64, not +68.
+        """
+        if (any(type(x) is not int for x in (requested, depth, occupied))
+                or not 0 <= occupied <= depth <= 255 or not 1 <= requested <= depth * 4):
+            raise ValueError('invalid UART FIFO observation')
+        staged = min(requested, (depth - occupied) * 4)
+        return dict(reported=requested, staged=staged, pending=requested-staged,
+                    control_offset=0x620 if staged == requested else 0x61c,
+                    wire_complete=False, delivery_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_adsp_task_failure(*, failed_at):
+        """TEST_COMMON low byte 1, fresh slots, first allocation or bind failure.
+        Report cleanup calls in order. A call does not prove final reclamation.
+        """
+        paths = {
+            'allocate36': (10, ()),
+            'bind36': (11, ('new',)),
+            'allocate72': (10, (36,)),
+            'bind72': (11, (36, 'new')),
+            'allocate76': (10, (36, 72)),
+            'bind76': (11, (36, 72, 'new')),
+            'bind68': (11, (36, 72, 76)),
+        }
+        if type(failed_at) is not str or failed_at not in paths:
+            raise ValueError('invalid named task failure')
+        code, cleanup = paths[failed_at]
+        return dict(status=code, flags=8 if code == 10 else 16, cleanup=cleanup,
+                    uncleared=tuple(x for x in cleanup if x != 'new'),
+                    object_unlinked_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_spmi_protocol_read(*, length, ready, status, packed, fault=None):
+        """Single successful channel lookup, first 336c5c read chunk.
+        fault is bit 0 from 337010 on the timeout or missing-done branch.
+        """
+        if (type(length) is not int or not 1 <= length <= 8 or type(ready) is not bool
+                or type(packed) is not tuple or (status is not None) != ready
+                or ready and (type(status) is not int or not 0 <= status < 2**32)):
+            raise ValueError('invalid protocol read')
+        check = ready and not status & 9
+        if check != (fault is not None) or check and type(fault) is not bool:
+            raise ValueError('inconsistent secondary status')
+        if not ready:
+            code = 1
+        elif status & 8:
+            code = 7
+        elif check:
+            code = 2 if fault else 8
+        elif status & 2:
+            code = 5
+        elif status & 4:
+            code = 6
+        else:
+            code = 0
+        if (len(packed) != (0 if code else (length+3)//4) or
+                any(type(x) is not int or not 0 <= x < 2**32 for x in packed)):
+            raise ValueError('invalid packed read data')
+        data = b''.join(x.to_bytes(4, 'little') for x in packed)[:length]
+        return dict(code=code, copied=len(data), output=data, count_forwarded=False,
+                    completion_fresh=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sid_span(*, bank, sid, count_byte):
+        """1f821c hypothetical stores, relative to the combined SID array.
+        Never accept an out-of-bank span as a binding.
+        """
+        if (type(bank) is not int or bank not in (0, 1) or type(sid) is not int
+                or not 0 <= sid < 14 or type(count_byte) is not int or not 0 <= count_byte < 256):
+            raise ValueError('invalid SID span')
+        count = count_byte or 2
+        start = bank * 14 + sid
+        end = start + count
+        return dict(count=count, crosses=sid+count > 14,
+                    other_bank=max(0, min(28, end)-14) if bank == 0 else 0,
+                    past_table=max(0, end-28), first_past_value=28-bank*14 if end > 28 else None,
+                    binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8517_consumer(cls, *, site, checks=(), **query):
+        """Enabled +232 calls, with injected (status, observed byte) pairs
+        for the two 177bcc calls on the first zero-output path only.
+        """
+        if type(site) is not int or site not in (0x169628, 0x1699f8) or type(checks) is not tuple:
+            raise ValueError('invalid SC8517 call site')
+        row = cls.replay_sc8517_status(**query)
+        zero = row['output'] == 0
+        if len(checks) != (2 if zero and site == 0x169628 else 0):
+            raise ValueError('unexpected charger checks')
+        for pair in checks:
+            if (type(pair) is not tuple or len(pair) != 2
+                    or type(pair[0]) is not int or not 0 <= pair[0] < 2**64
+                    or type(pair[1]) is not int or not 0 <= pair[1] < 256):
+                raise ValueError('invalid charger response')
+        return dict(row, zero_exit=zero, disable_requested=bool(checks and checks[-1] == (0, 1)),
+                    disable_confirmed=False, latch_clear_verified=False)
+
+    @classmethod
+    def replay_platform_cache(cls, *, guard, ready, cached, record=None,
+                              allocation_failed=False, fallback_word=None):
+        """Direct +72 query, including a failed extension allocation after
+        the base record copy. A set guard skips the initializer altogether.
+        """
+        if (any(type(x) is not bool for x in (guard, ready, allocation_failed))
+                or type(cached) is not int or not 0 <= cached < 2**32
+                or record is not None and (guard or ready or type(record) is not int
+                                           or not 0 <= record < 2**32)
+                or allocation_failed and record is None):
+            raise ValueError('invalid platform cache')
+        refresh = not guard and not ready
+        value = cached if record is None else record
+        if refresh and not allocation_failed:
+            result = cls.replay_sc8517_platform(platform=value, fallback_word=fallback_word)
+        else:
+            if fallback_word is not None:
+                raise ValueError('unexpected fallback')
+            result = cls.replay_sc8517_mode(attach_status=0, query_status=0, output=value)
+        return dict(result, refresh_attempted=refresh, ready=ready or refresh and not allocation_failed,
+                    guard=True, binding_verified=False, cache_freshness_verified=False)
+
+    @staticmethod
+    def replay_serial_write(*, requested, capacity, queued, disabled, synchronous, drains):
+        """Outer UEFI 1af14 with stable flags, no concurrent producers and a
+        valid ring. Each drain supplies the count consumed by 282b4. A finite
+        trace can end while the writer is still waiting for space or empty.
+        """
+        if (any(type(x) is not int for x in (requested, capacity, queued))
+                or not 0 <= requested < 512 or not 0 <= queued <= capacity < 2**32
+                or not capacity or type(disabled) is not bool or type(synchronous) is not bool
+                or type(drains) is not tuple):
+            raise ValueError('invalid serial ring')
+        pending = requested
+        accumulated = 0
+        used = 0
+        returned = None
+        while True:
+            accepted = min(pending, capacity - queued)
+            pending -= accepted
+            queued += accepted
+            if disabled:
+                returned = requested
+                break
+            if used == len(drains):
+                break
+            count = drains[used]
+            if type(count) is not int or not 0 <= count <= queued:
+                raise ValueError('invalid drain count')
+            used += 1
+            queued -= count
+            if pending:
+                continue
+            if not synchronous:
+                returned = requested
+                break
+            # 1ad80 returns occupancy after the drain, 1b00c sums it.
+            accumulated = (accumulated + queued) & 0xffffffffffffffff
+            if not queued:
+                returned = accumulated
+                break
+        if used != len(drains):
+            raise ValueError('drain after return')
+        return dict(returned=returned, queued=queued, unqueued=pending,
+                    delivery_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_direct_read(*, length, ready, status, words):
+        """One 2100fc read chunk. Status is the first nonzero poll or
+        zero for timeout. Model software copy length, without inferring
+        how many hardware data registers changed for this command.
+        """
+        if (type(length) is not int or not 1 <= length <= 8 or type(ready) is not bool
+                or type(words) is not tuple or (status is not None) != ready
+                or ready and (type(status) is not int or not 0 <= status < 2**32)):
+            raise ValueError('invalid direct read')
+        if not ready:
+            code = 1
+        elif status & 8:
+            code = 7
+        elif not status & 1:
+            code = 8
+        elif status & 2:
+            code = 5
+        elif status & 4:
+            code = 6
+        else:
+            code = 0
+        if len(words) != (0 if code else length) or any(
+                type(w) is not int or not 0 <= w < 2**32 for w in words):
+            raise ValueError('inconsistent copied words')
+        return dict(code=code, copied=len(words), output=bytes(w & 255 for w in words),
+                    completion_fresh=False, release_allowed=False)
+
+    @classmethod
+    def replay_sid_bank(cls, probes, *, bank=0):
+        """One cold 14-entry bank. Each probe supplies an ID read and
+        optionally the follow-up count read as (wrapper status, stored prefix).
+        Keep separate scratch buffers across probes, as at 1f8184 and 1f81e8.
+        Stop at an unknown decision or a span outside this bank.
+        """
+        if type(bank) is not int or bank not in (0, 1) or type(probes) is not tuple or len(probes) > 14:
+            raise ValueError('invalid SID bank')
+
+        def load(item, buf):
+            if (type(item) is not tuple or len(item) != 2 or type(item[0]) is not int
+                    or item[0] not in (0, 128) or type(item[1]) is not bytes
+                    or len(item[1]) > len(buf)):
+                raise ValueError('invalid SID transfer')
+            status, prefix = item
+            buf[:len(prefix)] = prefix
+            return status == 0, len(prefix) == len(buf)
+
+        identity, detail = [None]*4, [None]*7
+        slots = [None]*14
+        sid = 0
+        uncertain = []
+        stop = spill = None
+        for pair in probes:
+            if stop or sid >= 14 or type(pair) is not tuple or len(pair) != 2:
+                raise ValueError('unexpected SID probe')
+            ok, full = load(pair[0], identity)
+            if ok and not full:
+                uncertain.append(sid)
+            if not ok or identity[2] != 0x51:
+                if pair[1] is not None:
+                    raise ValueError('unexpected SID count')
+                if ok and identity[2] is None:
+                    stop = 'unknown_type'
+                else:
+                    sid += 1
+                continue
+            ok, full = load(pair[1], detail)
+            if not ok or not full:
+                if sid not in uncertain:
+                    uncertain.append(sid)
+            if detail[6] is None:
+                stop = 'unknown_count'
+                continue
+            count = detail[6] or 2
+            if sid + count > 14:
+                spill = cls.replay_sid_span(bank=bank, sid=sid, count_byte=detail[6])
+                stop = 'cross_bank'
+                continue
+            slots[sid:sid+count] = range(sid, sid+count)
+            sid += count
+        return dict(slots=tuple(slots), next_sid=None if stop or sid == 14 else sid,
+                    stop=stop, spill=spill, uncertain=tuple(uncertain), binding_verified=False,
+                    release_allowed=False)
+
+    @staticmethod
+    def replay_adsp_repeat(*, bootstrap, lock_present, task_flags, lock_failed=False):
+        """Stop on a null lock at bb28 or a busy bootstrap gate.
+        The bootstrap owner finishes before task lookup. A waiting caller
+        has no observation of the eventual lookup yet.
+        """
+        if (type(bootstrap) is not int or bootstrap not in (0, 1, 2)
+                or type(lock_present) is not bool
+                or type(lock_failed) is not bool or lock_failed and (bootstrap or lock_present)
+                or (bootstrap == 1 or lock_failed) != (task_flags is None)
+                or task_flags is not None and (type(task_flags) is not int
+                                                or not 0 <= task_flags < 2**32)):
+            raise ValueError('invalid startup history')
+        duplicate = task_flags is not None and bool(task_flags & 1)
+        return dict(create_lock=bootstrap == 0 and not lock_present, waiting=bootstrap == 1,
+                    null_lock_diagnostic=lock_failed, duplicate=duplicate,
+                    task_status=4 if duplicate else None,
+                    init_attempt=task_flags is not None and not duplicate,
+                    task_created_verified=False, unregister_verified=False, release_allowed=False)
+
     @classmethod
     def replay_sc8517_platform(cls, *, platform, fallback_word=None):
         """Cold, successful attachment to the candidate DAL_PLATFORM_INFO provider.
@@ -2534,6 +2840,19 @@ class WaffleHal:
         mode = platform or (0, 15, 0, 16)[fallback_word & 3]
         return dict(cls.replay_sc8517_mode(attach_status=0, query_status=0, output=mode),
                     fallback_used=platform == 0, binding_verified=False)
+
+    @staticmethod
+    def replay_sc8517_prepare(*, observed, statuses):
+        """1f148c after transport success on register 0x15, before the
+        0x0a poll. The shared byte may still be stale on a short read.
+        """
+        if (type(observed) is not int or not 0 <= observed <= 255
+                or type(statuses) is not tuple or not 1 <= len(statuses) <= 3
+                or any(type(s) is not int or not 0 <= s < 2**32 for s in statuses)
+                or 0 in statuses[:-1] or len(statuses) < 3 and statuses[-1]):
+            raise ValueError('invalid PHY preparation attempts')
+        return dict(register=0x15, requested=observed & 0xfc, close_attempted=bool(statuses[-1]),
+                    outer_status=0, latch_clear_verified=False, release_allowed=False)
 
     @staticmethod
     def replay_sc8517_poll(initial, delayed):
@@ -2742,21 +3061,12 @@ class WaffleHal:
         dump = cls.replay_sc8517_dump(handle_open=handle_open, reads=reads)
         formatted = bool(mask & 0x80000000)
         rows = dump['logged'] if formatted and sink else ()
-        # One injected (requested, returned) pair per forwarded register line.
-        # The caller advances regardless of x0. Treat byte counts as a hypothesis.
-        short = []
-        if returns is not None:
-            if type(returns) is not tuple or len(returns) != len(rows):
-                raise ValueError('unexpected serial observations')
-            for reg, pair in enumerate(returns):
-                if (type(pair) is not tuple or len(pair) != 2
-                        or any(type(x) is not int for x in pair)
-                        or not 0 <= pair[1] <= pair[0] < 512):
-                    raise ValueError('invalid serial count')
-                if pair[1] < pair[0]:
-                    short.append(reg)
-        return dict(dump, sink_name='SerialPort Lib',
-                    short_lines=None if returns is None else tuple(short),
+        # x0 is not a byte count for the registered 1af14 callback.
+        if returns is not None and (type(returns) is not tuple or len(returns) != len(rows)
+                                    or any(type(x) is not int or not 0 <= x < 2**64
+                                           for x in returns)):
+            raise ValueError('invalid serial return trace')
+        return dict(dump, sink_name='SerialPort Lib', callback_returns=returns,
                     forwarded=tuple((reg, row[0]) for reg, row in enumerate(rows)),
                     uncertain=tuple(reg for reg, row in enumerate(rows) if not row[2]),
                     delivery_verified=False)
