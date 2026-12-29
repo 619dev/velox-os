@@ -45,6 +45,12 @@ def at_port(nodes, port):
     return matches[0]
 
 
+def verify_android(shell):
+    for key, value in (("ro.product.model", "PJD110"), ("ro.build.fingerprint", record("receipt")["build"]),
+                       ("ro.boot.slot_suffix", "_b"), ("ro.bootmode", "normal"), ("sys.boot_completed", "1")):
+        require(shell("getprop", key) == value, "unexpected " + key)
+
+
 def observe(seconds, run=adb, scan=registry, clock=time.monotonic, pause=time.sleep):
     require(type(seconds) is int and 1 <= seconds <= 300, "duration must be 1 to 300 seconds")
     listing = run("devices", "-l")
@@ -56,9 +62,7 @@ def observe(seconds, run=adb, scan=registry, clock=time.monotonic, pause=time.sl
     require(type(port) is int and port > 0, "missing USB port")
     initial = at_port(matches, port)
     require(interface(initial) == "adb_interface", "missing initial ADB interface")
-    for key, value in (("ro.product.model", "PJD110"), ("ro.build.fingerprint", record("receipt")["build"]),
-                       ("ro.boot.slot_suffix", "_b"), ("ro.bootmode", "normal"), ("sys.boot_completed", "1")):
-        require(shell("getprop", key) == value, "unexpected " + key)
+    verify_android(shell)
 
     start = clock()
     previous = (interface(initial), initial["IORegistryEntryID"])

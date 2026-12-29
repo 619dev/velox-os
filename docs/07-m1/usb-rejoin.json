@@ -1,0 +1,12 @@
+{
+  "absent_samples": 17,
+  "fastboot_exchange_verified": false,
+  "independent_recovery_verified": false,
+  "model": "PJD110",
+  "native_boot_verified": false,
+  "new_adb_transport": true,
+  "new_usb_instance": true,
+  "normal_android_verified": true,
+  "same_port_and_serial": true,
+  "slot": "b"
+}

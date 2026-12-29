@@ -1,0 +1,13 @@
+{
+  "android_inventory_sha256": "74a68ee34ed98bd015281288c4ec6f19d46be3aa3455e0ff980f76ff4d7a71ae",
+  "independent_recovery_verified": false,
+  "kernel": "6.1.174-gf870a38a2536",
+  "native_boot_verified": false,
+  "properties": {
+    "ro.boot.bootreason": "bootloader",
+    "ro.boot.mode": "reboot",
+    "ro.bootmode": "reboot",
+    "sys.boot_completed": "1"
+  },
+  "slot": "b"
+}

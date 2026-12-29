@@ -1,0 +1,11 @@
+{
+  "absent_samples": 29,
+  "bootloader_queries_match": true,
+  "fastboot_exchange_verified": true,
+  "independent_recovery_verified": false,
+  "native_boot_verified": false,
+  "new_usb_instance": true,
+  "same_port_and_serial": true,
+  "slot": "b",
+  "temporary_boot_attempted": false
+}
