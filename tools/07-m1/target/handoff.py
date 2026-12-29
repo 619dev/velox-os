@@ -9,13 +9,18 @@ from ram.verify import require
 BDS = "35a0556cc642fb1dc3d42d05039e0acae295acd5665788ea53a628845bff86a3"
 
 
-def qcom_bds(raw):
+def first_volume(raw):
     require(digest(raw) == UEFI, "unreviewed UEFI")
     # First guided FV in this specific partition. Bound expansion to its
     # reviewed size and reject truncated or concatenated gzip members.
     decoder = zlib.decompressobj(31)
     fv = decoder.decompress(raw[0x52148:0x193269], 3903497)
     require(decoder.eof and not decoder.unused_data and len(fv) == 3903496, "bad UEFI volume")
+    return fv
+
+
+def qcom_bds(raw):
+    fv = first_volume(raw)
     start = 0x3556d4
     end = start + 0x1d000
     require(fv[start-4:start] == bytes.fromhex("04d00110") and

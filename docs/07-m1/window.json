@@ -40,6 +40,43 @@
     "synthetic_low_byte": 2,
     "volume_check_before_registration": true
   },
+  "reset_reason": {
+    "clear_mask": 254,
+    "hardware_readback_verified": false,
+    "independent_recovery_verified": false,
+    "live_project_reason_verified": false,
+    "pmic_sha256": "22c5283f28834f799f468ae3e98a1b162d54c9500cc30bd221b2ced88227e280",
+    "read_shift": 1,
+    "read_success_required_for_clear": false,
+    "reset_sha256": "316a210439b7252fb4744fd939d1b9fa47b0a02f7382457280b68360c2741dca",
+    "revision": 65538,
+    "synthetic": {
+      "changed": {
+        "abl_direct_reason": 1,
+        "expected_after_clear": 0,
+        "project_reason": 2,
+        "upper_bits_cleared_assumed": true
+      },
+      "clear_error": {
+        "abl_direct_reason": 2,
+        "expected_after_clear": null,
+        "project_reason": 2,
+        "upper_bits_cleared_assumed": false
+      },
+      "read_error": {
+        "abl_direct_reason": null,
+        "expected_after_clear": null,
+        "project_reason": 2,
+        "upper_bits_cleared_assumed": true
+      },
+      "same": {
+        "abl_direct_reason": 2,
+        "expected_after_clear": 1,
+        "project_reason": 2,
+        "upper_bits_cleared_assumed": true
+      }
+    }
+  },
   "runtime_parameters_verified": false,
   "velox": {
     "dtb_start": "0xb6ab9000",
