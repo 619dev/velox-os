@@ -88,7 +88,19 @@ def wait_entry(port, initial, command=run, scan=registry, clock=time.monotonic, 
                     identity = identify(command, scan)
                     require(identity[1:] == (port, instance), "different Fastboot connection")
                     query(command, scan, identity)
-                    return dict(absent_samples=missing, same_port=True, new_usb_instance=True,
+                    # A brief enumeration is insufficient. Require the same USB
+                    # instance throughout a second observation window.
+                    started = clock()
+                    while clock()-started < 5:
+                        pause(0.25)
+                        current = at_port(scan(), port)
+                        require(interface(current) == "fastboot_interface" and
+                                current["IORegistryEntryID"] == instance and
+                                current.get("USB Serial Number") == identity[0],
+                                "Fastboot did not stay connected")
+                    query(command, scan, identity)
+                    return dict(minimum_dwell_seconds=5, query_rounds=2,
+                                absent_samples=missing, same_port=True, new_usb_instance=True,
                                 bootloader_queries_match=True, slot="b", fastboot_exchange_verified=True,
                                 power_off_observed_by_host=False, independent_recovery_verified=False,
                                 native_boot_verified=False)

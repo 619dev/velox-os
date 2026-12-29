@@ -20,6 +20,13 @@ def confirm(previous, current, elapsed):
     return previous == SELECT and (current == 0 or (current == previous and elapsed > THRESHOLD))
 
 
+def advance(index, count):
+    """One dispatched down event, without selecting the highlighted item."""
+    require(type(count) is int and count in (4, 5) and type(index) is int
+            and 0 <= index < count, "invalid Fastboot menu position")
+    return (index + 1) % count
+
+
 def check_menu(pe):
     items = address(pe, 0x2cc28, 0x2cc2c, 9)
     handlers = address(pe, 0x30424, 0x30428, 10)
@@ -28,6 +35,8 @@ def check_menu(pe):
     require(pe.startswith(b"Press volume key to select, and press power key to select.", hint)
             and pe.startswith(b"START\0", items) and word(pe, items+276) == 1,
             "different initial menu item")
+    require(pe.startswith(b"Restart bootloader\0", items+280)
+            and word(pe, items+280+276) == 3, "different second item")
     require(struct.unpack_from("<3Q", pe, handlers+6*24) == (0x30050, 0x30118, 0x2fde4)
             and 0x2fec0 + 4*pe[jumps+1] == 0x2ffc0, "different START dispatch")
     require(address(pe, 0x2fb6c, 0x2fb70, 2) == 0x2fc10, "different menu event")
@@ -62,6 +71,11 @@ def check_menu(pe):
         0x3042c: (0x9ba92908, 0xd65f03c0),
         0x2fdac: (0xf9400108, 0xaa1303e0, 0xd63f0100, 0x97ff6cbd),
         0x2fdbc: (0xb94007e8, 0xf903c6a0, 0xb9078288, 0x94000137),
+        # Scan 2 dispatches the next-item handler, wrapping at count-1.
+        0x2fcfc: (0x7100091f, 0x540004c0),
+        0x2fd98: (0xb9403a68, 0x7100111f, 0x540000c3, 0x9400019f, 0x91002108),
+        0x30128: (0x29462009, 0xb940380a, 0x51000529, 0x6b09011f),
+        0x30138: (0x1a8827e2, 0x7100195f, 0xb9003402, 0x540002a1),
         # Index the selected 280-byte record and dispatch action 1.
         0x2fe00: (0xb9403808, 0x7100251f, 0x54000608, 0xaa0003f3),
         0x2fe10: (0x52800029, 0x1ac82128, 0x721c151f, 0x540001a0),
@@ -85,6 +99,8 @@ def review(pe):
     require(digest(pe) == PE, "different ABL")
     check_menu(pe)
     return dict(initial_item="START", initial_timeout=0, confirm_scan=SELECT,
+                after_one_down=("START", "Restart bootloader")[advance(0, 4)],
+                down_confirms=confirm(2, 0, 0),
                 threshold=THRESHOLD, start_reset_argument=0x3e,
                 synthetic_confirmation=dict(first=confirm(0, SELECT, 0),
                                             next_zero=confirm(SELECT, 0, 1),

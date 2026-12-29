@@ -24,7 +24,9 @@
   },
   "dynamic_reservations_verified": false,
   "fastboot_menu": {
+    "after_one_down": "Restart bootloader",
     "confirm_scan": 258,
+    "down_confirms": false,
     "independent_recovery_verified": false,
     "initial_item": "START",
     "initial_timeout": 0,

@@ -81,8 +81,9 @@ class ColdEntryTests(unittest.TestCase):
         return wait_entry(678912, 100, command, lambda: next(timeline, []), lambda: now[0], pause)
 
     def test_observed_transition(self):
-        result = self.replay([[node()], [], [], [node(4, 102)]] + [[node(3, 102)]]*7)
-        self.assertEqual([args[-1] for args in self.commands if args[0] == "-s"], list(KEYS))
+        result = self.replay([[node()], [], [], [node(4, 102)]] + [[node(3, 102)]]*29)
+        self.assertEqual((result["minimum_dwell_seconds"], result["query_rounds"]), (5, 2))
+        self.assertEqual([args[-1] for args in self.commands if args[0] == "-s"], list(KEYS)*2)
         self.assertEqual(result["absent_samples"], 2)
         self.assertTrue(result["fastboot_exchange_verified"])
         self.assertFalse(result["independent_recovery_verified"] or result["native_boot_verified"]
@@ -101,6 +102,25 @@ class ColdEntryTests(unittest.TestCase):
         for frames in ([], [[node(3, 102)]], [[], [node(3, 102)]], [[], []] + [[node(3, 102)]]*3):
             self.assertRaises(ValueError, self.replay, frames)
             self.assertFalse(self.commands)
+
+    def test_cold_exchange_receipt_requires_usb_evidence(self):
+        receipt = record("cold-fastboot")
+        expected = receipt["fastboot"]
+        self.assertEqual(expected, self.replay([[]]*expected["absent_samples"] + [[node(3, 102)]]*29))
+        self.assertTrue(receipt["attempt"]["host_reboot_accepted"])
+        self.assertFalse(receipt["attempt"]["temporary_boot_attempted"])
+        # Identical Android properties occurred without an observed exchange.
+        prior = record("volume-down-return")
+        self.assertEqual(receipt["android_return"], prior["android_return"])
+        self.assertFalse(prior["attempt"]["fastboot_exchange_verified"])
+        self.assertNotEqual(receipt["android_return"]["properties"], record("bootloader-return")["properties"])
+
+    def test_transient_or_replaced_fastboot_stops_after_first_round(self):
+        for frame in ([], [node(3, 103)], [node(1, 102)],
+                      [dict(node(3, 102), **{"USB Serial Number": "other"})]):
+            frames = [[], []] + [[node(3, 102)]]*12 + [frame] + [[node(3, 102)]]*29
+            self.assertRaises(ValueError, self.replay, frames)
+            self.assertEqual([a[-1] for a in self.commands if a[0] == "-s"], list(KEYS))
 
     def test_reject_changed_bootloader(self):
         for change in ({"is-userspace": "yes"}, {"current-slot": "a"}, {"slot-unbootable:b": "yes"}):

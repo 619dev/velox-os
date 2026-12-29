@@ -1,7 +1,7 @@
 import unittest
 
 from rehearse import record
-from target.fastboot_menu import SELECT, THRESHOLD, confirm, review
+from target.fastboot_menu import SELECT, THRESHOLD, advance, confirm, review
 
 
 class FastbootMenuTests(unittest.TestCase):
@@ -26,6 +26,15 @@ class FastbootMenuTests(unittest.TestCase):
         for bad in (None, -1, True, 2**64):
             self.assertRaises(ValueError, confirm, SELECT, SELECT, bad)
         self.assertRaises(ValueError, review, bytes(128))
+
+    def test_volume_down_moves_without_confirming(self):
+        for count in (4, 5):
+            self.assertEqual([advance(i, count) for i in range(count)], list(range(1, count))+[0])
+        for index, count in ((-1, 4), (4, 4), (0, 3), (0, 6), (True, 5)):
+            self.assertRaises(ValueError, advance, index, count)
+        menu = record("window")["fastboot_menu"]
+        self.assertEqual(menu["after_one_down"], "Restart bootloader")
+        self.assertIs(menu["down_confirms"], False)
 
     def test_static_report(self):
         menu = record("window")["fastboot_menu"]
