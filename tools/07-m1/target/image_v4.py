@@ -151,7 +151,7 @@ def run():
         images = (firmware_images(Path("/ota.zip"), record("receipt"), include_config=True)
                   if Path("/ota.zip").is_file() else {"abl": Path("/abl.img").read_bytes()})
         inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
-        slots = slot_evidence(application(images["abl"]), fast, board)
+        slots = slot_evidence(application(images["abl"]), fast, board, record("boot-storage"))
         Path("slot-guard.json").write_text(json.dumps(slots, indent=2, sort_keys=True) + "\n")
         download = check(images["abl"], payload, fast)
         download["command_line"] = cmdline.audit(images["abl"])

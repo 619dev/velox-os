@@ -138,6 +138,139 @@
   "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",
   "persistent_write_ruled_out": false,
   "temporary_boot_verified": false,
+  "ufs_media": {
+    "abl_a_write_error": {
+      "backup": {
+        "differing_copies": [
+          "backup"
+        ],
+        "flush_luns": [
+          1,
+          2
+        ],
+        "reference_matches": true,
+        "same_ram_retry": {
+          "differing_copies": [
+            "backup"
+          ],
+          "flush_luns": [],
+          "reference_matches": true,
+          "write_calls": []
+        },
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ],
+          [
+            4,
+            "backup"
+          ]
+        ]
+      },
+      "primary": {
+        "differing_copies": [
+          "primary",
+          "backup"
+        ],
+        "flush_luns": [
+          1,
+          2
+        ],
+        "reference_matches": true,
+        "same_ram_retry": {
+          "differing_copies": [
+            "primary",
+            "backup"
+          ],
+          "flush_luns": [],
+          "reference_matches": true,
+          "write_calls": []
+        },
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ]
+        ]
+      }
+    },
+    "firmware_lun_mapping_verified": false,
+    "live_media_verified": false,
+    "retry_observed": false,
+    "single_active_bit_drift": {
+      "abl_a": [
+        [
+          4,
+          "primary"
+        ],
+        [
+          4,
+          "backup"
+        ]
+      ],
+      "abl_b": [
+        [
+          4,
+          "primary"
+        ],
+        [
+          4,
+          "backup"
+        ]
+      ],
+      "boot_a": [
+        [
+          4,
+          "primary"
+        ],
+        [
+          4,
+          "backup"
+        ]
+      ],
+      "xbl_a": [
+        [
+          1,
+          "primary"
+        ],
+        [
+          1,
+          "backup"
+        ]
+      ],
+      "xbl_b": [
+        [
+          2,
+          "primary"
+        ],
+        [
+          2,
+          "backup"
+        ]
+      ],
+      "xbl_config_a": [
+        [
+          1,
+          "primary"
+        ],
+        [
+          1,
+          "backup"
+        ]
+      ],
+      "xbl_config_b": [
+        [
+          2,
+          "primary"
+        ],
+        [
+          2,
+          "backup"
+        ]
+      ]
+    }
+  },
   "update": {
     "fresh_snapshot_equal_exits": 1152,
     "live_media_observed": false,

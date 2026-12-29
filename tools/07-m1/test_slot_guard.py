@@ -33,7 +33,8 @@ class SlotGuardTests(unittest.TestCase):
         self.assertFalse(data["active_flag_alone_proves_equality"])
         self.assertFalse(data["persistent_write_ruled_out"])
         self.assertFalse(data["temporary_boot_verified"])
-        self.assertRaises(ValueError, slot_evidence, bytes(100), record("fastboot"), record("boot-path"))
+        self.assertRaises(ValueError, slot_evidence, bytes(100), record("fastboot"),
+                          record("boot-path"), record("boot-storage"))
 
 
 class ActiveScanTests(unittest.TestCase):
