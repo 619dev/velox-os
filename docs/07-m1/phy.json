@@ -239,6 +239,22 @@
       ],
       "result": "VELOX07 phy drivers registered"
     },
+    "stock-staged": {
+      "btf_files": [],
+      "diagnostics": [
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 staged unbound no-udc"
+    },
+    "stock-wait-board": {
+      "btf_files": [],
+      "diagnostics": [
+        "DebugSymbol: cannot get compatible node"
+      ],
+      "result": "VELOX07 stopped before charger"
+    },
     "target-controller": {
       "btf_files": [
         "vmlinux"
@@ -337,6 +353,42 @@
         "feedback: cmd pointer is null."
       ],
       "result": "VELOX07 phy drivers registered"
+    },
+    "target-staged": {
+      "btf_files": [],
+      "diagnostics": [
+        "BPF: Type tags don't precede modifiers",
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ],
+      "result": "VELOX07 staged unbound no-udc"
+    },
+    "target-wait-board": {
+      "btf_files": [],
+      "diagnostics": [
+        "BPF: Type tags don't precede modifiers",
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node"
+      ],
+      "result": "VELOX07 stopped before charger"
     }
   },
   "controller_bound": false,
@@ -353,6 +405,68 @@
     "oplus_chg_v2",
     "wcd_usbss_i2c",
     "dwc3-msm"
+  ],
+  "early_order": [
+    "repeater",
+    "gh_arm_drv",
+    "gh_dbl",
+    "gh_msgq",
+    "gh_rm_drv",
+    "qcom-scm",
+    "redriver",
+    "debug_symbol",
+    "qcom_hwspinlock",
+    "smem",
+    "secure_buffer",
+    "gh_mem_notifier",
+    "mem_buf_dev",
+    "msm_dma_iommu_mapping",
+    "qcom_dma_heaps",
+    "minidump",
+    "qcom_ipc_logging",
+    "crm",
+    "proxy-consumer",
+    "debug-regulator",
+    "gdsc-regulator",
+    "clk-qcom",
+    "qcom_aoss",
+    "qcom_glink",
+    "qcom_glink_smem",
+    "qcom_smd",
+    "rproc_qcom_common",
+    "qmi_helpers",
+    "pdr_interface",
+    "pmic_glink",
+    "ucsi_glink",
+    "qti-regmap-debugfs",
+    "oplus_mm_kevent",
+    "oplus_mm_kevent_fb",
+    "oplusboot",
+    "oplus_ftm_mode",
+    "oplus_charger_present",
+    "boot_mode",
+    "cmd-db",
+    "qcom_rpmh",
+    "clk-rpmh",
+    "rpmh-regulator",
+    "spmi-pmic-arb",
+    "qcom-spmi-pmic",
+    "gcc-pineapple",
+    "tcsrcc-pineapple",
+    "icc-debug",
+    "socinfo",
+    "icc-bcm-voter",
+    "icc-rpmh",
+    "qnoc-qos",
+    "qnoc-pineapple",
+    "iommu-logger",
+    "qcom_iommu_util",
+    "arm_smmu",
+    "msm_gpi",
+    "i2c-msm-geni",
+    "repeater-qti-pmic-eusb2",
+    "phy-msm-snps-eusb2",
+    "phy-msm-ssusb-qmp"
   ],
   "extra_providers": [
     "redriver",

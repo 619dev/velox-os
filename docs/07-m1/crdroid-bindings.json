@@ -1,0 +1,43 @@
+{
+  "driver_modules": {
+    "controller": "dwc3_msm",
+    "core": null,
+    "gcc": "gcc_pineapple",
+    "gpi": "msm_gpi",
+    "hs": "phy_msm_snps_eusb2",
+    "i2c": "i2c_msm_geni",
+    "pmic": "pmic_glink",
+    "qup": null,
+    "repeater": "repeater_qti_pmic_eusb2",
+    "smmu": "arm_smmu",
+    "ss": "phy_msm_ssusb_qmp",
+    "switch": "wcd_usbss_i2c",
+    "tcsr": "tcsrcc_pineapple",
+    "ucsi": "ucsi_glink"
+  },
+  "drivers": {
+    "controller": "msm-dwc3",
+    "core": "dwc3",
+    "gcc": "gcc-pineapple",
+    "gpi": "gpi_dma",
+    "hs": "msm_eusb2_phy",
+    "i2c": "i2c_geni",
+    "pmic": "pmic_glink",
+    "qup": "geni_se_qup",
+    "repeater": "eusb2-repeater",
+    "smmu": "arm-smmu",
+    "ss": "msm-usb-ssphy-qmp",
+    "switch": "wcd-usbss-i2c-driver",
+    "tcsr": "tcsr_cc-pineapple",
+    "ucsi": "ucsi_glink"
+  },
+  "modules": {
+    "dwc3_msm": "visible",
+    "i2c_msm_geni": "visible",
+    "msm_gpi": "visible",
+    "oplus_chg_v2": "visible",
+    "wcd_usbss_i2c": "visible"
+  },
+  "native_boot_verified": false,
+  "system": "crDroid"
+}

@@ -9,6 +9,7 @@ from ram.package import archive
 from ram.start import compress
 from ram.verify import require
 from target.fixture import COMMAND
+from target.stages import CHECKS, header, plan
 
 
 MODULES = ("phy-msm-ssusb-qmp", "repeater", "repeater-qti-pmic-eusb2", "gh_arm_drv",
@@ -42,7 +43,22 @@ def validate(log, name, mode):
     files = sorted(x[9:] for x in log.splitlines() if x.startswith("BTF_FILE "))
     warnings = [x.split("] ")[-1] for x in log.splitlines() if "BTF mismatch" in x or "BPF:" in x]
     require(not warnings or name == "target", "unexpected stock BTF warning")
-    if mode in ("phy", "providers", "controller", "resources", "no-charger"):
+    if mode in ("staged", "wait-board"):
+        early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
+        require(not files and "Unknown symbol" not in log, "unexpected stage diagnostics")
+        sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in early)
+        if mode == "wait-board":
+            require("oplus_chg_modules_init" not in log and "kernel_fw_update_init" not in log,
+                    "late initialization before binding")
+            sequence.extend(f"WAIT {key}\n" for key in CHECKS)
+            sequence.append("VELOX07 stopped before charger\n")
+        else:
+            sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in CONTROLLER)
+            sequence.extend(f"DRIVER {key} registered\n" for key in CHECKS + ("switch", "controller", "core"))
+            sequence.append("VELOX07 staged unbound no-udc\n")
+        require([s for s in log.splitlines() if s.startswith(("DRIVER ", "WAIT "))] ==
+                [s.strip() for s in sequence if s.startswith(("DRIVER ", "WAIT "))], "bad binding events")
+    elif mode in ("phy", "providers", "controller", "resources", "no-charger"):
         selected = MODULES if mode == "phy" else MODULES + PROVIDERS
         if mode != "no-charger":
             require("Unknown symbol" not in log and "vmlinux" in files, "module or BTF inventory failure")
@@ -163,6 +179,15 @@ def run():
     report["resource_modules"] = SUPPLIERS
     report["qemu_module_count"] = len(extended)
 
+    bindings = json.loads(Path("/record/crdroid-bindings.json").read_text())
+    early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
+    loaded = set()
+    for m in early + CONTROLLER:
+        loaded.add(m.replace("-", "_"))
+        require(not compare(core, modules, loaded)["errors"], "staged order mismatch " + m)
+    require(loaded == extended, "staged set differs")
+    Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit))
+    report["early_order"] = early
     record = json.loads(Path("/record/target.json").read_text())
     boot = Path("/boot.img").read_bytes()
     parts = json.loads(Path("/record/receipt.json").read_text())["partitions"]
@@ -171,14 +196,14 @@ def run():
     require(digest(Path("/target/Image").read_bytes()) == record["kernel_sha256"], "wrong target")
     ram = Path("/target/normal.initrd").read_bytes()
     require(digest(ram) == record["external_initrd_sha256"], "wrong vendor ramdisk")
-    subprocess.run(["gcc", "-DVELOX_PHY_TEST", "-std=c11", "-Wall", "-Wextra", "-Werror",
+    subprocess.run(["gcc", "-I/proof", "-DVELOX_PHY_TEST", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-Os", "-static", "-s", "-Wl,--build-id=none", "/board/start.c", "-o", "probe"],
                    check=True)
     extra = compress(gzip.decompress(archive(Path("probe").read_bytes(), overlay=True)))
     Path("test.initrd").write_bytes(extra + ram)
     for name, kernel, args in (("stock", "stock", "bootconfig rdinit=/velox-init"),
                                ("target", "/target/Image", "")):
-        for mode in ("resources", "no-charger", "controller", "no-pmic", "providers", "phy", "orphan"):
+        for mode in ("staged", "wait-board", "resources", "no-charger", "controller", "no-pmic", "providers", "phy", "orphan"):
             log = Path(f"{name}-{mode}.log")
             subprocess.run(COMMAND + ["-kernel", kernel, "-initrd", "test.initrd",
                                       "-serial", "file:" + str(log), "-append",

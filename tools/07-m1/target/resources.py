@@ -37,7 +37,7 @@ def resources(tree, path):
     enabled(tree, path)
     node = tree.node(path)
     result = {}
-    types = {"clocks": "clock", "resets": "reset", "interconnects": "interconnect", "iommus": "iommu"}
+    types = {"clocks": "clock", "resets": "reset", "interconnects": "interconnect", "iommus": "iommu", "dmas": "dma"}
     for prop in tree.properties(node):
         kind = types.get(prop)
         if not kind and (not prop.endswith("-supply") or prop == "dummy-supply"):

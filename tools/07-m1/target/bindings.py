@@ -1,6 +1,7 @@
 """Read selected USB driver links on a pinned crDroid transport. No sysfs writes."""
 import json
 import re
+import posixpath
 
 from device import adb, require, usb_shell
 from rehearse import record
@@ -14,7 +15,37 @@ NODES = {
     "switch": ("i2c", "*-000e", "/soc/qcom,qupv3_1_geni_se@ac0000/i2c@a8c000/wcd939x_i2c@e"),
     "gcc": ("platform", "100000.*", "/soc/clock-controller@100000"),
     "smmu": ("platform", "15000000.*", "/soc/apps-smmu@15000000"),
+    "tcsr": ("platform", "1f40000.*", "/soc/clock-controller@1f40000"),
+    "gpi": ("platform", "a00000.*", "/soc/qcom,gpi-dma@a00000"),
+    "qup": ("platform", "ac0000.*", "/soc/qcom,qupv3_1_geni_se@ac0000"),
+    "pmic": ("platform", "soc:qcom,pmic_glink", "/soc/qcom,pmic_glink"),
+    "ucsi": ("platform", "soc:qcom,pmic_glink:qcom,ucsi", "/soc/qcom,pmic_glink/qcom,ucsi"),
+    "repeater": ("platform", "*:qcom,eusb2-repeater@fd00",
+                 "/soc/qcom,spmi@c42d000/qcom,pm8550b@7/qcom,eusb2-repeater@fd00"),
 }
+
+
+def binding(rows, bus, path):
+    # Android shell can read the relative links even when following of_node is denied.
+    matches = []
+    for row in rows.splitlines():
+        device, node, driver, module = row.split("|")
+        if not device or not node:
+            continue
+        base = posixpath.normpath(posixpath.join("/sys/bus/" + bus + "/devices", device))
+        require(base.startswith("/sys/devices/platform/soc/"), "unexpected device path")
+        if posixpath.normpath(posixpath.join(base, node)) != "/sys/firmware/devicetree/base" + path:
+            continue
+        target = posixpath.normpath(posixpath.join(base, driver)) if driver else None
+        if target:
+            require(re.fullmatch("/sys/bus/" + bus + r"/drivers/[a-zA-Z0-9_.:-]+", target),
+                    "unexpected driver path")
+        owner = posixpath.normpath(posixpath.join(target, module)) if target and module else None
+        if owner:
+            require(re.fullmatch(r"/sys/module/[a-zA-Z0-9_-]+", owner), "unexpected module path")
+        matches.append((target and posixpath.basename(target), owner and posixpath.basename(owner)))
+    require(len(matches) <= 1, "ambiguous driver link")
+    return matches[0] if matches else (None, None)
 
 
 def observe(run=adb):
@@ -30,26 +61,21 @@ def observe(run=adb):
         require(shell("uname", "-r") == record("usb")["kernel"], "wrong kernel")
 
     verify()
-    drivers = {}
+    drivers, owners = {}, {}
     for name, (bus, pattern, path) in NODES.items():
-        # No access or different device naming must not be reported as unbound.
         cmd = (f'for d in /sys/bus/{bus}/devices/{pattern}; do '
-               f'[ "$(readlink -f "$d/of_node" 2>/dev/null)" = "/sys/firmware/devicetree/base{path}" ] || continue; '
-               'readlink "$d/driver" 2>/dev/null || echo unknown; done; true')
-        value = shell(cmd)
-        if value in ("", "unknown"):
-            drivers[name] = None
-        else:
-            require(re.fullmatch(r"(?:\.\./)+bus/" + bus + r"/drivers/[a-zA-Z0-9_.:-]+", value),
-                    "ambiguous driver link " + name)
-            drivers[name] = value.rsplit("/", 1)[1]
+               '[ -L "$d" ] || continue; '
+               'echo "$(readlink "$d")|$(readlink "$d/of_node")|$(readlink "$d/driver")|'
+               '$(readlink "$d/driver/module")"; done 2>/dev/null; true')
+        drivers[name], owners[name] = binding(shell(cmd), bus, path)
     modules = {}
     for name in ("i2c_msm_geni", "msm_gpi", "wcd_usbss_i2c", "dwc3_msm", "oplus_chg_v2"):
         result = shell(f"if [ -d /sys/module/{name} ]; then echo visible; else echo unknown; fi")
         require(result in ("visible", "unknown"), "bad sysfs response")
         modules[name] = result
     verify()
-    return dict(drivers=drivers, modules=modules, system="crDroid", native_boot_verified=False)
+    return dict(drivers=drivers, driver_modules=owners, modules=modules, system="crDroid",
+                native_boot_verified=False)
 
 
 if __name__ == "__main__":

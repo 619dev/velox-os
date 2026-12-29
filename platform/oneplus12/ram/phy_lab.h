@@ -50,9 +50,13 @@ static bool no_device(const char *path) {
     return ok;
 }
 
+#include "stages_lab.h"
+
 static const char *phy_lab(const char *mode) {
     static const char repeater[] = "/lib/modules/repeater-qti-pmic-eusb2.ko";
     if (!lab() || !isolated()) return "reject phy platform";
+    if (!strcmp(mode, "staged") || !strcmp(mode, "wait-board"))
+        return staged_lab(!strcmp(mode, "wait-board"));
     if (!strcmp(mode, "no-pmic")) {
         int err = insert_phy("/lib/modules/ucsi_glink.ko");
         return err == ENOENT && access("/sys/module/ucsi_glink", F_OK)
