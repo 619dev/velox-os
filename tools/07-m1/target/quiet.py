@@ -34,7 +34,7 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode):
+def capture(load, mode, *, run_id=None):
     require("-serial" not in load, "serial device in quiet run")
     cmd = COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
@@ -45,17 +45,22 @@ def capture(load, mode):
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
-    result = evidence(console, mode)
+    result = evidence(console, mode, run_id)
     # Exercise the on-device filter against the actual virtual ramoops ring.
-    category = subprocess.run(["/bin/sh", "-c", console_filter()], input=console,
+    def category(label):
+        return subprocess.run(["/bin/sh", "-c", console_filter(label)], input=console,
                               stdout=subprocess.PIPE, timeout=5, check=True).stdout
-    require(category == (mode + "\n").encode(), "Recovery filter disagrees with virtual console")
+    require(category(run_id) == (mode + "\n").encode(), "Recovery filter disagrees with virtual console")
+    if run_id is not None:
+        other = ("0" if run_id[0] != "0" else "1") + run_id[1:]
+        require(category(other) == category(None) == b"ambiguous\n", "unbound or stale marker accepted")
+        result.update(run_id_matched=True, different_id_rejected=True, unbound_rejected=True)
     return result
 
 
-def evidence(console, mode):
+def evidence(console, mode, run_id=None):
     require(mode in STATUS, "unsupported silent case")
-    verify_status(console.decode("utf-8", errors="replace"), mode)
+    verify_status(console.decode("utf-8", errors="replace"), mode, run_id)
     require(console.count(b"reboot: Power down") == 1 and
             not any(fault in console for fault in (b"Kernel panic", b"Oops:", b"BUG:", b"Decoding failed")),
             "unexpected RAM console result")

@@ -1,4 +1,5 @@
 """Read only allowlisted Recovery facts. No reboot, partition reads or log export."""
+import argparse
 import json
 import re
 import subprocess
@@ -10,7 +11,8 @@ from rehearse import record
 from target.outcomes import STATUS, console_filter
 
 
-def observe(run=adb):
+def observe(run=adb, *, run_id=None):
+    script = console_filter(run_id)
     rows = [r.split() for r in run("devices", "-l").splitlines() if "usb:" in r]
     require(len(rows) == 1 and rows[0][1:2] == ["recovery"], "need one authorized Recovery USB")
     ids = [s[13:] for s in rows[0] if re.fullmatch(r"transport_id:[0-9]+", s)]
@@ -41,10 +43,10 @@ def observe(run=adb):
                     f"elif grep -Fq 'reboot:' {path}; then echo reboot; "
                     "else echo unconfirmed; fi")
     require(console in ("kernel", "reboot", "unconfirmed", "unknown"), "unexpected console response")
-    # Fixed strings can belong to a previous run. Never mark a boot verified.
+    # A run label is for correlation only. It cannot prove a physical boot.
     outcome = "unavailable"
     if console != "unknown":
-        outcome = shell(f"( {console_filter()} ) < {path}")
+        outcome = shell(f"( {script} ) < {path}")
         require(outcome in {*STATUS, "absent", "ambiguous"}, "unexpected PID 1 category")
 
     def permitted(test):
@@ -63,12 +65,16 @@ def observe(run=adb):
     return dict(mode="recovery", properties=EXPECTED.copy(), shell_uid=uid, selinux=enforcing,
                 pstore_mounted=mounted == "1", pstore_directory_searchable=searchable,
                 bootconfig_readable=readable, recovery_bootconfig=matched, previous_console_signature=console,
+                run_id_matched=run_id is not None and outcome in STATUS,
                 previous_pid1_category=outcome, independent_recovery_verified=False, velox_marker_verified=False,
                 native_boot_verified=False)
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", help="expected 32 lowercase hex digits from the local trial")
+    args = parser.parse_args()
     try:
-        print(json.dumps(observe(), indent=2, sort_keys=True))
+        print(json.dumps(observe(run_id=args.run_id), indent=2, sort_keys=True))
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))

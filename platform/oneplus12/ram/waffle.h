@@ -61,13 +61,21 @@ static int waffle_log(void) {
     return open("/dev/kmsg", O_WRONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
 }
 
-// PID 1 emits one fixed outcome, never a boot argument or device identifier.
+// Optional correlation label supplied via the kernel's init environment.
+// Never copy an unvalidated string into kmsg. This is not authentication.
+static bool waffle_run_valid(const char *id) {
+    return !id || (strlen(id) == 32 && strspn(id, "0123456789abcdef") == 32);
+}
+
 static bool waffle_marker(int fd, const char *result) {
     const char *status = result;
     if (!strcmp(result, "board checks complete")) status = "root-ro worker-ready";
     if (!strcmp(result, "reject missing init")) status = "missing external init";
-    char msg[96];
-    int len = snprintf(msg, sizeof msg, "<5>VELOX07 waffle pid1 %s\n", status);
+    const char *id = getenv("VELOX_RUN");
+    if (!waffle_run_valid(id)) id = NULL;
+    char msg[128];
+    int len = snprintf(msg, sizeof msg, "<5>VELOX07 waffle pid1 %s%s%s\n",
+                       status, id ? " run=" : "", id ? id : "");
     bool ok = len > 0 && (size_t)len < sizeof msg && write(fd, msg, (size_t)len) == len;
     close(fd);
     return ok;

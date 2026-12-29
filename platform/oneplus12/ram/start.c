@@ -143,6 +143,7 @@ static const char *start(const char *entry) {
     // Only after platform and storage checks. The worker cannot inherit
     // this descriptor across exec, and PID 1 closes it after its final result.
     if (board && (log_fd = waffle_log()) < 0) return "reject log device";
+    if (board && !waffle_run_valid(getenv("VELOX_RUN"))) return "reject run id";
 #endif
     if (split) {
         const char *error = split_inputs(flags, board);

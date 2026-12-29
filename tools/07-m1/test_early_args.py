@@ -29,6 +29,8 @@ class EarlyTests(unittest.TestCase):
         self.assertRaises(ValueError, validate, verbose.replace("Run /velox-init", "Run /init"), 7)
 
     def test_recovery_state_and_privacy(self):
+        label = "ab" * 16
+
         def run(*args):
             if args == ("devices", "-l"):
                 return "private recovery usb:1 transport_id:4"
@@ -51,6 +53,8 @@ class EarlyTests(unittest.TestCase):
             if "grep -Fxc" in cmd:
                 return "match"
             if "result=absent" in cmd:
+                if " run=" + label in cmd:
+                    return "board"
                 return "absent"
             self.assertIn("grep -Fq", cmd)
             return "reboot"
@@ -59,6 +63,12 @@ class EarlyTests(unittest.TestCase):
         self.assertEqual(result["previous_console_signature"], "reboot")
         self.assertEqual(result["previous_pid1_category"], "absent")
         self.assertFalse(result["velox_marker_verified"])
+        self.assertFalse(result["run_id_matched"])
+        tagged = observe(run, run_id=label)
+        self.assertTrue(tagged["run_id_matched"])
+        self.assertEqual(tagged["previous_pid1_category"], "board")
+        self.assertFalse(tagged["native_boot_verified"] or tagged["velox_marker_verified"])
+        self.assertNotIn(label, str(tagged))
         for mode in ("device", "sideload", "unauthorized", "offline"):
             self.assertRaises(ValueError, observe, lambda *a: f"private {mode} usb:1 transport_id:3")
 

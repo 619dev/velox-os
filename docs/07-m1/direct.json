@@ -7,10 +7,13 @@
     "native_boot_verified": false,
     "shutdown": true,
     "silent": {
-      "console_bytes": 1752,
+      "console_bytes": 1970,
+      "different_id_rejected": true,
       "marker_count": 1,
       "pid1_status": "root-ro worker-ready",
-      "shutdown": true
+      "run_id_matched": true,
+      "shutdown": true,
+      "unbound_rejected": true
     },
     "virtual_hardware": true,
     "worker_ready": true
@@ -23,11 +26,14 @@
     "native_boot_verified": false,
     "shutdown": true,
     "silent": {
-      "console_bytes": 1753,
+      "console_bytes": 1971,
+      "different_id_rejected": true,
       "marker_count": 0,
       "missing_init_count": 1,
       "pid1_status": "missing external init",
-      "shutdown": true
+      "run_id_matched": true,
+      "shutdown": true,
+      "unbound_rejected": true
     },
     "virtual_hardware": true,
     "worker_ready": false
@@ -40,10 +46,13 @@
     "native_boot_verified": false,
     "shutdown": true,
     "silent": {
-      "console_bytes": 1743,
+      "console_bytes": 1961,
+      "different_id_rejected": true,
       "marker_count": 0,
       "pid1_status": "reject slot",
-      "shutdown": true
+      "run_id_matched": true,
+      "shutdown": true,
+      "unbound_rejected": true
     },
     "virtual_hardware": true,
     "worker_ready": false

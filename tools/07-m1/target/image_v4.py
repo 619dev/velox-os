@@ -1,6 +1,7 @@
 """Round-trip the pinned waffle v4 payload in RAM. Never sign or write a partition."""
 import json
 from pathlib import Path
+import secrets
 import struct
 import subprocess
 
@@ -11,6 +12,7 @@ from ram.verify import require
 from target.entry import validate
 from target.fixture import COMMAND, config_for, identity_tree, verify_board
 from target.quiet import quiet
+from target.outcomes import run_suffix
 
 PAGE = 4096
 
@@ -67,6 +69,23 @@ def decode(payload, original_header, expected, limit):
     require(not any(payload[PAGE+size:]) and digest(kernel) == expected, "kernel or padding changed")
     arm64(kernel)
     return kernel
+
+
+def trial_payload(payload, run_id):
+    # v4 cmdline occupies bytes [44, 1580). Keep the reference payload
+    # unchanged and never write the tagged boot image to disk.
+    require(run_suffix(run_id) and len(payload) >= PAGE and
+            struct.unpack_from("<I", payload, 40)[0] == 4 and not any(payload[44:1580]),
+            "expected an empty v4 command line")
+    command = ("VELOX_RUN=" + run_id).encode("ascii")
+    return payload[:44] + command + payload[44+len(command):]
+
+
+def trial_args(tagged, payload, run_id, args):
+    require(tagged == trial_payload(payload, run_id), "unexpected trial payload changes")
+    require("VELOX_RUN=" not in args and "--" not in args.split(), "ambiguous trial command")
+    command = tagged[44:1580].split(b"\0", 1)[0].decode("ascii")
+    return args + " " + command
 
 
 def original_payload(boot):
@@ -148,6 +167,21 @@ def run():
     require("rdinit=" not in args, "external entry override")
     results = {}
     direct_results = {}
+    run_ids = {}
+
+    def fixed_case(mode):
+        from target.direct import run as direct
+        result = direct(window, serial_args, mode)
+        run_id = secrets.token_hex(16)
+        require(run_id not in run_ids.values(), "duplicate trial ID")
+        run_ids[mode] = run_id
+        tagged = trial_payload(payload, run_id)
+        check(images["abl"], tagged, fast)
+        # QEMU models forwarding of the extracted command line, not ABL.
+        cmdline = trial_args(tagged, payload, run_id, args)
+        result["silent"] = direct(window, cmdline, mode, silent=True, run_id=run_id)
+        return result
+
     serial_args = args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
     for mode in ("board", "wrong-slot", "missing-identity", "wrong-overlay", "wrong-soc"):
         Path("test.initrd").write_bytes(ram + config_for(mode, config, board))
@@ -161,9 +195,7 @@ def run():
         if mode == "board":
             validate(text, 7)
         if window and mode in ("board", "wrong-slot"):
-            from target.direct import run as direct
-            direct_results[mode] = direct(window, serial_args, mode)
-            direct_results[mode]["silent"] = direct(window, args, mode, silent=True)
+            direct_results[mode] = fixed_case(mode)
         if mode in ("board", "missing-identity", "wrong-overlay"):
             results[mode] = quiet("test.initrd", args, mode, kernel="Image", tree="board.dtb")
         else:
@@ -174,8 +206,8 @@ def run():
         vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]
         require(0 < vendor_size < len(ram), "missing split ramdisk boundary")
         Path("test.initrd").write_bytes(ram[:vendor_size] + config_for("board", config, board))
-        direct_results["missing-init"] = direct(window, serial_args, "missing-init")
-        direct_results["missing-init"]["silent"] = direct(window, args, "missing-init", silent=True)
+        direct_results["missing-init"] = fixed_case("missing-init")
+        Path("virtual-run-ids.json").write_text(json.dumps(run_ids, indent=2) + "\n")
         Path("direct.json").write_text(json.dumps(direct_results, indent=2, sort_keys=True) + "\n")
     report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,
                   original_arm64_memory_bytes=original_memory, arm64_memory_bytes=footprint,

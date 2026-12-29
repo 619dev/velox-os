@@ -1,8 +1,11 @@
 """Fixed PID 1 messages shared by virtual boot checks and Recovery inspection."""
+import re
+
 from ram.verify import require
 
 PREFIX = "VELOX07 waffle pid1 "
 STATUS = {
+    "invalid-run": "reject run id",
     "board": "root-ro worker-ready",
     "missing-init": "missing external init",
     "wrong-slot": "reject slot",
@@ -34,19 +37,35 @@ STATUS = {
 }
 
 
-def verify_status(log, mode):
+def run_suffix(run_id):
+    if run_id is None:
+        return ""
+    require(isinstance(run_id, str) and re.fullmatch(r"[0-9a-f]{32}", run_id), "invalid run ID")
+    return " run=" + run_id
+
+
+def verify_status(log, mode, run_id=None):
+    suffix = run_suffix(run_id)
     lines = [line.partition(PREFIX)[2] for line in log.splitlines() if PREFIX in line]
     if mode == "wrong-soc":
         require(not lines, "marker before platform check")
         return
-    require(mode in STATUS and lines == [STATUS[mode]] and log.count(PREFIX) == 1,
+    require(mode in STATUS and lines == [STATUS[mode] + suffix] and log.count(PREFIX) == 1,
             "missing or ambiguous PID 1 outcome")
     require(log.index(PREFIX) < log.find("reboot: Power down"), "late PID 1 outcome")
 
 
-def console_filter():
+def console_filter(run_id=None):
     """POSIX shell filter. Read stdin on-device and emit only a fixed category."""
     from shlex import quote
+    suffix = run_suffix(run_id)
+    # Match the label once, keeping the shell command small on ADB.
+    strip = ""
+    if suffix:
+        strip = f"""case "$line" in
+                *'{suffix}') line=${{line%'{suffix}'}} ;;
+                *) result=ambiguous; break ;;
+            esac"""
     choices = "\n".join(f"*{quote(PREFIX + status)}) result={quote(mode)} ;;"
                         for mode, status in STATUS.items())
     return f"""result=absent
@@ -56,6 +75,7 @@ while IFS= read -r line || [ -n "$line" ]; do
         *'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*) result=ambiguous; break ;;
         *'{PREFIX}'*)
             if [ "$result" != absent ] || [ "$stopped" = yes ]; then result=ambiguous; break; fi
+            {strip}
             case "$line" in
                 *'{PREFIX}'*'{PREFIX}'*) result=ambiguous ;;
                 {choices}
