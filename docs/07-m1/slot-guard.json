@@ -13,6 +13,60 @@
     "synthetic_pairs": 4096,
     "unchanged_table_since_query_verified": false
   },
+  "boot_reason": {
+    "actual_reason_byte_verified": false,
+    "dispatch_rvas": [
+      "0xeda0",
+      "0xefd4",
+      "0xefe4",
+      "0xeff8",
+      "0xf000",
+      "0xf014",
+      "0xef88",
+      "0xef88",
+      "0xef88",
+      "0xf064",
+      "0xf060",
+      "0xf430",
+      "0xf438"
+    ],
+    "final_mode_verified": false,
+    "flag_writes": {
+      "both_requests": {
+        "fastboot": true,
+        "recovery": true
+      },
+      "fastboot_match_disabled": {
+        "fastboot": false,
+        "recovery": false
+      },
+      "fastboot_match_enabled": {
+        "fastboot": false,
+        "recovery": true
+      },
+      "reason_1": {
+        "fastboot": false,
+        "recovery": true
+      },
+      "reason_2": {
+        "fastboot": true,
+        "recovery": false
+      },
+      "reason_34": {
+        "fastboot": false,
+        "recovery": true
+      },
+      "recovery_match": {
+        "fastboot": false,
+        "recovery": true
+      }
+    },
+    "independent_recovery_verified": false,
+    "keypress_log_argument": 0,
+    "lookup_error": 0,
+    "physical_key_mapping_verified": false,
+    "untouched_output": 0
+  },
   "compared_bytes": 33792,
   "entry_bytes": 132,
   "equal_tables_skip_this_update": true,

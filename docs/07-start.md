@@ -70,6 +70,26 @@ cmp docs/07-m1/boot-selection.json "$RUN/selection.json"
 
 stock-only 是无盘虚拟机的失败对照。缺少 /velox-init 时，内核在 prepare_namespace 阶段停止，既未运行 Velox，也未观察到 Android /init 兜底。不能据此预测手机实际错误。stock-first 和 stock-last 只证明入口已送达时能够运行。后续[内核内置入口实验](07-builtin.md)已在虚拟板验证 /velox-init 能在原有内存盘加载后保留。尚未验证真机引导。
 
+### 这版 ABL 如何选择启动模式
+
+[离线检查器](../tools/07-m1/boot_reason.py)复用本节的 OTA 和 ABL 摘要校验。[结果](07-m1/slot-guard.json)中 `boot_reason.dispatch_rvas` 按原因值 1 到 13 顺序保存目标地址。保留重复地址是为了区分进入同一分支的多个原因值。
+
+在 0xecec，加载器把栈上偏移 64 的地址交给复位原因接口。走到 0xed20 时，它重新调用厂商 Project Protocol 的读取例程，随后在 0xed28 用返回值的低八位覆盖该位置。0xed74 的分派使用这个新值。0xe924 给日志中 KeyPress 字段传入的是常量零，不能据此认定没有按键输入。
+
+读取例程先把输出字节清零。协议查找返回非零时跳过回调并返回零。协议可用时，0x1a388 调用接口表偏移 56 的函数，0x1a38c 直接取输出字节，未根据回调返回状态判断输出是否有效。因此读到零可能是实际值，也可能来自未写入的初值。未确定哪段固件根据按键生成该字节。
+
+| 所查条件 | 观察到的标志写入 |
+| --- | --- |
+| 原因值 1 | 0xeda8 设置 Recovery |
+| 原因值 2 | 0xefdc 设置 Fastboot |
+| 原因值 34（0x22） | 经过表外分支后，0xf13c 设置 Recovery |
+| RecoveryInit 匹配 boot-recovery | 0x19964 设置 Recovery |
+| 0x8fec 返回值低字节非零且匹配 boot-fastboot | 0x199bc 设置同一个 Recovery 标志 |
+
+表中只列出相应路径执行到这些位置时的写入。RecoveryInit 在 0xf064 获得 Recovery 标志地址。即使原因值 2 已设置 Fastboot 标志，后续比较仍可能设置 Recovery 标志。加载器后面还有其他检查，0xf19c 还会重新读取厂商原因字节。不能由单次标志写入推定最终模式，也不能将 Android 的 `ro.boot.bootreason` 字符串当作该字节。
+
+[上次拔线实测](07-m1/cold-entry.json)只确认返回了 Android。没有读取手机的固件协议、分区或运行时标志。上述结论不能证明实体按键映射或独立救援能力。
+
 ### 槽位标志与分区表更新条件
 
 [槽位检查记录](07-m1/slot-guard.json)只适用于已核验摘要的 OTA 引导器。处理程序进入 ClearUnbootable 并成功找到活动 boot 条目时，会清除属性中的第 55 位（从 0 起）。随后更新例程比较内存中的两份表，每份 33,792 字节。若相同，该例程直接返回。若不同，会继续执行更新逻辑，是否发生物理写入还取决于后续条件。这里比较的两份内存数据不能直接等同于磁盘上的主、备 GPT。

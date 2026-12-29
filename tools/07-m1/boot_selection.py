@@ -134,6 +134,7 @@ def comparison_exit(working, reference, index):
 
 
 def slot_evidence(pe, fastboot, observed, storage):
+    from boot_reason import evidence as reason_evidence
     from slot_scan import observed_scan, review_scan
     from slot_update import update_evidence
     from slot_media import media_evidence
@@ -147,7 +148,7 @@ def slot_evidence(pe, fastboot, observed, storage):
             and fastboot["current-slot"] == observed["slot"] == "b", "wrong slot evidence")
     require(fastboot["slot-unbootable:b"] == "no" and fastboot["slot-successful:b"] == "yes"
             and fastboot["slot-unbootable:a"] == "yes", "changed slot flags")
-    return dict(fallback=fallback_evidence(pe, fastboot),
+    return dict(boot_reason=reason_evidence(pe), fallback=fallback_evidence(pe, fastboot),
                 ufs_media=media_evidence(pe, storage),
                 active_scan=observed_scan(fastboot), update=update_evidence(pe, fastboot),
                 loader_check=handoff_evidence(pe), ota_abl_sha256=ABL,

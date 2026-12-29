@@ -47,7 +47,7 @@ def check_index(pe, pc, compare, guard, page, count, index):
         require(cond & 0xff00001f == 0x54000008, "missing B.HI")
 
 
-def targets(pe, pc, compare, guard, page, count):
+def ordered_targets(pe, pc, compare, guard, page, count):
     from target.handoff import address, word
     adr, load, add, br = (word(pe, i) for i in range(pc-12, pc+4, 4))
     base, index, entry = (load >> 5) & 31, (load >> 16) & 31, load & 31
@@ -63,7 +63,11 @@ def targets(pe, pc, compare, guard, page, count):
     require(0x8d000 <= table and table + count*width <= min(0x9a000, len(pe)), "bad table range")
     delta = ((adr >> 29) & 3) | ((adr >> 3) & 0x1ffffc)
     origin = pc - 12 + ((delta ^ 0x100000) - 0x100000)
-    result = {origin + 4*int.from_bytes(pe[i:i+width], "little")
-              for i in range(table, table + count*width, width)}
+    result = [origin + 4*int.from_bytes(pe[i:i+width], "little")
+              for i in range(table, table + count*width, width)]
     require(all(0x1000 <= p < 0x8d000 and not p % 4 for p in result), "bad switch target")
     return result
+
+
+def targets(pe, pc, compare, guard, page, count):
+    return set(ordered_targets(pe, pc, compare, guard, page, count))
