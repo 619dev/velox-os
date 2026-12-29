@@ -33,7 +33,7 @@ DRIVERS = {"phy-msm-ssusb-qmp": "msm-usb-ssphy-qmp",
            "repeater-qti-pmic-eusb2": "eusb2-repeater", "phy-msm-snps-eusb2": "msm_eusb2_phy"}
 
 
-def validate(log, name, mode):
+def validate(log, name, mode, *, end="reboot: Power down"):
     release = {"stock": "6.1.174-gf870a38a2536", "target": "6.1.174-velox-target"}[name]
     sequence = ["Linux version " + release + " ", "Machine model: linux,dummy-virt",
                 "Load bootconfig: 232 bytes", "Run /velox-init as init process"]
@@ -109,7 +109,7 @@ def validate(log, name, mode):
                          "Unknown symbol usb_remove_repeater_dev (err -2)",
                          "PHY /lib/modules/repeater-qti-pmic-eusb2.ko errno=2\n",
                          "VELOX07 phy dependency rejected\n"])
-    sequence.append("reboot: Power down")
+    sequence.append(end)
     require(log.count(" as init process") == log.count("VELOX07 ") == 1 and
             sum(x.startswith("PHY ") for x in log.splitlines()) ==
             sum(x.startswith("PHY ") for x in sequence), "unexpected activity")
@@ -136,7 +136,7 @@ def frontier(modules, group):
     return dict(remaining_including_controller=len(remaining), missing_direct_providers=result)
 
 
-def run():
+def prepare(restart=False):
     from target.interfaces import inventory, compare, kernel_exports
     modules, groups = inventory(Path("/vendor_boot.img").read_bytes())
     core = kernel_exports(Path("/target/vmlinux.symvers").read_text())
@@ -196,11 +196,17 @@ def run():
     require(digest(Path("/target/Image").read_bytes()) == record["kernel_sha256"], "wrong target")
     ram = Path("/target/normal.initrd").read_bytes()
     require(digest(ram) == record["external_initrd_sha256"], "wrong vendor ramdisk")
-    subprocess.run(["gcc", "-I/proof", "-DVELOX_PHY_TEST", "-std=c11", "-Wall", "-Wextra", "-Werror",
+    flags = ["-DVELOX_RETURN_TEST"] if restart else []
+    subprocess.run(["gcc", *flags, "-I/proof", "-DVELOX_PHY_TEST", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-Os", "-static", "-s", "-Wl,--build-id=none", "/board/start.c", "-o", "probe"],
                    check=True)
     extra = compress(gzip.decompress(archive(Path("probe").read_bytes(), overlay=True)))
     Path("test.initrd").write_bytes(extra + ram)
+    return report
+
+
+def run():
+    report = prepare()
     for name, kernel, args in (("stock", "stock", "bootconfig rdinit=/velox-init"),
                                ("target", "/target/Image", "")):
         for mode in ("staged", "wait-board", "resources", "no-charger", "controller", "no-pmic", "providers", "phy", "orphan"):

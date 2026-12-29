@@ -6,9 +6,9 @@
   "config_sha256": "999883a401cad4e0be993fedd79d5e087c4627098cebbb68a56a9cd062d32fcb",
   "driver_load_verified": false,
   "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
-  "init_sha256": "f530fa0e0ca4ca48e30a857dedfcf89d61760b5a9b0007e866fce84234d23a4d",
+  "init_sha256": "f988ec1978716bbcc332e6ef9ed4bba0eff36b8cc75be5433cf4eeb8eb9bd1a4",
   "kernel_bytes": 35969536,
-  "kernel_sha256": "03ec419c6368bba3ec8533d0bb874c598d079581a6bc1dd6f027c869ce90f67d",
+  "kernel_sha256": "f6e7913ca72f277d52a74d38eba4e946ef82178e50890bc67526d1ab39120ae8",
   "native_boot_verified": false,
   "release": "6.1.174-velox-target",
   "simulated_board": {

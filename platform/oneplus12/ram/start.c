@@ -16,6 +16,8 @@
 #include <sys/wait.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+#include <signal.h>
+#include <time.h>
 #include "isolation.h"
 #ifdef VELOX_PHY_TEST
 #include "phy_lab.h"
@@ -27,8 +29,35 @@
 #include "waffle.h"
 #endif
 
+#ifdef VELOX_RETURN_TEST
+#include "return_lab.h"
+#endif
+
+// A stuck worker must not strand PID 1. Even SIGKILL may be delayed by kernel I/O.
+static int wait_worker(pid_t pid, int *status, unsigned milliseconds) {
+    struct timespec start, now;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return -1;
+    for (;;) {
+        pid_t done = waitpid(pid, status, WNOHANG);
+        if (done == pid) return 1;
+        if (done < 0 && errno != EINTR) return -1;
+        if (clock_gettime(CLOCK_MONOTONIC, &now)) return -1;
+        if ((now.tv_sec-start.tv_sec)*1000000000LL + now.tv_nsec-start.tv_nsec >=
+            milliseconds*1000000LL) return 0;
+        usleep(10000);
+    }
+}
+
 static int worker(void) {
     if (getppid() != 1 || setgroups(0, NULL) || setgid(65534) || setuid(65534)) return 1;
+#ifdef VELOX_RETURN_TEST
+    if (getenv("CASE") && !strcmp(getenv("CASE"), "fifo"))
+        return mkfifo("/run/ready", 0600) ? 1 : 0;
+    if (getenv("CASE") && !strcmp(getenv("CASE"), "stall")) {
+        dprintf(1, "TEST worker stalled\n");
+        for (;;) pause();
+    }
+#endif
     int fd = open("/run/ready", O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW, 0600);
     if (fd < 0 || write(fd, "ready\n", 6) != 6 || close(fd)) return 1;
     return 0;
@@ -102,6 +131,10 @@ static const char *start(const char *entry) {
 #endif
     if (!isolated()) return "reject storage";
     const char *mode = board ? NULL : getenv("CASE");
+#ifdef VELOX_RETURN_TEST
+    const char *prior = arm_return(mode, flags);
+    if (prior) return prior;
+#endif
     if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
     bool split = !strcmp(entry, "/velox-init");
     if (split && !split_inputs(flags, board)) return "reject split inputs";
@@ -129,13 +162,26 @@ static const char *start(const char *entry) {
         _exit(127);
     }
     int status;
-    if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status)) return "reject wait";
-    if (WEXITSTATUS(status) == 127) return "reject exec";
-    if (WEXITSTATUS(status)) return "reject worker";
+    int done = wait_worker(pid, &status, 3000);
+    if (done <= 0) {
+        if (kill(pid, SIGKILL) || wait_worker(pid, &status, 500) != 1)
+            return "reject worker cleanup";
+        if (umount("/run")) return "reject cleanup";
+        return done ? "reject wait" : "reject worker timeout";
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status)) {
+        if (umount("/run")) return "reject cleanup";
+        if (!WIFEXITED(status)) return "reject wait";
+        return WEXITSTATUS(status) == 127 ? "reject exec" : "reject worker";
+    }
     char buf[7];
-    int fd = open("/run/ready", O_RDONLY|O_NOFOLLOW);
-    if (fd < 0 || read(fd, buf, sizeof buf) != 6 || memcmp(buf, "ready\n", 6) || close(fd))
-        return "reject readiness";
+    struct stat ready;
+    int fd = open("/run/ready", O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    bool valid = fd >= 0 && !fstat(fd, &ready) && S_ISREG(ready.st_mode) &&
+                 ready.st_uid == 65534 && ready.st_size == 6 &&
+                 read(fd, buf, sizeof buf) == 6 && !memcmp(buf, "ready\n", 6);
+    if (fd >= 0 && close(fd)) valid = false;
+    if (!valid) return umount("/run") ? "reject cleanup" : "reject readiness";
 #ifdef VELOX_ACM_TEST
     if (!split || board || !isolated()) return "reject acm platform";
     const char *result = acm_lab(mode ? mode : "");
@@ -145,6 +191,9 @@ static const char *start(const char *entry) {
     if (!isolated() || umount("/run")) return "reject cleanup";
 #ifdef VELOX_PHY_TEST
     if (!split || board || !mode) return "reject phy platform";
+#ifdef VELOX_RETURN_TEST
+    if (!strcmp(mode, "ready")) return "worker complete";
+#endif
     return phy_lab(mode);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
@@ -161,6 +210,9 @@ int main(int argc, char **argv) {
     const char *result = !strcmp(entry, "/init") || !strcmp(entry, "/velox-init")
                          ? start(entry) : "reject entry";
     dprintf(1, "VELOX07 %s\n", result);
+#ifdef VELOX_RETURN_TEST
+    finish_return(result);
+#endif
     reboot(RB_POWER_OFF);
     for (;;) pause();
 }

@@ -1,0 +1,18 @@
+{
+  "android_return_verified": false,
+  "cases": {
+    "stock-fifo": "reject readiness",
+    "stock-missing": "reject exec",
+    "stock-ready": "worker complete",
+    "stock-stall": "reject worker timeout",
+    "stock-wait-board": "stopped before charger",
+    "target-fifo": "reject readiness",
+    "target-missing": "reject exec",
+    "target-ready": "worker complete",
+    "target-stall": "reject worker timeout",
+    "target-wait-board": "stopped before charger"
+  },
+  "independent_recovery_verified": false,
+  "native_boot_verified": false,
+  "resets_per_case": 1
+}
