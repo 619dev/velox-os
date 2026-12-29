@@ -45,17 +45,17 @@ class Download(unittest.TestCase):
             self.assertIs(audit[key], False)
 
     def test_silent_evidence(self):
-        stop = b"reboot: Power down"
-        self.assertEqual(evidence(MARKER+stop, True)["marker_count"], 1)
-        self.assertEqual(evidence(stop, False)["marker_count"], 0)
+        stop = b"\nreboot: Power down"
+        self.assertEqual(evidence(MARKER+stop, "board")["marker_count"], 1)
+        self.assertRaises(ValueError, evidence, stop, "wrong-slot")
         for bad in (stop, MARKER, stop+MARKER, MARKER*2+stop, MARKER+stop*2,
                     MARKER+b"Oops:"+stop, b"Kernel panic"+MARKER+stop):
             with self.assertRaises(ValueError):
-                evidence(bad, True)
+                evidence(bad, "board")
         with self.assertRaises(ValueError):
-            evidence(MARKER+stop, False)
+            evidence(MARKER+stop, "wrong-slot")
         with self.assertRaises(ValueError):
-            capture(["-serial", "stdio"], True)
+            capture(["-serial", "stdio"], "board")
 
     def test_direct_silent_record(self):
         for mode, report in record("direct").items():

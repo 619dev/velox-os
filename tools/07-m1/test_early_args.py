@@ -50,11 +50,14 @@ class EarlyTests(unittest.TestCase):
                 return EXPECTED[cmd.split(".")[-1]]
             if "grep -Fxc" in cmd:
                 return "match"
+            if "result=absent" in cmd:
+                return "absent"
             self.assertIn("grep -Fq", cmd)
             return "reboot"
 
         result = observe(run)
         self.assertEqual(result["previous_console_signature"], "reboot")
+        self.assertEqual(result["previous_pid1_category"], "absent")
         self.assertFalse(result["velox_marker_verified"])
         for mode in ("device", "sideload", "unauthorized", "offline"):
             self.assertRaises(ValueError, observe, lambda *a: f"private {mode} usb:1 transport_id:3")

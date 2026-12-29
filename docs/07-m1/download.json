@@ -5,7 +5,7 @@
   "download_bytes": 35975168,
   "header_unchanged": true,
   "minimum_header_bytes": 1632,
-  "payload_sha256": "0a3d83ff380a4d48428431742fe42b78daf0c6ae4763ad09c43c65e561a3194b",
+  "payload_sha256": "30f0f4eff69c08c8f97d29c9963b2045d08a8387a76aac9d5b73b22942ecf20d",
   "post_load_length_observed": false,
   "recorded_download_limit": 805306368,
   "slot_metadata_update_possible": true,

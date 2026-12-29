@@ -68,8 +68,8 @@ def run():
     require(arguments[0] == arguments[1], "other boot arguments changed")
     from target.quiet import quiet
     silent = cmd.replace(" console=ttyAMA0", "")
-    result = {"matched": quiet("replay.initrd", silent, True),
-              "missing_identity": quiet("/target/normal.initrd", silent, False)}
+    result = {"matched": quiet("replay.initrd", silent, "board"),
+              "missing_identity": quiet("/target/normal.initrd", silent, "missing-identity")}
     Path("quiet.json").write_text(json.dumps(result, indent=2) + "\n")
     print(result)
 

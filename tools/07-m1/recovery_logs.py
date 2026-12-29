@@ -7,6 +7,7 @@ import sys
 from device import adb, require
 from early_args import EXPECTED
 from rehearse import record
+from target.outcomes import STATUS, console_filter
 
 
 def observe(run=adb):
@@ -40,6 +41,12 @@ def observe(run=adb):
                     f"elif grep -Fq 'reboot:' {path}; then echo reboot; "
                     "else echo unconfirmed; fi")
     require(console in ("kernel", "reboot", "unconfirmed", "unknown"), "unexpected console response")
+    # Fixed strings can belong to a previous run. Never mark a boot verified.
+    outcome = "unavailable"
+    if console != "unknown":
+        outcome = shell(f"( {console_filter()} ) < {path}")
+        require(outcome in {*STATUS, "absent", "ambiguous"}, "unexpected PID 1 category")
+
     def permitted(test):
         value = shell(f"if [ {test} ]; then echo yes; else echo no; fi")
         require(value in ("yes", "no"), "unexpected access result")
@@ -56,7 +63,7 @@ def observe(run=adb):
     return dict(mode="recovery", properties=EXPECTED.copy(), shell_uid=uid, selinux=enforcing,
                 pstore_mounted=mounted == "1", pstore_directory_searchable=searchable,
                 bootconfig_readable=readable, recovery_bootconfig=matched, previous_console_signature=console,
-                independent_recovery_verified=False, velox_marker_verified=False,
+                previous_pid1_category=outcome, independent_recovery_verified=False, velox_marker_verified=False,
                 native_boot_verified=False)
 
 

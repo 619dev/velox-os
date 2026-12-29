@@ -6,15 +6,20 @@
     "board": {
       "console_bytes": 1752,
       "marker_count": 1,
+      "pid1_status": "root-ro worker-ready",
       "shutdown": true
     },
     "missing-identity": {
-      "console_bytes": 1688,
+      "console_bytes": 1750,
       "marker_count": 0,
+      "pid1_status": "reject missing key",
       "shutdown": true
     },
     "wrong-overlay": {
-      "marker_count": 0
+      "console_bytes": 1746,
+      "marker_count": 0,
+      "pid1_status": "reject overlay",
+      "shutdown": true
     },
     "wrong-slot": {
       "marker_count": 0
@@ -27,15 +32,15 @@
   "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
   "flashable_image_exported": false,
   "kernel_bytes": 35969536,
-  "kernel_sha256": "f9a5297b3395106b0ca361a72b81763b3d708de99df1cf6466cba26e9836ca95",
+  "kernel_sha256": "51897e45210e6a9c0ca1ba0dff8ef927c1bbeb89db4bc85fed7d8a90491d3c86",
   "memory_over_file": 665088,
   "native_boot_verified": false,
   "original_arm64_memory_bytes": 36306944,
   "original_payload_bytes": 35647488,
   "ota_payload_roundtrip": true,
   "payload_bytes": 35975168,
-  "payload_sha256": "0a3d83ff380a4d48428431742fe42b78daf0c6ae4763ad09c43c65e561a3194b",
+  "payload_sha256": "30f0f4eff69c08c8f97d29c9963b2045d08a8387a76aac9d5b73b22942ecf20d",
   "physical_load_address_verified": false,
-  "quiet_boots": 2,
+  "quiet_boots": 3,
   "serial_boots": 5
 }

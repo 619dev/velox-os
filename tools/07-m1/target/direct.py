@@ -51,7 +51,7 @@ def run(window, args, mode, *, silent=False):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
     if silent:
-        return capture(load, mode == "board", missing=missing)
+        return capture(load, mode)
     subprocess.run(COMMAND + ["-serial", "file:" + str(log)] + load, check=True, timeout=60)
     text = log.read_text(errors="replace")
     freed = 16868 if missing else 19728

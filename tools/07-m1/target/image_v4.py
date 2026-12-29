@@ -164,8 +164,8 @@ def run():
             from target.direct import run as direct
             direct_results[mode] = direct(window, serial_args, mode)
             direct_results[mode]["silent"] = direct(window, args, mode, silent=True)
-        if mode in ("board", "missing-identity"):
-            results[mode] = quiet("test.initrd", args, mode == "board", kernel="Image", tree="board.dtb")
+        if mode in ("board", "missing-identity", "wrong-overlay"):
+            results[mode] = quiet("test.initrd", args, mode, kernel="Image", tree="board.dtb")
         else:
             results[mode] = {"marker_count": 0}
     if direct_results:
@@ -180,7 +180,7 @@ def run():
     report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,
                   original_arm64_memory_bytes=original_memory, arm64_memory_bytes=footprint,
                   additional_memory_vs_ota=footprint-original_memory, memory_over_file=footprint-len(kernel),
-                  efi_layout_checked=True, serial_boots=5, quiet_boots=2,
+                  efi_layout_checked=True, serial_boots=5, quiet_boots=3,
                   kernel_bytes=len(kernel), payload_bytes=len(payload), kernel_sha256=digest(kernel),
                   payload_sha256=digest(payload), external_initrd_sha256=digest(ram + config),
                   cases=results, physical_load_address_verified=False, bootloader_acceptance_verified=False,

@@ -7,9 +7,10 @@ import tempfile
 from ram.verify import require
 from ram.warm import reserve
 from target.fixture import COMMAND
+from target.outcomes import PREFIX, STATUS, console_filter, verify_status
 
-MARKER = b"VELOX07 waffle pid1 root-ro worker-ready"
-MISSING = b"VELOX07 waffle pid1 missing external init"
+MARKER = (PREFIX + STATUS["board"]).encode()
+MISSING = (PREFIX + STATUS["missing-init"]).encode()
 CONSOLE_SIZE = 0x40000
 
 
@@ -25,15 +26,15 @@ def unpack_console(zone):
     return data[cursor:] + data[:cursor]
 
 
-def quiet(payload, args, expected, *, kernel="/target/Image", tree="/target/board.dtb"):
+def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dtb"):
     # This address belongs to the QEMU fixture, never the phone.
     dt = reserve(Path(tree).read_bytes())
     Path("quiet.dtb").write_bytes(dt)
     return capture(["-kernel", kernel, "-dtb", "quiet.dtb", "-initrd", payload, "-append", args],
-                   expected)
+                   mode)
 
 
-def capture(load, expected, *, missing=False):
+def capture(load, mode):
     require("-serial" not in load, "serial device in quiet run")
     cmd = COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
@@ -44,18 +45,22 @@ def capture(load, expected, *, missing=False):
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
-    return evidence(console, expected, missing=missing)
+    result = evidence(console, mode)
+    # Exercise the on-device filter against the actual virtual ramoops ring.
+    category = subprocess.run(["/bin/sh", "-c", console_filter()], input=console,
+                              stdout=subprocess.PIPE, timeout=5, check=True).stdout
+    require(category == (mode + "\n").encode(), "Recovery filter disagrees with virtual console")
+    return result
 
 
-def evidence(console, expected, *, missing=False):
-    stop = b"reboot: Power down"
-    require(not (expected and missing) and console.count(MISSING) == int(missing) and
-            (not missing or console.find(MISSING) < console.find(stop)), "unexpected missing-init signal")
-    require(console.count(MARKER) == int(expected) and console.count(stop) == 1 and
-            (not expected or console.index(MARKER) < console.index(stop)) and
+def evidence(console, mode):
+    require(mode in STATUS, "unsupported silent case")
+    verify_status(console.decode("utf-8", errors="replace"), mode)
+    require(console.count(b"reboot: Power down") == 1 and
             not any(fault in console for fault in (b"Kernel panic", b"Oops:", b"BUG:", b"Decoding failed")),
             "unexpected RAM console result")
-    result = dict(marker_count=console.count(MARKER), console_bytes=len(console), shutdown=True)
-    if missing:
+    result = dict(marker_count=console.count(MARKER), console_bytes=len(console), shutdown=True,
+                  pid1_status=STATUS[mode])
+    if mode == "missing-init":
         result["missing_init_count"] = console.count(MISSING)
     return result

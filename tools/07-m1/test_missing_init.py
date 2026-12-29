@@ -23,14 +23,14 @@ class MissingInit(unittest.TestCase):
                 verify_board("missing-init", bad)
 
     def test_silent_requires_distinct_signal(self):
-        stop = b"reboot: Power down"
-        self.assertEqual(evidence(MISSING + stop, False, missing=True)["missing_init_count"], 1)
+        stop = b"\nreboot: Power down"
+        self.assertEqual(evidence(MISSING + stop, "missing-init")["missing_init_count"], 1)
         for bad in (stop, MISSING, stop + MISSING, MISSING*2 + stop, MARKER + MISSING + stop):
             with self.assertRaises(ValueError):
-                evidence(bad, False, missing=True)
-        for success in (True, False):
+                evidence(bad, "missing-init")
+        for mode in ("board", "wrong-slot"):
             with self.assertRaises(ValueError):
-                evidence(MISSING + stop, success)
+                evidence(MISSING + stop, mode)
 
     def test_embedded_nodes_are_exact(self):
         elf = b"\x7fELFdemo"

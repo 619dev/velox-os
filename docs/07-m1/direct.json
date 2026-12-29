@@ -9,6 +9,7 @@
     "silent": {
       "console_bytes": 1752,
       "marker_count": 1,
+      "pid1_status": "root-ro worker-ready",
       "shutdown": true
     },
     "virtual_hardware": true,
@@ -25,6 +26,7 @@
       "console_bytes": 1753,
       "marker_count": 0,
       "missing_init_count": 1,
+      "pid1_status": "missing external init",
       "shutdown": true
     },
     "virtual_hardware": true,
@@ -38,8 +40,9 @@
     "native_boot_verified": false,
     "shutdown": true,
     "silent": {
-      "console_bytes": 1688,
+      "console_bytes": 1743,
       "marker_count": 0,
+      "pid1_status": "reject slot",
       "shutdown": true
     },
     "virtual_hardware": true,

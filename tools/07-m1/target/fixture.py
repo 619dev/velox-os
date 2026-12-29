@@ -7,13 +7,14 @@ import tempfile
 
 from ram.start import bootconfig
 from ram.verify import require
+from target.outcomes import PREFIX, verify_status
 
 COMMAND = ["qemu-system-aarch64", "-nodefaults", "-no-reboot", "-machine",
            "virt-9.2,gic-version=3", "-accel", "tcg", "-cpu", "cortex-a76",
            "-smp", "4", "-m", "2048", "-nic", "none", "-monitor", "none", "-display", "none"]
-CASES = {"board": "board checks complete", "wrong-slot": "reject split inputs",
-         "wrong-overlay": "reject split inputs", "wrong-soc": "reject platform",
-         "missing-identity": "reject split inputs"}
+CASES = {"board": "board checks complete", "wrong-slot": "reject slot",
+         "wrong-overlay": "reject overlay", "wrong-soc": "reject platform",
+         "missing-identity": "reject missing key"}
 
 
 def merged_board(record):
@@ -71,20 +72,14 @@ def config_for(mode, vendor_config, record):
 def verify_board(mode, log):
     # Missing init_boot is a separate delivery test, not an identity variant.
     result = "VELOX07 " + ("reject missing init" if mode == "missing-init" else CASES[mode])
-    missing = "VELOX07 waffle pid1 missing external init"
-    require(log.count(missing) == int(mode == "missing-init"), "wrong missing-init marker count")
-    marker = "VELOX07 waffle pid1 root-ro worker-ready"
+    verify_status(log, mode)
     require(log.count(" as init process") == 1 and log.count("Run /velox-init as init process") == 1
             and log.count("reboot: Power down") == 1, "entry or shutdown")
     require([s for s in log.splitlines() if s.startswith("VELOX07 ")] == [result],
             "unexpected PID 1 response for " + mode)
-    require(log.count(marker) == int(mode == "board"), "wrong kernel marker count")
-    if mode == "missing-init":
-        require(log.index("Run /velox-init as init process") < log.index(missing) < log.index(result),
-                "missing-init marker out of order")
-    if mode == "board":
-        require(log.index("Run /velox-init as init process") < log.index(marker) <
-                log.index("reboot: Power down"), "kernel marker out of order")
+    if mode != "wrong-soc":
+        require(log.index("Run /velox-init as init process") < log.index(PREFIX) < log.index(result),
+                "PID 1 outcome out of order")
     require(log.index("Run /velox-init as init process") < log.index(result) <
             log.index("reboot: Power down"), "wrong sequence")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "Decoding failed")),

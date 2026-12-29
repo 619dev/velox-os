@@ -21,7 +21,7 @@ static bool pineapple_v2(void) {
 
 // Only accept the six values in the reviewed OTA and live USB inventory.
 // If the bootloader supplies different keys, stop and inspect the discrepancy.
-static bool waffle_config(FILE *f) {
+static const char *waffle_config(FILE *f) {
     static const char *const fields[] = {
         "androidboot.hardware = \"qcom\"\n",
         "androidboot.usbcontroller = \"a600000.dwc3\"\n",
@@ -30,21 +30,27 @@ static bool waffle_config(FILE *f) {
         "androidboot.prjname = \"22825\"\n",
         "androidboot.slot_suffix = \"_b\"\n"
     };
+    static const char *const mismatch[] = {
+        "reject hardware", "reject usb controller", "reject base dt",
+        "reject overlay", "reject project", "reject slot"
+    };
+    _Static_assert(sizeof fields == sizeof mismatch, "missing diagnostic");
     bool seen[sizeof fields / sizeof fields[0]] = {false};
     char line[4096];
     while (fgets(line, sizeof line, f)) {
-        if (!strchr(line, '\n')) return false;
+        if (!strchr(line, '\n')) return "reject config line";
         for (size_t i = 0; i < sizeof fields / sizeof fields[0]; ++i) {
             size_t n = strcspn(fields[i], " ");
             if (strncmp(line, fields[i], n) || !isspace((unsigned char)line[n])) continue;
-            if (seen[i] || strcmp(line, fields[i])) return false;
+            if (seen[i]) return "reject duplicate key";
+            if (strcmp(line, fields[i])) return mismatch[i];
             seen[i] = true;
         }
     }
-    if (ferror(f)) return false;
+    if (ferror(f)) return "reject config read";
     for (size_t i = 0; i < sizeof seen / sizeof seen[0]; ++i)
-        if (!seen[i]) return false;
-    return true;
+        if (!seen[i]) return "reject missing key";
+    return NULL;
 }
 
 static int waffle_log(void) {
@@ -55,9 +61,14 @@ static int waffle_log(void) {
     return open("/dev/kmsg", O_WRONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
 }
 
-static bool waffle_marker(int fd) {
-    static const char msg[] = "<5>VELOX07 waffle pid1 root-ro worker-ready\n";
-    ssize_t n = write(fd, msg, sizeof msg - 1);
+// PID 1 emits one fixed outcome, never a boot argument or device identifier.
+static bool waffle_marker(int fd, const char *result) {
+    const char *status = result;
+    if (!strcmp(result, "board checks complete")) status = "root-ro worker-ready";
+    if (!strcmp(result, "reject missing init")) status = "missing external init";
+    char msg[96];
+    int len = snprintf(msg, sizeof msg, "<5>VELOX07 waffle pid1 %s\n", status);
+    bool ok = len > 0 && (size_t)len < sizeof msg && write(fd, msg, (size_t)len) == len;
     close(fd);
-    return n == sizeof msg - 1;
+    return ok;
 }

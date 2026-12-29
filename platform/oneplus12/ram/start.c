@@ -27,6 +27,7 @@
 #endif
 #ifdef VELOX_WAFFLE_PROBE
 #include "waffle.h"
+static int log_fd = -1;
 #endif
 
 #ifdef VELOX_RETURN_TEST
@@ -93,31 +94,32 @@ static const char *warm_boot(unsigned long flags) {
 }
 
 // The split-boot lab keeps Android /init as data. Never execute it.
-static bool split_inputs(unsigned long flags, bool board) {
+static const char *split_inputs(unsigned long flags, bool board) {
     struct stat st;
-    if (lstat("/init", &st) || !S_ISREG(st.st_mode) || st.st_size != 3436376 ||
-        lstat("/velox-init", &st) || !S_ISREG(st.st_mode) ||
-        mount("proc", "/proc", "proc", flags|MS_RDONLY, NULL)) return false;
+    if (lstat("/init", &st))
+        return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
+    if (!S_ISREG(st.st_mode) || st.st_size != 3436376 ||
+        lstat("/velox-init", &st) || !S_ISREG(st.st_mode)) return "reject split inputs";
+    if (mount("proc", "/proc", "proc", flags|MS_RDONLY, NULL)) return "reject proc mount";
     FILE *f = fopen("/proc/bootconfig", "r");
-    if (!f) return false;
-    if (board) {
+    const char *error = "reject split inputs";
+    if (f) {
+        if (board) {
 #ifdef VELOX_WAFFLE_PROBE
-        bool ok = waffle_config(f);
-        fclose(f);
-        return !umount("/proc") && ok;
-#else
-        fclose(f);
-        return false;
+            error = waffle_config(f);
 #endif
-    }
-    char line[256];
-    bool hardware = false, usb = false;
-    while (fgets(line, sizeof line, f)) {
-        if (!strcmp(line, "androidboot.hardware = \"qcom\"\n")) hardware = true;
-        if (!strcmp(line, "androidboot.usbcontroller = \"a600000.dwc3\"\n")) usb = true;
-    }
-    fclose(f);
-    return !umount("/proc") && hardware && usb;
+        } else {
+            char line[256];
+            bool hardware = false, usb = false;
+            while (fgets(line, sizeof line, f)) {
+                if (!strcmp(line, "androidboot.hardware = \"qcom\"\n")) hardware = true;
+                if (!strcmp(line, "androidboot.usbcontroller = \"a600000.dwc3\"\n")) usb = true;
+            }
+            if (!ferror(f) && hardware && usb) error = NULL;
+        }
+        if (fclose(f)) error = "reject config read";
+    } else if (board) error = "reject config open";
+    return umount("/proc") ? "reject proc cleanup" : error;
 }
 
 static const char *start(const char *entry) {
@@ -138,23 +140,14 @@ static const char *start(const char *entry) {
     if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
     bool split = !strcmp(entry, "/velox-init");
 #ifdef VELOX_WAFFLE_PROBE
-    // A missing external /init is a delivery failure, never a fallback entry.
-    struct stat init_st;
-    if (board && split && lstat("/init", &init_st) && errno == ENOENT) {
-        int fd = waffle_log();
-        if (fd < 0) return "reject log device";
-        static const char msg[] = "<5>VELOX07 waffle pid1 missing external init\n";
-        ssize_t n = write(fd, msg, sizeof msg - 1);
-        close(fd);
-        return n == sizeof msg - 1 ? "reject missing init" : "reject kmsg";
+    // Only after platform and storage checks. The worker cannot inherit
+    // this descriptor across exec, and PID 1 closes it after its final result.
+    if (board && (log_fd = waffle_log()) < 0) return "reject log device";
+#endif
+    if (split) {
+        const char *error = split_inputs(flags, board);
+        if (error) return error;
     }
-#endif
-    if (split && !split_inputs(flags, board)) return "reject split inputs";
-#ifdef VELOX_WAFFLE_PROBE
-    // Open only after identity and isolation checks, before the nodev remount.
-    int log_fd = board ? waffle_log() : -1;
-    if (board && log_fd < 0) return "reject log device";
-#endif
     if (mkdir("/run", 0755) || mount("/", "/", NULL, MS_BIND|MS_REC, NULL) ||
         mount(NULL, "/", NULL, MS_REMOUNT|MS_BIND|MS_RDONLY|MS_NOSUID|MS_NODEV, NULL) ||
         chdir("/") || chroot(".") || chdir("/")) return "reject root";
@@ -209,7 +202,7 @@ static const char *start(const char *entry) {
     return phy_lab(mode);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
-    if (board) return waffle_marker(log_fd) ? "board checks complete" : "reject kmsg";
+    if (board) return "board checks complete";
 #endif
     if (split) return "pid1 split bootconfig root-ro tmpfs worker-ready";
     if (mode && !strcmp(mode, "vendor")) return "pid1 vendor-present root-ro tmpfs worker-ready";
@@ -221,6 +214,9 @@ int main(int argc, char **argv) {
     const char *entry = argc ? argv[0] : "";
     const char *result = !strcmp(entry, "/init") || !strcmp(entry, "/velox-init")
                          ? start(entry) : "reject entry";
+#ifdef VELOX_WAFFLE_PROBE
+    if (log_fd >= 0 && !waffle_marker(log_fd, result)) result = "reject kmsg";
+#endif
     dprintf(1, "VELOX07 %s\n", result);
 #ifdef VELOX_RETURN_TEST
     finish_return(result);
