@@ -1,13 +1,13 @@
 """Enter the extracted Image at the candidate address on virtual hardware only."""
 from pathlib import Path
 import struct
-import subprocess
 
 from ram.verify import require
 from ram.warm import reserve
 from target.quiet import capture
 from target.entry import validate
-from target.fixture import COMMAND, verify_board
+from target.fixture import verify_board
+from target import poweroff
 
 STUB = 0x40200000
 
@@ -30,7 +30,7 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
     limit = int(window["window_end_exclusive"], 16)
     require(STUB + 40 <= kernel < int(layout["kernel_end_exclusive"], 16) <= dtb < ram < end
             <= limit <= 0xc0000000, "outside virtual RAM or overlapping")
-    tree = Tree("board.dtb")
+    tree = Tree("smc.dtb")
     for name, data in ((b"bootargs", args.encode("ascii")+b"\0"),
                        (b"linux,initrd-start", struct.pack(">Q", ram)),
                        (b"linux,initrd-end", struct.pack(">Q", end))):
@@ -51,9 +51,10 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
     if silent:
-        return capture(load, mode, run_id=run_id, dropped_id=dropped_id)
-    subprocess.run(COMMAND + ["-serial", "file:" + str(log)] + load, check=True, timeout=60)
+        return capture(load, mode, run_id=run_id, dropped_id=dropped_id, smc=True)
+    shutdown = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + load)
     text = log.read_text(errors="replace")
+    poweroff.check_start(text)
     freed = 16868 if missing else 19728
     require("unable to open an initial console" not in text and
             text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
@@ -62,5 +63,6 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
         validate(text, 7)
     else:
         verify_board(mode, text)
-    return dict(kernel=hex(kernel), dtb=hex(dtb), initrd=hex(ram), initrd_end=hex(end),
+    return dict(poweroff=shutdown, el2_protected_kvm=True,
+                kernel=hex(kernel), dtb=hex(dtb), initrd=hex(ram), initrd_end=hex(end),
                 virtual_hardware=True, worker_ready=(mode == "board"), shutdown=True, native_boot_verified=False)

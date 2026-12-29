@@ -35,18 +35,25 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode, *, run_id=None, dropped_id=None):
+def capture(load, mode, *, run_id=None, dropped_id=None, smc=False):
     require("-serial" not in load, "serial device in quiet run")
-    cmd = COMMAND.copy()
+    from target import poweroff
+    cmd = poweroff.command() if smc else COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
     with tempfile.TemporaryDirectory() as folder:
         backing = Path(folder) / "virt.mem"
-        subprocess.run(cmd + ["-object", f"memory-backend-file,id=ram,size=2G,mem-path={backing},share=on",
-                              "-serial", "none"] + load, timeout=90, check=True)
+        cmd += ["-object", f"memory-backend-file,id=ram,size=2G,mem-path={backing},share=on",
+                "-serial", "none"] + load
+        if smc:
+            shutdown = poweroff.observe(cmd)
+        else:
+            subprocess.run(cmd, timeout=90, check=True)
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
     result = evidence(console, mode, run_id)
+    if smc:
+        result["poweroff"] = shutdown
     # Exercise the on-device filter against the actual virtual ramoops ring.
     def category(label):
         return subprocess.run(["/bin/sh", "-c", console_filter(label)], input=console,

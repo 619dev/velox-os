@@ -157,6 +157,8 @@ def run():
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
             from target.handoff import review
+            from target.poweroff import prepare
+            prepare(merged)
             window = audit(images["xbl_config"], merged, *inputs)
             window["firmware_handoff"] = review(images["uefi"], images["abl"])
             Path("window.json").write_text(json.dumps(window, indent=2, sort_keys=True) + "\n")
