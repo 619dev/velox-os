@@ -7,6 +7,196 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_platform_old_handle_and_last_driver_reference(self):
+        run = Hal.replay_platform_refs
+        final = run(counts=(1, 1, 1))
+        self.assertEqual(final['callbacks'], (0x140c5c,))
+        self.assertTrue(final['device_cleared'] and final['client_unlinked'])
+        shared = run(counts=(1, 1, 1), attach=True)
+        self.assertEqual(shared['before_release'], (2, 2, 2))
+        self.assertEqual(shared['counts'], (1, 1, 1))
+        self.assertFalse(shared['callbacks'] or shared['readers_drained'])
+        wrapped = run(counts=(0xffffffff,)*3, attach=True)
+        self.assertTrue(wrapped['skipped'])
+        self.assertFalse(wrapped['client_unlinked'] or wrapped['cache_invalidated'])
+
+    def test_property34_mask_for_each_static_table(self):
+        for table in (0x7e90, 0x7ef8, 0x7f60, 0x7fc8, 0x8030):
+            for enabled in (False, True):
+                tx = Hal.replay_charger_enable(enable=enabled, ready=True, poll_status=0)
+                self.assertEqual(tx['sent'][4], 34)
+                row = Hal.replay_property34(value=tx['sent'][5], snapshots=((table, 1),)*3,
+                                            sid=5, observed=0xab)
+                self.assertEqual(row['register'], 0x1042 if table < 0x7f60 else 0x2646)
+                self.assertEqual(row['proposed'], 0xaa | int(enabled))
+                self.assertFalse(row['binding_verified'] or row['hardware_verified'])
+
+    def test_property34_reload_and_unavailable_read(self):
+        a, b = (0x7e90, 1), (0x7fc8, 2)
+        for last in (b, (0x7e90, 2)):
+            row = Hal.replay_property34(value=0x100, snapshots=(a, a, last), sid=7, observed=3)
+            self.assertTrue(row['table_changed'])
+            self.assertEqual(row['register'], 0x2646 if last == b else 0x1042)
+            self.assertEqual(row['proposed'], 2)
+        for slots in ((None,), (a, None), (a, b, None), (a, a, b)):
+            row = Hal.replay_property34(value=1, snapshots=slots,
+                                        sid=None if slots[-1] is None else 7, observed=None)
+            self.assertIsNone(row['proposed'])
+        with self.assertRaises(ValueError):
+            Hal.replay_property34(value=0, snapshots=(a, None, b), sid=7, observed=2)
+
+    def test_other_notifications_share_enable_wait(self):
+        def run(rx):
+            return Hal.replay_charger_enable(enable=True, ready=True, poll_status=0, misses=2, rx=rx)
+        for owner, op in ((0x800a, 7), (0x800b, 19)):
+            for code in (0, 127, 128, 129, 130, 131):
+                row = run((owner, op, 16, code))
+                excluded = 128 <= code <= 130
+                self.assertEqual(row['returned'], 0x8000000000000007 if excluded else 0)
+                self.assertEqual(row['misses'], 0 if excluded else 2)
+                self.assertFalse(row['logged_fields'] or row['reply_correlated'])
+        self.assertTrue(run((0x800a, 7, 20))['signalled'])
+        with self.assertRaises(ValueError):
+            run((0x800a, 7, 16))
+
+    def test_sdam_owner_flag_after_clear_or_reuse(self):
+        for cleared in (True, False):
+            for bit in (0, 1):
+                row = Hal.replay_sdam_owner(prior=0xff, removed=cleared,
+                                            owner_word=0x93, mapping_word=bit << 24)
+                self.assertEqual(row['byte'], 0xc3 | (32 if bit or not cleared else 0))
+                self.assertEqual(row['lookup_owner'], 3)
+                self.assertEqual(row['retained_bit5'], not cleared and not bit)
+                self.assertFalse(row['coherent_snapshot'] or row['rollback_verified'])
+
+    def test_overwritten_sid_record_can_pass_presence_check(self):
+        def replay(count):
+            return Hal.replay_sid_record(bank=1, sid=13, count_byte=count,
+                                         record_index=0, before=(0, 0, 0, 0))
+        self.assertFalse(replay(2)['record_present'])
+        row = replay(3)
+        self.assertEqual(row['record'], (14, 15, 0, 0))
+        self.assertTrue(row['record_present'])
+        self.assertFalse(row['binding_verified'] or row['measurement_verified'])
+
+    def test_lock_trap_unsigned_frame_boundary(self):
+        for sp, r7, expected in ((16, 8, True), (16, 9, False), (4, 0xfffffffc, True),
+                                 (4, 0xffffffff, False)):
+            row = Hal.replay_lock_trap(sp=sp, r7=r7)
+            self.assertEqual(row['trap'], 0x102b4 if expected else 0x102a8)
+            self.assertEqual(row['fallthrough'], row['trap']+4)
+            self.assertFalse(row['resumed_verified'] or row['release_allowed'])
+
+    def test_dal_replacement_keeps_old_detach_independent(self):
+        devices = (None, 4) + (None,)*30
+        for tagged, refs, offsets in ((False, 1, (24, 8)), (True, 1, (8,)), (False, 2, (8,))):
+            row = Hal.replay_dal_replacement(devices=devices, properties=devices, device_key=4,
+                                             property_key=4, cached=15, replacement=5,
+                                             tagged=tagged, references=refs)
+            self.assertEqual(row['devices'][:2], (5, None))
+            self.assertEqual(row['old_callbacks'], offsets)
+            self.assertEqual(row['cached'], 15)
+            self.assertFalse(row['old_handle_validated'] or row['readers_drained'])
+
+    def test_serial_interrupt_refill_precedes_completion(self):
+        def run(*events, busy=False, callback=True):
+            return Hal.replay_serial_tx(length=10, depth=2, occupied=1, busy=busy,
+                                        callback=callback, interrupts=events)
+        partial = run()
+        self.assertEqual((partial['reported'], partial['staged']), (8, 4))
+        self.assertTrue(partial['active'])
+        self.assertFalse(partial['irq_registration_verified'])
+        done = run((0x400c0001, 1))
+        self.assertEqual(done['ack_masks'], (0x40000001,))
+        self.assertEqual((done['callback_count'], done['remaining']), (8, 2))
+        self.assertFalse(done['active'] or done['wire_complete'])
+        self.assertEqual(run((1, 1))['callback_count'], 4)
+        self.assertEqual(run((1 << 30, 0), (1, 2))['callback_count'], 8)
+        self.assertEqual(run(busy=True, callback=False)['reported'], 0)
+        self.assertIsNone(run((1, 1), callback=False)['callback_count'])
+        with self.assertRaises(ValueError):
+            run((1, 2), (1, 0))
+
+    def test_sc8517_disable_can_return_zero_without_send(self):
+        query = Hal.replay_sc8517_consumer(site=0x169628, checks=((0, 1), (0, 1)),
+                                           supported=True, opened=True, reads=((0, 1, 0),))
+        self.assertTrue(query['disable_requested'])
+        row = Hal.replay_charger_enable(enable=False, ready=False)
+        self.assertEqual(row['returned'], 0)
+        self.assertIsNone(row['sent'])
+        self.assertFalse(row['hardware_verified'])
+
+    def test_glink_enable_shared_notification_and_timeout_counter(self):
+        def run(misses, length=None, status=0):
+            return Hal.replay_charger_enable(enable=False, ready=True, misses=misses,
+                                             rx=None if length is None else (0x800a, 49, length),
+                                             poll_status=status)
+        first = run(0)
+        self.assertEqual(first['sent'], (0x800a, 1, 49, 0, 34, 0))
+        self.assertEqual((first['returned'], first['misses']), (0, 1))
+        short = run(first['misses'], 20)
+        self.assertTrue(short['signalled'])
+        self.assertFalse(short['logged_fields'] or short['reply_correlated'])
+        self.assertEqual(short['misses'], 1)
+        second = run(short['misses'])
+        third = run(second['misses'])
+        self.assertEqual((third['returned'], third['misses']), (0x8000000000000007, 0))
+        self.assertTrue(run(0, 24)['logged_fields'])
+        self.assertEqual(run(0, 24, 1)['returned'], third['returned'])
+
+    def test_sdam_sid_match_survives_owner_miss_and_bypasses_remap(self):
+        def lookup(*rows, head=0, transfer=3):
+            records = b''.join(struct.pack('<BB2xH', *row) for row in rows)
+            return Hal.replay_sdam_lookup(head=head, records=records, sid=7, owner=3,
+                                          transfer_owner=transfer)
+        miss = lookup((7, 1, 1), (7, 2, 1024))
+        self.assertEqual((miss['status'], miss['transfer_channel']), (0, 1))
+        self.assertFalse(miss['owner_match'] or miss['remap_candidate'])
+        changed = lookup((7, 3, 1), (7, 3, 1024), transfer=4)
+        self.assertEqual(changed['transfer_channel'], 0)
+        self.assertTrue(changed['owner_match'] and changed['owner_changed'])
+        self.assertFalse(changed['binding_verified'])
+        for row in (lookup(head=1024), lookup((6, 3, 1024))):
+            self.assertEqual(row['status'], 28)
+            self.assertTrue(row['remap_candidate'])
+        for row in (lookup((7, 1, 0)), lookup((6, 3, 1))):
+            self.assertIsNone(row['status'])
+            self.assertIsNone(row['transfer_channel'])
+
+    def test_sdam_mapping_before_software_replacement(self):
+        for remove, install in ((False, None), (True, False), (True, True)):
+            row = Hal.replay_sdam_remap(sid=7, address=0x1234, owner=3, enabled=True,
+                                         status=28, mapping_written=True, remove_ok=remove,
+                                         install_ok=install)
+            self.assertEqual((row['owner_bits'], row['mapping']), (3, 0x71200))
+            self.assertEqual(row['lookup_required'], bool(install))
+            self.assertEqual(row['partial_update'], not install)
+            self.assertFalse(row['binding_verified'] or row['release_allowed'])
+        row = Hal.replay_sdam_remap(sid=7, address=1, owner=3, enabled=True, status=8,
+                                     mapping_written=False, remove_ok=None, install_ok=None)
+        self.assertIsNone(row['mapping'])
+
+    def test_sid_spill_can_change_model_and_count_independently(self):
+        def read(count, index=0, bank=1):
+            return Hal.replay_sid_record(bank=bank, sid=13, count_byte=count,
+                                         record_index=index, before=(30, 2, 3, 1))
+        self.assertTrue(read(1)['model_branch_30'])
+        self.assertEqual(read(0)['record'], (14, 2, 3, 1))
+        self.assertFalse(read(0)['model_branch_30'])
+        self.assertEqual(read(5)['count_limit'], 17)
+        self.assertEqual(read(6, 1)['record'], (18, 2, 3, 1))
+        self.assertEqual(read(16, bank=0)['record'], (28, 2, 3, 1))
+        self.assertFalse(read(5)['binding_verified'])
+
+    def test_adsp_retry_clears_require_separate_evidence(self):
+        for clears, unresolved in (((), (36, 72)), ((36,), (72,)), ((36, 72), ())):
+            row = Hal.replay_adsp_retry_slots(failed_at='bind76', cleared=clears)
+            self.assertTrue(row['init_attempt'])
+            self.assertEqual(row['unresolved'], unresolved)
+            self.assertFalse(row['fresh_object_verified'] or row['unregister_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_adsp_retry_slots(failed_at='allocate72', cleared=(72,))
+
     def test_dal_removal_first_match_and_last_result(self):
         empty = (None,)*32
         duplicates = (9,) + (None,)*30 + (9,)

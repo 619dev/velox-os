@@ -2522,6 +2522,263 @@ class WaffleHal:
                     lookup=True)
 
     @staticmethod
+    def replay_platform_refs(*, counts, attach=False):
+        """Platform client, device and driver counts. One optional successful
+        reattach followed by an old handle's +8 release, no concurrent writer.
+        Model only linked objects and the observed no-op driver destructor.
+        """
+        if (type(counts) is not tuple or len(counts) != 3 or type(attach) is not bool
+                or any(type(x) is not int or not 0 < x < 2**32 for x in counts)):
+            raise ValueError('invalid platform references')
+        before_release = tuple((x + int(attach)) & 0xffffffff for x in counts)
+        client, device, driver = before_release
+        calls = []
+        if client:
+            driver = (driver - 1) & 0xffffffff
+            if not driver:
+                calls.append(0x140c5c)
+            device = (device - 1) & 0xffffffff
+            client -= 1
+        return dict(before_release=before_release, counts=(client, device, driver),
+                    callbacks=tuple(calls), skipped=not before_release[0],
+                    device_cleared=bool(before_release[0] and not device),
+                    client_unlinked=bool(before_release[0] and not client),
+                    cache_invalidated=False, readers_drained=False, release_allowed=False)
+
+    @staticmethod
+    def replay_property34(*, value, snapshots, sid, observed):
+        """One remote setter on the indirect-call path. Three successive
+        (b18 table offset, generation) observations, then an independent SID
+        load. None denotes a missing table or unavailable register sample.
+        """
+        targets = {0x7e90: 0x1042, 0x7ef8: 0x1042, 0x7f60: 0x2646,
+                   0x7fc8: 0x2646, 0x8030: 0x2646}
+        if (type(value) is not int or not 0 <= value < 2**32
+                or type(snapshots) is not tuple or not 1 <= len(snapshots) <= 3):
+            raise ValueError('invalid property 34 trace')
+        for entry in snapshots:
+            if entry is not None and (type(entry) is not tuple or len(entry) != 2
+                                      or type(entry[0]) is not int or entry[0] not in targets
+                                      or type(entry[1]) is not int or entry[1] < 0):
+                raise ValueError('unknown charger table')
+        called = snapshots[-1] is not None
+        if (None in snapshots[:-1] or called and len(snapshots) != 3
+                or called != (sid is not None)
+                or called and (type(sid) is not int or not 0 <= sid < 256)
+                or observed is not None and (not called or type(observed) is not int
+                                              or not 0 <= observed < 256)):
+            raise ValueError('inconsistent charger callback history')
+        # A null reload after the first check is an observation boundary.
+        return dict(row=7, method_offset=4, table_changed=len(set(snapshots)) > 1,
+                    bus=0 if called else None, sid=sid,
+                    register=targets[snapshots[-1][0]] if called else None,
+                    proposed=None if observed is None else (observed & 0xfe) | (value & 1),
+                    hardware_verified=False, binding_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_charger_notification(rx):
+        """Known decoded RX headers. Fourth element models the +12 word
+        when read. The wrapper starts classification at zero.
+        """
+        if (type(rx) is not tuple or len(rx) not in (3, 4)
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in rx)):
+            raise ValueError('invalid charger notification')
+        owner, opcode, length = rx[:3]
+        if (owner, opcode) not in ((0x800a, 49), (0x800a, 7), (0x800b, 19)):
+            raise ValueError('untraced charger notification')
+        reads_word = (opcode == 7 and length == 16) or opcode == 19
+        if reads_word != (len(rx) == 4):
+            raise ValueError('unexpected notification payload')
+        classification = rx[3] if reads_word else 0
+        return dict(classification=classification, signalled=classification not in (128, 129, 130),
+                    logged_fields=opcode == 49 and length == 24,
+                    reply_correlated=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_owner(*, prior, removed, owner_word, mapping_word):
+        """Successful 336988 cache fill with independently sampled words.
+        removed means the row passed through the clearing stores at 336ac0.
+        """
+        if (type(prior) is not int or not 0 <= prior <= 255 or type(removed) is not bool
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in (owner_word, mapping_word))):
+            raise ValueError('invalid SDAM owner update')
+        flags = prior & (0xc0 if removed else 0xe0)
+        byte = flags | (owner_word & 15) | ((mapping_word >> 19) & 32)
+        return dict(byte=byte, lookup_owner=byte & 31,
+                    retained_bit5=bool(flags & 32 and not mapping_word & (1 << 24)),
+                    coherent_snapshot=False, rollback_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_lock_trap(*, r7, sp):
+        """102a0 computes r6 modulo 32 bits. No trap execution is assumed."""
+        if any(type(x) is not int or not 0 <= x < 2**32 for x in (r7, sp)):
+            raise ValueError('invalid trap inputs')
+        framed = r7 <= ((sp - 8) & 0xffffffff)
+        return dict(framed=framed, trap=0x102b4 if framed else 0x102a8,
+                    fallthrough=0x102b8 if framed else 0x102ac,
+                    resumed_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_dal_replacement(cls, *, replacement, tagged, references, **removal):
+        """Successful device insertion after removal, then explicit old-handle detach.
+        The old handle and both callbacks are assumed readable and returning.
+        """
+        row = cls.replay_dal_removal(**removal)
+        if (type(replacement) is not int or not 0 < replacement < 2**64
+                or type(tagged) is not bool or type(references) is not int
+                or not 0 <= references < 2**32 or None not in row['devices']):
+            raise ValueError('invalid DAL replacement')
+        slots = list(row['devices'])
+        index = slots.index(None)
+        slots[index] = replacement
+        # 149e20 tests the old handle tag before the reference count.
+        row.update(devices=tuple(slots), inserted=index,
+                   old_callbacks=(24, 8) if not tagged and references == 1 else (8,),
+                   detach_return=0, old_handle_validated=False)
+        return row
+
+    @classmethod
+    def replay_serial_tx(cls, *, length, depth, occupied, busy, callback, interrupts=()):
+        """Enabled port, stable FIFO depth, 28318 count pointer present.
+        Inject handler entries explicitly. Registration at 285c8 only returns zero.
+        Each entry is (status, occupancy) with no new submission from a callback.
+        """
+        if (type(length) is not int or not 0 < length < 2**64
+                or type(depth) is not int or not 1 <= depth <= 255
+                or type(occupied) is not int or not 0 <= occupied <= depth
+                or type(busy) is not bool or type(callback) is not bool
+                or type(interrupts) is not tuple):
+            raise ValueError('invalid serial submission')
+        rejected = busy and not callback
+        requested = min(length, depth * 4)
+        staged = 0 if rejected else cls.replay_serial_fifo(
+            requested=requested, depth=depth, occupied=occupied)['staged']
+        active = not rejected
+        delivered = None
+        acknowledgements = []
+        for event in interrupts:
+            if not active or type(event) is not tuple or len(event) != 2:
+                raise ValueError('unexpected TX interrupt')
+            status, level = event
+            if (type(status) is not int or not 0 <= status < 2**32
+                    or type(level) is not int or not 0 <= level <= depth):
+                raise ValueError('invalid TX sample')
+            acknowledgements.append(status & 0xfff3ffff)
+            if status & (1 << 30) and staged < requested:
+                staged += cls.replay_serial_fifo(
+                    requested=requested-staged, depth=depth, occupied=level)['staged']
+            if status & 1:
+                delivered = staged if callback else None
+                active = False
+        return dict(rejected=rejected, reported=0 if rejected else requested,
+                    staged=staged, remaining=length-staged, active=active,
+                    callback_count=delivered, ack_masks=tuple(acknowledgements),
+                    irq_registration_verified=False, wire_complete=False, release_allowed=False)
+
+    @classmethod
+    def replay_charger_enable(cls, *, enable, ready, poll_status=None, misses=0, rx=None):
+        """GLINK +184, stable link and successful submit if ready.
+        Inject one RX classification before the final notification check.
+        """
+        notice = cls.replay_charger_notification(rx) if rx is not None else None
+        signalled = notice is not None and notice['signalled']
+        if (type(enable) is not bool or type(ready) is not bool
+                or type(misses) is not int or not 0 <= misses <= 2
+                or (poll_status is not None) != ready
+                or ready and (type(poll_status) is not int or not 0 <= poll_status < 2**64)
+                or rx is not None and not ready):
+            raise ValueError('invalid GLINK enable trace')
+        status = poll_status if ready else 0
+        if ready and not signalled:
+            misses += 1
+            if misses == 3:
+                misses = 0
+                status = 0x8000000000000007
+        return dict(sent=(0x800a, 1, 49, 0, 34, int(enable)) if ready else None,
+                    logged_fields=notice is not None and notice['logged_fields'], signalled=signalled,
+                    misses=misses, returned=0x8000000000000007 if status else 0,
+                    reply_correlated=False, hardware_verified=False, release_allowed=False)
+
+    @staticmethod
+    def replay_sdam_lookup(*, head, records, sid, owner, transfer_owner):
+        """UEFI 336b6c for a single peripheral. Records are six-byte rows.
+        Bound the host walk on unknown or repeated links, without fabricating
+        an end marker or a firmware return for an incomplete observation.
+        """
+        if (type(head) is not int or not 0 <= head < 2048 or type(records) is not bytes
+                or len(records) % 6 or len(records) > 1024 * 6
+                or type(sid) is not int or not 0 <= sid < 16
+                or type(owner) is not int or not 0 <= owner < 256
+                or type(transfer_owner) is not int or not 0 <= transfer_owner < 256):
+            raise ValueError('invalid SDAM channel table')
+        seen = set()
+        index = head
+        candidate = None
+        matched = False
+        status = 28
+        while not index & 1024:
+            if index in seen or index >= len(records) // 6:
+                status = None
+                break
+            seen.add(index)
+            at = index * 6
+            if records[at] & 31 == sid:
+                # 336ba4 and 336ba8 precede the owner comparison.
+                candidate, status = index, 0
+                if records[at+1] & 31 == owner:
+                    matched = True
+                    break
+            index = struct.unpack_from('<H', records, at+4)[0] & 2047
+        return dict(status=status, candidate=candidate, owner_match=matched,
+                    transfer_channel=candidate if status == 0 else None,
+                    owner_changed=owner != transfer_owner, remap_candidate=status == 28,
+                    binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sdam_remap(cls, *, sid, address, owner, **recovery):
+        """33714c dynamic channel recovery. Stop before the next lookup."""
+        if (type(sid) is not int or not 0 <= sid <= 15 or type(address) is not int
+                or not 0 <= address <= 65535 or type(owner) is not int or not 0 <= owner <= 255):
+            raise ValueError('invalid channel identity')
+        row = cls.replay_spmi_refill(**recovery)
+        written = recovery['mapping_written']
+        return dict(row, owner_bits=owner & 15 if written else None,
+                    mapping=(sid << 16 | address & 0xff00) if written else None,
+                    lookup_required=row['retry'], binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sid_record(cls, *, bank, sid, count_byte, record_index, before):
+        """Isolated 1f8220 stores followed by a ready first-bank record read.
+        No later probe or other writer intervenes. before holds four words.
+        """
+        span = cls.replay_sid_span(bank=bank, sid=sid, count_byte=count_byte)
+        if (type(record_index) is not int or not 0 <= record_index < 14
+                or type(before) is not tuple or len(before) != 4
+                or any(type(x) is not int or not 0 <= x < 2**32 for x in before)):
+            raise ValueError('invalid SID record')
+        start = 4 * record_index
+        changed = tuple(i for i in range(4) if start + i < span['past_table'])
+        words = tuple(span['first_past_value'] + start + i if i in changed else before[i]
+                      for i in range(4))
+        present = words[0] not in (0, 0x7fffffff) and bool(words[1] | words[2])
+        return dict(span, overwritten=changed, record=words, model_branch_30=words[0] == 30,
+                    count_limit=words[3], record_present=present, measurement_verified=False)
+
+    @classmethod
+    def replay_adsp_retry_slots(cls, *, failed_at, cleared):
+        """Observed explicit clears between failure and a same-object retry.
+        Absence of a clear leaves ownership unknown even after cleanup calls.
+        """
+        failure = cls.replay_adsp_task_failure(failed_at=failed_at)
+        prior = failure['uncleared']
+        if (type(cleared) is not tuple or any(type(x) is not int or x not in prior for x in cleared)
+                or len(set(cleared)) != len(cleared)):
+            raise ValueError('invalid slot clear history')
+        retry = cls.replay_adsp_repeat(bootstrap=2, lock_present=True, task_flags=failure['flags'])
+        return dict(retry, unresolved=tuple(x for x in prior if x not in cleared),
+                    fresh_object_verified=False)
+
+    @staticmethod
     def replay_dal_removal(*, devices, properties, device_key, property_key, cached):
         """Local 1483c8 path. The two 32-slot searches use different pointers.
         Model first-match deletion with no concurrent mutation or explicit reset.
