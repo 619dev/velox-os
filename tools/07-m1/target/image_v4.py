@@ -163,6 +163,7 @@ def run():
         Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
+            from target.fastboot_menu import review as menu_review
             from target.handoff import review
             from target.button_mode import review as button_review
             from target.project_reason import review as project_review
@@ -172,6 +173,7 @@ def run():
             window = audit(images["xbl_config"], merged, *inputs)
             window["firmware_handoff"] = review(images["uefi"], images["abl"])
             window["project_reason"] = project_review(images["uefi"], pe)
+            window["fastboot_menu"] = menu_review(pe)
             window["button_mode"] = button_review(images["uefi"], pe)
             window["reset_reason"] = reset_review(images["uefi"], pe)
             Path("window.json").write_text(json.dumps(window, indent=2, sort_keys=True) + "\n")

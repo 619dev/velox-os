@@ -23,6 +23,22 @@
     }
   },
   "dynamic_reservations_verified": false,
+  "fastboot_menu": {
+    "confirm_scan": 258,
+    "independent_recovery_verified": false,
+    "initial_item": "START",
+    "initial_timeout": 0,
+    "observed_exit_explained": false,
+    "physical_scan_verified": false,
+    "start_reset_argument": 62,
+    "synthetic_confirmation": {
+      "first": false,
+      "next_zero": true,
+      "unchanged_above_threshold": true,
+      "unchanged_at_threshold": false
+    },
+    "threshold": 250
+  },
   "firmware_handoff": {
     "both_reads_required": true,
     "installed_firmware_verified": false,
