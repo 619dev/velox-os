@@ -70,5 +70,48 @@
     "reply_delivery_verified": false
   },
   "slot_metadata_update_possible": true,
-  "temporary_boot_verified": false
+  "temporary_boot_verified": false,
+  "transport": {
+    "actual_exit_flag_verified": false,
+    "before_boot_linux": {
+      "rx_error": {
+        "assumed_released": [
+          "tx"
+        ],
+        "boot_linux_call": true,
+        "cleanup_error": true,
+        "release_calls": [
+          "tx",
+          "rx"
+        ]
+      },
+      "success": {
+        "assumed_released": [
+          "tx",
+          "rx"
+        ],
+        "boot_linux_call": true,
+        "cleanup_error": false,
+        "release_calls": [
+          "tx",
+          "rx"
+        ]
+      },
+      "tx_error": {
+        "assumed_released": [],
+        "boot_linux_call": true,
+        "cleanup_error": true,
+        "release_calls": [
+          "tx"
+        ]
+      }
+    },
+    "independent_recovery_verified": false,
+    "next_command_verified": false,
+    "synchronous_return": {
+      "nonzero_flag": "exit_path",
+      "zero_flag": "poll_event"
+    },
+    "usb_reinitialized_verified": false
+  }
 }
