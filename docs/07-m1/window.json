@@ -26,6 +26,20 @@
     "ramdisk_start": "0xb6cba000"
   },
   "physical_placement_verified": false,
+  "project_reason": {
+    "conditional_edl_request": true,
+    "independent_recovery_verified": false,
+    "live_reason_verified": false,
+    "module_sha256": "c80725e4fde601947328927edeb8445c134d48ca8ff11c39e10eaf394059375c",
+    "observed_reset_path_verified": false,
+    "project_guid_matches": true,
+    "reason_offset": 56,
+    "reset_guid_matches": true,
+    "shared_bytes": 100,
+    "shared_item": 135,
+    "synthetic_low_byte": 2,
+    "volume_check_before_registration": true
+  },
   "runtime_parameters_verified": false,
   "velox": {
     "dtb_start": "0xb6ab9000",
