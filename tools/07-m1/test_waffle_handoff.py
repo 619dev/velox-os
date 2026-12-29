@@ -7,6 +7,204 @@ from input_markers import check_input_markers
 
 
 class HandoffTests(unittest.TestCase):
+    def test_irq_handoff_distinguishes_masked_and_repeated_bits(self):
+        run = Hal.replay_sc8517_handoff
+        args = dict(deferred=True, lines=3, cleanup=(None, None), start_status=0,
+                    old_irq=0xc0001, first_irq=0x40001)
+        row = run(**args)
+        self.assertEqual((row['cleanup_status'], row['ack'], row['masked_overlap']),
+                         (47, 1, 0x40000))
+        self.assertTrue(row['reassertion_or_residue'])
+        self.assertFalse(row['clear_readback'] or row['generation_verified'])
+        second = run(**dict(args, mode=15, reread=0))
+        self.assertEqual((second['overlap'], second['dispatch_irq']), (0x40001, 0))
+        self.assertFalse(second['generation_verified'])
+        with self.assertRaises(ValueError):
+            run(**dict(args, start_status=35))
+
+    def test_irq_handoff_without_cleanup_has_no_ack_sample(self):
+        args = dict(deferred=False, lines=3, cleanup=None, start_status=0,
+                    old_irq=None, first_irq=1)
+        row = Hal.replay_sc8517_handoff(**args)
+        self.assertIsNone(row['overlap'])
+        self.assertIsNone(row['ack'])
+        for changes in ({'old_irq': 0}, {'mode': 15}, {'reread': 1}, {'first_irq': True}):
+            with self.assertRaises(ValueError):
+                Hal.replay_sc8517_handoff(**dict(args, **changes))
+
+    def test_short_dump_forwards_value_without_provenance(self):
+        run = Hal.replay_sc8517_log
+        reads = ((0, 2, 7),)*10 + ((0, 1, None), (5, None, None))
+        for mask, sink in ((0x80000400, False), (0x400, True), (0x80000400, True)):
+            row = run(handle_open=True, reads=reads, mask=mask, sink=sink)
+            self.assertEqual(row['status_sample'], (7, 9, False))
+            self.assertEqual(row['failed_at'], 11)
+            if mask & 0x80000000 and sink:
+                self.assertEqual(row['forwarded'][-1], (10, 7))
+                self.assertEqual(row['uncertain'], (10,))
+            else:
+                self.assertEqual(row['forwarded'], ())
+            self.assertFalse(row['delivery_verified'] or row['latch_clear_verified'])
+
+    def test_predecessor_failure_preserves_old_sid_until_explicit_teardown(self):
+        reads = ((1, (1,), bytes((1, 2, 3, 4, 5, 76, 2))),) + ((1, (8,), b''),)*12
+        run = Hal.replay_adsp_registration_order
+        for i, failed in enumerate((0, 2, 4)):
+            args = dict(selected=0, old_sid=7, outcomes=(0,)*i + (512,))
+            row = run(bytes(113), reads, **args)
+            self.assertEqual((row['failed'], row['active_sid']), (failed, 7))
+            self.assertFalse(row['row5_called'] or row['rollback_observed'])
+            removed = run(bytes(113), reads, unregister=True, **args)
+            self.assertEqual(removed['stored_sid'], 7)
+            self.assertIsNone(removed['active_sid'])
+        success = run(bytes(113), reads, selected=0, outcomes=(0, 0, 0), old_sid=7)
+        self.assertEqual(success['active_sid'], 0)
+        self.assertFalse(success['retained'])
+        with self.assertRaises(ValueError):
+            run(bytes(113), reads, selected=0, outcomes=(512, 0))
+
+    def test_spmi_owner_change_precedes_mapping_failure(self):
+        run = Hal.replay_spmi_owner_publish
+        row = run(initialized=False, previous_owner=3, property_word=0x107, maps=(True, False))
+        self.assertTrue(row['owner_written'])
+        self.assertEqual(row['owner'], 7)
+        self.assertFalse(row['pointer_published'])
+        skipped = run(initialized=False, previous_owner=3, property_word=7)
+        self.assertTrue(skipped['pointer_published'])
+        self.assertFalse(skipped['mapping_verified'])
+        warm = run(initialized=True, previous_owner=7)
+        self.assertTrue(warm['map_rebuild_attempted'])
+        self.assertFalse(warm['owner_written'] or warm['pointer_published'])
+        with self.assertRaises(ValueError):
+            run(initialized=True, previous_owner=7, property_word=3)
+
+    def test_selector_address_is_conditional_and_does_not_prove_a_shared_sample(self):
+        run = Hal.replay_ibat_selector
+        args = dict(first_block=0x7000, size_code=0, raw=1000, status=0)
+        for code in range(256):
+            row = run(**args, selector=code)
+            self.assertEqual((row['size'], row['address']), (128, 0x86bf))
+            self.assertEqual(row['sample']['factor'],
+                             Hal.replay_qbg_scale(raw=code, status=0)['scale_tenths'])
+            self.assertFalse(row['same_generation_verified'] or row['shunt_verified'])
+        shifted = run(**dict(args, first_block=0x7100), selector=2)
+        self.assertEqual(shifted['address'], 0x87bf)
+        self.assertFalse(shifted['matches_qbg'])
+
+    def test_selector_bounds_and_read_failure_have_no_ibat_output(self):
+        run = Hal.replay_ibat_selector
+        for size, status, expected in ((3, 0, 2), (4, 128, 128)):
+            row = run(raw=1, first_block=0x7000, size_code=size, status=status, selector=None)
+            self.assertEqual(row['error'], expected)
+            self.assertIsNone(row['sample'])
+        with self.assertRaises(ValueError):
+            run(raw=1, first_block=0x7000, size_code=3, status=0, selector=1)
+
+    def test_deferred_restart_clears_flag_even_if_cleanup_fails(self):
+        run = Hal.replay_sc8517_restart
+        fault = Hal.replay_sc8517_fifo(irq=4096, auxiliary=0, fifo=1, line_checks=(1, 2))
+        blocked = run(deferred=fault['deferred'], lines=2)
+        self.assertEqual(blocked['admission_error'], 47)
+        self.assertTrue(blocked['deferred'])
+        row = run(deferred=blocked['deferred'], lines=3, cleanup=(None, 50), start_status=0)
+        self.assertEqual(row['cleanup_status'], 47)
+        self.assertTrue(row['command_submitted'])
+        self.assertFalse(row['deferred'] or row['completion_verified'] or row['release_allowed'])
+        again = run(deferred=row['deferred'], lines=7, start_status=35)
+        self.assertIsNone(again['cleanup_status'])
+        self.assertFalse(again['command_submitted'])
+        with self.assertRaises(ValueError):
+            run(deferred=False, lines=3, cleanup=(1, None), start_status=0)
+
+    def test_startup_one_shot_and_retained_control_flag(self):
+        run = Hal.replay_sc8517_startup
+        cold = run(project=24001, cached=None, control_flag=False, already_run=False, mode=0)
+        self.assertTrue(cold['control_enabled'])
+        for project in (22825, 22877):
+            # Inject a reset of the outer and project gates alone.
+            next_boot = run(project=project, cached=None, control_flag=cold['control_flag'],
+                            already_run=False, mode=0)
+            self.assertTrue(next_boot['control_flag'])
+            self.assertFalse(next_boot['control_enabled'] or next_boot['dump_called'])
+            skipped = run(project=None, cached=None, control_flag=True,
+                          already_run=next_boot['already_run'], mode=0)
+            self.assertIsNone(skipped['supported'])
+        for mode in (35, 36, 38):
+            self.assertFalse(run(project=None, cached=None, control_flag=False,
+                                 already_run=False, mode=mode)['already_run'])
+        hit = run(project=None, cached=True, control_flag=False, already_run=False, mode=0)
+        self.assertTrue(hit['dump_called'])
+        self.assertFalse(hit['control_enabled'])
+
+    def test_dump_can_log_previous_register_at_status_offset(self):
+        run = Hal.replay_sc8517_dump
+        reads = tuple((0, 2, i) for i in range(22))
+        fresh = run(handle_open=True, reads=reads)
+        stale = run(handle_open=True, reads=reads[:10]+((0, 1, None),)+reads[11:])
+        self.assertEqual(fresh['status_sample'], (10, 10, True))
+        self.assertEqual(stale['status_sample'], (9, 9, False))
+        self.assertFalse(fresh['latch_clear_verified'] or stale['hardware_feedback'])
+
+    def test_dump_error_returns_zero_and_stops_before_publication(self):
+        run = Hal.replay_sc8517_dump
+        row = run(handle_open=True, reads=((0, 2, 1),)*10 + ((5, None, None),))
+        self.assertTrue(row['returned_zero'])
+        self.assertEqual(row['failed_at'], 10)
+        self.assertIsNone(row['status_sample'])
+        self.assertFalse(run(handle_open=False, reads=())['returned_zero'])
+        with self.assertRaises(ValueError):
+            run(handle_open=True, reads=((1, None, None), (0, 2, 1)))
+
+    def test_row5_uses_first_sid_not_the_peripheral_table_index(self):
+        fail = (1, (8,), b'')
+        current = (1, (1,), bytes((1, 2, 3, 4, 5, 76, 2)))
+        reads = (fail,)*7 + (current,) + (fail,)*5
+        row = Hal.replay_adsp_row5(bytes(113), reads, selected=7)
+        self.assertEqual((row['model'], row['sid'], row['init_status']), (76, 7, 0))
+        self.assertTrue(row['rewritten'])
+        self.assertFalse(row['binding_verified'])
+        self.assertFalse(Hal.replay_adsp_row5(bytes(113), reads, selected=6)['called'])
+
+    def test_skipped_row_can_match_old_sid_or_unsupported_model(self):
+        reads = ((1, (1,), bytes((1, 2, 3, 4, 5, 32, 2))),) + ((1, (8,), b''),)*12
+        for model in (0, 60, 68, 76):
+            old = bytearray(113)
+            old[9], old[15] = model, 7
+            row = Hal.replay_adsp_row5(bytes(old), reads, selected=1)
+            self.assertTrue(row['called'])
+            self.assertFalse(row['rewritten'] or row['sid_matches_index'])
+            self.assertEqual(row['init_status'], 0 if model == 76 else 513)
+
+    def test_spmi_owner_reload_is_not_an_internal_retry(self):
+        args = dict(model=76, sid=7, channels=((0x72b00, 2),))
+        first = Hal.replay_adsp_owner(**args, lookup_owner=2, transfer_owner=3)
+        self.assertTrue(first['owner_changed'] and first['dispatched'])
+        self.assertEqual(first['read_status_offsets'], (0x1450008, 0x1458008))
+        self.assertFalse(first['internal_retry'] or first['completion_verified'])
+        second = Hal.replay_adsp_owner(**args, lookup_owner=3)
+        self.assertEqual((second['candidate'], second['channel'], second['lookup_status']),
+                         (0, None, 27))
+        self.assertFalse(second['dispatched'] or second['internal_retry'])
+        with self.assertRaises(ValueError):
+            Hal.replay_adsp_owner(**args, lookup_owner=3, transfer_owner=3)
+
+    def test_ibat_matches_signed_high_multiply_for_entire_adc_range(self):
+        for external, selector, factor in ((False, None, 10), (True, 1, 20), (True, 2, 25)):
+            for raw in range(-32768, 32768):
+                product = raw * factor * 366222
+                adjusted = product + ((product * (0xd6bf94d5e57a42bd - (1 << 64))) >> 64)
+                expected = (adjusted >> 23) + int(adjusted < 0)
+                sample = Hal.replay_uefi_ibat(raw=raw, external=external, selector=selector)
+                self.assertEqual(sample['ibat_ma'], expected)
+
+    def test_ibat_scale_field_alone_cannot_verify_shunt(self):
+        for scale in (None, 0, 1, 5000):
+            row = Hal.replay_uefi_ibat(raw=-1000, external=True, selector=3, adc_scale=scale)
+            self.assertEqual(row['ibat_ma'], -366)
+            self.assertFalse(row['shunt_verified'] or row['input_current_verified'])
+        with self.assertRaises(ValueError):
+            Hal.replay_uefi_ibat(raw=32768, external=False)
+
     def test_fifo_error_preempts_completion_and_rx(self):
         run = Hal.replay_sc8517_fifo
         for bit, status in ((10, 26), (12, 24), (13, 27), (24, 18), (25, 16),

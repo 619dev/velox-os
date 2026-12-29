@@ -27,6 +27,16 @@ _PMIC_ROUTES = {
 }
 
 
+# First eleven model bytes per 24-byte peripheral entry, before row 5.
+_PMIC_PREFIX = (
+    (32, 41, 50, 47, 74, 71, 68, 60, 46, 76, 89),
+    (38, 31, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    (32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0),
+    (32, 41, 50, 71, 89, 0, 0, 0, 0, 0, 0),
+    (32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0),
+)
+
+
 class WaffleHal:
     PROFILE_SELECTORS = (0, 0, 2, 2, 0, 1, 2)
 
@@ -2511,8 +2521,203 @@ class WaffleHal:
         return dict(supported=value, cache=value, writes=((1468, int(value)), (1464, 1)),
                     lookup=True)
 
+    @classmethod
+    def replay_sc8517_handoff(cls, *, deferred, lines, cleanup, start_status,
+                               old_irq, first_irq, mode=0, reread=None):
+        """Valid controller, polling enabled, first address descriptor.
+        Snapshot equality is ambiguous even if the acknowledgement covered it.
+        """
+        start = cls.replay_sc8517_restart(deferred=deferred, lines=lines, cleanup=cleanup,
+                                          start_status=start_status)
+        if type(mode) is not int or not 0 <= mode < 2**32:
+            raise ValueError('invalid controller mode')
+        for word, required in ((reread, mode == 15 and start['command_submitted']),
+                               (old_irq, start['cleanup_status'] is not None),
+                               (first_irq, start['command_submitted'])):
+            if required != (word is not None) or (required and (
+                    type(word) is not int or not 0 <= word < 2**32)):
+                raise ValueError('inconsistent interrupt snapshot')
+        ack = None if old_irq is None else old_irq & 0xfff3ffff
+        overlap = None if old_irq is None or first_irq is None else old_irq & first_irq
+        return dict(start, ack=ack, overlap=overlap,
+                    dispatch_irq=reread if mode == 15 else first_irq,
+                    masked_overlap=None if overlap is None else overlap & ~ack,
+                    reassertion_or_residue=bool(overlap), clear_readback=False,
+                    generation_verified=False, hardware_feedback=False)
+
+    @classmethod
+    def replay_sc8517_log(cls, *, handle_open, reads, mask, sink):
+        """1f1bd4 -> 1f4368 -> optional +16 callback. Sink presence after lookup."""
+        if type(mask) is not int or not 0 <= mask < 2**32 or type(sink) is not bool:
+            raise ValueError('invalid log route')
+        dump = cls.replay_sc8517_dump(handle_open=handle_open, reads=reads)
+        formatted = bool(mask & 0x80000000)
+        rows = dump['logged'] if formatted and sink else ()
+        return dict(dump, forwarded=tuple((reg, row[0]) for reg, row in enumerate(rows)),
+                    uncertain=tuple(reg for reg, row in enumerate(rows) if not row[2]),
+                    delivery_verified=False)
+
+    @classmethod
+    def replay_adsp_registration_order(cls, previous, reads, *, selected, outcomes,
+                                       old_sid=None, unregister=False):
+        """Injected results for matching rows 0..4. Stop at first failure.
+        Explicit unregister models a separate call, never an inferred rollback.
+        """
+        if (type(outcomes) is not tuple or type(unregister) is not bool
+                or old_sid is not None and (type(old_sid) is not int or not 0 <= old_sid < 16)):
+            raise ValueError('invalid registration history')
+        row = cls.replay_adsp_row5(previous, reads, selected=selected)
+        matches = tuple(i for i, models in enumerate(_PMIC_PREFIX) if row['model'] in models)
+        failed = None
+        for pos, status in enumerate(outcomes):
+            if (failed is not None or pos >= len(matches) or type(status) is not int
+                    or not 0 <= status <= 65535):
+                raise ValueError('invalid initializer result')
+            if status:
+                failed = matches[pos]
+        if failed is None and len(outcomes) != len(matches):
+            raise ValueError('missing initializer result')
+        reached = failed is None and row['called']
+        installed = reached and row['init_status'] == 0
+        stored = row['sid'] if installed else old_sid
+        return dict(called=matches[:len(outcomes)], failed=failed, row5_called=reached,
+                    row5_status=row['init_status'] if reached else None,
+                    stored_sid=stored, active_sid=None if unregister else stored,
+                    retained=stored is not None and not installed, rollback_observed=False,
+                    binding_verified=False, release_allowed=False)
+
     @staticmethod
-    def replay_sc8517_fifo(*, irq, auxiliary, fifo, prior=None, recovery=None,
+    def replay_spmi_owner_publish(*, initialized, previous_owner, property_word=None, maps=None):
+        """21428 with an existing shared devices object. Model cold property
+        lookup or warm 21ce0 reentry. None maps skips the mapping loop.
+        """
+        if (type(initialized) is not bool or type(previous_owner) is not int
+                or not 0 <= previous_owner <= 255
+                or property_word is not None and (initialized or type(property_word) is not int
+                                                   or not 0 <= property_word < 2**32)
+                or maps is not None and (property_word is None or type(maps) is not tuple
+                                         or len(maps) > 255 or any(type(x) is not bool for x in maps)
+                                         or False in maps[:-1])):
+            raise ValueError('invalid owner publication')
+        # 21084 changes the shared byte before the later mapping failure at 21074.
+        owner = previous_owner if property_word is None else property_word & 255
+        published = property_word is not None and (maps is None or all(maps))
+        return dict(owner=owner, owner_written=property_word is not None,
+                    pointer_published=published, map_rebuild_attempted=initialized or published,
+                    mapping_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_ibat_selector(cls, *, raw, first_block, size_code, status, selector,
+                             adc_scale=None):
+        """Config 16, device zero, successful enumeration of block 22.
+        first_block is the base of the first accepted peripheral, not necessarily 0x7000.
+        """
+        if (type(first_block) is not int or not 0 <= first_block <= 0xffff
+                or type(size_code) is not int or not 0 <= size_code <= 255
+                or type(status) is not int or status not in (0, 128)
+                or type(raw) is not int or not -32768 <= raw <= 32767
+                or adc_scale is not None and (type(adc_scale) is not int or not 0 <= adc_scale < 2**32)):
+            raise ValueError('invalid selector observation')
+        size = (size_code or 4) << 5
+        target = first_block + 22 * 256 + 64 + 127
+        error = 2 if size < 128 else status
+        if error:
+            if selector is not None or (size < 128 and status):
+                raise ValueError('unexpected selector response')
+            sample = None
+        else:
+            sample = cls.replay_uefi_ibat(raw=raw, external=True, selector=selector,
+                                          adc_scale=adc_scale)
+        return dict(size=size, candidate=target, address=None if size < 128 else target & 0xffff,
+                    wrapped=target > 0xffff, error=error, sample=sample,
+                    matches_qbg=target == 0x86bf and size >= 128,
+                    same_generation_verified=False, shunt_verified=False, release_allowed=False)
+
+    @staticmethod
+    def _sc8517_cleanup(recovery, status):
+        """6abd8, with the first observed bit 4 and bit 5 poll indices."""
+        if (type(recovery) is not tuple or len(recovery) != 2 or
+                any(x is not None and (type(x) is not int or not 0 <= x <= 50)
+                    for x in recovery)):
+            raise ValueError('missing polling recovery')
+        cancel, abort = recovery
+        # At poll 50 the countdown is zero even if the bit appeared.
+        fallback = cancel is None or cancel == 50
+        if not fallback and abort is not None:
+            raise ValueError('unexpected second command')
+        return fallback, 47 if fallback and abort in (None, 50) else status
+
+    @classmethod
+    def replay_sc8517_restart(cls, *, deferred, lines, cleanup=None, start_status=None):
+        """Next 6a9d8 invocation with valid objects. The +88 flag belongs to the controller."""
+        if (type(deferred) is not bool or type(lines) is not int or not 0 <= lines < 2**32):
+            raise ValueError('invalid controller state')
+        ready = lines & 3 == 3
+        if ready != (start_status is not None) or (ready and (
+                type(start_status) is not int or start_status not in (0, 1, 23, 35))):
+            raise ValueError('invalid descriptor start result')
+        result = None
+        if ready and deferred:
+            _, result = cls._sc8517_cleanup(cleanup, 0)
+        elif cleanup is not None:
+            raise ValueError('unexpected deferred cleanup')
+        # 6aa30 clears before the call. 6aa48 overwrites the return register.
+        return dict(deferred=deferred and not ready, cleanup_status=result,
+                    start_attempted=ready, command_submitted=start_status == 0,
+                    start_status=start_status, admission_error=None if ready else 47,
+                    completion_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8517_dump(cls, *, handle_open, reads):
+        """1f1b54 after control returns. Observations are (status, total, byte written)."""
+        if (type(handle_open) is not bool or type(reads) is not tuple
+                or len(reads) > 22 or (not handle_open and reads)):
+            raise ValueError('invalid register dump')
+        byte, source, error = 0, None, None
+        logged = []
+        for reg, item in enumerate(reads):
+            if error is not None or type(item) is not tuple or len(item) != 3:
+                raise ValueError('invalid dump continuation')
+            status, total, output = item
+            if (type(status) is not int or not 0 <= status < 2**32
+                    or total is not None and (type(total) is not int or not 0 <= total < 2**32)
+                    or output is not None and (type(output) is not int or not 0 <= output < 256)):
+                raise ValueError('invalid dump observation')
+            if status:
+                error = reg
+                continue
+            if output is not None:
+                byte, source = output, reg
+            logged.append((byte, source, source == reg and total == 2))
+        if handle_open and error is None and len(logged) != 22:
+            raise ValueError('incomplete register dump')
+        return dict(returned_zero=handle_open, failed_at=error, logged=tuple(logged),
+                    status_sample=logged[10] if len(logged) > 10 else None,
+                    latch_clear_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8517_startup(cls, *, project, cached, control_flag, already_run, mode):
+        """Model the outer 1f1d58 dispatch with a carried +1469 byte.
+        Host inputs supply retained state. No warm reset behavior is assumed.
+        """
+        if (type(control_flag) is not bool or type(already_run) is not bool
+                or type(mode) is not int or not 0 <= mode < 256):
+            raise ValueError('invalid startup state')
+        skipped = mode in (35, 36, 38) or already_run
+        if skipped:
+            if project is not None or cached is not None:
+                raise ValueError('unexpected project lookup')
+            supported = None
+        elif cached is None and type(project) is int and project in (24001, 24002):
+            supported = control_flag = True
+        else:
+            supported = cls.replay_sc8517_gate(project=project, cached=cached)
+        return dict(control_flag=control_flag, already_run=already_run or not skipped,
+                    supported=supported, control_enabled=bool(supported and control_flag),
+                    dump_called=bool(supported), hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_sc8517_fifo(cls, *, irq, auxiliary, fifo, prior=None, recovery=None,
                            line_checks=(), ack_snapshot=None):
         """First dispatch for the one-byte RX descriptor in polling mode.
 
@@ -2551,17 +2756,7 @@ class WaffleHal:
             raise ValueError('invalid line recheck')
         deferred = skipped and line_checks[1] & 3 != 3
         if error and not skipped:
-            if (type(recovery) is not tuple or len(recovery) != 2 or
-                    any(x is not None and (type(x) is not int or not 0 <= x <= 50)
-                        for x in recovery)):
-                raise ValueError('missing polling recovery')
-            cancel, abort = recovery
-            # At iteration 50 the countdown has reached zero even if the bit appeared.
-            fallback = cancel is None or cancel == 50
-            if not fallback and abort is not None:
-                raise ValueError('unexpected second command')
-            if fallback and abort in (None, 50):
-                status = 47
+            fallback, status = cls._sc8517_cleanup(recovery, error)
         elif recovery is not None:
             raise ValueError('unexpected recovery')
         snapshot = ack_snapshot if error else irq
@@ -2657,6 +2852,67 @@ class WaffleHal:
         block = bytes((0, 1, 0, 0, 0, 0)) if result < 0 else data+residual[result:]
         return dict(block=block, returned=block[1], fresh_status=result >= 2,
                     complete=result == 6, hardware_feedback=False, release_allowed=False)
+
+    @staticmethod
+    def replay_uefi_ibat(*, raw, external, selector=None, adc_scale=None):
+        """Successful 2075e4 branch with signed halfword and optional +180 field.
+        Returned mA follow the 2096b8 log. No USB measurement is implied.
+        """
+        if (type(raw) is not int or not -32768 <= raw <= 32767 or type(external) is not bool
+                or (external and (type(selector) is not int or not 0 <= selector <= 255))
+                or (not external and selector is not None)
+                or (adc_scale is not None and (type(adc_scale) is not int
+                                              or not 0 <= adc_scale < 2**32))):
+            raise ValueError('invalid UEFI battery sample')
+        factor = {1: 20, 2: 25}.get(selector, 10)
+        magnitude = abs(raw) * factor * 366222 // 10000000
+        return dict(ibat_ma=-magnitude if raw < 0 else magnitude, factor=factor,
+                    configured_scale=adc_scale, input_current_verified=False,
+                    shunt_verified=False, hardware_feedback=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_row5(cls, previous, reads, *, selected):
+        """Assume the scan reaches this index and preceding initializers succeeded."""
+        if type(selected) is not int or not 0 <= selected <= 10:
+            raise ValueError('invalid registration index')
+        scan = cls.replay_scan_reuse(previous, reads, initialized=False)
+        if not scan['bounded']:
+            raise ValueError('unbounded scan')
+        offset = 1 + selected * 8
+        model = scan['records'][offset]
+        # dc240 examines all eleven bytes, including the two trailing zeroes.
+        called = model in (32, 41, 50, 71, 68, 60, 46, 76, 89, 0)
+        sid = scan['records'][offset+6]
+        installed = model in _PMIC_ROUTES
+        return dict(model=model, sid=sid if installed else None, called=called,
+                    init_status=(0 if installed else 513) if called else None,
+                    rewritten=selected in scan['rewritten'], sid_matches_index=sid == selected,
+                    binding_verified=False, release_allowed=False)
+
+    @classmethod
+    def replay_adsp_owner(cls, *, model, sid, channels, lookup_owner, transfer_owner=None):
+        """One local 21600 lookup and dispatch. The two owner loads can disagree."""
+        if type(model) is not int or model not in _PMIC_ROUTES:
+            raise ValueError('invalid PMIC model')
+        hit = cls.replay_spmi_channels(channels, sid=sid, peripheral=_PMIC_ROUTES[model][1] >> 8,
+                                       owner=lookup_owner)
+        dispatched = hit['channel'] is not None
+        if dispatched != (transfer_owner is not None) or (dispatched and (
+                type(transfer_owner) is not int or not 0 <= transfer_owner < 32)):
+            raise ValueError('invalid transfer owner')
+        windows = None
+        if dispatched:
+            # Assume the same controller and zero channel bias. Report relative offsets only.
+            windows = cls.replay_spmi_alias(base=0, owner=lookup_owner, channel=hit['channel'],
+                                            other_owner=transfer_owner, other_channel=hit['channel'],
+                                            other_read=True)
+        # 21750 calls 21120, which returns zero. The branch back at 21758
+        # requires a nonzero result. A new invocation requires a new lookup.
+        return dict(candidate=hit['output_index'], channel=hit['channel'],
+                    lookup_status=hit['status_code'], dispatched=dispatched,
+                    read_status_offsets=(windows['status'], windows['other_status']) if windows else None,
+                    owner_changed=dispatched and lookup_owner != transfer_owner,
+                    internal_retry=False, completion_verified=False, release_allowed=False)
 
     @classmethod
     def replay_adsp_registration(cls, *, selected, records):

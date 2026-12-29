@@ -147,10 +147,66 @@ def check_uefi_services(image, project_guid):
             and first.startswith(b'sc8517 read reg 0xa error', 0x219318)
             and second.startswith(b'sc8517 error happen return', 0x17f94c),
             'UEFI SC8517 project gate and status protocol')
+    # ADRP is relative to the loaded PE page, not the page of the volume offset.
+    def phy_page(pc):
+        op, = struct.unpack_from('<I', first, pc)
+        require(op & 0x9f000000 == 0x90000000, 'expected PHY ADRP')
+        delta = ((op >> 5 & 0x7ffff) << 2) | (op >> 29 & 3)
+        return phy + ((pc - phy) & ~4095) + (((delta ^ 0x100000) - 0x100000) << 12)
+
+    flag = phy_page(0x1f12e4) + 0x5bd
+    require(flag == phy_page(0x1f1864) + 0x5bd == 0x22667d and first[flag] == 0
+            and struct.unpack_from('<Q', first, phy+0x37848+104)[0] == 0x1f1d58-phy
+            and first.startswith(b'sc8517 dump reg 0x%X ok', phy_page(0x1f1b84)+0x2ea),
+            'SC8517 control flag, startup slot and register dump')
+    config_table = phy_page(0x202d64) + 0x3a4
+    require(0x202d84 + 4*struct.unpack_from('<H', first, config_table+12)[0] == 0x202e48
+            and first.startswith(b'/sw/pmic/pm/charger\0', phy_page(0x202e6c)+0x3e8)
+            and first.startswith(b'ibat-via-ext-sense\0', phy_page(0x204254)+0xa10)
+            and first.startswith(b'ext-rsns-adc-scale\0', phy_page(0x204270)+0xa23)
+            and first.startswith(b'VBAT: %dmV IBAT: %dmA', phy_page(0x20967c)+0x30f),
+            'UEFI charger config 6 and battery current units')
+    # Static initializers, before relocation or any runtime replacement. Later
+    # tables override earlier slots just as the three loops at 20243c do.
+    slots = {}
+    for pc, offset, count in ((0x202588, 0x358, 39), (0x2025b4, 0xfa0, 2), (0x2025e0, 0x720, 2)):
+        table = phy_page(pc) + offset
+        for row in range(count):
+            slot, rva = struct.unpack_from('<QQ', first, table + row * 16)
+            require(slot < 80 and rva < 0x42000, 'UEFI peripheral slot')
+            slots[slot] = phy + rva
+    device, block, byte = struct.unpack_from('<IIB', first, slots[16])
+    initial, = struct.unpack_from('<H', first, slots[66])
+    stride, data = struct.unpack_from('<HH', first, phy_page(0x20068c) + 0xe5c)
+    require((device, block, byte, initial, stride, data) == (0, 22, 127, 0x7000, 256, 64)
+            and struct.unpack_from('<I', first, slots[61])[0] == 72
+            and struct.unpack_from('<I', first, slots[67])[0] == 1
+            and initial + block * stride + data + byte == 0x86bf,
+            'conditional SDAM selector address for IBAT')
+    require(struct.unpack_from('<I', first, phy_page(0x1f43a8) + 0x148)[0] == 0x80000400,
+            'initial PHY log mask')
     for start, end, digest in (
             (0x1ea7fc, 0x1ea988, '1b18d621a413260eba2899d20da270324816421576d958be86c124bd2ccdafdb'),
             (0x1ee02c, 0x1ee0ac, '8f5683899c89d1c5587b3e0a160501f4801cdf5d403da7854e1d8dfe9600a4d7'),
             (0x1f7d9c, 0x1f7e30, '082601f84fae2018d80ee72d06d29707688d5b7e4a483f245eadd87fa6d34ce3'),
+            (0x1f4368, 0x1f4424, 'd4e60d05bfa9092bc217f4931d461869b362053bd8d0b06b95bd59553c2164f3'),
+            (0x1f5844, 0x1f58a4, '13a19861b76ef4cbb02e86a07458a80808bd68f47cf85688f1b25bbf16c00632'),
+            (0x1f8a78, 0x1f8b00, '96c85fcb79a917640fac598435ed839f8fbaddc124b3cb28d8e5809ce8316ec4'),
+            (0x200374, 0x200480, 'a0dd88ae064f21ef6c9286dfcd2e52f1bc0e8b42d5a4bf1523ee5cf530168491'),
+            (0x200480, 0x200a58, '562aead0d31e547bc3b94ef7ecd1b7a8329cab2cda8bd9e1b379d9cf12877f3e'),
+            (0x201298, 0x201420, '0a2536d322f6b82e8590580c7fabaf3d9b4663932872a425d02538f7e2ee0b0e'),
+            (0x20243c, 0x2025fc, '037336be6a27638001074f921c2cf13ae14e263deed1bd8e6ea69c66084ba14e'),
+            (0x1f1364, 0x1f159c, '58336531f15cea1c2a8dbc823b9bbfed369571c5df7c693f7f886715a6f3a3e1'),
+            (0x1f1b54, 0x1f1c2c, '18e6d143c51174fc089fd489238b36a3f4e5476195a52eeb6dc22ef2b782ecd3'),
+            (0x1f1d58, 0x1f1e6c, 'b531be3a1d88a0607f4661c835e5b9dfdefd08a72e4f556097a4e1231d78800b'),
+            (0x202d24, 0x202d84, '9f99199744245cf712538530c9a708f63ccb1b745ad88d994c18e7469b980567'),
+            (0x202e48, 0x202e94, '104d6a325961e73832e6cc49975d4a6c7e13c8b0b0e768e214123831a34aff45'),
+            (0x204250, 0x204308, 'e98f70aca72a239afddc01260e2f8d41b2f8f9865086ec7aae20e317bb423b0d'),
+            (0x2049d0, 0x204a50, '008ee3030d3cf60b7809e7c3609e96bcc1c62f9eaafd0fa690ee28cb0736d22c'),
+            (0x2075e4, 0x207728, 'd5a6ef1acf52b3bedec6c84f0da5a2a23b1ad5a67ac3dd371fab268779060b8c'),
+            (0x207c94, 0x207cc8, 'c5b82ba3e42de1667084826b951175014ea5c4c43ba0b1a95a3df19654659c77'),
+            (0x20967c, 0x2096bc, '8da5717b04489ef05990c3b32f977d295f2611842e79a1149ece72ba421a0ec3'),
+            (0x210620, 0x210668, '08ea66d53ab559000501dc287c741216b420fd332eb4fd26db18bf83e7c15ca3'),
             (0x1f159c, 0x1f1968, 'c192a6da05a358bf9bc4b38c2d4bddc1516a3e4e5633f56242dfc4cea746d264'),
             (0x1f1110, 0x1f1364, 'ce831c3daba40082738020fb735c7e041a9a5a64d99ff7a2b14892a2b2e33036'),
             (0x1f1968, 0x1f1af8, '5b8487ef39d9cc03d516546487e61a3fd0f7934dd0d0b1c83ad12af6b77b3451'),
@@ -165,6 +221,7 @@ def check_uefi_services(image, project_guid):
             (0x69a44, 0x69b98, '304b35086b328f1025f9086846e5427b897855f121a7f688e0e5da6b5ef7abdc'),
             # FIFO progress, descriptor total, completion and status propagation.
             (0x6a064, 0x6a254, '8d42cf1d342236e6ddefef21c10d5ae2415630cfec8f7cc65e83a3dd4929fc57'),
+            (0x6a254, 0x6a384, 'b57cabc9c451d35643d92b8e044d7cf9f3359b109fc676956d2fdb78a6d6750d'),
             (0x6a384, 0x6a87c, '3c2a6cf3249cdcbd6f4ec2e7e9840cdd8e5f839ad83820849ee9d2babf79f292'),
             (0x6a9d8, 0x6ac7c, 'e4bfb1d65de2336aad52a3e3b0fb9b51e377fe0696c603367449952e8b6ceed9'),
             (0x14e388, 0x14e3a4, '9d129cdcf51824b8adb4419cefbd834b928d2c14a32a5eb4dcb1a164ed5b7722'),
@@ -1289,6 +1346,10 @@ def check_remote_dispatch(segment):
             tuple(0x60000000 + branches.get(model, 0xe550c) for model in range(32, 90)),
             'PMIC registration jump table including unsupported models')
     for start, end, digest in (
+            (0x209c0, 0x209f0, 'd995cd804875db331e260c977b79ab9b69033e454d8ac2bdc8b46a4bab874d00'),
+            (0x21428, 0x21510, '53bb1022be13aee5a4267022f3da08e0232c9d29a15db37b8221f4941d6b0822'),
+            (0xc1558, 0xc168c, '99f58010f3dd4ea309bf5297c3891d4e17a80549c0c6e7e609b1ae6182a65582'),
+            (0xdbf90, 0xdc230, 'a71e71052e618e7607f3b84408a176a1b4b0fc8b9d081b73eab716917e0faecf'),
             (0xe2300, 0xe23c0, '4026906f75deaa024356e9e7a10118f605b13386a7e471c0723ed9cfa822902f'),
             (0xe2a90, 0xe2ba0, 'f346d1b93abd76a3b35910a70cc24e6fc4bfc2f31ab575e164e75cd26ecb2dbb'),
             (0xe52b0, 0xe52e4, '7adabcc9d9347cc8dedd5fc52e07a6712a0354aaef1453a00bc4ddb0bd30ee2a'),
@@ -1780,7 +1841,15 @@ def remote_current(image):
         require(all(struct.pack('<I', address) not in part for part in retained.values()),
                 'review SPMI lock or startup flag literal')
     check_remote_dispatch(segment)
+    require(tuple(tables[0x73ec+24*i:0x73f7+24*i] for i in range(5)) == (
+                bytes((32, 41, 50, 47, 74, 71, 68, 60, 46, 76, 89)),
+                bytes((38, 31)) + bytes(9),
+                bytes((32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0)),
+                bytes((32, 41, 50, 71, 89)) + bytes(6),
+                bytes((32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0))),
+            'PMIC models preceding row 5')
     require(struct.unpack_from('<3I', tables, 0x7458) == (5, 0x600e52b0, 0x600e5600)
+            and tables[0x7464:0x746f] == bytes((32, 41, 50, 71, 68, 60, 46, 76, 89, 0, 0))
             and struct.unpack_from('<2I', segment, 0x25afd8+36) == (0x60020ac0, 0x60020bac),
             'PMIC peripheral row 5 and local SPMI read/write methods')
     require(all(struct.unpack_from('<I32xI32xI', tables, 0x7938+148*i) ==
