@@ -2,49 +2,57 @@
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] 'bootconfig' found on command line, but no bootconfig found
-[    2.339819][    T1] Run /velox-init as init process
+[    3.280739][    T1] Run /velox-init as init process
 VELOX07 reject split inputs
-[    2.422466][    T1] reboot: Power down
+[    3.376432][    T1] reboot: Power down
 [normal]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
-[    2.444063][    T1] Run /velox-init as init process
+[    1.844587][    T1] Run /velox-init as init process
 VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready
-[    2.585073][    T1] reboot: Power down
+[    1.986858][    T1] reboot: Power down
 [board]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 331 bytes 26 nodes
-[    1.990483][    T1] Run /velox-init as init process
-[    2.090735][    T1] VELOX07 waffle pid1 root-ro worker-ready
+[    2.066486][    T1] Run /velox-init as init process
+[    2.192985][    T1] VELOX07 waffle pid1 root-ro worker-ready
 VELOX07 board checks complete
-[    2.098628][    T1] reboot: Power down
+[    2.210333][    T1] reboot: Power down
 [missing-identity]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 232 bytes 18 nodes
-[    1.417018][    T1] Run /velox-init as init process
+[    1.941146][    T1] Run /velox-init as init process
 VELOX07 reject split inputs
-[    1.478074][    T1] reboot: Power down
+[    2.015695][    T1] reboot: Power down
 [wrong-overlay]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 330 bytes 26 nodes
-[    1.784903][    T1] Run /velox-init as init process
+[    1.814912][    T1] Run /velox-init as init process
 VELOX07 reject split inputs
-[    1.878713][    T1] reboot: Power down
+[    1.910699][    T1] reboot: Power down
 [wrong-slot]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 331 bytes 26 nodes
-[    1.981150][    T1] Run /velox-init as init process
+[    1.977437][    T1] Run /velox-init as init process
 VELOX07 reject split inputs
-[    2.048714][    T1] reboot: Power down
+[    2.040972][    T1] reboot: Power down
 [wrong-soc]
 [    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
 [    0.000000][    T0] Machine model: linux,dummy-virt
 [    0.000000][    T0] Load bootconfig: 331 bytes 26 nodes
-[    1.639611][    T1] Run /velox-init as init process
+[    1.817443][    T1] Run /velox-init as init process
 VELOX07 reject platform
-[    1.686437][    T1] reboot: Power down
+[    1.869506][    T1] reboot: Power down
+[direct-missing-init]
+[    0.000000][    T0] Linux version 6.1.174-velox-target (velox@target) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP PREEMPT 2026-07-03 00:00:00 UTC
+[    0.000000][    T0] Machine model: linux,dummy-virt
+[    0.000000][    T0] Load bootconfig: 331 bytes 26 nodes
+[    1.574012][    T1] Run /velox-init as init process
+[    1.634133][    T1] VELOX07 waffle pid1 missing external init
+VELOX07 reject missing init
+[    1.643778][    T1] reboot: Power down

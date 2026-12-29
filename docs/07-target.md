@@ -2,7 +2,7 @@
 
 [开发计划](plan-0.7.md) · [精简内核对照](07-builtin.md) · [USB 身份记录](07-m1/boot-path.json)
 
-**已构建 6.1.174-velox-target，在 QEMU 完成 7 组测试。另在虚拟机加载了 53 个 USB 相关模块和 19 个设备树资源相关模块。真机启动、硬件绑定与独立救援均未验证。**
+**已构建 6.1.174-velox-target，在 QEMU 完成 7 组构建测试和 13 组载荷测试。另在虚拟机加载了 53 个 USB 相关模块和 19 个设备树资源相关模块。真机启动、硬件绑定与独立救援均未验证。**
 
 [构建回执](07-m1/target.json) · [串口摘录](07-m1/target-serial.txt) · [接口检查](07-m1/target-interfaces.json) · [配置差异](07-m1/target-config-delta.json)
 
@@ -247,7 +247,7 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 
 ### 用 XBL 配置交叉检查主板保留区
 
-在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、七组原有虚拟启动和四组固定地址启动，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、七组原有虚拟启动和六组固定地址启动，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
 
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
@@ -275,7 +275,7 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
 
 上面的 `--ota` 命令还会按 XBL 配置推算的三个地址，使用 QEMU 通用加载器分别放置解包后的 Image、虚拟设备树和外部内存盘。入口代码仅用于虚拟机，传入设备树指针并清零 x1 至 x3，然后跳转至 Image。设备树保留 virt 的 CPU、内存和外设，填入模拟主板身份、启动参数和内存盘边界。实验没有执行一加固件。
 
-两组开启串口的固定地址实验均读取 331 字节的启动配置，执行 /velox-init 并正常关机。模拟 B 槽时工作进程就绪，改为 A 槽后入口拒绝不匹配的输入且未发出就绪标记。该结果验证目标内核可以在虚拟机的这组物理地址上运行。真机实际地址、固件是否接受载荷和返回 crDroid 的能力仍未验证。
+三组开启串口的固定地址实验均读取 331 字节的启动配置，执行 /velox-init 并正常关机。模拟 B 槽时工作进程就绪，改为 A 槽后入口拒绝不匹配的输入且未发出就绪标记。该结果验证目标内核可以在虚拟机的这组物理地址上运行。真机实际地址、固件是否接受载荷和返回 crDroid 的能力仍未验证。
 
 ### 临时启动载荷与无串口对照
 
@@ -286,3 +286,11 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
 - 槽位处理在加载与认证之前，检查通过仍可能有[槽位元数据更新](07-start.md)。本实验无法确定固件是否会加载候选内核和完整外部内存盘，也未验证认证结果。
 
 完整 OTA 模式还会在相同候选地址上分别模拟 B 槽和错误槽位，关闭串口，保留 loglevel=6 和 console=ttynull。每次以独立临时 RAM 文件承载虚拟机，关机后读取虚拟设备树追加的 256 KiB 控制台，再删除临时文件。B 槽出现一次工作进程就绪标记，错误槽位为零。两者均只有一次关机记录。无串口的拒绝原因由同输入串口实验交叉检查，不能仅凭缺少标记推断故障原因。该内存地址仅属于虚拟机，真机日志读取仍未验证。
+
+### 缺少 init_boot 时的早期诊断
+
+旧版目标内核只内置 /velox-init。虚拟机保留厂商内存盘和主板启动配置、移除 init_boot 通用内存盘后，内核提示无法打开初始控制台。虽然 /velox-init 仍被执行，日志没有显示拒绝原因。
+
+新版目标内核额外内置 /sys、/dev、/dev/console 和 /dev/kmsg。构建检查限定目录权限、设备类型、属主和设备号。PID 1 通过主板与存储隔离检查后，如发现外部 /init 不存在，向内核日志写入一次 `VELOX07 waffle pid1 missing external init`，拒绝启动工作进程并请求关机。此信号只说明文件缺失，无法单独断定引导器跳过了哪个分区。
+
+完整 OTA 模式在同一组虚拟地址上移除 2,927,987 字节的通用内存盘，保留原有厂商片段和模拟 B 槽配置，缩短设备树中的内存盘末端地址。固定地址便于单独比较输入变化，未模拟引导器可能重新分配的地址。[串口摘录](07-m1/target-serial.txt)显示诊断后正常关机。[关闭串口的对照](07-m1/direct.json)中缺失标记出现一次，就绪标记为零。正常输入和错误槽位均未触发缺失标记。未执行 Android /init，也未验证手机上的日志能否跨重启读取。

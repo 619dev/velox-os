@@ -41,13 +41,16 @@ class Handoff(unittest.TestCase):
         self.assertTrue(handoff["vendor_guid_matches"] and handoff["both_reads_required"])
         self.assertFalse(handoff["variable_values_observed"] or handoff["installed_firmware_verified"])
         cases = record("direct")
-        self.assertEqual(set(cases), {"board", "wrong-slot"})
+        self.assertEqual(set(cases), {"board", "wrong-slot", "missing-init"})
         for mode, result in cases.items():
             self.assertEqual(result["kernel"], window["kernel_base"])
             self.assertEqual(result["dtb"], window["velox"]["dtb_start"])
             self.assertEqual(result["initrd"], window["velox"]["ramdisk_start"])
+            ram = (record("layout")["vendor_boot"]["ramdisk_bytes"] if mode == "missing-init"
+                   else placement["ramdisk_bytes"])
+            self.assertEqual(result["silent"].get("missing_init_count", 0), int(mode == "missing-init"))
             self.assertEqual(int(result["initrd_end"], 16) - int(result["initrd"], 16),
-                             placement["ramdisk_bytes"] + placement["fixture_config_bytes"])
+                             ram + placement["fixture_config_bytes"])
             self.assertIs(result["worker_ready"], mode == "board")
             self.assertTrue(result["virtual_hardware"] and result["shutdown"])
             self.assertIs(result["native_boot_verified"], False)

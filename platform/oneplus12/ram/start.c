@@ -137,6 +137,18 @@ static const char *start(const char *entry) {
 #endif
     if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
     bool split = !strcmp(entry, "/velox-init");
+#ifdef VELOX_WAFFLE_PROBE
+    // A missing external /init is a delivery failure, never a fallback entry.
+    struct stat init_st;
+    if (board && split && lstat("/init", &init_st) && errno == ENOENT) {
+        int fd = waffle_log();
+        if (fd < 0) return "reject log device";
+        static const char msg[] = "<5>VELOX07 waffle pid1 missing external init\n";
+        ssize_t n = write(fd, msg, sizeof msg - 1);
+        close(fd);
+        return n == sizeof msg - 1 ? "reject missing init" : "reject kmsg";
+    }
+#endif
     if (split && !split_inputs(flags, board)) return "reject split inputs";
 #ifdef VELOX_WAFFLE_PROBE
     // Open only after identity and isolation checks, before the nodev remount.

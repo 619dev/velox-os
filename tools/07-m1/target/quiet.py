@@ -9,6 +9,7 @@ from ram.warm import reserve
 from target.fixture import COMMAND
 
 MARKER = b"VELOX07 waffle pid1 root-ro worker-ready"
+MISSING = b"VELOX07 waffle pid1 missing external init"
 CONSOLE_SIZE = 0x40000
 
 
@@ -32,7 +33,7 @@ def quiet(payload, args, expected, *, kernel="/target/Image", tree="/target/boar
                    expected)
 
 
-def capture(load, expected):
+def capture(load, expected, *, missing=False):
     require("-serial" not in load, "serial device in quiet run")
     cmd = COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
@@ -43,13 +44,18 @@ def capture(load, expected):
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
-    return evidence(console, expected)
+    return evidence(console, expected, missing=missing)
 
 
-def evidence(console, expected):
+def evidence(console, expected, *, missing=False):
     stop = b"reboot: Power down"
+    require(not (expected and missing) and console.count(MISSING) == int(missing) and
+            (not missing or console.find(MISSING) < console.find(stop)), "unexpected missing-init signal")
     require(console.count(MARKER) == int(expected) and console.count(stop) == 1 and
             (not expected or console.index(MARKER) < console.index(stop)) and
             not any(fault in console for fault in (b"Kernel panic", b"Oops:", b"BUG:", b"Decoding failed")),
             "unexpected RAM console result")
-    return dict(marker_count=console.count(MARKER), console_bytes=len(console), shutdown=True)
+    result = dict(marker_count=console.count(MARKER), console_bytes=len(console), shutdown=True)
+    if missing:
+        result["missing_init_count"] = console.count(MISSING)
+    return result

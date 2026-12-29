@@ -48,7 +48,7 @@ static bool waffle_config(FILE *f) {
 }
 
 static int waffle_log(void) {
-    // Use the existing kernel log device supplied by init_boot. No files on disk.
+    // Accept only the kernel log device in the unpacked RAM filesystem.
     struct stat st;
     if (lstat("/dev/kmsg", &st) || !S_ISCHR(st.st_mode) || st.st_rdev != makedev(1, 11))
         return -1;

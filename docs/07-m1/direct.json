@@ -14,6 +14,22 @@
     "virtual_hardware": true,
     "worker_ready": true
   },
+  "missing-init": {
+    "dtb": "0xb6ab9000",
+    "initrd": "0xb6cba000",
+    "initrd_end": "0xb7d33d3d",
+    "kernel": "0xa8000000",
+    "native_boot_verified": false,
+    "shutdown": true,
+    "silent": {
+      "console_bytes": 1753,
+      "marker_count": 0,
+      "missing_init_count": 1,
+      "shutdown": true
+    },
+    "virtual_hardware": true,
+    "worker_ready": false
+  },
   "wrong-slot": {
     "dtb": "0xb6ab9000",
     "initrd": "0xb6cba000",

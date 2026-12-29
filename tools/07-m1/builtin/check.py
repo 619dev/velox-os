@@ -12,10 +12,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def verify_archive(raw, executable):
-    # gen_init_cpio should emit only one root-owned file plus the trailer.
+def verify_archive(raw, executable, *, diagnostic=False):
+    # Only the target may include this exact set of early diagnostic nodes.
+    nodes = {b"sys": (0o40755, 0, 0), b"dev": (0o40755, 0, 0),
+             b"dev/console": (0o20600, 5, 1), b"dev/kmsg": (0o20600, 1, 11)} if diagnostic else {}
     pos = 0
-    for name in (b"velox-init", b"TRAILER!!!"):
+    for name in (b"velox-init", *nodes, b"TRAILER!!!"):
         require(raw[pos:pos+6] == b"070701" and pos + 110 <= len(raw), "bad newc header")
         fields = [int(raw[i:i+8], 16) for i in range(pos+6, pos+110, 8)]
         pos += 110
@@ -25,6 +27,10 @@ def verify_archive(raw, executable):
             require(fields[1:5] == [0o100500, 0, 0, 1] and fields[6] == len(executable)
                     and raw[pos:pos+fields[6]] == executable and executable[:4] == b"\x7fELF",
                     "wrong embedded executable")
+        elif name in nodes:
+            mode, major, minor = nodes[name]
+            require(fields[1:4] == [mode, 0, 0] and fields[6] == 0 and
+                    fields[9:11] == [major, minor], "wrong diagnostic node")
         else:
             require(fields[6] == 0, "invalid trailer")
         pos = (pos + fields[6] + 3) & ~3

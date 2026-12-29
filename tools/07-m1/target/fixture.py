@@ -69,13 +69,19 @@ def config_for(mode, vendor_config, record):
 
 
 def verify_board(mode, log):
-    result = "VELOX07 " + CASES[mode]
+    # Missing init_boot is a separate delivery test, not an identity variant.
+    result = "VELOX07 " + ("reject missing init" if mode == "missing-init" else CASES[mode])
+    missing = "VELOX07 waffle pid1 missing external init"
+    require(log.count(missing) == int(mode == "missing-init"), "wrong missing-init marker count")
     marker = "VELOX07 waffle pid1 root-ro worker-ready"
     require(log.count(" as init process") == 1 and log.count("Run /velox-init as init process") == 1
             and log.count("reboot: Power down") == 1, "entry or shutdown")
     require([s for s in log.splitlines() if s.startswith("VELOX07 ")] == [result],
             "unexpected PID 1 response for " + mode)
     require(log.count(marker) == int(mode == "board"), "wrong kernel marker count")
+    if mode == "missing-init":
+        require(log.index("Run /velox-init as init process") < log.index(missing) < log.index(result),
+                "missing-init marker out of order")
     if mode == "board":
         require(log.index("Run /velox-init as init process") < log.index(marker) <
                 log.index("reboot: Power down"), "kernel marker out of order")

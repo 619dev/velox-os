@@ -20,7 +20,8 @@ def trampoline(kernel, dtb):
 
 def run(window, args, mode, *, silent=False):
     from controller.tree import Tree, checked, lib
-    require(mode in ("board", "wrong-slot"), "unknown direct case")
+    require(mode in ("board", "wrong-slot", "missing-init"), "unknown direct case")
+    missing = mode == "missing-init"
     layout = window["velox"]
     kernel = int(window["kernel_base"], 16)
     dtb = int(layout["dtb_start"], 16)
@@ -50,11 +51,13 @@ def run(window, args, mode, *, silent=False):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
     if silent:
-        return capture(load, mode == "board")
+        return capture(load, mode == "board", missing=missing)
     subprocess.run(COMMAND + ["-serial", "file:" + str(log)] + load, check=True, timeout=60)
     text = log.read_text(errors="replace")
-    require(text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
-            text.count("Freeing initrd memory: 19728K") == 1, "unexpected initrd delivery")
+    freed = 16868 if missing else 19728
+    require("unable to open an initial console" not in text and
+            text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
+            text.count(f"Freeing initrd memory: {freed}K") == 1, "unexpected initrd delivery")
     if mode == "board":
         validate(text, 7)
     else:

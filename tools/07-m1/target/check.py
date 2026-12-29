@@ -19,7 +19,7 @@ def kernel_inputs(image, config, cpio, executable, compressed):
             "unexpected kernel or architecture")
     raw = image.split(b"IKCFG_ST", 1)[1].split(b"IKCFG_ED", 1)[0]
     require(gzip.decompress(raw) == config, "embedded configuration differs")
-    verify_archive(cpio, executable)
+    verify_archive(cpio, executable, diagnostic=True)
     require(compressed in image and gzip.decompress(compressed) == cpio, "wrong embedded ramdisk")
     values = settings(config.decode())
     for key in ("MODVERSIONS", "MODULE_SIG", "MODULE_SIG_PROTECT", "CFI_CLANG",

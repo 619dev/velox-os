@@ -169,6 +169,13 @@ def run():
         else:
             results[mode] = {"marker_count": 0}
     if direct_results:
+        # Hold addresses and identity constant. Remove just the generic
+        # ramdisk, keeping the vendor fragment and bootconfig intact.
+        vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]
+        require(0 < vendor_size < len(ram), "missing split ramdisk boundary")
+        Path("test.initrd").write_bytes(ram[:vendor_size] + config_for("board", config, board))
+        direct_results["missing-init"] = direct(window, serial_args, "missing-init")
+        direct_results["missing-init"]["silent"] = direct(window, args, "missing-init", silent=True)
         Path("direct.json").write_text(json.dumps(direct_results, indent=2, sort_keys=True) + "\n")
     report = dict(ota_payload_roundtrip=True, original_payload_bytes=original_size,
                   original_arm64_memory_bytes=original_memory, arm64_memory_bytes=footprint,
