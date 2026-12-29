@@ -1,0 +1,13 @@
+{
+  "android_controller": "1d84000.ufshc",
+  "distinct_links": [
+    "boot_a",
+    "boot_b",
+    "abl_a",
+    "abl_b"
+  ],
+  "firmware_boot_lun_verified": false,
+  "native_boot_verified": false,
+  "partition_attributes_verified": false,
+  "slot": "b"
+}

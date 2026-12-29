@@ -18,6 +18,22 @@
   "equal_tables_skip_this_update": true,
   "installed_abl_match_verified": false,
   "live_table_equality_verified": false,
+  "loader_check": {
+    "active_flag_bit": 50,
+    "actual_boot_lun_verified": false,
+    "live_active_bits_verified": false,
+    "other_entries_assumed_aligned": true,
+    "persistent_write_ruled_out": false,
+    "successful_slot_skips_retry_decrement": true,
+    "synthetic_boot_pairs": {
+      "clear_boot_a": 384,
+      "unchanged": 768
+    },
+    "ufs_required_lun": {
+      "a": 1,
+      "b": 2
+    }
+  },
   "observed_slot": "b",
   "observed_unbootable": false,
   "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",

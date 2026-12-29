@@ -136,6 +136,7 @@ def comparison_exit(working, reference, index):
 def slot_evidence(pe, fastboot, observed):
     from slot_scan import observed_scan, review_scan
     from slot_update import update_evidence
+    from slot_handoff import handoff_evidence
     require(hashlib.sha256(pe).hexdigest() == PE, "wrong slot review input")
     review(pe)
     review_scan(pe)
@@ -145,7 +146,7 @@ def slot_evidence(pe, fastboot, observed):
     require(fastboot["slot-unbootable:b"] == "no" and fastboot["slot-successful:b"] == "yes"
             and fastboot["slot-unbootable:a"] == "yes", "changed slot flags")
     return dict(active_scan=observed_scan(fastboot), update=update_evidence(pe, fastboot),
-                ota_abl_sha256=ABL,
+                loader_check=handoff_evidence(pe), ota_abl_sha256=ABL,
                 observed_slot="b", observed_unbootable=False,
                 compared_bytes=TABLE_BYTES, entry_bytes=ENTRY_BYTES,
                 equal_tables_skip_this_update=True, active_flag_alone_proves_equality=False,
