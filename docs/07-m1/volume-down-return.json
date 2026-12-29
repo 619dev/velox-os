@@ -1,0 +1,22 @@
+{
+  "android_return": {
+    "android_inventory_sha256": "74a68ee34ed98bd015281288c4ec6f19d46be3aa3455e0ff980f76ff4d7a71ae",
+    "independent_recovery_verified": false,
+    "inventory_matches": true,
+    "native_boot_verified": false,
+    "properties": {
+      "ro.boot.bootreason": "shutdown,userrequested",
+      "ro.boot.mode": "reboot",
+      "ro.bootmode": "reboot",
+      "sys.boot_completed": "1"
+    },
+    "slot": "b"
+  },
+  "attempt": {
+    "fastboot_exchange_verified": false,
+    "host_reboot_sent": false,
+    "owner_report": "fastboot_text_briefly_then_android",
+    "power_off_observed_by_host": false,
+    "temporary_boot_attempted": false
+  }
+}

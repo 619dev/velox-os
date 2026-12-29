@@ -38,7 +38,7 @@ def baseline(read, scan):
     return port, first["IORegistryEntryID"]
 
 
-def android_return(read=adb, scan=registry):
+def android_return(read=adb, scan=registry, *, volume_down=False):
     """Check an already running Android after an unsuccessful manual entry."""
     listing = read("devices", "-l")
 
@@ -49,7 +49,9 @@ def android_return(read=adb, scan=registry):
     _, _, shell = transport(pinned)
     props = {key: shell("getprop", key) for key in
              ("ro.bootmode", "ro.boot.mode", "ro.boot.bootreason", "sys.boot_completed")}
-    require(props == {"ro.bootmode": "normal", "ro.boot.mode": "normal",
+    # The two observed cold starts share a reason but differ in both modes.
+    mode = "reboot" if volume_down else "normal"
+    require(props == {"ro.bootmode": mode, "ro.boot.mode": mode,
                       "ro.boot.bootreason": "shutdown,userrequested", "sys.boot_completed": "1"},
             "different Android return")
     node = at_port(scan(), port)
@@ -98,11 +100,13 @@ def wait_entry(port, initial, command=run, scan=registry, clock=time.monotonic, 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--android-return", action="store_true", help="check the recorded Android return only")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--volume-down-return", action="store_true", help="check the volume-down return only")
+    checks.add_argument("--android-return", action="store_true", help="check the recorded Android return only")
     args = parser.parse_args()
     try:
-        if args.android_return:
-            result = android_return()
+        if args.android_return or args.volume_down_return:
+            result = android_return(volume_down=args.volume_down_return)
         else:
             original = baseline(adb, registry)
             print("Ready to observe disconnect", flush=True)

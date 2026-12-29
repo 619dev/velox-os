@@ -37,6 +37,27 @@ class ColdEntryTests(unittest.TestCase):
             fixture.state["ro.boot.bootreason"] = "bootloader"
             self.assertRaises(ValueError, android_return, fixture.fake_adb, lambda: [android])
 
+    def test_volume_down_return_distinct_from_other_returns(self):
+        import test_bootloader_return
+        fixture = test_bootloader_return.ReturnTests()
+        fixture.setUp()
+        android = dict(node(), **{"USB Serial Number": "device-id"})
+        report = record("volume-down-return")
+        saved = report["android_return"]
+        self.assertFalse(report["attempt"]["fastboot_exchange_verified"])
+        self.assertFalse(report["attempt"]["host_reboot_sent"])
+        self.assertEqual(saved["android_inventory_sha256"], record("roundtrip")["android_inventory_sha256"])
+        args = (fixture.fake_adb, lambda: [android])
+        with patch("cold_entry.record", return_value={"android_inventory_sha256": fixture.baseline}):
+            fixture.state = saved["properties"].copy()
+            self.assertEqual(android_return(*args, volume_down=True),
+                             saved | {"android_inventory_sha256": fixture.baseline})
+            self.assertRaises(ValueError, android_return, *args)
+            for key, value in (("ro.bootmode", "normal"), ("ro.boot.mode", "normal"),
+                               ("ro.boot.bootreason", "bootloader"), ("sys.boot_completed", "0")):
+                fixture.state = saved["properties"] | {key: value}
+                self.assertRaises(ValueError, android_return, *args, volume_down=True)
+
     def replay(self, frames, changes=None):
         timeline = iter(frames)
         self.commands = []
