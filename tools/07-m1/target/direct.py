@@ -18,7 +18,7 @@ def trampoline(kernel, dtb):
                        0x58000084, 0xd61f0080, dtb, kernel)
 
 
-def run(window, args, mode, *, silent=False, run_id=None):
+def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
     from controller.tree import Tree, checked, lib
     require(mode in ("board", "wrong-slot", "missing-init"), "unknown direct case")
     missing = mode == "missing-init"
@@ -51,7 +51,7 @@ def run(window, args, mode, *, silent=False, run_id=None):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
     if silent:
-        return capture(load, mode, run_id=run_id)
+        return capture(load, mode, run_id=run_id, dropped_id=dropped_id)
     subprocess.run(COMMAND + ["-serial", "file:" + str(log)] + load, check=True, timeout=60)
     text = log.read_text(errors="replace")
     freed = 16868 if missing else 19728

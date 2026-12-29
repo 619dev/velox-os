@@ -7,6 +7,7 @@ import tempfile
 from ram.verify import require
 from ram.warm import reserve
 from target.fixture import COMMAND
+from target.cmdline import verify_guest
 from target.outcomes import PREFIX, STATUS, console_filter, verify_status
 
 MARKER = (PREFIX + STATUS["board"]).encode()
@@ -34,7 +35,7 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode, *, run_id=None):
+def capture(load, mode, *, run_id=None, dropped_id=None):
     require("-serial" not in load, "serial device in quiet run")
     cmd = COMMAND.copy()
     cmd[cmd.index("-machine") + 1] += ",memory-backend=ram"
@@ -51,7 +52,13 @@ def capture(load, mode, *, run_id=None):
         return subprocess.run(["/bin/sh", "-c", console_filter(label)], input=console,
                               stdout=subprocess.PIPE, timeout=5, check=True).stdout
     require(category(run_id) == (mode + "\n").encode(), "Recovery filter disagrees with virtual console")
+    if dropped_id is not None:
+        require(run_id is None and category(dropped_id) == b"ambiguous\n", "dropped label accepted")
+        verify_guest(console, None)
+        result.update(run_id_matched=False, dropped_label_rejected=True)
     if run_id is not None:
+        verify_guest(console, run_id)
+        result["guest_order_verified"] = True
         other = ("0" if run_id[0] != "0" else "1") + run_id[1:]
         require(category(other) == category(None) == b"ambiguous\n", "unbound or stale marker accepted")
         result.update(run_id_matched=True, different_id_rejected=True, unbound_rejected=True)

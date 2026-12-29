@@ -1,5 +1,13 @@
 {
   "board": {
+    "dropped_label": {
+      "console_bytes": 1752,
+      "dropped_label_rejected": true,
+      "marker_count": 1,
+      "pid1_status": "root-ro worker-ready",
+      "run_id_matched": false,
+      "shutdown": true
+    },
     "dtb": "0xb6ab9000",
     "initrd": "0xb6cba000",
     "initrd_end": "0xb7ffeab0",
@@ -9,6 +17,7 @@
     "silent": {
       "console_bytes": 1970,
       "different_id_rejected": true,
+      "guest_order_verified": true,
       "marker_count": 1,
       "pid1_status": "root-ro worker-ready",
       "run_id_matched": true,
@@ -28,6 +37,7 @@
     "silent": {
       "console_bytes": 1971,
       "different_id_rejected": true,
+      "guest_order_verified": true,
       "marker_count": 0,
       "missing_init_count": 1,
       "pid1_status": "missing external init",
@@ -48,6 +58,7 @@
     "silent": {
       "console_bytes": 1961,
       "different_id_rejected": true,
+      "guest_order_verified": true,
       "marker_count": 0,
       "pid1_status": "reject slot",
       "run_id_matched": true,

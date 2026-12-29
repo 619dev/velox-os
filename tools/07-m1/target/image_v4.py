@@ -9,6 +9,7 @@ from builtin.check import digest
 from layout import aligned, parse
 from ram.start import bootconfig
 from ram.verify import require
+from target import cmdline
 from target.entry import validate
 from target.fixture import COMMAND, config_for, identity_tree, verify_board
 from target.quiet import quiet
@@ -81,11 +82,9 @@ def trial_payload(payload, run_id):
     return payload[:44] + command + payload[44+len(command):]
 
 
-def trial_args(tagged, payload, run_id, args):
+def trial_args(tagged, payload, run_id, prefix, suffix=""):
     require(tagged == trial_payload(payload, run_id), "unexpected trial payload changes")
-    require("VELOX_RUN=" not in args and "--" not in args.split(), "ambiguous trial command")
-    command = tagged[44:1580].split(b"\0", 1)[0].decode("ascii")
-    return args + " " + command
+    return cmdline.merge(prefix, tagged[cmdline.BOOT_OFFSET:1580], suffix)
 
 
 def original_payload(boot):
@@ -153,6 +152,7 @@ def run():
                   if Path("/ota.zip").is_file() else {"abl": Path("/abl.img").read_bytes()})
         inputs = (original_memory, footprint, len(ram), len(config_for("board", config, board)), packed_size)
         download = check(images["abl"], payload, fast)
+        download["command_line"] = cmdline.audit(images["abl"])
         Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
@@ -163,7 +163,9 @@ def run():
         Path("placement.json").write_text(json.dumps(placement, indent=2, sort_keys=True) + "\n")
     # QEMU receives only the extracted Image and the virt DT with identity fields.
     Path("Image").write_bytes(kernel)
-    args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " loglevel=6 init=/init ro panic=1"
+    prefix = cmdline.vendor_args(vendor)
+    suffix = "loglevel=6 init=/init ro panic=1"
+    args = prefix + " " + suffix
     require("rdinit=" not in args, "external entry override")
     results = {}
     direct_results = {}
@@ -178,8 +180,11 @@ def run():
         tagged = trial_payload(payload, run_id)
         check(images["abl"], tagged, fast)
         # QEMU models forwarding of the extracted command line, not ABL.
-        cmdline = trial_args(tagged, payload, run_id, args)
-        result["silent"] = direct(window, cmdline, mode, silent=True, run_id=run_id)
+        forwarded = trial_args(tagged, payload, run_id, prefix, suffix)
+        result["silent"] = direct(window, forwarded, mode, silent=True, run_id=run_id)
+        if mode == "board":
+            # Keep the same kernel and initrd, omit only the boot-header token.
+            result["dropped_label"] = direct(window, args, mode, silent=True, dropped_id=run_id)
         return result
 
     serial_args = args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
