@@ -1,0 +1,45 @@
+{
+  "android_return": {
+    "android_inventory_sha256": "74a68ee34ed98bd015281288c4ec6f19d46be3aa3455e0ff980f76ff4d7a71ae",
+    "build": "OnePlus/CPH2573IN/OP595DL1:16/BP2A.250605.015/U.R4T3.3566ad4-111f8ae-112b640:user/release-keys",
+    "new_android_instance": true,
+    "new_android_transport": true,
+    "properties": {
+      "ro.boot.bootreason": "shutdown,userrequested",
+      "ro.boot.mode": "reboot",
+      "ro.bootmode": "reboot",
+      "sys.boot_completed": "1"
+    },
+    "same_android_serial": true,
+    "same_port": true,
+    "slot": "b"
+  },
+  "backup_restore_verified": false,
+  "fastboot": {
+    "absent_samples": 112,
+    "bootloader_queries_match": true,
+    "fastboot_exchange_verified": true,
+    "independent_recovery_verified": false,
+    "minimum_dwell_seconds": 5,
+    "native_boot_verified": false,
+    "new_usb_instance": true,
+    "power_off_observed_by_host": false,
+    "query_rounds": 2,
+    "same_port": true,
+    "slot": "b"
+  },
+  "host_reboot_accepted": true,
+  "native_boot_verified": false,
+  "owner": {
+    "backup_available": true,
+    "bootloader_menu": true,
+    "data_spot_check": true,
+    "power_off": true
+  },
+  "session": {
+    "id": "4bf767df47a2f8340a4309b254f9ea00",
+    "number": 2,
+    "previous_sha256": "578577ec4a044142a03915da8d877b458b44d8392c26b5ae511c7eee7902129c"
+  },
+  "temporary_boot_attempted": false
+}
