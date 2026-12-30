@@ -42,3 +42,8 @@ class SeriesTests(unittest.TestCase):
 
     def test_witnessed_pair(self):
         self.assertEqual(verify_series([record("h1-01"), record("h1-02")]), 2)
+
+    def test_witnessed_three_returns(self):
+        visits = [record(f"h1-{i:02}") for i in (1, 2, 3)]
+        self.assertEqual(verify_series(visits), 3)
+        self.assertTrue(all(not v["temporary_boot_attempted"] for v in visits))

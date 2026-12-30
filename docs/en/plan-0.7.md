@@ -4,7 +4,7 @@
 
 **[M1 is active](07-m1.md).** Target the owner's only OnePlus 12 (waffle), running crDroid 12.11. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. Preserve that installation and user data. Keep QEMU for regressions and Android L2 for comparison. [M0](07-m0.md) is an archived PinePhone experiment. Its boot files and rescue card procedure do not apply.
 
-**H1 consecutive returns are at [2 of 3](../07-m1/h1-02.json).** One more successful visit is needed. Backup restoration and temporary boot safety remain separate checks.
+**H1 consecutive returns are at [3 of 3](../07-m1/h1-03.json).** Backup restoration and temporary boot safety remain separate checks.
 
 | Stage | Acceptance criteria |
 | --- | --- |
@@ -19,7 +19,7 @@ An unlock report does not establish temporary boot support. Do not treat an inac
 
 Keep Velox independent of Android userspace. Reuse the matching kernel, firmware and drivers where verified. No APK runtime. Defer WeChat and Alipay to future VAPP work.
 
-1. **M1 now**. Verify independent recovery and backup restoration before a phone boot trial. The previous hardware entry attempt reached QUSB_BULK. Do not retry key combinations or use slot A. Limit offline work to boot, observability and safe return. See the [kernel startup test](../07-start.md).
+1. **M1 now**. Independent entry passed. Check backup restoration and [persistent write risks](../07-m1/temporary-risk.json) before a phone boot trial. The previous hardware entry attempt reached QUSB_BULK. Do not retry key combinations or use slot A. Limit offline work to boot, observability and safe return. See the [kernel startup test](../07-start.md).
 2. **M2–M4**. Require evidence of Velox PID 1 on the phone, then a usable desktop and touch input. A boot logo alone cannot pass. Verify normal restart, power, charging and storage separately before daily use.
 3. **0.8**. Verify ten cold boots to a responsive desktop. Test SIM data with Wi-Fi off, Wi-Fi with mobile data off, and Bluetooth discovery, pairing, data exchange and reconnection. Repeat after reboot. Record carrier, network and peripheral.
 4. **Later**. Defer calls, SMS, VoLTE, camera and other devices. Retain H3–H5 and independent release review before distribution.
@@ -28,7 +28,7 @@ Keep Velox independent of Android userspace. Reuse the matching kernel, firmware
 
 [OTA boot review](../07-start.md#ota-引导器核查) found conditional slot metadata handling and a separate init_boot selection path. The [built-in entry experiment](../07-builtin.md) launched Velox under QEMU with the stock external initrd. The [OTA-derived kernel](../07-target.md) ran under QEMU. Versioned symbol references matched for 374 vendor_boot modules. Physical loading remains untested. Verify early identity parameters, independent log retrieval and recovery before any device trial.
 
-[Recovery round trip](../07-m1/recovery-visit.json) returned to slot B with unchanged inventory. The Recovery shell cannot access pstore or /proc/bootconfig. An independent rescue path and observable startup signal remain open. This Android-initiated visit does not count toward H1.
+[Recovery round trip](../07-m1/recovery-visit.json) returned to slot B with unchanged inventory. The Recovery shell cannot access pstore or /proc/bootconfig. Later H1 visits verified independent entry. An observable startup signal remains open. This Android-initiated visit does not count toward H1.
 
 ## Previous offline analysis
 

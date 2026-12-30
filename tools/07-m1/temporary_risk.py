@@ -1,0 +1,79 @@
+"""Compare cold-entry observations with synthetic OTA slot updates. No USB access."""
+from collections import Counter
+from itertools import product
+import json
+
+from device import require
+from rehearse import record
+from slot_media import ACTIVE, simulate
+from slot_scan import scan
+
+
+def compatible_flags(entry, slot):
+    """Only constrain bits actually queried in this session."""
+    values = range(256)
+    for name, bit in (("successful", 64), ("unbootable", 128)):
+        field = f"slot-{name}:{slot}"
+        if field not in entry:
+            continue
+        value = entry[field]
+        require(value in ("yes", "no"), "invalid slot flag")
+        values = [v for v in values if bool(v & bit) == (value == "yes")]
+    return values
+
+
+def exposure(entry, luns):
+    require(entry["current-slot"] == "b" and entry["slot-successful:b"] == "yes"
+            and entry["slot-unbootable:b"] == "no" and entry["slot-unbootable:a"] == "yes",
+            "different cold entry")
+    require(luns == {"xbl_a": 1, "xbl_config_a": 1, "xbl_b": 2, "xbl_config_b": 2,
+                     "boot_a": 4, "boot_b": 4, "abl_a": 4, "abl_b": 4}, "different storage groups")
+    # Fresh reference and matching media. Only the active bits can change
+    # in simulate(), so one representative per active pattern suffices.
+    patterns = Counter()
+    examples = {}
+    for a, b in product(compatible_flags(entry, "a"), compatible_flags(entry, "b")):
+        if scan(a, b) == "b":
+            key = (a & 4, b & 4)
+            patterns[key] += 1
+            examples[key] = (a, b)
+    others = sorted(set(luns) - {"boot_a", "boot_b"})
+    outcomes = Counter()
+    for key, count in patterns.items():
+        a, b = examples[key]
+        for bits in product((0, ACTIVE), repeat=len(others)):
+            table = dict(zip(others, bits), boot_a=a << 48, boot_b=b << 48)
+            writes = simulate(luns, table, table, table, table)["write_calls"]
+            units = sorted({lun for lun, _ in writes})
+            outcomes[",".join(map(str, units)) or "none"] += count
+    return dict(boot_pairs=sum(patterns.values()), other_active_patterns=2**len(others),
+                synthetic_cases=sum(outcomes.values()), write_lun_sets=dict(outcomes))
+
+
+def review():
+    entry, earlier = record("recovery-entry"), record("fastboot")
+    storage, guard = record("boot-storage"), record("slot-guard")
+    image, download = record("image-v4"), record("download")
+    require(entry["is-userspace"] == "no" and "slot-successful:a" not in entry
+            and earlier["slot-successful:a"] == "yes", "review query coverage again")
+    require(storage["slot"] == guard["observed_slot"] == "b", "different slot")
+    require(image["payload_sha256"] == download["payload_sha256"]
+            and image["payload_bytes"] == download["download_bytes"]
+            and image["payload_bytes"] <= int(entry["max-download-size"], 0)
+            == download["recorded_download_limit"], "different payload or download limit")
+    cold = exposure(entry, storage["scsi_luns"])
+    full = exposure(earlier, storage["scsi_luns"])
+    require(full["boot_pairs"] == guard["active_scan"]["matching_current_slot"],
+            "different slot model")
+    return dict(cold_queries=cold, earlier_queries=full,
+                payload_sha256=image["payload_sha256"], within_download_limit=True,
+                installed_abl_match_verified=guard["installed_abl_match_verified"],
+                live_attributes_verified=storage["partition_attributes_verified"],
+                firmware_boot_lun_verified=storage["firmware_boot_lun_verified"],
+                slot_metadata_update_possible=download["slot_metadata_update_possible"],
+                persistent_write_ruled_out=guard["persistent_write_ruled_out"],
+                bootloader_acceptance_verified=image["bootloader_acceptance_verified"])
+
+
+if __name__ == "__main__":
+    print(json.dumps(review(), indent=2, sort_keys=True))
