@@ -52,8 +52,11 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True):
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
+    from target.console_replay import validate
     if mode == "root-fault" and smc:
+        validate(console, CONSOLE_SIZE, "ambiguous", None)
         return fault_evidence(console, shutdown, timed=timed)
+    validate(console, CONSOLE_SIZE, mode, run_id)
     result = evidence(console, mode, run_id)
     if smc:
         result["poweroff"] = shutdown

@@ -1,0 +1,32 @@
+{
+  "slot": "b",
+  "same_phone_after_reconnect": true,
+  "ordinary_android_reboots": 1,
+  "console_capacity": 262144,
+  "samples": [
+    {
+      "phase": "before",
+      "boot_completed_before_sample": true,
+      "pstore_mounted": true,
+      "readable": false
+    },
+    {
+      "phase": "reconnected",
+      "elapsed_seconds": 18.7,
+      "boot_completed_before_sample": false,
+      "pstore_mounted": true,
+      "readable": false
+    },
+    {
+      "phase": "completed",
+      "elapsed_seconds": 31.3,
+      "boot_completed_before_sample": true,
+      "pstore_mounted": true,
+      "readable": false
+    }
+  ],
+  "previous_console_retrieval_verified": false,
+  "retention_after_poweroff_verified": false,
+  "temporary_boot_attempted": false,
+  "velox_boot_verified": false
+}
