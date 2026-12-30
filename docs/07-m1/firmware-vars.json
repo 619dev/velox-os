@@ -1,0 +1,13 @@
+{
+  "slot": "b",
+  "query_rounds": 2,
+  "variables": {
+    "slot-successful:a": "yes",
+    "slot-retry-count:a": 7,
+    "slot-retry-count:b": 6,
+    "partition-size:abl_b": 1048576,
+    "partition-size:uefi_b": 5242880,
+    "partition-size:xbl_config_b": 307200
+  },
+  "firmware_contents_verified": false
+}

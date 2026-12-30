@@ -32,6 +32,9 @@ def review_scan(pe):
         0x137ec: 0x92490108, 0x137f0: 0xaa160108, 0x137f4: 0xb5000be8,
         0x1383c: 0x528007e8, 0x13844: 0x3900daa8, 0x13878: 0x97ffbd91,
         0x13880: 0xb4000f20, 0x13a64: 0x52800020, 0x13a6c: 0x94000164,
+        # Entry name starts at +56. Load the attribute high word at +52,
+        # extract bits 19..21 (attribute bits 51..53), format and publish.
+        0x27400: 0xb85fc2a9, 0x27418: 0x53135523, 0x2741c: 0x97ff78e2, 0x27450: 0x97fffe8c,
         # Fastboot's yes/no values for successful and unbootable.
         0x27278: 0x297f22a9, 0x27298: 0xf24a011f, 0x2729c: 0x9a800138,
         0x27340: 0x297f22a9, 0x2735c: 0xf249011f, 0x27360: 0x9a800138,
@@ -41,7 +44,8 @@ def review_scan(pe):
                           (0x18890, 9, "_a\0_b"), (0x15d10, 0, "boot_a"), (0x15d1c, 0, "boot_b")):
         require(pe.startswith((text + "\0").encode("utf-16le"), address(pe, pc, pc+4, reg)),
                 "unexpected slot lookup")
-    for pc, reg, name in ((0x2750c, 0, b"current-slot"), (0x27248, 22, b"slot-successful:"),
+    for pc, reg, name in ((0x271a4, 28, b"slot-retry-count:"), (0x27408, 2, b"%llu"),
+                          (0x2750c, 0, b"current-slot"), (0x27248, 22, b"slot-successful:"),
                           (0x2730c, 20, b"slot-unbootable:"), (0x2727c, 0, b"yes"),
                           (0x27290, 9, b"no"), (0x27344, 0, b"yes"), (0x27354, 9, b"no")):
         require(pe.startswith(name + b"\0", address(pe, pc, pc+4, reg)), "unexpected slot property")

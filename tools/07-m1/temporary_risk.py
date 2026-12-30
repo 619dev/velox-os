@@ -4,6 +4,7 @@ from itertools import product
 import json
 
 from device import require
+from firmware_check import TARGETS
 from rehearse import record
 from slot_media import ACTIVE, simulate
 from slot_scan import scan
@@ -19,6 +20,11 @@ def compatible_flags(entry, slot):
         value = entry[field]
         require(value in ("yes", "no"), "invalid slot flag")
         values = [v for v in values if bool(v & bit) == (value == "yes")]
+    field = "slot-retry-count:" + slot
+    if field in entry:
+        retry = entry[field]
+        require(type(retry) is int and 0 <= retry <= 7, "invalid retry count")
+        values = [v for v in values if ((v >> 3) & 7) == retry]
     return values
 
 
@@ -53,6 +59,33 @@ def exposure(entry, luns, *, include_uefi=False):
                 synthetic_cases=sum(outcomes.values()), write_lun_sets=dict(outcomes))
 
 
+def observed_bounds(report, baseline, luns):
+    require(report["slot"] == baseline["current-slot"] == "b" and report["query_rounds"] == 2
+            and report["firmware_contents_verified"] is False, "different observation scope")
+    variables = report["variables"]
+    sizes = {}
+    for name, (_, length, _) in TARGETS.items():
+        size = variables["partition-size:" + name]
+        require(type(size) is int and size >= length and size % 512 == 0, "bad capacity")
+        sizes[name] = dict(capacity_bytes=size, ota_bytes=length, extra_bytes=size-length)
+    fields = ("slot-successful:a", "slot-retry-count:a", "slot-retry-count:b")
+    flags = baseline | {k: variables[k] for k in fields}
+    model = exposure(flags, luns, include_uefi=True)
+    # Hold all other active bits aligned. Show two states indistinguishable
+    # by the recorded getvars, with different effects on the modeled GPT.
+    examples = {}
+    units = luns | {"uefi_b": 4}
+    for a, b in product(compatible_flags(flags, "a"), compatible_flags(flags, "b")):
+        if scan(a, b) != "b":
+            continue
+        table = {n: ACTIVE if n.endswith("_b") else 0 for n in units}
+        table.update(boot_a=a << 48, boot_b=b << 48)
+        calls = simulate(units, table, table, table, table)["write_calls"]
+        examples.setdefault("write" if calls else "no_write",
+                            dict(boot_a=a, boot_b=b, write_calls=calls))
+    return dict(partitions=sizes, compatible=model, synthetic_examples=examples)
+
+
 def review():
     entry, earlier = record("recovery-entry"), record("fastboot")
     storage, guard = record("boot-storage"), record("slot-guard")
@@ -73,7 +106,8 @@ def review():
             {k: v["scsi_lun"] for k, v in firmware["partitions"].items()} ==
             {"abl_b": 4, "uefi_b": 4, "xbl_config_b": 2}, "different firmware links")
     expanded = exposure(entry, storage["scsi_luns"], include_uefi=True)
-    return dict(cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
+    bounds = observed_bounds(record("firmware-vars"), entry, storage["scsi_luns"])
+    return dict(fastboot_bounds=bounds, cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
                 payload_sha256=image["payload_sha256"], within_download_limit=True,
                 installed_abl_match_verified=guard["installed_abl_match_verified"],
                 live_attributes_verified=storage["partition_attributes_verified"],

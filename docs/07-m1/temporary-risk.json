@@ -45,6 +45,61 @@
       "none": 768
     }
   },
+  "fastboot_bounds": {
+    "compatible": {
+      "boot_pairs": 18,
+      "other_active_patterns": 128,
+      "synthetic_cases": 2304,
+      "write_lun_sets": {
+        "1": 36,
+        "1,2": 108,
+        "1,2,4": 1188,
+        "1,4": 396,
+        "2": 36,
+        "2,4": 396,
+        "4": 132,
+        "none": 12
+      }
+    },
+    "partitions": {
+      "abl_b": {
+        "capacity_bytes": 1048576,
+        "extra_bytes": 770048,
+        "ota_bytes": 278528
+      },
+      "uefi_b": {
+        "capacity_bytes": 5242880,
+        "extra_bytes": 2084864,
+        "ota_bytes": 3158016
+      },
+      "xbl_config_b": {
+        "capacity_bytes": 307200,
+        "extra_bytes": 69632,
+        "ota_bytes": 237568
+      }
+    },
+    "synthetic_examples": {
+      "no_write": {
+        "boot_a": 248,
+        "boot_b": 117,
+        "write_calls": []
+      },
+      "write": {
+        "boot_a": 252,
+        "boot_b": 117,
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ],
+          [
+            4,
+            "backup"
+          ]
+        ]
+      }
+    }
+  },
   "firmware_boot_lun_verified": false,
   "installed_abl_match_verified": false,
   "live_attributes_verified": false,
