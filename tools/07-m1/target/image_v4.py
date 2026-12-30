@@ -158,6 +158,8 @@ def run():
         slots = slot_evidence(pe, fast, board, record("boot-storage"))
         Path("slot-guard.json").write_text(json.dumps(slots, indent=2, sort_keys=True) + "\n")
         download = check(images["abl"], payload, fast)
+        from target.loaded_images import audit as loaded_images
+        download["image_table"] = loaded_images(pe, download, parts)
         download["return_paths"] = boot_returns(pe)
         download["transport"] = boot_transport(pe)
         download["command_line"] = cmdline.audit(images["abl"])

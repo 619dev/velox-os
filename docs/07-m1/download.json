@@ -13,6 +13,68 @@
   "compared_bytes_if_length_preserved": 35971072,
   "download_bytes": 35975168,
   "header_unchanged": true,
+  "image_table": {
+    "assumed_requests": [
+      "dtbo",
+      "vendor_boot",
+      "init_boot"
+    ],
+    "assumes_no_other_table_mutations": true,
+    "bootloader_acceptance_verified": false,
+    "cases": {
+      "dtbo": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 2,
+        "first_length": 35975168,
+        "stage": "count_shortfall"
+      },
+      "dtbo+init_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 3,
+        "first_length": 35975168,
+        "stage": "vendor_lookup_missing"
+      },
+      "dtbo+vendor_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 3,
+        "first_length": 35975168,
+        "stage": "split_lookup_missing_if_boot_linux_reached"
+      },
+      "dtbo+vendor_boot+init_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 4,
+        "first_length": 35975168,
+        "stage": "modeled_lookups_present"
+      },
+      "init_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 2,
+        "first_length": 35975168,
+        "stage": "count_shortfall"
+      },
+      "none": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 1,
+        "first_length": 35975168,
+        "stage": "count_shortfall"
+      },
+      "vendor_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 2,
+        "first_length": 35975168,
+        "stage": "count_shortfall"
+      },
+      "vendor_boot+init_boot": {
+        "compared_if_loader_succeeds": 35971072,
+        "entries": 3,
+        "first_length": 35975168,
+        "stage": "modeled_lookups_present"
+      }
+    },
+    "descriptor_capacity": 32,
+    "loader_success_verified": false,
+    "runtime_lengths_verified": false
+  },
   "minimum_header_bytes": 1632,
   "payload_sha256": "cd17bdf1e74a1a90bb9a159a117b164509ce32126a62e4880ad1cb9695a39eac",
   "post_load_length_observed": false,
