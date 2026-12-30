@@ -13,11 +13,13 @@ from target.outcomes import console_filter
 from target.quiet import CONSOLE_SIZE, evidence, fault_console, unpack_console
 
 
-def selector(kernel, first, second):
+def selector(kernel, first, second, *, next_kernel=None):
     # QEMU-only AArch64 reset vector. Read the first virtual ramoops signature.
-    # mov x5,#0x70000000; ldr w6,[x5]; cbnz w6,+48; nop
-    code = struct.pack("<4I", 0xd2ae0005, 0xb94000a6, 0x35000186, 0xd503201f)
-    return code + trampoline(kernel, first) + trampoline(kernel, second)
+    # mov x5,#0x70000000; ldr w6,[x5]; cbnz w6,+48
+    # With a separate OTA kernel use a dedicated reserved flag (str w5,[x5]).
+    last = 0xb90000a5 if next_kernel is not None else 0xd503201f
+    code = struct.pack("<4I", 0xd2ae0005, 0xb94000a6, 0x35000186, last)
+    return code + trampoline(kernel, first) + trampoline(next_kernel or kernel, second)
 
 
 def validate(before, after, mode, label):

@@ -10,7 +10,7 @@ def device_tree(command):
     Path("warm.dtb").write_bytes(reserve(Path("virt.dtb").read_bytes()))
 
 
-def reserve(raw, *, after_reset=False, pmsg_only=False):
+def reserve(raw, *, after_reset=False, pmsg_only=False, dynamic=None):
     lib = c.CDLL("libfdt.so.1")
     buf = c.create_string_buffer(len(raw) + 4096)
 
@@ -28,17 +28,27 @@ def reserve(raw, *, after_reset=False, pmsg_only=False):
         prop(parent, key, struct.pack(">I", 2))
     prop(parent, b"ranges", b"")
     base = 0x70000000
-    if after_reset:
-        # Preserve the first virtual console while Linux uses a fresh ring.
-        previous = check(lib.fdt_add_subnode(buf, parent, b"previous@70000000"))
-        prop(previous, b"reg", struct.pack(">QQ", base, 0x240000))
-        base = 0x70400000
-    node = check(lib.fdt_add_subnode(buf, parent, f"ramoops@{base:x}".encode()))
-    prop(node, b"compatible", b"ramoops\0")
-    prop(node, b"reg", struct.pack(">QQ", base, 0x200000 if pmsg_only else 0x240000))
-    if not pmsg_only:
-        prop(node, b"console-size", struct.pack(">I", 0x40000))
-    prop(node, b"pmsg-size", struct.pack(">I", 0x200000))
+    if dynamic is not None:
+        # Reserve a separate reset selector word, independent of ramoops placement.
+        if after_reset or pmsg_only:
+            raise ValueError("incompatible dynamic layout")
+        flag = check(lib.fdt_add_subnode(buf, parent, b"selector@70000000"))
+        prop(flag, b"reg", struct.pack(">QQ", base, 4096))
+        node = check(lib.fdt_add_subnode(buf, parent, b"ramoops_region"))
+        for key, value in dynamic.items():
+            prop(node, key.encode(), value)
+    else:
+        if after_reset:
+            # Preserve the first virtual console while Linux uses a fresh ring.
+            previous = check(lib.fdt_add_subnode(buf, parent, b"previous@70000000"))
+            prop(previous, b"reg", struct.pack(">QQ", base, 0x240000))
+            base = 0x70400000
+        node = check(lib.fdt_add_subnode(buf, parent, f"ramoops@{base:x}".encode()))
+        prop(node, b"compatible", b"ramoops\0")
+        prop(node, b"reg", struct.pack(">QQ", base, 0x200000 if pmsg_only else 0x240000))
+        if not pmsg_only:
+            prop(node, b"console-size", struct.pack(">I", 0x40000))
+        prop(node, b"pmsg-size", struct.pack(">I", 0x200000))
     check(lib.fdt_pack(buf))
     size = struct.unpack_from(">I", buf, 4)[0]
     check(lib.fdt_check_full(buf, size))

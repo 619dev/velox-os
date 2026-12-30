@@ -1,0 +1,30 @@
+{
+  "slot": "b",
+  "ordinary_android_reboots": 1,
+  "same_base": true,
+  "before": {
+    "total_bytes": 2359296,
+    "console_bytes": 262144,
+    "pmsg_bytes": 2097152,
+    "has_reg": false,
+    "has_size": true,
+    "has_alloc_ranges": true,
+    "dt_mem_type": 2,
+    "console_file": "missing",
+    "pmsg_file": "missing"
+  },
+  "after": {
+    "total_bytes": 2359296,
+    "console_bytes": 262144,
+    "pmsg_bytes": 2097152,
+    "has_reg": false,
+    "has_size": true,
+    "has_alloc_ranges": true,
+    "dt_mem_type": 2,
+    "console_file": "missing",
+    "pmsg_file": "missing"
+  },
+  "contents_read": false,
+  "retention_verified": false,
+  "velox_boot_verified": false
+}

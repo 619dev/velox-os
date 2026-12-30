@@ -7,7 +7,7 @@ import stat
 import subprocess
 
 
-def archive(probe, fixture=None, modules=None, *, overlay=False):
+def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=None):
     data = bytearray()
 
     def add(name, mode=0, blob=b"", major=0, minor=0):
@@ -24,6 +24,16 @@ def archive(probe, fixture=None, modules=None, *, overlay=False):
         add("dev", stat.S_IFDIR | 0o755)
         add("sys", stat.S_IFDIR | 0o755)
         add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
+    if reader_files is not None:
+        if overlay or fixture or modules:
+            raise ValueError("standalone virtual reader only")
+        add("dev/null", stat.S_IFCHR | 0o600, major=1, minor=3)
+        for folder in ("proc", "bin", "lib", "lib/aarch64-linux-gnu"):
+            add(folder, stat.S_IFDIR | 0o755)
+        for name, blob in reader_files.items():
+            if not name.startswith(("bin/", "lib/")) or ".." in name.split("/"):
+                raise ValueError("unexpected reader path")
+            add(name, stat.S_IFREG | 0o500, blob)
     if fixture:
         add("dev/ttyACM0", stat.S_IFCHR | 0o600, major=166, minor=0)
         add("init", stat.S_IFREG | 0o500, fixture)

@@ -23,7 +23,7 @@ def archive(size):
     return bytes(data)
 
 
-def replay(record, window, vendor, config, args, tagged):
+def replay(record, window, vendor, config, args, tagged, board):
     sample = record("modified-init")
     length = sample["init_bytes"]
     size = aligned(sample["header"]["ramdisk_bytes"])
@@ -45,7 +45,7 @@ def replay(record, window, vendor, config, args, tagged):
         Path("test.initrd").write_bytes(vendor + generic + bytes(size-len(generic)+extra-len(config)) + config)
 
     prepare(length)
-    report["identity"] = identity_replay(record, window, args, tagged)
+    report["identity"] = identity_replay(record, window, args, tagged, board)
     report["direct"] = run(window, args, "board", log_name="modified")
     for name, n, mode in (("silent", length, "board"), ("wrong_size", length+1, "split-inputs")):
         prepare(n)
@@ -54,7 +54,7 @@ def replay(record, window, vendor, config, args, tagged):
     return report
 
 
-def identity_replay(record, window, args, tagged):
+def identity_replay(record, window, args, tagged, board):
     sample = record("boot-identity")
     require(sample["live_pair_matches"] and sample["compatible"] == list(LIVE_COMPAT)
             and sample["msm_cells"] == list(LIVE_IDS) and sample["fits_reader"]
@@ -94,6 +94,8 @@ def identity_replay(record, window, args, tagged):
     line, label = tagged("pmsg-stale", request="match", receipt="mismatch")
     pmsg["stale"] = run(window, line, "board", silent=True, run_id=label,
                         identity=(compat, ids), fdt_bytes=size, stale_receipt=True)
+    from target.pmsg_export import run as export
+    pmsg["ota_export"] = export(window, tagged, (compat, ids), size, record, board)
     # Do not accept a cross-product of OTA and live values or ignore trailing data.
     invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
                "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}

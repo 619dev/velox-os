@@ -52,6 +52,31 @@
         "serial_marker_verified": false,
         "terminal_psci_smc": true
       },
+      "ota_export": {
+        "android_userspace": false,
+        "native_boot_verified": false,
+        "relocated": {
+          "current": "missing",
+          "events": {
+            "prior_reset": "guest-reset",
+            "qmp_reason": "guest-shutdown",
+            "terminal_psci_smc": true
+          },
+          "previous_console_matched": false,
+          "stale": "missing"
+        },
+        "shared": {
+          "current": "match",
+          "events": {
+            "prior_reset": "guest-reset",
+            "qmp_reason": "guest-shutdown",
+            "terminal_psci_smc": true
+          },
+          "previous_console_matched": true,
+          "stale": "other"
+        },
+        "virtual_hardware": true
+      },
       "receipt_bytes": 63,
       "run_id_matched": true,
       "second_ready_poweroff": true,
