@@ -15,6 +15,21 @@
       "none": 1536
     }
   },
+  "cold_with_uefi_b": {
+    "boot_pairs": 2304,
+    "other_active_patterns": 128,
+    "synthetic_cases": 294912,
+    "write_lun_sets": {
+      "1": 4608,
+      "1,2": 13824,
+      "1,2,4": 152064,
+      "1,4": 50688,
+      "2": 4608,
+      "2,4": 50688,
+      "4": 16896,
+      "none": 1536
+    }
+  },
   "earlier_queries": {
     "boot_pairs": 1152,
     "other_active_patterns": 64,

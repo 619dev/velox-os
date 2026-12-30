@@ -1,0 +1,27 @@
+{
+  "partitions": {
+    "abl_b": {
+      "capacity_bytes": null,
+      "ota_bytes": 278528,
+      "ota_extent": "unavailable",
+      "scsi_lun": 4,
+      "shell_readable": false
+    },
+    "uefi_b": {
+      "capacity_bytes": null,
+      "ota_bytes": 3158016,
+      "ota_extent": "unavailable",
+      "scsi_lun": 4,
+      "shell_readable": false
+    },
+    "xbl_config_b": {
+      "capacity_bytes": null,
+      "ota_bytes": 237568,
+      "ota_extent": "unavailable",
+      "scsi_lun": 2,
+      "shell_readable": false
+    }
+  },
+  "running_firmware_verified": false,
+  "slot": "b"
+}

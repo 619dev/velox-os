@@ -22,12 +22,15 @@ def compatible_flags(entry, slot):
     return values
 
 
-def exposure(entry, luns):
+def exposure(entry, luns, *, include_uefi=False):
     require(entry["current-slot"] == "b" and entry["slot-successful:b"] == "yes"
             and entry["slot-unbootable:b"] == "no" and entry["slot-unbootable:a"] == "yes",
             "different cold entry")
     require(luns == {"xbl_a": 1, "xbl_config_a": 1, "xbl_b": 2, "xbl_config_b": 2,
                      "boot_a": 4, "boot_b": 4, "abl_a": 4, "abl_b": 4}, "different storage groups")
+    if include_uefi:
+        # Model only the additional B link actually observed in Android.
+        luns = luns | {"uefi_b": 4}
     # Fresh reference and matching media. Only the active bits can change
     # in simulate(), so one representative per active pattern suffices.
     patterns = Counter()
@@ -65,7 +68,12 @@ def review():
     full = exposure(earlier, storage["scsi_luns"])
     require(full["boot_pairs"] == guard["active_scan"]["matching_current_slot"],
             "different slot model")
-    return dict(cold_queries=cold, earlier_queries=full,
+    firmware = record("firmware-check")
+    require(firmware["slot"] == "b" and
+            {k: v["scsi_lun"] for k, v in firmware["partitions"].items()} ==
+            {"abl_b": 4, "uefi_b": 4, "xbl_config_b": 2}, "different firmware links")
+    expanded = exposure(entry, storage["scsi_luns"], include_uefi=True)
+    return dict(cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
                 payload_sha256=image["payload_sha256"], within_download_limit=True,
                 installed_abl_match_verified=guard["installed_abl_match_verified"],
                 live_attributes_verified=storage["partition_attributes_verified"],

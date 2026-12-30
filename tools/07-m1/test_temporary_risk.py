@@ -33,3 +33,11 @@ class TemporaryRiskTests(unittest.TestCase):
         self.assertRaises(ValueError, exposure, entry, luns | {"abl_a": 1})
         for key in ("current-slot", "slot-successful:b", "slot-unbootable:a", "slot-unbootable:b"):
             self.assertRaises(ValueError, exposure, entry | {key: None}, luns)
+
+    def test_extra_uefi_bit_only_introduces_unit_four(self):
+        risk = review()
+        old, new = (risk[k]["write_lun_sets"] for k in ("cold_queries", "cold_with_uefi_b"))
+        for without, with_four in (("none", "4"), ("1", "1,4"), ("2", "2,4"), ("1,2", "1,2,4")):
+            self.assertEqual(new[without], old[without])
+            self.assertEqual(new[with_four], 2*old[with_four]+old[without])
+        self.assertEqual(sum(new.values()), 294912)

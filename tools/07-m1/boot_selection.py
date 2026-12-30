@@ -21,6 +21,9 @@ UEFI = "2e28901b7bf619ee364ad67373579c22ceedfafacb9049101f04da2bcc71fc7b"
 XBL_CONFIG = "d87718dbe8756acfc074d7e8e32281d724959098eed7c2f8fa6c95f376858260"
 
 
+OTA_EXTENTS = {"abl": (278528, ABL), "uefi": (3158016, UEFI), "xbl_config": (237568, XBL_CONFIG)}
+
+
 def firmware_images(ota, receipt, *, include_config=False):
     with ota.open("rb") as stream:
         require(hashlib.file_digest(stream, "sha256").hexdigest() == receipt["zip_sha256"], "wrong OTA")
@@ -29,12 +32,10 @@ def firmware_images(ota, receipt, *, include_config=False):
                 magic, version, size, _ = struct.unpack(">4sQQI", src.read(24))
                 require(magic == b"CrAU" and version == 2 and 0 < size <= 64 << 20, "payload header")
                 parts = targets(src.read(size))
-            require(parts.get("abl") == dict(size=278528, sha256=ABL), "unknown ABL")
-            names = ["abl"]
-            if include_config:
-                require(parts.get("xbl_config") == dict(size=237568, sha256=XBL_CONFIG), "unknown XBL config")
-                require(parts.get("uefi") == dict(size=3158016, sha256=UEFI), "unknown UEFI")
-                names.extend(("xbl_config", "uefi"))
+            names = ["abl", "xbl_config", "uefi"] if include_config else ["abl"]
+            for name in names:
+                size, sha = OTA_EXTENTS[name]
+                require(parts.get(name) == dict(size=size, sha256=sha), "unknown " + name)
             unpack(archive, parts, Path(tmp), firmware=names)
             images = {name: (Path(tmp) / (name + ".img")).read_bytes() for name in names}
             for name, data in images.items():
