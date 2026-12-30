@@ -269,6 +269,9 @@ def run():
         # ramdisk, keeping the vendor fragment and bootconfig intact.
         vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]
         require(0 < vendor_size < len(ram), "missing split ramdisk boundary")
+        from target.modified_replay import replay as modified_replay
+        modified = modified_replay(record, measured, ram[:vendor_size], fixture, serial_args, tagged_args)
+        Path("modified-replay.json").write_text(json.dumps(modified, indent=2, sort_keys=True) + "\n")
         Path("test.initrd").write_bytes(ram[:vendor_size] + config_for("board", config, board))
         direct_results["missing-init"] = fixed_case("missing-init")
         faults = {key: direct(window, line, "root-fault", silent=silent)

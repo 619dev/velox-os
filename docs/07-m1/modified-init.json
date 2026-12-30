@@ -1,0 +1,22 @@
+{
+  "added_entries": 3,
+  "changed_entries": 1,
+  "chosen_matches_previous": true,
+  "compression": "legacy-lz4",
+  "copy_growth_bytes": 503808,
+  "header": {
+    "kernel_bytes": 0,
+    "ramdisk_bytes": 3430657,
+    "version": 4
+  },
+  "header_except_length_matches": true,
+  "init_bytes": 603072,
+  "init_matches_ota": false,
+  "init_regular": true,
+  "ota_digest_match": false,
+  "padding_zero": true,
+  "remaining_bytes_after_vendor_and_generic": 1346,
+  "removed_entries": 0,
+  "start_delta_after_growth": 0,
+  "velox_entry_present": false
+}

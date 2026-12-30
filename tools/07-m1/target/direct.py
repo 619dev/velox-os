@@ -43,7 +43,7 @@ def addresses(window):
 
 
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None, fdt_bytes=None):
-    require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
+    require((silent and mode == "split-inputs") or mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
     reset = mode == "root-fault"
     if reset:
         # Override only the virtual DT after normal payload/argument checks.

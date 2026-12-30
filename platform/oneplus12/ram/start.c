@@ -98,7 +98,12 @@ static const char *split_inputs(unsigned long flags, bool board) {
     struct stat st;
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
-    if (!S_ISREG(st.st_mode) || st.st_size != 3436376 ||
+    // Shape check only. Neither size authenticates Android init or permits executing it.
+    bool known_init = st.st_size == 3436376;
+#ifdef VELOX_WAFFLE_PROBE
+    if (board && st.st_size == 603072) known_init = true; // observed modified init_boot_b
+#endif
+    if (!S_ISREG(st.st_mode) || !known_init ||
         lstat("/velox-init", &st) || !S_ISREG(st.st_mode)) return "reject split inputs";
     if (mount("proc", "/proc", "proc", flags|MS_RDONLY, NULL)) return "reject proc mount";
     FILE *f = fopen("/proc/bootconfig", "r");
