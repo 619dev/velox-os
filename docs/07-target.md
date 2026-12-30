@@ -248,7 +248,7 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 
 ### 用 XBL 配置交叉检查主板保留区
 
-在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动、七组固定地址关机、三组故障复位和两组复位后再次启动实验，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动、七组固定地址关机、一组按页对齐的内存盘启动、三组故障复位和两组复位后再次启动实验，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
 
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"
@@ -354,6 +354,14 @@ python3 -B tools/07-m1/usb_watch.py --seconds 10
 ```
 
 [真机基线](07-m1/usb-watch.json)在 10 秒内采样 38 次，均见 ADB 接口，未观察到设备实例变化。工具按接口描述符识别候选状态，不能区分回到同一端口的另一台设备，也可能漏掉两次采样之间的短暂变化。仅看到 Fastboot 接口不能区分 fastbootd 与 Bootloader，更不能确认命令往返。本轮没有尝试断线、重启或临时启动。
+
+### 按 ABL 的复制长度启动通用内存盘
+
+在固定版本 ABL 上，`0x32adc–0x32b20` 检查 init_boot 探测是否成功、结果长度是否非零、头版本是否至少为 4，以及内存盘长度是否非零。BootLinux 在 `0x6fe0–0x7020` 结合 boot 版本检查该标记并查找已加载的 init_boot。查找成功后，`0x704c–0x7080` 检查头和数据长度，`0x72f4–0x732c` 将两者分别向上对齐到 4096 字节，`0x830c–0x8320` 使用相应偏移和长度复制。仅核对头中声明的长度无法保证源缓冲区覆盖最后一页，离线工具额外要求完整尾页可读且填充全零。
+
+[对齐启动记录](07-m1/aligned-init.json)使用完整 OTA 模式生成。保持内核、设备树起点、厂商片段和模拟配置不变，从 init_boot 偏移 4096 处复制 2,928,640 字节，其中 653 字节是尾部填充。合并后的内存盘为 20,204,510 字节。加入 351 字节模拟配置后，窗口余量从 5,456 降到 4,803 字节，两种布局预留的页数相同。QEMU 加载了 331 字节、26 个节点的 bootconfig，Velox PID 1 报告工作进程就绪并正常关机。该实验假设探测和查找均成功，未验证手机上的 init_boot 内容、固件实际复制长度或镜像接受情况。
+
+`tools/07-m1/initrd_range.py` 可在获得单次授权后，通过已授权的 USB 调试连接核对 crDroid B 槽的内存盘范围。普通 Shell 先后检查机型、槽位、系统版本和开机状态，仅在两次检查间用现有 su 读取设备树 chosen 下两个内存盘地址属性。输出长度及相对 OTA 模型的偏差。地址相同也无法确定内存盘内部排列。
 
 ### 缺少 init_boot 时的早期诊断
 

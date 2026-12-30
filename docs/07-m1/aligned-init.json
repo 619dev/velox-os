@@ -1,0 +1,25 @@
+{
+  "combined_bytes": 20204510,
+  "copy_bytes": 2928640,
+  "direct": {
+    "dtb": "0xb6ab9000",
+    "el2_protected_kvm": true,
+    "initrd": "0xb6cba000",
+    "initrd_end": "0xb7ffed3d",
+    "kernel": "0xa8000000",
+    "native_boot_verified": false,
+    "poweroff": {
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "shutdown": true,
+    "virtual_hardware": true,
+    "worker_ready": true
+  },
+  "generic_bytes": 2927987,
+  "headroom_bytes": 4803,
+  "installed_init_boot_verified": false,
+  "padding_bytes": 653,
+  "physical_copy_verified": false,
+  "source_offset": 4096
+}

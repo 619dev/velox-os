@@ -42,7 +42,7 @@ def addresses(window):
     return kernel, dtb, ram, end
 
 
-def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
+def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None):
     require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
     reset = mode == "root-fault"
     if reset:
@@ -58,7 +58,7 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None):
     require(dtb + len(raw) <= ram, "virt DT overlaps initrd")
     Path("direct.dtb").write_bytes(raw)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
-    log = Path(f"direct-{mode}.log")
+    log = Path(f"direct-{log_name or mode}.log")
     load = []
     for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""

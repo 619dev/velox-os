@@ -135,7 +135,8 @@ def run():
     require(len(kernel) == target["kernel_bytes"], "wrong Image length")
     footprint = arm64(kernel)
     vendor = partition("vendor_boot")
-    ram, config = split(vendor, partition("init_boot"))
+    init = partition("init_boot")
+    ram, config = split(vendor, init)
     require(digest(ram + config) == target["external_initrd_sha256"], "external initrd mismatch")
     board = record("boot-path")
     require((board["reported_base"], board["reported_overlay"], board["reported_project"]) ==
@@ -235,6 +236,15 @@ def run():
         else:
             results[mode] = {"marker_count": 0}
     if direct_results:
+        from target.init_boot import padded_ramdisk, review as review_split
+        review_split(pe)
+        fixture = config_for("board", config, board)
+        padded, report = padded_ramdisk(payload, init, ram, fixture)
+        # Keep addresses fixed only when both representations reserve the same pages.
+        require(aligned(len(padded)) == aligned(len(ram)), "different initrd placement")
+        Path("test.initrd").write_bytes(padded + fixture)
+        report["direct"] = direct(window, serial_args, "board", log_name="aligned-init")
+        Path("aligned-init.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         # Hold addresses and identity constant. Remove just the generic
         # ramdisk, keeping the vendor fragment and bootconfig intact.
         vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]
