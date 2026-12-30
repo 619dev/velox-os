@@ -110,6 +110,24 @@ tools/07-m1/acm/run "$TARGET"
 
 两个内核配置都内置了 ConfigFS 和 ACM 所需的七项功能。目标配置没有虚拟控制器，USB_DWC3_MSM 为模块。仍需验证一加 12 在没有 Android 服务时能否初始化控制器、进入设备模式并对外枚举。此次实验没有加载厂商模块，也没有验证物理 USB 或真机返回路径。
 
+## 关机前向 Mac 报告就绪状态
+
+为避免依赖跨重启保留的日志，Mac 在虚拟机运行期间核对本轮启动编号。收到匹配的 HELLO 后，[主机程序](../tools/07-m1/acm/live.py) 才生成 128 位随机挑战并发送 PING。READY 必须同时带回启动编号和挑战值。Mac 发出 ACK，收到匹配的 DONE 后才判定成功。该协议能识别旧回执，不提供设备身份认证。
+
+两组实验分别验证了传输和启动条件。
+
+* [虚拟 ACM 的五组结果](07-m1/live.json) 中，Mac 经 QEMU 串口和客机中继与虚拟 USB 设备通信。正常握手通过，复用启动编号、只发送部分请求和错误确认均被拒绝。未配置 USB 时没有枚举。
+* [目标内核的三组结果](07-m1/board-live.json) 使用实测的修改版 init_boot 内存盘长度和放置范围，以惰性数据替代原 init。测试专用的 /velox-init 通过主板检查后直接经虚拟串口握手。B 槽用例到达 root-ro worker-ready，错误槽位和挂有只读虚拟 NVMe 的用例均未发送回执。该测试没有经过 USB，常规启动镜像未启用 VELOX_LIVE_UART_TEST。
+
+在项目根目录复现时，ACM 指向上一步的实验构建目录，TARGET 包含目标 Image，第二条命令还需包含 vendor_boot.img 的镜像目录及包含 smc.dtb 的目标镜像检查目录 PROOF。
+
+```sh
+python3 -B tools/07-m1/acm/host_check.py "$ACM" "$TARGET"
+python3 -B tools/07-m1/acm/board_check.py "$TARGET" "$RUN/images" "$PROOF"
+```
+
+[真机只读记录](07-m1/udc-status.json) 来自 B 槽 crDroid。唯一的设备控制器 a600000.dwc3 处于 configured 状态，当前 high-speed，最高 super-speed。核心与父设备的驱动和设备树链接均匹配。一个 ConfigFS gadget 已绑定，配置中没有 ACM 链接，也没有 ttyGS0。[检查程序](../tools/07-m1/udc_status.py) 未打开串口或更改绑定。下一步仍需验证 Velox 独立加载控制器依赖、进入设备模式并在 Mac 上完成物理枚举。
+
 ## OTA 驱动加载对照
 
 [十八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)

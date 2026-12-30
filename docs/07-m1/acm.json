@@ -13,7 +13,7 @@
     "no-config": "1f5b96b7cb22036881f7c50ffb8ae2c2e658c9427b2f451c9b593ce5a90e314a",
     "normal": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56"
   },
-  "kernel_sha256": "de85e08c911112904b180bfefc7dc33df2dbee45423c4e26fc8231eecaaa66a7",
+  "kernel_sha256": "820e67974a2848690d7387f3a5d3470f438182b46cfa591f8801bd740376a6af",
   "native_boot_verified": false,
   "physical_usb_verified": false,
   "shared_builtins": [

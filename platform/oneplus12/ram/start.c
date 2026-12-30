@@ -19,6 +19,9 @@
 #include <signal.h>
 #include <time.h>
 #include "isolation.h"
+#ifdef VELOX_LIVE_UART_TEST
+#include "live_uart_lab.h"
+#endif
 #ifdef VELOX_PHY_TEST
 #include "phy_lab.h"
 #endif
@@ -229,6 +232,10 @@ int main(int argc, char **argv) {
     finish_return(result);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
+#ifdef VELOX_LIVE_UART_TEST
+    if (!strcmp(result, "board checks complete"))
+        dprintf(1, "VXUART %s\n", live_uart_lab(getenv("VELOX_RUN")) ? "complete" : "failed");
+#endif
     // Opt-in, single-download diagnostic. Never select a slot or a boot mode.
     // Any rejected input (including log failure) keeps the normal poweroff.
     const char *trial = getenv("VELOX_RUN");

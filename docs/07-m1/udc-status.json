@@ -1,0 +1,17 @@
+{
+  "slot": "b",
+  "udc": "a600000.dwc3",
+  "udc_count": 1,
+  "state": "configured",
+  "speed": "high-speed",
+  "maximum_speed": "super-speed",
+  "core_dt": true,
+  "core_driver": true,
+  "parent_driver": true,
+  "parent_dt": true,
+  "bound_gadgets": 1,
+  "acm_links": 0,
+  "ttyGS0_present": false,
+  "native_boot_verified": false,
+  "velox_usb_verified": false
+}

@@ -1,0 +1,25 @@
+{
+  "cases": {
+    "normal": {
+      "run_matched": true,
+      "challenge_matched": true,
+      "ack_confirmed": true
+    },
+    "echo_run": {
+      "rejected": true
+    },
+    "partial": {
+      "rejected": true
+    },
+    "wrong_ack": {
+      "rejected": true
+    },
+    "no_config": {
+      "enumerated": false
+    }
+  },
+  "kernel_sha256": "820e67974a2848690d7387f3a5d3470f438182b46cfa591f8801bd740376a6af",
+  "external_host": true,
+  "physical_usb_verified": false,
+  "native_boot_verified": false
+}

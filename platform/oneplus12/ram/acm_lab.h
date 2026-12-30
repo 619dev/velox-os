@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Both ends of the serial link live inside a single diskless QEMU guest.
+// Dummy USB stays in the diskless guest. The live test relays bytes over its virtual UART.
 #pragma once
 #include <poll.h>
 #include <termios.h>
@@ -89,6 +89,43 @@ static const char *exchange(int host, int device, const char *mode) {
     return "acm verified";
 }
 
+#include "live_receipt.h"
+
+// Only this virtual fixture bridges the guest's USB host port to the Mac.
+// The relay knows the frame lengths but cannot manufacture an answer.
+static bool relay_frames(int host, int uart, long long end) {
+    const size_t lengths[] = {43, 42, 76, 41, 42};
+    char buf[76];
+    for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
+        int from = i % 2 ? uart : host;
+        int to = i % 2 ? host : uart;
+        if (!live_io(from, buf, lengths[i], false, end) ||
+            !live_io(to, buf, lengths[i], true, end)) return false;
+    }
+    return true;
+}
+
+static const char *live_lab(int host, int device) {
+    const char *run = getenv("VELOX_RUN");
+    if (!live_label(run) || !isolated()) return "reject live inputs";
+    int uart = serial_port("ttyAMA0");
+    if (uart < 0) return "reject live uart";
+    long long start = live_clock();
+    pid_t child = start < 0 ? -1 : fork();
+    if (!child) {
+        close(device);
+        _exit(relay_frames(host, uart, start + 6000) ? 0 : 1);
+    }
+    close(uart);
+    if (child < 0) return "reject live fork";
+    bool ok = live_receipt(device, run, start + 5500);
+    if (!ok) kill(child, SIGKILL);
+    int status;
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||
+        WEXITSTATUS(status) || !ok || !isolated()) return "reject live receipt";
+    return "live acm verified";
+}
+
 static const char *acm_lab(const char *mode) {
     if (!lab() || access("/sys/class/udc/dummy_udc.0", F_OK)) return "reject dummy";
     unsigned long flags = MS_NOSUID|MS_NOEXEC;
@@ -107,7 +144,7 @@ static const char *acm_lab(const char *mode) {
         attribute("UDC", "dummy_udc.0")) {
         int device = serial_port("ttyGS0"), host = serial_port("ttyACM0");
         result = device < 0 ? "reject device port" : host < 0 ? "reject host port" :
-                 exchange(host, device, mode);
+                 !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
         if (host >= 0) close(host);
         if (device >= 0) close(device);
         if (!attribute("UDC", "\n") || unlink("configs/c.1/acm.usb0") ||
