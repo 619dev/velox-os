@@ -19,6 +19,7 @@ STATUS = {
     "config-read": "reject config read",
     "config-open": "reject config open",
     "config-line": "reject config line",
+    "storage": "reject storage",
     "split-inputs": "reject split inputs",
     "proc-mount": "reject proc mount",
     "proc-cleanup": "reject proc cleanup",

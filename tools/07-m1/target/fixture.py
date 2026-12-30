@@ -71,7 +71,8 @@ def config_for(mode, vendor_config, record):
 
 def verify_board(mode, log):
     # Missing init_boot is a separate delivery test, not an identity variant.
-    result = "VELOX07 " + ("reject missing init" if mode == "missing-init" else CASES[mode])
+    extra = {"missing-init": "reject missing init", "storage": "reject storage"}
+    result = "VELOX07 " + (extra[mode] if mode in extra else CASES[mode])
     verify_status(log, mode)
     require(log.count(" as init process") == 1 and log.count("Run /velox-init as init process") == 1
             and log.count("reboot: Power down") == 1, "entry or shutdown")

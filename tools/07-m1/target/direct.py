@@ -49,7 +49,7 @@ def addresses(window):
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
         fdt_bytes=None, identity=None):
     require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
-            or mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
+            or mode in ("board", "wrong-slot", "missing-init", "root-fault", "storage"), "unknown direct case")
     reset = mode == "root-fault"
     if reset:
         # Override only the virtual DT after normal payload/argument checks.
@@ -68,6 +68,10 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     log = Path(f"direct-{log_name or mode}.log")
     load = []
+    if mode == "storage":
+        # No backing file or host device. Never attach a physical disk.
+        load += ["-blockdev", "driver=null-co,node-name=sentinel,size=16777216,read-only=on",
+                 "-device", "nvme,drive=sentinel,serial=velox-test"]
     for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
@@ -87,6 +91,10 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     require("unable to open an initial console" not in text and
             text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
             text.count(f"Freeing initrd memory: {freed}K") == 1, "unexpected initrd delivery")
+    if mode == "storage":
+        require("nvme nvme0: pci function" in text and
+                text.index("nvme nvme0: pci function") < text.index("Run /velox-init as init process"),
+                "missing early virtual disk probe")
     if mode == "board":
         validate(text, 7)
     else:

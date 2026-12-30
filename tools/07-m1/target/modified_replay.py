@@ -53,6 +53,7 @@ def replay(record, window, vendor, config, args, tagged):
         report[name] = run(window, line, mode, silent=True, run_id=label)
     return report
 
+
 def identity_replay(record, window, args, tagged):
     sample = record("boot-identity")
     require(sample["live_pair_matches"] and sample["compatible"] == list(LIVE_COMPAT)
@@ -64,6 +65,10 @@ def identity_replay(record, window, args, tagged):
     line, label = tagged("identity")
     silent = run(window, line, "board", silent=True, run_id=label,
                  fdt_bytes=size, identity=(compat, ids))
+    storage = run(window, args, "storage", fdt_bytes=size, identity=(compat, ids))
+    line, label = tagged("storage")
+    storage["silent"] = run(window, line, "storage", silent=True, run_id=label,
+                            fdt_bytes=size, identity=(compat, ids))
     # Do not accept a cross-product of OTA and live values or ignore trailing data.
     invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
                "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}
@@ -71,5 +76,5 @@ def identity_replay(record, window, args, tagged):
     for key, pair in invalid.items():
         run(window, args, "wrong-soc", log_name="identity-" + key, fdt_bytes=size, identity=pair)
         rejected.append(key)
-    return dict(direct=serial, silent=silent, rejected=rejected, compatible_bytes=len(compat),
+    return dict(direct=serial, silent=silent, storage=storage, rejected=rejected, compatible_bytes=len(compat),
                 msm_id_bytes=len(ids), full_phone_tree_used=False)

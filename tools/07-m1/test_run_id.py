@@ -49,7 +49,7 @@ class RunIdentity(unittest.TestCase):
             self.assertNotIn("run_id", silent)
 
     def test_cross_run_and_unbound(self):
-        for mode in ("board", "wrong-slot", "missing-init"):
+        for mode in ("board", "wrong-slot", "missing-init", "storage"):
             marker = PREFIX + STATUS[mode]
             log = f"[1] {marker} run={RUN}\n[2] reboot: Power down\n"
             self.assertEqual(classify(log, RUN), mode)

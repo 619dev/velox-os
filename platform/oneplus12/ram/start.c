@@ -136,7 +136,14 @@ static const char *start(const char *entry) {
 #else
     if (board) return "reject platform";
 #endif
-    if (!isolated()) return "reject storage";
+    bool storage_ok = isolated();
+#ifdef VELOX_WAFFLE_PROBE
+    // Report isolation failures even without a serial console. Only open
+    // the checked kernel log device after the platform and storage probes.
+    if (board && (log_fd = waffle_log()) < 0) return "reject log device";
+    if (board && !waffle_run_valid(getenv("VELOX_RUN"))) return "reject run id";
+#endif
+    if (!storage_ok) return "reject storage";
     const char *mode = board ? NULL : getenv("CASE");
 #ifdef VELOX_RETURN_TEST
     const char *prior = arm_return(mode, flags);
@@ -144,12 +151,6 @@ static const char *start(const char *entry) {
 #endif
     if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
     bool split = !strcmp(entry, "/velox-init");
-#ifdef VELOX_WAFFLE_PROBE
-    // Only after platform and storage checks. The worker cannot inherit
-    // this descriptor across exec, and PID 1 closes it after its final result.
-    if (board && (log_fd = waffle_log()) < 0) return "reject log device";
-    if (board && !waffle_run_valid(getenv("VELOX_RUN"))) return "reject run id";
-#endif
     if (split) {
         const char *error = split_inputs(flags, board);
         if (error) return error;

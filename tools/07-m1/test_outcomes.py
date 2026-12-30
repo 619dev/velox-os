@@ -45,6 +45,33 @@ class Outcomes(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     evidence(log.encode(), "board")
 
+    def test_storage_rejection_cannot_signal_readiness(self):
+        line = PREFIX + "reject storage"
+        self.assertEqual(classify(line + "\n" + STOP), "storage")
+        for bad in (line, "VELOX07 reject storage\n" + STOP,
+                    line + "\n" + PREFIX + STATUS["board"] + "\n" + STOP):
+            self.assertNotEqual(classify(bad), "storage")
+            with self.assertRaises(ValueError):
+                evidence(bad.encode(), "storage")
+        with self.assertRaises(ValueError):
+            evidence((line + "\n" + STOP).encode(), "board")
+
+    def test_virtual_disk_stops_worker_with_matched_identity(self):
+        identity = record("modified-replay")["identity"]
+        storage = identity["storage"]
+        self.assertTrue(identity["direct"]["worker_ready"])
+        self.assertFalse(storage["worker_ready"] or storage["native_boot_verified"])
+        for field in ("kernel", "dtb", "initrd", "initrd_end"):
+            self.assertEqual(storage[field], identity["direct"][field])
+        silent = storage["silent"]
+        self.assertEqual(silent["pid1_status"], "reject storage")
+        self.assertEqual(silent["marker_count"], 0)
+        for flag in ("run_id_matched", "different_id_rejected", "unbound_rejected"):
+            self.assertTrue(silent[flag])
+        for case in (storage, silent):
+            self.assertTrue(case["shutdown"])
+            self.assertEqual(case["poweroff"]["qmp_reason"], "guest-shutdown")
+
     def test_recorded_silent_outcomes(self):
         direct = record("direct")
         regular = record("image-v4")["cases"]

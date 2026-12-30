@@ -54,6 +54,35 @@
       "run_id_matched": true,
       "shutdown": true,
       "unbound_rejected": true
+    },
+    "storage": {
+      "dtb": "0xb6a3e000",
+      "el2_protected_kvm": true,
+      "initrd": "0xb6c3f000",
+      "initrd_end": "0xb7fff120",
+      "kernel": "0xa8000000",
+      "native_boot_verified": false,
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      },
+      "shutdown": true,
+      "silent": {
+        "console_bytes": 1897,
+        "different_id_rejected": true,
+        "guest_order_verified": true,
+        "marker_count": 0,
+        "pid1_status": "reject storage",
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        },
+        "run_id_matched": true,
+        "shutdown": true,
+        "unbound_rejected": true
+      },
+      "virtual_hardware": true,
+      "worker_ready": false
     }
   },
   "silent": {
