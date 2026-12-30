@@ -35,6 +35,43 @@
     },
     "full_phone_tree_used": false,
     "msm_id_bytes": 16,
+    "pmsg": {
+      "android_file_retrieval_verified": false,
+      "events": {
+        "prior_reset": "guest-reset",
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      },
+      "first_console": false,
+      "native_boot_verified": false,
+      "no_device": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-shutdown",
+        "serial_marker_verified": false,
+        "terminal_psci_smc": true
+      },
+      "receipt_bytes": 63,
+      "run_id_matched": true,
+      "second_ready_poweroff": true,
+      "stale": {
+        "console_bytes": 2083,
+        "different_id_rejected": true,
+        "guest_order_verified": true,
+        "marker_count": 1,
+        "pid1_status": "root-ro worker-ready",
+        "pmsg_empty": true,
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        },
+        "run_id_matched": true,
+        "shutdown": true,
+        "unbound_rejected": true
+      },
+      "virtual_hardware": true
+    },
     "ready_pair": {
       "android_return_verified": false,
       "events": {

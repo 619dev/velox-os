@@ -72,7 +72,7 @@ def decode(payload, original_header, expected, limit):
     return kernel
 
 
-def trial_payload(payload, run_id, *, return_id=None):
+def trial_payload(payload, run_id, *, return_id=None, pmsg_id=None):
     # v4 cmdline occupies bytes [44, 1580). Keep the reference payload
     # unchanged and never write the tagged boot image to disk.
     require(run_suffix(run_id) and len(payload) >= PAGE and
@@ -82,11 +82,15 @@ def trial_payload(payload, run_id, *, return_id=None):
     if return_id is not None:
         run_suffix(return_id)
         command += (" VELOX_RETURN=" + return_id).encode("ascii")
+    if pmsg_id is not None:
+        require(return_id == run_id and run_suffix(pmsg_id), "receipt requires a return request")
+        command += (" VELOX_PMSG=" + pmsg_id).encode("ascii")
     return payload[:44] + command + payload[44+len(command):]
 
 
-def trial_args(tagged, payload, run_id, prefix, suffix="", *, return_id=None):
-    require(tagged == trial_payload(payload, run_id, return_id=return_id), "unexpected trial payload changes")
+def trial_args(tagged, payload, run_id, prefix, suffix="", *, return_id=None, pmsg_id=None):
+    require(tagged == trial_payload(payload, run_id, return_id=return_id, pmsg_id=pmsg_id),
+            "unexpected trial payload changes")
     return cmdline.merge(prefix, tagged[cmdline.BOOT_OFFSET:1580], suffix)
 
 
@@ -200,7 +204,7 @@ def run():
 
     reentries = {}
 
-    def tagged_args(mode, *, request=None):
+    def tagged_args(mode, *, request=None, receipt=None):
         run_id = secrets.token_hex(16)
         require(run_id not in run_ids.values(), "duplicate trial ID")
         run_ids[mode] = run_id
@@ -208,10 +212,14 @@ def run():
         return_id = run_id if request else None
         if request == "mismatch":
             return_id = ("0" if run_id[0] != "0" else "1") + run_id[1:]
-        tagged = trial_payload(payload, run_id, return_id=return_id)
+        require(receipt in (None, "match", "mismatch"), "invalid receipt case")
+        pmsg_id = run_id if receipt else None
+        if receipt == "mismatch":
+            pmsg_id = ("0" if run_id[0] != "0" else "1") + run_id[1:]
+        tagged = trial_payload(payload, run_id, return_id=return_id, pmsg_id=pmsg_id)
         check(images["abl"], tagged, fast)
         # QEMU models forwarding of the extracted command line, not ABL.
-        return trial_args(tagged, payload, run_id, prefix, suffix, return_id=return_id), run_id
+        return trial_args(tagged, payload, run_id, prefix, suffix, return_id=return_id, pmsg_id=pmsg_id), run_id
 
     def fixed_case(mode):
         result = direct(window, serial_args, mode)

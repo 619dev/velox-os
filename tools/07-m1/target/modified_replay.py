@@ -84,6 +84,16 @@ def identity_replay(record, window, args, tagged):
                             fdt_bytes=size, expect_reset=reset)
     from target.reentry import ready_pair
     reset_result = ready_pair(window, tagged, (compat, ids), size)
+    from target.pmsg import replay as pmsg_replay
+    pmsg = pmsg_replay(window, tagged, (compat, ids), size)
+    line, label = tagged("pmsg-missing", request="match", receipt="match")
+    pmsg["no_device"] = run(window, line.replace("panic=1", "panic=0"), "board",
+                            silent=True, run_id=label, identity=(compat, ids),
+                            fdt_bytes=size, expect_reset=False)
+    # With a real virtual ring, a stale request must still power off.
+    line, label = tagged("pmsg-stale", request="match", receipt="mismatch")
+    pmsg["stale"] = run(window, line, "board", silent=True, run_id=label,
+                        identity=(compat, ids), fdt_bytes=size, stale_receipt=True)
     # Do not accept a cross-product of OTA and live values or ignore trailing data.
     invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
                "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}
@@ -91,6 +101,6 @@ def identity_replay(record, window, args, tagged):
     for key, pair in invalid.items():
         run(window, args, "wrong-soc", log_name="identity-" + key, fdt_bytes=size, identity=pair)
         rejected.append(key)
-    return dict(ready_pair=reset_result, return_probe=returns, direct=serial, silent=silent, storage=storage,
+    return dict(pmsg=pmsg, ready_pair=reset_result, return_probe=returns, direct=serial, silent=silent, storage=storage,
                 rejected=rejected, compatible_bytes=len(compat),
                 msm_id_bytes=len(ids), full_phone_tree_used=False)

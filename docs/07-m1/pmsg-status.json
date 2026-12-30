@@ -1,0 +1,10 @@
+{
+  "device_present": true,
+  "kernel_bytes": 2097152,
+  "previous_contents_read": false,
+  "previous_file": "missing",
+  "pstore_mounted": true,
+  "slot": "b",
+  "tree_bytes": 2097152,
+  "velox_receipt_verified": false
+}

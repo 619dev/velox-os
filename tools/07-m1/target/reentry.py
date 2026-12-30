@@ -43,14 +43,15 @@ def run(window, args, forwarded, mode, label):
     return dict(validate(before, after, mode, label), events=events, virtual_hardware=True)
 
 
-def pair(window, first, following, *, identity=None, size=None):
+def pair(window, first, following, *, identity=None, size=None, pmsg=False):
     from target.placement_replay import expand_tree
     kernel, dtb, ram, end = addresses(window)
     second = dtb + 0x100000
 
     def tree(line, after_reset):
         require("console=ttyAMA0" not in line, "serial console in reset pair")
-        raw = reserve(boot_tree(line, ram, end, identity), after_reset=after_reset)
+        raw = reserve(boot_tree(line, ram, end, identity), after_reset=after_reset,
+                      pmsg_only=pmsg and not after_reset)
         return expand_tree(raw, size) if size is not None else raw
 
     first_tree = tree(first, False)
@@ -80,7 +81,12 @@ def pair(window, first, following, *, identity=None, size=None):
             def ring(address):
                 f.seek(address - 0x40000000)
                 return unpack_console(f.read(CONSOLE_SIZE))
-            return ring(0x70000000), ring(0x70400000), events
+            if pmsg:
+                f.seek(0x70000000 - 0x40000000)
+                first_data = f.read(0x200000)
+            else:
+                first_data = ring(0x70000000)
+            return first_data, ring(0x70400000), events
 
 
 def ready_pair(window, tagged, identity, size):

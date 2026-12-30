@@ -233,8 +233,10 @@ int main(int argc, char **argv) {
     // Any rejected input (including log failure) keeps the normal poweroff.
     const char *trial = getenv("VELOX_RUN");
     const char *request = getenv("VELOX_RETURN");
+    const char *receipt = getenv("VELOX_PMSG");
     if (!strcmp(result, "board checks complete") && trial && request &&
-        waffle_run_valid(trial) && !strcmp(trial, request) && isolated())
+        waffle_run_valid(trial) && !strcmp(trial, request) && isolated() &&
+        (!receipt || (!strcmp(receipt, trial) && waffle_receipt(trial))))
         reboot(RB_AUTOBOOT);
 #endif
     reboot(RB_POWER_OFF);

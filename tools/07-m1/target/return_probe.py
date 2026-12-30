@@ -17,11 +17,14 @@ def check_serial(text, label):
 def observe(load, args, mode, label, log, reset):
     tokens = args.split()
     requests = [t.split("=", 1)[1] for t in tokens if t.startswith("VELOX_RETURN=")]
+    # This fixture has no ramoops device. A requested receipt must fail closed.
+    receipts = [t for t in tokens if t.startswith("VELOX_PMSG=")]
+    require(not receipts or receipts == ["VELOX_PMSG=" + label], "invalid receipt request")
     require(mode in ("board", "storage") and run_suffix(label)
             and [t for t in tokens if t.startswith("panic=")] == ["panic=0"]
             and [t for t in tokens if t.startswith("VELOX_RUN=")] == ["VELOX_RUN=" + label]
             and (not requests or (len(requests) == 1 and run_suffix(requests[0])))
-            and reset == (mode == "board" and requests == [label]), "unexpected return inputs")
+            and reset == (mode == "board" and requests == [label] and not receipts), "unexpected return inputs")
     serial = "none" if log is None else "file:" + str(log)
     result = poweroff.observe(poweroff.command() + ["-serial", serial] + load, reset=reset)
     if log is not None:

@@ -87,3 +87,38 @@ static bool waffle_marker(int fd, const char *result) {
     close(fd);
     return ok;
 }
+
+// Optional receipt in the ramoops user-message ring. No devtmpfs, no disk
+// node and no reads of previous messages. The worker has already exited.
+static bool waffle_receipt(const char *trial) {
+    char buf[96];
+    int fd = open("/sys/module/ramoops/parameters/pmsg_size", O_RDONLY|O_CLOEXEC);
+    if (fd < 0) return false;
+    ssize_t n = read(fd, buf, sizeof buf);
+    if (close(fd) || n != 8 || memcmp(buf, "2097152\n", 8)) return false;
+
+    // The kernel dynamically allocates this character major at registration.
+    fd = open("/sys/class/pmsg/pmsg0/dev", O_RDONLY|O_CLOEXEC);
+    if (fd < 0) return false;
+    n = read(fd, buf, sizeof buf - 1);
+    if (close(fd) || n < 4 || n > 6) return false;
+    buf[n] = 0;
+    size_t digits = strspn(buf, "0123456789");
+    if (!digits || digits + 3 != (size_t)n || buf[0] == '0' || strcmp(buf + digits, ":0\n"))
+        return false;
+    dev_t dev = makedev(strtoul(buf, NULL, 10), 0);
+    if (mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NOEXEC, "size=64k,mode=0700"))
+        return false;
+    bool ok = false;
+    if (!mknod("/run/pmsg0", S_IFCHR|0200, dev)) {
+        fd = open("/run/pmsg0", O_WRONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+        if (fd >= 0) {
+            struct stat st;
+            int len = snprintf(buf, sizeof buf, "VELOX07 pmsg worker-ready run=%s\n", trial);
+            ok = !fstat(fd, &st) && S_ISCHR(st.st_mode) && st.st_rdev == dev &&
+                 len > 0 && (size_t)len < sizeof buf && isolated() && write(fd, buf, len) == len;
+            if (close(fd)) ok = false;
+        }
+    }
+    return !umount("/run") && ok;
+}

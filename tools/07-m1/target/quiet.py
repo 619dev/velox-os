@@ -36,7 +36,7 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True):
+def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, stale_receipt=False):
     require("-serial" not in load, "serial device in quiet run")
     from target import poweroff
     cmd = poweroff.command() if smc else COMMAND.copy()
@@ -52,6 +52,9 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True):
         with backing.open("rb") as f:
             f.seek(0x70000000 - 0x40000000)
             console = unpack_console(f.read(CONSOLE_SIZE))
+            if stale_receipt:
+                require(f.read(12) == struct.pack("<4sII", b"DBGC", 0, 0),
+                        "unexpected write on stale request")
     from target.console_replay import validate
     if mode == "root-fault" and smc:
         validate(console, CONSOLE_SIZE, "ambiguous", None)
@@ -69,7 +72,9 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True):
         require(run_id is None and category(dropped_id) == b"ambiguous\n", "dropped label accepted")
         result.update(run_id_matched=False, dropped_label_rejected=True)
     if smc:
-        verify_guest(console, run_id)
+        verify_guest(console, run_id, stale_receipt=stale_receipt)
+        if stale_receipt:
+            result["pmsg_empty"] = True
     if run_id is not None:
         result["guest_order_verified"] = True
         other = ("0" if run_id[0] != "0" else "1") + run_id[1:]

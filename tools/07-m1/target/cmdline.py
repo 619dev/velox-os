@@ -51,13 +51,14 @@ def merge(prefix, header, suffix):
     token = header.split(b"\0", 1)[0].decode("ascii")
     for fragment in (prefix, suffix):
         require(fragment.isascii() and fragment.isprintable() and "VELOX_RUN=" not in fragment
-                and "VELOX_RETURN=" not in fragment and "--" not in fragment.split(), "ambiguous trial command")
+                and "VELOX_RETURN=" not in fragment and "VELOX_PMSG=" not in fragment
+                and "--" not in fragment.split(), "ambiguous trial command")
     initial = prefix + " " + token
     require(len(initial) < CAPACITY, "initial ABL command too long")
     return initial + (" " + suffix if suffix else "")
 
 
-def verify_guest(console, run_id):
+def verify_guest(console, run_id, *, stale_receipt=False):
     lines = [line.partition(b"Kernel command line: ")[2].split() for line in console.splitlines()
              if b"Kernel command line: " in line]
     require(len(lines) == 1, "missing or duplicate kernel command")
@@ -66,6 +67,14 @@ def verify_guest(console, run_id):
             [b"rdinit=/velox-init", b"init=/init", b"panic=1"] and b"--" not in args,
             "unexpected entry or panic timeout")
     labels = [a for a in args if a.startswith(b"VELOX_RUN=")]
+    if stale_receipt:
+        require(run_id is not None, "missing stale trial")
+        other = ("0" if run_id[0] != "0" else "1") + run_id[1:]
+        extra = [b"VELOX_RETURN=" + run_id.encode("ascii"), b"VELOX_PMSG=" + other.encode("ascii")]
+    else:
+        extra = []
+    require([a for a in args if a.startswith((b"VELOX_RETURN=", b"VELOX_PMSG="))] == extra,
+            "unexpected diagnostic arguments")
     if run_id is None:
         require(not labels, "unexpected trial ID")
         return
@@ -73,5 +82,6 @@ def verify_guest(console, run_id):
     require(labels == [label], "lost or duplicated trial ID")
     i = args.index(label)
     require(i >= 2 and args[i-2:i] == [b"sysctl.kernel.firmware_config.force_sysfs_fallback=1",
-                                      b"bootconfig"] and args[i+1:i+3] == [b"loglevel=6", b"init=/init"],
+                                      b"bootconfig"] and
+            args[i+1:i+3+len(extra)] == extra + [b"loglevel=6", b"init=/init"],
             "unexpected trial argument order")

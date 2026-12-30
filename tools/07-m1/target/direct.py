@@ -47,7 +47,7 @@ def addresses(window):
 
 
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
-        fdt_bytes=None, identity=None, expect_reset=None):
+        fdt_bytes=None, identity=None, expect_reset=None, stale_receipt=False):
     require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
             or mode in ("board", "wrong-slot", "missing-init", "root-fault", "storage"), "unknown direct case")
     reset = mode == "root-fault"
@@ -81,7 +81,7 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
         return observe(load, args, mode, run_id, None if silent else log, expect_reset)
     if silent:
         return capture(load, mode, run_id=run_id, dropped_id=dropped_id,
-                       smc=True, timed="panic=1" in args.split())
+                       smc=True, timed="panic=1" in args.split(), stale_receipt=stale_receipt)
     shutdown = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + load, reset=reset)
     text = log.read_text(errors="replace")
     if reset:

@@ -128,7 +128,7 @@
     },
     "successful_b_skips_retry_decrement": true
   },
-  "payload_sha256": "de72cb96ad70fde23fff853f6b7f1ac804a5da62e164acf13658646cfe09ed55",
+  "payload_sha256": "9e8e6efbf113643564101a6211379816d1fbd84259151018a36189ee8b12e35d",
   "persistent_write_ruled_out": false,
   "slot_metadata_update_possible": true,
   "within_download_limit": true

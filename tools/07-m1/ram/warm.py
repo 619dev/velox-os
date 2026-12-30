@@ -10,7 +10,7 @@ def device_tree(command):
     Path("warm.dtb").write_bytes(reserve(Path("virt.dtb").read_bytes()))
 
 
-def reserve(raw, *, after_reset=False):
+def reserve(raw, *, after_reset=False, pmsg_only=False):
     lib = c.CDLL("libfdt.so.1")
     buf = c.create_string_buffer(len(raw) + 4096)
 
@@ -35,8 +35,9 @@ def reserve(raw, *, after_reset=False):
         base = 0x70400000
     node = check(lib.fdt_add_subnode(buf, parent, f"ramoops@{base:x}".encode()))
     prop(node, b"compatible", b"ramoops\0")
-    prop(node, b"reg", struct.pack(">QQ", base, 0x240000))
-    prop(node, b"console-size", struct.pack(">I", 0x40000))
+    prop(node, b"reg", struct.pack(">QQ", base, 0x200000 if pmsg_only else 0x240000))
+    if not pmsg_only:
+        prop(node, b"console-size", struct.pack(">I", 0x40000))
     prop(node, b"pmsg-size", struct.pack(">I", 0x200000))
     check(lib.fdt_pack(buf))
     size = struct.unpack_from(">I", buf, 4)[0]
