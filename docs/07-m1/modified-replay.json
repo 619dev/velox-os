@@ -54,8 +54,20 @@
       },
       "ota_export": {
         "android_userspace": false,
+        "cleared": {
+          "cache_clean_observed": false,
+          "current": "missing",
+          "events": {
+            "prior_reset": "guest-reset",
+            "qmp_reason": "guest-shutdown",
+            "terminal_psci_smc": true
+          },
+          "previous_console_matched": false,
+          "stale": "missing"
+        },
         "native_boot_verified": false,
         "relocated": {
+          "cache_clean_observed": false,
           "current": "missing",
           "events": {
             "prior_reset": "guest-reset",
@@ -66,6 +78,7 @@
           "stale": "missing"
         },
         "shared": {
+          "cache_clean_observed": true,
           "current": "match",
           "events": {
             "prior_reset": "guest-reset",

@@ -26,6 +26,9 @@ board
 unavailable
 2090
 VXCONSOLE end
+VXSTEP ready
+VXSTEP clean
+VXSTEP reset
 VXREAD complete
 reboot: Power down
 """
@@ -59,15 +62,26 @@ class PmsgExport(unittest.TestCase):
                     LOG.replace("VXCONSOLE end", ""), LOG.replace("Power down", "Restarting system")):
             self.assertRaises(ValueError, validate, bad, True, LABEL)
         self.assertRaises(ValueError, validate, LOG, False, LABEL)
+        for change in ("", "VXSTEP clean\nVXSTEP clean", "VXSTEP reset"):
+            self.assertRaises(ValueError, validate, LOG.replace("VXSTEP clean", change), True, LABEL)
+        self.assertRaises(ValueError, validate, LOG, True, LABEL, cleared=True)
+
+    def test_same_base_with_empty_headers(self):
+        missing = LOG.replace("current match", "current missing").replace("stale other", "stale missing")
+        missing = missing[:missing.index("2090")] + "missing\nVXCONSOLE end\n" + missing[missing.index("VXREAD complete"):]
+        validate(missing, False, LABEL, cleared=True)
+        self.assertRaises(ValueError, validate, missing, False, LABEL)
+        self.assertRaises(ValueError, validate, missing, True, LABEL)
 
     def test_ota_export_evidence(self):
         report = record("modified-replay")["identity"]["pmsg"]["ota_export"]
         self.assertTrue(report["virtual_hardware"])
         self.assertFalse(report["android_userspace"] or report["native_boot_verified"])
-        for key, shared in (("shared", True), ("relocated", False)):
+        for key, shared in (("shared", True), ("relocated", False), ("cleared", False)):
             result = report[key]
             self.assertEqual(result["events"], dict(prior_reset="guest-reset", qmp_reason="guest-shutdown",
                                                     terminal_psci_smc=True))
             self.assertEqual(result["previous_console_matched"], shared)
+            self.assertEqual(result["cache_clean_observed"], shared)
             self.assertEqual(result["current"], "match" if shared else "missing")
             self.assertEqual(result["stale"], "other" if shared else "missing")

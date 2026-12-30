@@ -26,11 +26,13 @@ mkdir -p target
 if ! cmp -s /proof/derived.config target/.config; then
     cp /proof/derived.config target/.config
 fi
-make -C linux O=/work/target -j"$(nproc)" Image > /proof/kernel.log 2>&1 || {
+overlay=$(python3 -B /project/tools/07-m1/target/pmsg_cache.py)
+make -C linux O=/work/target "CFLAGS_ram.o=-ivfsoverlay $overlay" -j"$(nproc)" Image > /proof/kernel.log 2>&1 || {
     grep -E 'error:|Error |No rule|not found|fatal:' /proof/kernel.log | head -20 || true
     tail -8 /proof/kernel.log
     exit 1
 }
+grep -aFq 'Velox pmsg cache clean complete' target/arch/arm64/boot/Image
 cmp target/.config /proof/derived.config
 cp target/arch/arm64/boot/Image target/vmlinux.symvers target/usr/initramfs_data.cpio target/usr/initramfs_inc_data velox-init /proof/
 cd /proof

@@ -4,7 +4,7 @@ import struct
 import subprocess
 import tempfile
 
-from android_console import analyze, probe as console_probe
+from android_console import CONSOLE, analyze, probe as console_probe
 from builtin.check import digest
 from pmsg_receipt import probe
 from ram.package import archive
@@ -39,6 +39,17 @@ def reader(folder, current, stale):
     for key, label in (("current", current), ("stale", stale)):
         script += f'answer=$(\n{probe(label)}\n)\nprintf "VXREAD {key} %s\\n" "$answer"\n'
     script += f'echo "VXCONSOLE begin"\n(\n{console_probe(current, restart=True)}\n)\necho "VXCONSOLE end"\n'
+    # Inspect the second kernel's exported console inside QEMU. Emit no log text.
+    script += f"""if [ -f {CONSOLE} ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            *'VELOX07 waffle pid1 root-ro worker-ready run={current}') echo VXSTEP ready ;;
+            *'ramoops: Velox pmsg cache clean complete') echo VXSTEP clean ;;
+            *'reboot: Restarting system') echo VXSTEP reset ;;
+        esac
+    done < {CONSOLE}
+fi
+"""
     files = {"bin/check": script.encode(), "bin/sh": Path("/bin/dash").read_bytes()}
     for name in ("bin/od", "bin/wc", "bin/grep", "bin/stat", "bin/cmp", "lib/ld-linux-aarch64.so.1",
                  "lib/aarch64-linux-gnu/libc.so.6", "lib/aarch64-linux-gnu/libselinux.so.1",
@@ -47,7 +58,8 @@ def reader(folder, current, stale):
     return archive(binary.read_bytes(), reader_files=files)
 
 
-def validate(log, shared, label):
+def validate(log, shared, label, *, cleared=False):
+    require(not (shared and cleared), "conflicting preservation cases")
     lines = log.splitlines()
     expected = ["VXREAD current " + ("match" if shared else "missing"),
                 "VXREAD stale " + ("other" if shared else "missing"), "VXREAD complete"]
@@ -58,10 +70,12 @@ def validate(log, shared, label):
     require(console["readable"] == console["run_id_matched"] == shared
             and (not shared or console["previous_pid1_category"] == "board"),
             "unexpected OTA previous console")
-    address = "bfdc0000" if shared else "63dc0000"
+    steps = ["VXSTEP ready", "VXSTEP clean", "VXSTEP reset"] if shared else []
+    require([s for s in lines if s.startswith("VXSTEP ")] == steps, "unexpected cache clean order")
+    address = "bfdc0000" if shared or cleared else "63dc0000"
     sequence = ["Linux version 6.1.174-gf870a38a2536 ", "pstore: Registered ramoops as persistent store backend",
                 f"ramoops: using 0x240000@0x{address}, ecc: 0", "Run /init as init process",
-                *expected[:2], "VXCONSOLE begin", "VXCONSOLE end", expected[2], "reboot: Power down"]
+                *expected[:2], "VXCONSOLE begin", "VXCONSOLE end", *steps, expected[2], "reboot: Power down"]
     require([line for line in lines if line.startswith("VXREAD ")] == expected
             and all(log.count(s) == 1 for s in sequence)
             and [log.index(s) for s in sequence] == sorted(log.index(s) for s in sequence)
@@ -81,8 +95,9 @@ def run(window, tagged, identity, size, record, board):
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for shared in (True, False):
-            key = "shared" if shared else "relocated"
+        for key in ("shared", "relocated", "cleared"):
+            shared = key == "shared"
+            cleared = key == "cleared"
             line, label = tagged("ota-" + key, request="match", receipt="match")
             require(line.endswith(" panic=1") and "console=ttyAMA0" not in line, "unexpected first command")
             line = line.removesuffix(" panic=1") + " panic=0"
@@ -92,12 +107,12 @@ def run(window, tagged, identity, size, record, board):
             raw = boot_tree("console=ttyAMA0 loglevel=7 rdinit=/init ro panic=0",
                             READER, READER + len(initrd))
             # Narrow only the second allocation range for the negative control.
-            limits = {} if shared else {"alloc-ranges": struct.pack(">QQ", 0x60000000, 0x04000000)}
+            limits = {} if shared or cleared else {"alloc-ranges": struct.pack(">QQ", 0x60000000, 0x04000000)}
             tree = reserve(raw, dynamic=props | limits)
             require(STUB + len(code) <= STOCK and STOCK + footprint <= READER
                     and READER + len(initrd) <= TREE and TREE + len(tree) <= 0x70000000
                     and 0x70640000 <= kernel and dtb + len(first) <= ram, "overlapping OTA reader")
-            log = folder / ("same.log" if shared else "moved.log")
+            log = folder / (key + ".log")
             cmd = poweroff.command()
             cmd.remove("-no-reboot")
             cmd += ["-serial", "file:" + str(log)]
@@ -111,9 +126,16 @@ def run(window, tagged, identity, size, record, board):
                     path.write_bytes(data)
                 cpu = ",cpu-num=0" if addr == STUB else ""
                 cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on{cpu}"]
+            if cleared:
+                # Generic loaders restore these two empty headers at each virtual reset.
+                # The region stays at the same guest address. No host or phone memory.
+                zero = folder / "empty-header"
+                zero.write_bytes(bytes(12))
+                for addr in (0xbfdc0000, 0xbfe00000):
+                    cmd += ["-device", f"loader,file={zero},addr={addr:#x},force-raw=on"]
             events = poweroff.observe(cmd, restart=True)
-            validate(log.read_text(errors="replace"), shared, label)
+            validate(log.read_text(errors="replace"), shared, label, cleared=cleared)
             results[key] = dict(
-                events=events, previous_console_matched=shared,
+                events=events, previous_console_matched=shared, cache_clean_observed=shared,
                 current="match" if shared else "missing", stale="other" if shared else "missing")
     return dict(results, virtual_hardware=True, android_userspace=False, native_boot_verified=False)

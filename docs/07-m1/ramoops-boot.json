@@ -1,0 +1,19 @@
+{
+  "slot": "b",
+  "reboot_mode": "cold",
+  "counts": {
+    "registered": 0,
+    "mapped": 0,
+    "invalid_header": 0,
+    "empty_header": 0,
+    "old_buffer": 0,
+    "bad_signature": 0,
+    "allocation_failure": 0,
+    "console_missing": 0,
+    "pmsg_missing": 0,
+    "console_other_failure": 0,
+    "pmsg_other_failure": 0
+  },
+  "retention_verified": false,
+  "native_boot_verified": false
+}
