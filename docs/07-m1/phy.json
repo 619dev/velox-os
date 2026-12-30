@@ -368,6 +368,7 @@
         "BPF: Type tags don't precede modifiers",
         "BPF: Type tags don't precede modifiers",
         "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
         "DebugSymbol: cannot get compatible node",
         "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
         "feedback: cmd pointer is null."
@@ -379,6 +380,7 @@
       "diagnostics": [
         "BPF: Type tags don't precede modifiers",
         "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
         "BPF: Type tags don't precede modifiers",
         "BPF: Type tags don't precede modifiers",
         "BPF: Type tags don't precede modifiers",
@@ -445,6 +447,9 @@
     "oplus_ftm_mode",
     "oplus_charger_present",
     "boot_mode",
+    "qcom-pdc",
+    "pinctrl-msm",
+    "pinctrl-pineapple",
     "cmd-db",
     "qcom_rpmh",
     "clk-rpmh",
@@ -537,6 +542,7 @@
     "icc-rpmh",
     "qnoc-pineapple"
   ],
+  "staged_module_count": 75,
   "switch_missing_direct_providers": {
     "oplus_chg_v2": [
       "register_chg_glink_notifier",

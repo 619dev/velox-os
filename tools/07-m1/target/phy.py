@@ -9,7 +9,7 @@ from ram.package import archive
 from ram.start import compress
 from ram.verify import require
 from target.fixture import COMMAND
-from target.stages import CHECKS, header, plan
+from target.stages import CHECKS, PINS, header, plan
 
 
 MODULES = ("phy-msm-ssusb-qmp", "repeater", "repeater-qti-pmic-eusb2", "gh_arm_drv",
@@ -185,8 +185,10 @@ def prepare(restart=False):
     for m in early + CONTROLLER:
         loaded.add(m.replace("-", "_"))
         require(not compare(core, modules, loaded)["errors"], "staged order mismatch " + m)
-    require(loaded == extended, "staged set differs")
-    Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit))
+    require(loaded == extended | {m.replace("-", "_") for m in PINS}, "staged set differs")
+    pins = json.loads(Path("/record/crdroid-pins.json").read_text())
+    Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit, pins))
+    report["staged_module_count"] = len(loaded)
     report["early_order"] = early
     record = json.loads(Path("/record/target.json").read_text())
     boot = Path("/boot.img").read_bytes()

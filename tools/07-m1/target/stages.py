@@ -3,32 +3,55 @@ import json
 import re
 
 from ram.verify import require
-from target.bindings import NODES
+from target.bindings import NODES, PIN_NODES, PIN_MODULES
 
 # Policy for this experiment, not a reconstruction of Android startup timing.
 BOARD = ("cmd-db", "qcom_rpmh", "clk-rpmh", "rpmh-regulator", "spmi-pmic-arb",
          "qcom-spmi-pmic", "gcc-pineapple", "tcsrcc-pineapple", "icc-debug", "socinfo",
          "icc-bcm-voter", "icc-rpmh", "qnoc-qos", "qnoc-pineapple", "iommu-logger",
          "qcom_iommu_util", "arm_smmu", "msm_gpi", "i2c-msm-geni")
-CHECKS = ("gcc", "tcsr", "smmu", "gpi", "qup", "i2c", "pmic", "ucsi", "repeater", "hs", "ss")
+PINS = ("qcom-pdc", "pinctrl-msm", "pinctrl-pineapple")
+CHECKS = ("pdc", "tlmm", "gcc", "tcsr", "smmu", "gpi", "qup", "i2c", "pmic", "ucsi", "repeater", "hs", "ss")
 
 
 def plan(modules, providers, suppliers, controller):
     phys = ("repeater-qti-pmic-eusb2", "phy-msm-snps-eusb2", "phy-msm-ssusb-qmp")
     require(sorted(BOARD) == sorted(suppliers), "supplier set changed")
-    early = tuple(m for m in modules if m not in phys) + providers + BOARD + phys
-    require(len(early) == len(set(early)) == 60 and not set(early).intersection(controller),
+    early = tuple(m for m in modules if m not in phys) + providers + PINS + BOARD + phys
+    require(len(early) == len(set(early)) == 63 and not set(early).intersection(controller),
             "unexpected early set")
     require(controller[-3:] == ("oplus_chg_v2", "wcd_usbss_i2c", "dwc3-msm"),
             "unexpected final modules")
     return early
 
 
-def header(early, controller, bindings, audit):
+def header(early, controller, bindings, audit, pins):
     owners = bindings["driver_modules"]
     drivers = bindings["drivers"]
     require(bindings["system"] == "crDroid" and set(owners) == set(drivers) == set(NODES),
             "incomplete hardware record")
+    routes = audit["pin_routes"]
+    require(pins["system"] == "crDroid" and set(routes["additional_modules"]) == set(PIN_MODULES)
+            and pins["modules"] == dict.fromkeys(PIN_MODULES, "visible")
+            and set(pins["drivers"]) == set(pins["driver_modules"]) == set(PIN_NODES),
+            "incomplete pin records")
+    pdc = PIN_NODES["pdc"][2]
+    irq = routes["interrupts"]
+    require(routes["wakeup_parent"] == pdc and
+            irq["pwr_event_irq"]["path"] == routes["interrupt_parent"] and
+            all(irq[name]["path"] == pdc for name in ("dp_hs_phy_irq", "dm_hs_phy_irq", "ss_phy_irq")),
+            "USB interrupt controller mismatch")
+    for key, state, count in (("ss", "default", 1), ("i2c", "default", 2), ("i2c", "sleep", 1)):
+        paths = routes["states"][key][state]
+        require(len(paths) == len(set(paths)) == count and
+                all(path.startswith(PIN_NODES["tlmm"][2] + "/") for path in paths), "pin state mismatch")
+    nodes = {**NODES, **PIN_NODES}
+    drivers = {**drivers, **pins["drivers"]}
+    owners = {**owners, **pins["driver_modules"]}
+    for key, (_, _, path) in PIN_NODES.items():
+        candidate = routes["candidates"][key]
+        require(candidate["node"] == path and not candidate["ancestor"]
+                and candidate["module"] == owners[key], "wrong pin owner " + key)
     for name in ("gpi", "i2c", "gcc", "tcsr", "smmu"):
         candidate = audit["candidates"][NODES[name][2]]
         require(not candidate["ancestor"] and candidate["module"] == owners[name],
@@ -43,7 +66,7 @@ def header(early, controller, bindings, audit):
         lines.append("};")
     lines.append("static const struct link_check links[] = {")
     for key in CHECKS + ("switch", "controller", "core"):
-        bus, _, path = NODES[key]
+        bus, _, path = nodes[key]
         driver = drivers[key]
         require(driver and re.fullmatch("[a-zA-Z0-9_.-]+", driver), "invalid driver name")
         owner = owners[key]

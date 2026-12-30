@@ -206,6 +206,87 @@
     "wcd_usbss_i2c"
   ],
   "overlay": 11,
+  "pin_routes": {
+    "additional_modules": [
+      "pinctrl_msm",
+      "qcom_pdc",
+      "pinctrl_pineapple"
+    ],
+    "candidates": {
+      "pdc": {
+        "ancestor": false,
+        "compatible": "qcom,pdc",
+        "evidence": "of_alias",
+        "module": "qcom_pdc",
+        "node": "/soc/interrupt-controller@b220000"
+      },
+      "tlmm": {
+        "ancestor": false,
+        "compatible": "qcom,pineapple-pinctrl",
+        "evidence": "of_alias",
+        "module": "pinctrl_pineapple",
+        "node": "/soc/pinctrl@f000000"
+      }
+    },
+    "interrupt_parent": "/soc/interrupt-controller@17100000",
+    "interrupts": {
+      "dm_hs_phy_irq": {
+        "args": [
+          15,
+          1
+        ],
+        "path": "/soc/interrupt-controller@b220000"
+      },
+      "dp_hs_phy_irq": {
+        "args": [
+          14,
+          1
+        ],
+        "path": "/soc/interrupt-controller@b220000"
+      },
+      "pwr_event_irq": {
+        "args": [
+          0,
+          130,
+          4
+        ],
+        "path": "/soc/interrupt-controller@17100000"
+      },
+      "ss_phy_irq": {
+        "args": [
+          17,
+          4
+        ],
+        "path": "/soc/interrupt-controller@b220000"
+      }
+    },
+    "states": {
+      "i2c": {
+        "default": [
+          "/soc/pinctrl@f000000/qupv3_se3_i2c_pins/qupv3_se3_i2c_sda_active",
+          "/soc/pinctrl@f000000/qupv3_se3_i2c_pins/qupv3_se3_i2c_scl_active"
+        ],
+        "sleep": [
+          "/soc/pinctrl@f000000/qupv3_se3_i2c_pins/qupv3_se3_i2c_sleep"
+        ]
+      },
+      "ss": {
+        "default": [
+          "/soc/pinctrl@f000000/usb_phy_ps/usb3phy_portselect_default"
+        ]
+      }
+    },
+    "version_checks": {
+      "affected_modules": 0,
+      "errors": {},
+      "matching_references": {
+        "kernel": 3537,
+        "peer": 279
+      },
+      "modules": 75
+    },
+    "wakeup_parent": "/soc/interrupt-controller@b220000"
+  },
   "resources": {
     "dwc3": {
       "iommus": {

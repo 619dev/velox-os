@@ -1,0 +1,17 @@
+{
+  "driver_modules": {
+    "pdc": "qcom_pdc",
+    "tlmm": "pinctrl_pineapple"
+  },
+  "drivers": {
+    "pdc": "qcom_pdc",
+    "tlmm": "pineapple-pinctrl"
+  },
+  "modules": {
+    "pinctrl_msm": "visible",
+    "pinctrl_pineapple": "visible",
+    "qcom_pdc": "visible"
+  },
+  "native_boot_verified": false,
+  "system": "crDroid"
+}

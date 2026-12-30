@@ -28,6 +28,21 @@ class BindingTests(unittest.TestCase):
         self.assertIn('readlink "$d/of_node"', args[3])
         return self.link if '/devices/a600000.*' in args[3] else ""
 
+    def test_pins_only(self):
+        calls = []
+
+        def query(*args):
+            if args[:3] == ("-t", "7", "shell"):
+                calls.append(args[3])
+            return self.run_adb(*args)
+
+        data = observe(query, pins=True)
+        self.assertEqual(set(data["drivers"]), {"pdc", "tlmm"})
+        self.assertEqual(data["modules"], record("crdroid-pins")["modules"])
+        paths = [s.split("/devices/")[1].split(";")[0] for s in calls if s.startswith("for d")]
+        self.assertEqual(paths, ["b220000.*", "f000000.*"])
+        self.assertFalse(any("su " in s or ">" in s.replace("2>/dev/null", "") for s in calls))
+
     def test_filtered(self):
         data = observe(self.run_adb)
         self.assertEqual(data["drivers"]["controller"], "msm-dwc3")

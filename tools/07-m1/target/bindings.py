@@ -1,10 +1,17 @@
 """Read selected USB driver links on a pinned crDroid transport. No sysfs writes."""
+import argparse
 import json
 import re
 import posixpath
 
 from device import adb, require, usb_shell
 from rehearse import record
+
+PIN_NODES = {
+    "pdc": ("platform", "b220000.*", "/soc/interrupt-controller@b220000"),
+    "tlmm": ("platform", "f000000.*", "/soc/pinctrl@f000000"),
+}
+PIN_MODULES = ("qcom_pdc", "pinctrl_msm", "pinctrl_pineapple")
 
 NODES = {
     "controller": ("platform", "a600000.*", "/soc/ssusb@a600000"),
@@ -48,7 +55,7 @@ def binding(rows, bus, path):
     return matches[0] if matches else (None, None)
 
 
-def observe(run=adb):
+def observe(run=adb, *, pins=False):
     shell = usb_shell(run)
     expected = {"ro.product.model": "PJD110", "ro.crdroid.device": "waffle",
                 "ro.build.fingerprint": record("receipt")["build"], "ro.boot.slot_suffix": "_b",
@@ -62,14 +69,15 @@ def observe(run=adb):
 
     verify()
     drivers, owners = {}, {}
-    for name, (bus, pattern, path) in NODES.items():
+    for name, (bus, pattern, path) in (PIN_NODES if pins else NODES).items():
         cmd = (f'for d in /sys/bus/{bus}/devices/{pattern}; do '
                '[ -L "$d" ] || continue; '
                'echo "$(readlink "$d")|$(readlink "$d/of_node")|$(readlink "$d/driver")|'
                '$(readlink "$d/driver/module")"; done 2>/dev/null; true')
         drivers[name], owners[name] = binding(shell(cmd), bus, path)
     modules = {}
-    for name in ("i2c_msm_geni", "msm_gpi", "wcd_usbss_i2c", "dwc3_msm", "oplus_chg_v2"):
+    normal = ("i2c_msm_geni", "msm_gpi", "wcd_usbss_i2c", "dwc3_msm", "oplus_chg_v2")
+    for name in (PIN_MODULES if pins else normal):
         result = shell(f"if [ -d /sys/module/{name} ]; then echo visible; else echo unknown; fi")
         require(result in ("visible", "unknown"), "bad sysfs response")
         modules[name] = result
@@ -79,4 +87,6 @@ def observe(run=adb):
 
 
 if __name__ == "__main__":
-    print(json.dumps(observe(), indent=2, sort_keys=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pins", action="store_true")
+    print(json.dumps(observe(pins=parser.parse_args().pins), indent=2, sort_keys=True))

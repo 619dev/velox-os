@@ -6,6 +6,7 @@ import subprocess
 from builtin.check import digest
 from ram.verify import require
 from target.fixture import merged_board
+from target.bindings import NODES, PIN_NODES, PIN_MODULES
 from target.interfaces import compare, inventory, kernel_exports
 from usb_report import dependencies, module
 
@@ -93,6 +94,41 @@ def ordered(lines, extra, base):
     return order
 
 
+def pin_routes(tree):
+    from controller.tree import checked, lib
+    controller = tree.node(NODES["controller"][2])
+    pdc, tlmm = (PIN_NODES[k][2] for k in ("pdc", "tlmm"))
+    gic = "/soc/interrupt-controller@17100000"
+    for path in (gic, pdc, tlmm):
+        enabled(tree, path)
+    require(tree.resolve(tlmm, "wakeup-parent", 1) == [pdc] and
+            tree.resolve(pdc, "interrupt-parent", 1) == [gic], "unexpected wakeup chain")
+
+    def irq_provider(handle):
+        node = checked(lib.fdt_node_offset_by_phandle(tree.buf, handle))
+        width, = tree.cells(node, "#interrupt-cells")
+        return tree.path(node), width
+
+    groups = decode(tree.cells(controller, "interrupts-extended"), irq_provider)
+    names = tree.strings(controller, "interrupt-names")
+    require(names == ["pwr_event_irq", "dp_hs_phy_irq", "dm_hs_phy_irq", "ss_phy_irq"]
+            and [ref["path"] for ref, in groups] == [gic, pdc, pdc, pdc], "unexpected USB IRQ routes")
+    states = {}
+    for key, counts in (("ss", [1]), ("i2c", [2, 1])):
+        path = NODES[key][2]
+        labels = tree.strings(tree.node(path), "pinctrl-names")
+        require(len(set(labels)) == len(labels) == len(counts), "unexpected pin states")
+        states[key] = {}
+        for i, count in enumerate(counts):
+            paths = tree.resolve(path, f"pinctrl-{i}", count)
+            for pin in paths:
+                enabled(tree, pin)
+                require(pin.startswith(tlmm + "/"), "unexpected pin controller")
+            states[key][labels[i]] = paths
+    return dict(interrupts=dict(zip(names, (ref for ref, in groups))), states=states,
+                wakeup_parent=pdc, interrupt_parent=gic)
+
+
 def audit():
     record = Path("/record")
     board = json.loads((record / "boot-path.json").read_text())
@@ -151,7 +187,16 @@ def audit():
     require(not any("ufs" in name for name in closure), "unexpected storage dependency")
     check = compare(kernel_exports(Path("/target/vmlinux.symvers").read_text()), modules, closure)
     require(not check["errors"], "resource module interface mismatch")
-    return dict(base=2, overlay=11, resources=users, candidates=matches, no_module_alias=unresolved,
+    routes = pin_routes(tree)
+    owners = {key: owner(tree, path, aliases, {}) for key, (_, _, path) in PIN_NODES.items()}
+    require(all(item and not item["ancestor"] for item in owners.values()), "missing pin controller alias")
+    expanded = closure | dependencies(graph, {item["module"] for item in owners.values()})
+    require(expanded - closure == set(PIN_MODULES), "changed pin dependencies")
+    versions = compare(kernel_exports(Path("/target/vmlinux.symvers").read_text()), modules, expanded)
+    require(not versions["errors"], "pin module interface mismatch")
+    routes.update(candidates=owners, version_checks=versions,
+                  additional_modules=ordered(graph, expanded - closure, closure))
+    return dict(pin_routes=routes, base=2, overlay=11, resources=users, candidates=matches, no_module_alias=unresolved,
                 builtin_candidates=builtins,
                 symbol_order_after_usb=ordered(graph, extra, groups["usb"]),
                 additional_providers=sorted(roots - groups["usb"]),

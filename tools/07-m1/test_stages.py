@@ -14,20 +14,47 @@ class BootStages(unittest.TestCase):
     def setUp(self):
         self.early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
         self.bindings = record("crdroid-bindings")
+        self.pins = record("crdroid-pins")
         self.audit = record("usb-resources")
 
     def test_order(self):
-        self.assertEqual(len(self.early), 60)
-        for source, consumer in (("msm_gpi", "i2c-msm-geni"), ("qcom_rpmh", "rpmh-regulator"),
+        self.assertEqual(len(self.early), 63)
+        for source, consumer in (("qcom-pdc", "pinctrl-pineapple"),
+                                 ("pinctrl-msm", "pinctrl-pineapple"),
+                                 ("pinctrl-pineapple", "i2c-msm-geni"),
+                                 ("pinctrl-pineapple", "phy-msm-ssusb-qmp"),
+                                 ("msm_gpi", "i2c-msm-geni"), ("qcom_rpmh", "rpmh-regulator"),
                                  ("clk-rpmh", "phy-msm-ssusb-qmp"),
                                  ("qcom-spmi-pmic", "repeater-qti-pmic-eusb2"),
                                  ("repeater-qti-pmic-eusb2", "phy-msm-snps-eusb2")):
             self.assertLess(self.early.index(source), self.early.index(consumer))
-        generated = header(self.early, CONTROLLER, self.bindings, self.audit)
+        generated = header(self.early, CONTROLLER, self.bindings, self.audit, self.pins)
         self.assertIn("/sys/module/msm_gpi", generated)
         self.assertNotIn("oplus_chg_v2", generated.split("late_files")[0])
         with self.assertRaises(ValueError):
             plan(MODULES, PROVIDERS, SUPPLIERS[1:], CONTROLLER)
+
+    def test_wrong_pin_data(self):
+        for field, name, bad in (("driver_modules", "tlmm", "pinctrl_msm"),
+                                 ("modules", "qcom_pdc", "unknown"),
+                                 ("drivers", "pdc", "../other")):
+            pins = record("crdroid-pins")
+            pins[field][name] = bad
+            with self.assertRaises(ValueError):
+                header(self.early, CONTROLLER, self.bindings, self.audit, pins)
+
+    def test_wrong_routes(self):
+        for key in ("interrupts", "states", "candidates"):
+            audit = record("usb-resources")
+            routes = audit["pin_routes"]
+            if key == "interrupts":
+                routes[key]["ss_phy_irq"]["path"] = routes["interrupt_parent"]
+            elif key == "states":
+                routes[key]["i2c"]["default"][0] = "/soc/wrong"
+            else:
+                routes[key]["tlmm"]["ancestor"] = True
+            with self.assertRaises(ValueError):
+                header(self.early, CONTROLLER, self.bindings, audit, self.pins)
 
     def test_wrong_board_data(self):
         for field, key, val in (("driver_modules", "gpi", "i2c_msm_geni"),
@@ -35,10 +62,10 @@ class BootStages(unittest.TestCase):
             data = record("crdroid-bindings")
             data[field][key] = val
             with self.assertRaises(ValueError):
-                header(self.early, CONTROLLER, data, self.audit)
+                header(self.early, CONTROLLER, data, self.audit, self.pins)
         self.audit["resources"]["switch_bus"]["dmas"]["rx"][0]["path"] = "/soc/other"
         with self.assertRaises(ValueError):
-            header(self.early, CONTROLLER, self.bindings, self.audit)
+            header(self.early, CONTROLLER, self.bindings, self.audit, self.pins)
 
     def test_stop_before_charging(self):
         lines = ["Linux version 6.1.174-velox-target test", "Machine model: linux,dummy-virt",
