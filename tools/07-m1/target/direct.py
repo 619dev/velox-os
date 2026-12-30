@@ -18,9 +18,13 @@ def trampoline(kernel, dtb):
                        0x58000084, 0xd61f0080, dtb, kernel)
 
 
-def boot_tree(args, ram, end):
+def boot_tree(args, ram, end, identity=None):
     from controller.tree import Tree, checked, lib
     tree = Tree("smc.dtb")
+    if identity is not None:
+        compatible, ids = identity
+        for key, value in ((b"compatible", compatible), (b"qcom,msm-id", ids)):
+            checked(lib.fdt_setprop(tree.buf, 0, key, value, len(value)))
     for name, data in ((b"bootargs", args.encode("ascii")+b"\0"),
                        (b"linux,initrd-start", struct.pack(">Q", ram)),
                        (b"linux,initrd-end", struct.pack(">Q", end))):
@@ -42,14 +46,16 @@ def addresses(window):
     return kernel, dtb, ram, end
 
 
-def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None, fdt_bytes=None):
-    require((silent and mode == "split-inputs") or mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
+def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
+        fdt_bytes=None, identity=None):
+    require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
+            or mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
     reset = mode == "root-fault"
     if reset:
         # Override only the virtual DT after normal payload/argument checks.
         args += " rdinit=/missing"
     kernel, dtb, ram, end = addresses(window)
-    raw = boot_tree(args, ram, end)
+    raw = boot_tree(args, ram, end, identity)
     if silent:
         require(kernel >= 0x70240000 and "console=ttyAMA0" not in args and "loglevel=6" in args.split(),
                 "invalid silent placement or command line")

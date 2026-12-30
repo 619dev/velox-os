@@ -1,0 +1,29 @@
+{
+  "compatible": [
+    "qcom,pineapple-mtp",
+    "qcom,pineapple",
+    "qcom,pineapplep-mtp",
+    "qcom,pineapplep",
+    "qcom,mtp"
+  ],
+  "fields": {
+    "dtb_idx": "match",
+    "dtbo_idx": "match",
+    "hardware": "match",
+    "prjname": "match",
+    "slot_suffix": "match",
+    "usbcontroller": "match"
+  },
+  "fits_reader": true,
+  "lines": 39,
+  "live_pair_matches": true,
+  "longest_line_bytes": 54,
+  "msm_cells": [
+    557,
+    131072,
+    577,
+    131072
+  ],
+  "rendered_bytes": 1477,
+  "velox_boot_verified": false
+}

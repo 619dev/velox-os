@@ -3,20 +3,27 @@
 #pragma once
 #include <ctype.h>
 
+// Require a complete pair from one profile. The extra byte makes a longer
+// property distinguishable from a matching prefix, even on a short buffer.
 static bool pineapple_v2(void) {
-    static const char expected[] = "qcom,pineapple";
-    static const unsigned char soc[] = {0, 0, 2, 45, 0, 2, 0, 0}; // big-endian 557, 131072
-    unsigned char buf[64];
+    static const char ota[] = "qcom,pineapple";
+    static const char live[] = "qcom,pineapple-mtp\0qcom,pineapple\0"
+                               "qcom,pineapplep-mtp\0qcom,pineapplep\0qcom,mtp";
+    static const unsigned char soc[] = {0, 0, 2, 45, 0, 2, 0, 0, 0, 0, 2, 65, 0, 2, 0, 0};
+    unsigned char buf[sizeof live + 1];
     int fd = open("/sys/firmware/devicetree/base/compatible", O_RDONLY|O_CLOEXEC);
     if (fd < 0) return false;
     ssize_t n = read(fd, buf, sizeof buf);
     close(fd);
-    if (n != sizeof expected || memcmp(buf, expected, sizeof expected)) return false;
+    size_t expected;
+    if (n == sizeof ota && !memcmp(buf, ota, sizeof ota)) expected = 8;
+    else if (n == sizeof live && !memcmp(buf, live, sizeof live)) expected = sizeof soc;
+    else return false;
     fd = open("/sys/firmware/devicetree/base/qcom,msm-id", O_RDONLY|O_CLOEXEC);
     if (fd < 0) return false;
     n = read(fd, buf, sizeof buf);
     close(fd);
-    return n == sizeof soc && !memcmp(buf, soc, sizeof soc);
+    return n >= 0 && (size_t)n == expected && !memcmp(buf, soc, expected);
 }
 
 // Only accept the six values in the reviewed OTA and live USB inventory.

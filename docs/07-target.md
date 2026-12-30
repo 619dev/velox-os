@@ -23,11 +23,15 @@
 
 ## 主板检查
 
-[入口代码](../platform/oneplus12/ram/start.c)仅在编译目标实验时启用[主板检查](../platform/oneplus12/ram/waffle.h)。除 QEMU 独立对照外，要求设备树兼容项为 qcom,pineapple，SoC 编号和版本为 557、131072。只读检查 sysfs 里的 UFS 和块设备，并检查原有 /init、模块清单和 bootconfig。要求 qcom、a600000.dwc3、设备树索引 2、覆盖索引 11、项目号 22825 和 B 槽。实际引导器是否逐项通过 bootconfig 提供这些值仍未知。Android 属性与内核早期参数不能直接等同。
+[入口代码](../platform/oneplus12/ram/start.c)仅在编译目标实验时启用[主板检查](../platform/oneplus12/ram/waffle.h)。主板检查接受两套完整的设备树根节点属性。原版 OTA 合并树只有 qcom,pineapple 和一组 SoC 编号及版本（557、131072）。[实测的 crDroid B 槽](07-m1/boot-identity.json)则按顺序包含 qcom,pineapple-mtp、qcom,pineapple、qcom,pineapplep-mtp、qcom,pineapplep、qcom,mtp，并列出两组编号和版本（557、131072）及（577、131072）。入口核对两个属性的完整字节和长度，禁止混用两套输入。仅凭兼容列表不能确定实际使用了哪颗芯片。
+
+本次临时授权的[只读检查](../tools/07-m1/boot_identity.py)在手机端筛选 /proc/bootconfig。硬件 qcom、USB 控制器 a600000.dwc3、设备树索引 2、覆盖索引 11、项目号 22825 和槽位 _b 六项各出现一次，格式逐行匹配。全部 39 行共 1,477 字节，最长一行不含换行符为 54 字节，适合当前读取缓冲区。这里统计的是内核格式化后的文本长度，不能据此推算原始启动配置的字节数。没有采集其他配置值。
 
 入口在重新挂载根目录前核对 /dev/kmsg 是 1:11 字符设备，以只写模式打开，执行子程序时自动关闭。子进程降权后只在临时内存中报告就绪，父进程复查隔离和卸载情况，随后才发送固定内核日志标记。程序不加载模块，不执行 Android /init，不挂载用户分区。该标记只供实验诊断，不能认证设备或证明独立恢复。
 
 [模拟输入](../tools/07-m1/target/fixture.py)取本地 vendor_boot 和 dtbo 的已记录索引，在内存里合并设备树。只将根节点的两个身份属性复制到 QEMU virt 设备树，其余内存、CPU 和外设仍为虚拟机配置。四个 androidboot 参数依据 USB 记录合成。此项检查验证匹配与拒绝逻辑，不证明真机已将这些字段传入内核。
+
+[实测身份回放](07-m1/modified-replay.json)在虚拟硬件上同时使用这两项真机属性、实测设备树总长、实测内存盘范围和模拟的修改版 /init 文件。旧版内核（77b8307）只读 64 字节且要求兼容项单值，回放时返回 reject platform。新版本保留 OTA 检查，实测组合在串口和无串口下均进入 Velox 用户态，双向混搭、兼容列表末尾追加字符串和第二组芯片版本错误共四组对照均返回 reject platform。虚拟机仍使用合成配置，未在手机加载镜像。
 
 ## 真机命令行与无串口对照
 
@@ -248,7 +252,7 @@ tools/07-m1/target/image-check "$TARGET" "$RUN/images" "$ABL_IMG"
 
 ### 用 XBL 配置交叉检查主板保留区
 
-在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动、七组固定地址关机、一组按页对齐的内存盘启动、两组实测内存盘地址回放、两组按真机设备树长度的回放、三组修改版入口对照、三组故障复位和两组复位后再次启动实验，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
+在仓库根目录运行下列命令。传入与 receipt.json 摘要一致的完整 OTA ZIP。此模式同时执行上面的 ABL 检查、八组常规虚拟启动、七组固定地址关机、一组按页对齐的内存盘启动、两组实测内存盘地址回放、两组按真机设备树长度的回放、三组修改版入口对照、六组实测主板身份对照、三组故障复位和两组复位后再次启动实验，额外生成 [download.json](07-m1/download.json)、 [window.json](07-m1/window.json) 和 [direct.json](07-m1/direct.json)。
 
 ```sh
 tools/07-m1/target/image-check "$TARGET" "$RUN/images" --ota "$OTA"

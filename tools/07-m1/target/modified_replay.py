@@ -2,6 +2,8 @@
 import stat
 from pathlib import Path
 
+from boot_identity import LIVE_COMPAT, LIVE_IDS, properties
+from early_args import EXPECTED
 from device import require
 from layout import aligned
 from ram.start import compress
@@ -43,9 +45,31 @@ def replay(record, window, vendor, config, args, tagged):
         Path("test.initrd").write_bytes(vendor + generic + bytes(size-len(generic)+extra-len(config)) + config)
 
     prepare(length)
+    report["identity"] = identity_replay(record, window, args, tagged)
     report["direct"] = run(window, args, "board", log_name="modified")
     for name, n, mode in (("silent", length, "board"), ("wrong_size", length+1, "split-inputs")):
         prepare(n)
         line, label = tagged("modified-" + name)
         report[name] = run(window, line, mode, silent=True, run_id=label)
     return report
+
+def identity_replay(record, window, args, tagged):
+    sample = record("boot-identity")
+    require(sample["live_pair_matches"] and sample["compatible"] == list(LIVE_COMPAT)
+            and sample["msm_cells"] == list(LIVE_IDS) and sample["fits_reader"]
+            and sample["fields"] == dict.fromkeys(EXPECTED, "match"), "unconfirmed board inputs")
+    size = record("boot-placement")["fdt_bytes"]
+    compat, ids = properties()
+    serial = run(window, args, "board", log_name="identity", fdt_bytes=size, identity=(compat, ids))
+    line, label = tagged("identity")
+    silent = run(window, line, "board", silent=True, run_id=label,
+                 fdt_bytes=size, identity=(compat, ids))
+    # Do not accept a cross-product of OTA and live values or ignore trailing data.
+    invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
+               "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}
+    rejected = []
+    for key, pair in invalid.items():
+        run(window, args, "wrong-soc", log_name="identity-" + key, fdt_bytes=size, identity=pair)
+        rejected.append(key)
+    return dict(direct=serial, silent=silent, rejected=rejected, compatible_bytes=len(compat),
+                msm_id_bytes=len(ids), full_phone_tree_used=False)

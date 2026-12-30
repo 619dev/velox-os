@@ -16,6 +16,46 @@
   },
   "external_init_executed": false,
   "generic_copy_bytes": 3432448,
+  "identity": {
+    "compatible_bytes": 79,
+    "direct": {
+      "dtb": "0xb6a3e000",
+      "el2_protected_kvm": true,
+      "initrd": "0xb6c3f000",
+      "initrd_end": "0xb7fff120",
+      "kernel": "0xa8000000",
+      "native_boot_verified": false,
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      },
+      "shutdown": true,
+      "virtual_hardware": true,
+      "worker_ready": true
+    },
+    "full_phone_tree_used": false,
+    "msm_id_bytes": 16,
+    "rejected": [
+      "mixed",
+      "reverse",
+      "suffix",
+      "revision"
+    ],
+    "silent": {
+      "console_bytes": 1903,
+      "different_id_rejected": true,
+      "guest_order_verified": true,
+      "marker_count": 1,
+      "pid1_status": "root-ro worker-ready",
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      },
+      "run_id_matched": true,
+      "shutdown": true,
+      "unbound_rejected": true
+    }
+  },
   "silent": {
     "console_bytes": 1903,
     "different_id_rejected": true,
