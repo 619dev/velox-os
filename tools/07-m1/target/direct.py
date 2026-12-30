@@ -48,7 +48,6 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     if reset:
         # Override only the virtual DT after normal payload/argument checks.
         args += " rdinit=/missing"
-    missing = mode == "missing-init"
     kernel, dtb, ram, end = addresses(window)
     raw = boot_tree(args, ram, end)
     if silent:
@@ -74,7 +73,8 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     from target.cmdline import verify_guest
     verify_guest(text.encode(), None)
     poweroff.check_start(text)
-    freed = 16868 if missing else 19728
+    # The kernel removes the 331-byte bootconfig and 20-byte trailer first.
+    freed = (end - ram - 351) // 4096 * 4
     require("unable to open an initial console" not in text and
             text.count("Load bootconfig: 331 bytes 26 nodes") == 1 and
             text.count(f"Freeing initrd memory: {freed}K") == 1, "unexpected initrd delivery")

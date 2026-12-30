@@ -245,6 +245,13 @@ def run():
         Path("test.initrd").write_bytes(padded + fixture)
         report["direct"] = direct(window, serial_args, "board", log_name="aligned-init")
         Path("aligned-init.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        from target.measured_initrd import fixture as measured_fixture
+        measured, blob, replay = measured_fixture(window, record("initrd-range"), padded, fixture)
+        Path("test.initrd").write_bytes(blob)
+        replay["direct"] = direct(measured, serial_args, "board", log_name="measured-initrd")
+        line, label = tagged_args("measured-initrd")
+        replay["silent"] = direct(measured, line, "board", silent=True, run_id=label)
+        Path("measured-initrd.json").write_text(json.dumps(replay, indent=2, sort_keys=True) + "\n")
         # Hold addresses and identity constant. Remove just the generic
         # ramdisk, keeping the vendor fragment and bootconfig intact.
         vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]

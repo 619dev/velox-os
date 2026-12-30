@@ -1,0 +1,8 @@
+{
+  "end_margin_bytes": 3808,
+  "initrd_bytes": 20709664,
+  "slot": "b",
+  "start_delta_bytes": -503808,
+  "start_matches_ota_model": false,
+  "velox_boot_verified": false
+}
