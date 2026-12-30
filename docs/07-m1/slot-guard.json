@@ -192,6 +192,14 @@
   "observed_unbootable": false,
   "ota_abl_sha256": "27a2442b0db39a08791efae6dec836f9909fabb2e8753c73fe1bb1ba5982a04c",
   "persistent_write_ruled_out": false,
+  "snapshot": {
+    "failed_lookup_consumes_entry": true,
+    "handle_capacity": 256,
+    "lun_offset": 128,
+    "record_bytes": 128,
+    "runtime_handle_count_verified": false,
+    "snapshot_bytes": 33792
+  },
   "temporary_boot_verified": false,
   "ufs_media": {
     "abl_a_write_error": {

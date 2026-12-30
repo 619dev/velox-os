@@ -112,6 +112,20 @@
     "modeled_active_changes": 0,
     "runtime_snapshot_equality_verified": false,
     "selected_slot": "b",
+    "snapshot_replay": {
+      "actual_enumeration_verified": false,
+      "additional_handles_before_truncation_in_base": 111,
+      "extra_failed_lookup_per_unit": {
+        "active_equal": true,
+        "clear_equal": true,
+        "handles": 151
+      },
+      "one_handle_per_partition": {
+        "active_equal": true,
+        "clear_equal": true,
+        "handles": 145
+      }
+    },
     "successful_b_skips_retry_decrement": true
   },
   "payload_sha256": "cd17bdf1e74a1a90bb9a159a117b164509ce32126a62e4880ad1cb9695a39eac",

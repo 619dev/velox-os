@@ -8,6 +8,7 @@ from firmware_check import TARGETS
 from rehearse import record
 from slot_media import ACTIVE, simulate
 from slot_scan import scan
+from slot_snapshot import scenarios
 
 
 def compatible_flags(entry, slot):
@@ -36,7 +37,7 @@ def exposure(entry, luns, *, include_uefi=False):
                      "boot_a": 4, "boot_b": 4, "abl_a": 4, "abl_b": 4}, "different storage groups")
     if include_uefi:
         # Model only the additional B link actually observed in Android.
-        luns = luns | {"uefi_b": 4}
+        luns = luns | {"uefi_b": TARGETS["uefi_b"][0]}
     # Fresh reference and matching media. Only the active bits can change
     # in simulate(), so one representative per active pattern suffices.
     patterns = Counter()
@@ -74,7 +75,7 @@ def observed_bounds(report, baseline, luns):
     # Hold all other active bits aligned. Show two states indistinguishable
     # by the recorded getvars, with different effects on the modeled GPT.
     examples = {}
-    units = luns | {"uefi_b": 4}
+    units = luns | {"uefi_b": TARGETS["uefi_b"][0]}
     for a, b in product(compatible_flags(flags, "a"), compatible_flags(flags, "b")):
         if scan(a, b) != "b":
             continue
@@ -118,7 +119,9 @@ def measured_state(installed, ufs, flags):
         require(len(unit["known_changes"]) <= unit["modeled_active_changes"], "invalid change count")
     require(drift == {n for unit in gpt["units"].values() for n in unit["known_changes"]},
             "inconsistent active flags")
-    return dict(android_boot_lun=2, checked_units=len(units), checked_entries=total,
+    locations = record("boot-storage")["scsi_luns"] | {"uefi_b": TARGETS["uefi_b"][0]}
+    return dict(snapshot_replay=scenarios(units, attrs, locations),
+                android_boot_lun=2, checked_units=len(units), checked_entries=total,
                 selected_slot="b", modeled_active_changes=changes,
                 clear_unbootable_changes_b=bool(attrs["boot_b"] & 128),
                 successful_b_skips_retry_decrement=bool(attrs["boot_b"] & 64),

@@ -140,6 +140,7 @@ def slot_evidence(pe, fastboot, observed, storage):
     from slot_update import update_evidence
     from slot_media import media_evidence
     from slot_handoff import handoff_evidence
+    from slot_snapshot import evidence as snapshot_evidence
     from slot_fallback import evidence as fallback_evidence
     require(hashlib.sha256(pe).hexdigest() == PE, "wrong slot review input")
     review(pe)
@@ -150,7 +151,7 @@ def slot_evidence(pe, fastboot, observed, storage):
     require(fastboot["slot-unbootable:b"] == "no" and fastboot["slot-successful:b"] == "yes"
             and fastboot["slot-unbootable:a"] == "yes", "changed slot flags")
     return dict(boot_reason=reason_evidence(pe), fallback=fallback_evidence(pe, fastboot),
-                ufs_media=media_evidence(pe, storage),
+                snapshot=snapshot_evidence(pe), ufs_media=media_evidence(pe, storage),
                 active_scan=observed_scan(fastboot), update=update_evidence(pe, fastboot),
                 loader_check=handoff_evidence(pe), ota_abl_sha256=ABL,
                 observed_slot="b", observed_unbootable=False,
