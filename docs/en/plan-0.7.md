@@ -4,6 +4,8 @@
 
 **[M1 is active](07-m1.md).** Target the owner's only OnePlus 12 (waffle), running crDroid 12.11. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. Preserve that installation and user data. Keep QEMU for regressions and Android L2 for comparison. [M0](07-m0.md) is an archived PinePhone experiment. Its boot files and rescue card procedure do not apply.
 
+**H1 consecutive returns are at [1 of 3](../07-m1/h1-01.json).** Two more successful visits are needed. Backup restoration and temporary boot safety remain separate checks.
+
 | Stage | Acceptance criteria |
 | --- | --- |
 | M1 Identity and recovery | H0 records the current USB inventory, firmware and working peripherals. Match the full OTA and six recovery images. Verify backup restoration and independent recovery access. H1 requires three observed returns to crDroid with the original slot and data intact. |
