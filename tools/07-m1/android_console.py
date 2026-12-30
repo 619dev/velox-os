@@ -6,14 +6,14 @@ import shlex
 from boot_path import REGION
 from device import adb, require, usb_shell
 from initrd_range import cell, check_identity
-from target.outcomes import STATUS, console_filter, root_fault_filter, run_suffix
+from target.outcomes import STATUS, console_filter, restart_filter, root_fault_filter, run_suffix
 
 CONSOLE = "/sys/fs/pstore/console-ramoops-0"
 
 
-def probe(run_id=None):
+def probe(run_id=None, *, restart=False):
     # Validate the optional local label before opening USB. No user-provided paths.
-    classify = console_filter(run_id)
+    classify = restart_filter(run_id) if restart else console_filter(run_id)
     return f"""set -e
 grep -q ' /sys/fs/pstore pstore ' /proc/mounts
 od -An -tx1 {REGION}/console-size
@@ -38,8 +38,8 @@ wc -c < "$file"
 """
 
 
-def analyze(raw, run_id=None):
-    run_suffix(run_id)
+def analyze(raw, run_id=None, *, restart=False):
+    require(run_suffix(run_id) or not restart, "restart requires a trial ID")
     rows = [line for line in raw.splitlines() if line.strip()]
     require(len(rows) in (2, 10), "incomplete pstore check")
     capacity = cell(rows[0])
@@ -50,7 +50,7 @@ def analyze(raw, run_id=None):
         require(rows[1] == "missing", "unknown pstore state")
         return report
     require(all(s.strip().isdigit() for s in rows[1:7]+rows[9:]), "invalid log counters")
-    size, kernel, poweroff, restart, panic, markers = map(int, rows[1:7])
+    size, kernel, poweroff, resets, panic, markers = map(int, rows[1:7])
     require(size == int(rows[9]) and 0 < size <= capacity, "inconsistent console size")
     outcome, fault = rows[7:9]
     require(outcome in {*STATUS, "absent", "ambiguous"} and
@@ -59,25 +59,29 @@ def analyze(raw, run_id=None):
     if outcome == "absent":
         require(not markers and not panic, "unclassified events")
     if outcome in STATUS:
-        require(markers == poweroff == 1 and not (restart or panic) and kernel <= 1,
+        require(markers == 1 and not panic and kernel <= 1
+                and (poweroff, resets) == ((0, 1) if restart else (1, 0))
+                and (not restart or outcome == "board"),
                 "conflicting console events")
     return dict(report, readable=True, console_bytes=size, kernel_lines=kernel,
-                poweroff_lines=poweroff, restart_lines=restart, panic_lines=panic,
+                poweroff_lines=poweroff, restart_lines=resets, panic_lines=panic,
                 marker_lines=markers, previous_pid1_category=outcome, previous_fault=fault,
                 run_id_matched=run_id is not None and outcome in STATUS)
 
 
-def observe(run=adb, *, run_id=None):
-    command = probe(run_id)
+def observe(run=adb, *, run_id=None, restart=False):
+    command = probe(run_id, restart=restart)
     shell = usb_shell(run)
     check_identity(shell)
     require(shell("getprop", "ro.bootmode") in ("normal", "reboot"), "normal crDroid required")
     raw = shell("su -c " + shlex.quote(command))
     check_identity(shell)
-    return analyze(raw, run_id)
+    return analyze(raw, run_id, restart=restart)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id")
-    print(json.dumps(observe(run_id=parser.parse_args().run_id), indent=2, sort_keys=True))
+    parser.add_argument("--expect-restart", action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(observe(run_id=args.run_id, restart=args.expect_restart), indent=2, sort_keys=True))

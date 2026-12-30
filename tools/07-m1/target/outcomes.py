@@ -112,3 +112,45 @@ while IFS= read -r line || [ -n "$line" ]; do
     esac
 done
 if [ "$stage" = root-mount-panic ]; then echo root-mount-panic; else echo inconclusive; fi"""
+
+
+def restart_filter(run_id):
+    """Require one ordered command, matching PID 1 receipt and ordinary reset."""
+    suffix = run_suffix(run_id)
+    require(suffix, "restart inspection requires a trial ID")
+    return f"""result=absent
+stage=start
+set -f
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        *'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*|*'reboot: Power down'*)
+            result=ambiguous; break ;;
+        *'Kernel command line: '*'Kernel command line: '*|*'{PREFIX}'*'{PREFIX}'*|*'reboot:'*'reboot:'*)
+            result=ambiguous; break ;;
+        *'Kernel command line: '*)
+            [ "$stage" = start ] || {{ result=ambiguous; break; }}
+            args=${{line#*Kernel command line: }}
+            seen=
+            for arg in $args; do
+                case "$arg" in
+                    VELOX_RUN={run_id}) seen=${{seen}}R ;;
+                    VELOX_RETURN={run_id}) seen=${{seen}}T ;;
+                    VELOX_RUN=*|VELOX_RETURN=*|--) seen=bad ;;
+                esac
+            done
+            [ "$seen" = RT ] || {{ result=ambiguous; break; }}
+            stage=command ;;
+        *'{PREFIX}'*)
+            [ "$stage" = command ] || {{ result=ambiguous; break; }}
+            case "$line" in
+                *'{PREFIX}{STATUS["board"]}{suffix}') stage=ready ;;
+                *) result=ambiguous; break ;;
+            esac ;;
+        *'reboot: Restarting system')
+            [ "$stage" = ready ] || {{ result=ambiguous; break; }}
+            stage=done; result=board ;;
+        *'reboot:'*) result=ambiguous; break ;;
+    esac
+done
+if [ "$stage" = command ] || [ "$stage" = ready ]; then result=ambiguous; fi
+printf '%s\\n' "$result" """

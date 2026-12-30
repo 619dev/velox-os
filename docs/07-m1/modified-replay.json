@@ -35,6 +35,19 @@
     },
     "full_phone_tree_used": false,
     "msm_id_bytes": 16,
+    "ready_pair": {
+      "android_return_verified": false,
+      "events": {
+        "prior_reset": "guest-reset",
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      },
+      "first_ready_restart": true,
+      "native_boot_verified": false,
+      "second_ready_poweroff": true,
+      "stale_labels_rejected": true,
+      "virtual_hardware": true
+    },
     "rejected": [
       "mixed",
       "reverse",

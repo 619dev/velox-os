@@ -1,4 +1,4 @@
-"""One QEMU reset between a pre-init panic and a fresh Velox entry."""
+"""Two virtual entries separated by one guest-initiated reset."""
 from pathlib import Path
 import struct
 import subprocess
@@ -36,13 +36,25 @@ def validate(before, after, mode, label):
 
 
 def run(window, args, forwarded, mode, label):
-    kernel, dtb, ram, end = addresses(window)
-    second = dtb + 0x100000
     require(args.endswith(" panic=1") and "console=ttyAMA0" not in args + forwarded,
             "unexpected reentry command")
     fault = args.removesuffix(" panic=1") + " rdinit=/missing"
-    first_tree = reserve(boot_tree(fault, ram, end))
-    next_tree = reserve(boot_tree(forwarded, ram, end), after_reset=True)
+    before, after, events = pair(window, fault, forwarded)
+    return dict(validate(before, after, mode, label), events=events, virtual_hardware=True)
+
+
+def pair(window, first, following, *, identity=None, size=None):
+    from target.placement_replay import expand_tree
+    kernel, dtb, ram, end = addresses(window)
+    second = dtb + 0x100000
+
+    def tree(line, after_reset):
+        require("console=ttyAMA0" not in line, "serial console in reset pair")
+        raw = reserve(boot_tree(line, ram, end, identity), after_reset=after_reset)
+        return expand_tree(raw, size) if size is not None else raw
+
+    first_tree = tree(first, False)
+    next_tree = tree(following, True)
     code = selector(kernel, dtb, second)
     require(STUB + len(code) <= 0x70000000 and 0x70640000 <= kernel
             and dtb + len(first_tree) <= second and second + len(next_tree) <= ram,
@@ -68,5 +80,25 @@ def run(window, args, forwarded, mode, label):
             def ring(address):
                 f.seek(address - 0x40000000)
                 return unpack_console(f.read(CONSOLE_SIZE))
-            result = validate(ring(0x70000000), ring(0x70400000), mode, label)
-    return dict(result, events=events, virtual_hardware=True)
+            return ring(0x70000000), ring(0x70400000), events
+
+
+def ready_pair(window, tagged, identity, size):
+    from target.console_replay import replay
+    first, current = tagged("ready-reset", request="match")
+    second, following = tagged("ready-poweroff")
+    require(current != following and first.endswith(" panic=1"), "invalid reset trial")
+    first = first.removesuffix(" panic=1") + " panic=0"
+    before, after, events = pair(window, first, second, identity=identity, size=size)
+    verify_guest(after, following)
+    evidence(after, "board", following)
+    result = replay(before, CONSOLE_SIZE, current, restart=True)
+    require(result["run_id_matched"] and result["previous_pid1_category"] == "board"
+            and replay(after, CONSOLE_SIZE, following)["run_id_matched"]
+            and not replay(before, CONSOLE_SIZE, following, restart=True)["run_id_matched"]
+            and not replay(after, CONSOLE_SIZE, current, restart=True)["run_id_matched"]
+            and not replay(before, CONSOLE_SIZE, current)["run_id_matched"],
+            "unbound reset or reused console")
+    return dict(events=events, first_ready_restart=True, second_ready_poweroff=True,
+                stale_labels_rejected=True, virtual_hardware=True, native_boot_verified=False,
+                android_return_verified=False)

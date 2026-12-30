@@ -7,18 +7,18 @@ from android_console import CONSOLE, REGION, analyze, probe
 from device import require
 
 
-def replay(console, capacity, label=None):
+def replay(console, capacity, label=None, *, restart=False):
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder)
         (base / "mounts").write_text("pstore /sys/fs/pstore pstore rw 0 0\n")
         (base / "capacity").write_bytes(capacity.to_bytes(4, "big"))
         if console is not None:
             (base / "console").write_bytes(console)
-        script = (probe(label).replace("/proc/mounts", "./mounts")
+        script = (probe(label, restart=restart).replace("/proc/mounts", "./mounts")
                   .replace(REGION + "/console-size", "./capacity")
                   .replace(CONSOLE, "./console").replace("[ -x /sys/fs/pstore ]", "[ -x . ]"))
         raw = subprocess.check_output(["/bin/sh", "-c", script], cwd=folder, timeout=8, text=True)
-    return analyze(raw, label)
+    return analyze(raw, label, restart=restart)
 
 
 def validate(console, capacity, mode, label):

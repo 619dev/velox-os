@@ -82,6 +82,8 @@ def identity_replay(record, window, args, tagged):
         returns[case] = run(window, line, mode, silent=case != "serial", run_id=label,
                             log_name="return-" + case, identity=(compat, ids),
                             fdt_bytes=size, expect_reset=reset)
+    from target.reentry import ready_pair
+    reset_result = ready_pair(window, tagged, (compat, ids), size)
     # Do not accept a cross-product of OTA and live values or ignore trailing data.
     invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
                "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}
@@ -89,5 +91,6 @@ def identity_replay(record, window, args, tagged):
     for key, pair in invalid.items():
         run(window, args, "wrong-soc", log_name="identity-" + key, fdt_bytes=size, identity=pair)
         rejected.append(key)
-    return dict(return_probe=returns, direct=serial, silent=silent, storage=storage, rejected=rejected, compatible_bytes=len(compat),
+    return dict(ready_pair=reset_result, return_probe=returns, direct=serial, silent=silent, storage=storage,
+                rejected=rejected, compatible_bytes=len(compat),
                 msm_id_bytes=len(ids), full_phone_tree_used=False)
