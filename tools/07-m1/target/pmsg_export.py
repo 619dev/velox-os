@@ -95,12 +95,19 @@ def run(window, tagged, identity, size, record, board):
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for key in ("shared", "relocated", "cleared"):
-            shared = key == "shared"
+        for key in ("shared", "relocated", "cleared", "cold", "warm"):
+            trace_mode = key if key in ("cold", "warm") else None
+            shared = key == "shared" or trace_mode is not None
             cleared = key == "cleared"
             line, label = tagged("ota-" + key, request="match", receipt="match")
             require(line.endswith(" panic=1") and "console=ttyAMA0" not in line, "unexpected first command")
             line = line.removesuffix(" panic=1") + " panic=0"
+            if trace_mode:
+                # Only the disposable virtual DT gets fixed debug addresses.
+                # Never add these flags to the v4 payload or the OTA kernel.
+                require(not any(t.startswith(("nokaslr", "reboot=")) for t in line.split()),
+                        "ambiguous reboot experiment")
+                line += " nokaslr reboot=" + trace_mode[0]
             first = expand_tree(reserve(boot_tree(line, ram, end, identity), dynamic=props), size)
             other = ("0" if label[0] != "0" else "1") + label[1:]
             initrd = reader(folder, label, other)
@@ -133,7 +140,7 @@ def run(window, tagged, identity, size, record, board):
                 zero.write_bytes(bytes(12))
                 for addr in (0xbfdc0000, 0xbfe00000):
                     cmd += ["-device", f"loader,file={zero},addr={addr:#x},force-raw=on"]
-            events = poweroff.observe(cmd, restart=True)
+            events = poweroff.observe(cmd, restart=True, trace_mode=trace_mode)
             validate(log.read_text(errors="replace"), shared, label, cleared=cleared)
             results[key] = dict(
                 events=events, previous_console_matched=shared, cache_clean_observed=shared,

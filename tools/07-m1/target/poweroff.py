@@ -67,13 +67,23 @@ def check_start(log):
             "unexpected EL2 or protected KVM startup")
 
 
-def observe(cmd, *, reset=False, restart=False):
+def observe(cmd, *, reset=False, restart=False, trace_mode=None):
     require("virtualization=on" in cmd[cmd.index("-machine") + 1], "expected SMC machine")
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "exceptions"
-        proc = subprocess.run(cmd + ["-qmp", "stdio", "-d", "int", "-D", str(trace)],
+        flags = ["-d", "int"]
+        if trace_mode is not None:
+            from target import reset_probe
+            require(restart and not reset, "trace requires a reset pair")
+            flags = reset_probe.options()
+        proc = subprocess.run(cmd + ["-qmp", "stdio", *flags, "-D", str(trace)],
                               input=b'{"execute":"qmp_capabilities"}\n', stdout=subprocess.PIPE,
                               check=True, timeout=90)
         with trace.open("rb") as f:
             f.seek(max(0, trace.stat().st_size - 4096))
-            return check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset, restart=restart)
+            result = check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset, restart=restart)
+        if trace_mode is not None:
+            require(trace.stat().st_size <= 16 << 20, "excessive debug trace")
+            sites = reset_probe.addresses(Path("Image").read_bytes())
+            result["psci"] = reset_probe.classify(trace.read_text(), trace_mode, sites)
+        return result

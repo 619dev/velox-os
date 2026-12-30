@@ -1,0 +1,8 @@
+{
+  "slot": "b",
+  "reboot_mode": "cold",
+  "psci_file": "no_standard_mount",
+  "version": null,
+  "system_reset2": "unknown",
+  "warm_reset_verified": false
+}
