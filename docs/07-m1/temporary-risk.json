@@ -101,8 +101,19 @@
     }
   },
   "firmware_boot_lun_verified": false,
-  "installed_abl_match_verified": false,
-  "live_attributes_verified": false,
+  "installed_abl_match_verified": true,
+  "live_attributes_verified": true,
+  "measured_state": {
+    "actual_write_observed": false,
+    "android_boot_lun": 2,
+    "checked_entries": 145,
+    "checked_units": 6,
+    "clear_unbootable_changes_b": false,
+    "modeled_active_changes": 0,
+    "runtime_snapshot_equality_verified": false,
+    "selected_slot": "b",
+    "successful_b_skips_retry_decrement": true
+  },
   "payload_sha256": "cd17bdf1e74a1a90bb9a159a117b164509ce32126a62e4880ad1cb9695a39eac",
   "persistent_write_ruled_out": false,
   "slot_metadata_update_possible": true,

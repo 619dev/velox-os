@@ -1,0 +1,32 @@
+{
+  "boot_lun_enabled": 2,
+  "extra_units": {
+    "0": {
+      "copies_equal": true,
+      "crc_valid": true,
+      "modeled_active_changes": 0,
+      "populated": 14
+    },
+    "3": {
+      "copies_equal": true,
+      "crc_valid": true,
+      "modeled_active_changes": 0,
+      "populated": 8
+    },
+    "5": {
+      "copies_equal": true,
+      "crc_valid": true,
+      "modeled_active_changes": 0,
+      "populated": 20
+    }
+  },
+  "firmware_callback_observed": false,
+  "unit_boot_lun_ids": {
+    "0": 0,
+    "1": 1,
+    "2": 2,
+    "3": 0,
+    "4": 0,
+    "5": 0
+  }
+}

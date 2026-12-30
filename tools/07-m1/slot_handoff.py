@@ -11,6 +11,10 @@ ACTIVE = 1 << 50
 def review_handoff(pe):
     from target.handoff import address, word
     anchors = {
+        # Android loader and CmdBoot both pass a boot multi-slot flag
+        # to the same function. These sites do not establish runtime reachability.
+        0xe694: 0x940013cf, 0xe698: 0x2a0003f4, 0xea6c: 0x910123e0,
+        0xea80: 0x390123f4, 0xea94: 0x94008fac,
         # CmdBoot passes the multi-slot byte at offset zero to the loader.
         0x25bd8: 0x390003e0, 0x25bf8: 0x94000aaf, 0x286b4: 0x910003e0,
         0x286c4: 0x140028a0, 0x3296c: 0xaa0003f3, 0x32cb0: 0x39400268,
@@ -118,7 +122,7 @@ def handoff_evidence(pe):
             delta = active_changes({"boot_a": a << 48, "boot_b": b << 48}, "_b", 2)
             require(delta in ([], ["boot_a"]), "unexpected active flag difference")
             cases["clear_boot_a" if delta else "unchanged"] += 1
-    return dict(ufs_query=query_evidence(pe), ufs_required_lun={"a": 1, "b": 2}, active_flag_bit=50,
+    return dict(shared_loader_rva="0x32944", ufs_query=query_evidence(pe), ufs_required_lun={"a": 1, "b": 2}, active_flag_bit=50,
                 successful_slot_skips_retry_decrement=True, synthetic_boot_pairs=dict(cases),
                 other_entries_assumed_aligned=True, actual_boot_lun_verified=False,
                 live_active_bits_verified=False, persistent_write_ruled_out=False)

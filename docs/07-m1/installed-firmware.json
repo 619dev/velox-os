@@ -1,0 +1,49 @@
+{
+  "gpt": {
+    "all_luns_verified": false,
+    "assumes_boot_lun": 2,
+    "attribute_bytes": {
+      "abl_a": 251,
+      "abl_b": 127,
+      "boot_a": 251,
+      "boot_b": 119,
+      "uefi_b": 127,
+      "xbl_a": 192,
+      "xbl_b": 196,
+      "xbl_config_a": 192,
+      "xbl_config_b": 196
+    },
+    "modeled_slot": "b",
+    "persistent_write_ruled_out": false,
+    "units": {
+      "1": {
+        "copies_equal": true,
+        "crc_valid": true,
+        "known_changes": [],
+        "modeled_active_changes": 0,
+        "populated": 6
+      },
+      "2": {
+        "copies_equal": true,
+        "crc_valid": true,
+        "known_changes": [],
+        "modeled_active_changes": 0,
+        "populated": 6
+      },
+      "4": {
+        "copies_equal": true,
+        "crc_valid": true,
+        "known_changes": [],
+        "modeled_active_changes": 0,
+        "populated": 91
+      }
+    }
+  },
+  "ota_extent_match": {
+    "abl_b": true,
+    "uefi_b": true,
+    "xbl_config_b": true
+  },
+  "running_firmware_verified": false,
+  "slot": "b"
+}

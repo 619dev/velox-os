@@ -139,6 +139,7 @@
     "live_active_bits_verified": false,
     "other_entries_assumed_aligned": true,
     "persistent_write_ruled_out": false,
+    "shared_loader_rva": "0x32944",
     "successful_slot_skips_retry_decrement": true,
     "synthetic_boot_pairs": {
       "clear_boot_a": 384,

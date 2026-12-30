@@ -86,6 +86,45 @@ def observed_bounds(report, baseline, luns):
     return dict(partitions=sizes, compatible=model, synthetic_examples=examples)
 
 
+def measured_state(installed, ufs, flags):
+    """Cross-check two Android snapshots. Neither observes ABL's runtime tables."""
+    gpt = installed["gpt"]
+    require(installed["slot"] == gpt["modeled_slot"] == "b"
+            and set(installed["ota_extent_match"]) == set(TARGETS)
+            and all(v is True for v in installed["ota_extent_match"].values()), "unmatched firmware")
+    require(ufs["boot_lun_enabled"] == gpt["assumes_boot_lun"] == 2
+            and ufs["unit_boot_lun_ids"] == {"0": 0, "1": 1, "2": 2, "3": 0, "4": 0, "5": 0},
+            "inconsistent UFS selection")
+    require(set(gpt["units"]) == {"1", "2", "4"} and set(ufs["extra_units"]) == {"0", "3", "5"},
+            "incomplete unit coverage")
+    units = gpt["units"] | ufs["extra_units"]
+    total = changes = 0
+    for unit in units.values():
+        count, delta = unit["populated"], unit["modeled_active_changes"]
+        require(unit["crc_valid"] is True and unit["copies_equal"] is True
+                and type(count) is int and 0 < count <= 256
+                and type(delta) is int and 0 <= delta <= count, "invalid GPT evidence")
+        total += count
+        changes += delta
+    require(total <= 256, "outside reviewed table capacity")
+    attrs = gpt["attribute_bytes"]
+    require(set(attrs) == set(record("boot-storage")["scsi_luns"]) | {"uefi_b"}
+            and all(type(v) is int and 0 <= v <= 255 for v in attrs.values()), "invalid sample")
+    require(scan(attrs["boot_a"], attrs["boot_b"]) == "b" and
+            all(attrs["boot_"+s] in compatible_flags(flags, s) for s in "ab"),
+            "different Fastboot observations")
+    drift = {k for k, v in attrs.items() if bool(v & 4) != k.endswith("_b")}
+    for lun, unit in gpt["units"].items():
+        require(len(unit["known_changes"]) <= unit["modeled_active_changes"], "invalid change count")
+    require(drift == {n for unit in gpt["units"].values() for n in unit["known_changes"]},
+            "inconsistent active flags")
+    return dict(android_boot_lun=2, checked_units=len(units), checked_entries=total,
+                selected_slot="b", modeled_active_changes=changes,
+                clear_unbootable_changes_b=bool(attrs["boot_b"] & 128),
+                successful_b_skips_retry_decrement=bool(attrs["boot_b"] & 64),
+                runtime_snapshot_equality_verified=False, actual_write_observed=False)
+
+
 def review():
     entry, earlier = record("recovery-entry"), record("fastboot")
     storage, guard = record("boot-storage"), record("slot-guard")
@@ -107,10 +146,12 @@ def review():
             {"abl_b": 4, "uefi_b": 4, "xbl_config_b": 2}, "different firmware links")
     expanded = exposure(entry, storage["scsi_luns"], include_uefi=True)
     bounds = observed_bounds(record("firmware-vars"), entry, storage["scsi_luns"])
-    return dict(fastboot_bounds=bounds, cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
+    installed = record("installed-firmware")
+    measured = measured_state(installed, record("ufs-snapshot"), entry | record("firmware-vars")["variables"])
+    return dict(measured_state=measured, fastboot_bounds=bounds, cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
                 payload_sha256=image["payload_sha256"], within_download_limit=True,
-                installed_abl_match_verified=guard["installed_abl_match_verified"],
-                live_attributes_verified=storage["partition_attributes_verified"],
+                installed_abl_match_verified=installed["ota_extent_match"]["abl_b"],
+                live_attributes_verified=True,
                 firmware_boot_lun_verified=storage["firmware_boot_lun_verified"],
                 slot_metadata_update_possible=download["slot_metadata_update_possible"],
                 persistent_write_ruled_out=guard["persistent_write_ruled_out"],
