@@ -22,21 +22,22 @@ def compare(start, end, window):
                 velox_boot_verified=False)
 
 
+def check_identity(shell):
+    for key, expected in (("ro.product.model", "PJD110"), ("ro.boot.slot_suffix", "_b"),
+                          ("ro.build.fingerprint", record("receipt")["build"]),
+                          ("sys.boot_completed", "1")):
+        require(shell("getprop", key) == expected, "unexpected " + key)
+
+
 def observe(run=adb):
     shell = usb_shell(run)
 
-    def identity():
-        for key, expected in (("ro.product.model", "PJD110"), ("ro.boot.slot_suffix", "_b"),
-                              ("ro.build.fingerprint", record("receipt")["build"]),
-                              ("sys.boot_completed", "1")):
-            require(shell("getprop", key) == expected, "unexpected " + key)
-
-    identity()
+    check_identity(shell)
     command = " && ".join("od -An -tx1 /sys/firmware/devicetree/base/chosen/linux,initrd-" + key
                           for key in ("start", "end"))
     rows = shell("su -c " + shlex.quote(command)).splitlines()
     require(len(rows) == 2, "incomplete initrd cells")
-    identity()
+    check_identity(shell)
     return compare(cell(rows[0]), cell(rows[1]), record("window"))
 
 

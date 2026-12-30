@@ -42,7 +42,7 @@ def addresses(window):
     return kernel, dtb, ram, end
 
 
-def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None):
+def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None, fdt_bytes=None):
     require(mode in ("board", "wrong-slot", "missing-init", "root-fault"), "unknown direct case")
     reset = mode == "root-fault"
     if reset:
@@ -54,6 +54,9 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
         require(kernel >= 0x70240000 and "console=ttyAMA0" not in args and "loglevel=6" in args.split(),
                 "invalid silent placement or command line")
         raw = reserve(raw)
+    if fdt_bytes is not None:
+        from target.placement_replay import expand_tree
+        raw = expand_tree(raw, fdt_bytes)
     require(dtb + len(raw) <= ram, "virt DT overlaps initrd")
     Path("direct.dtb").write_bytes(raw)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))

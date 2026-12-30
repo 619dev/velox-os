@@ -252,6 +252,17 @@ def run():
         line, label = tagged_args("measured-initrd")
         replay["silent"] = direct(measured, line, "board", silent=True, run_id=label)
         Path("measured-initrd.json").write_text(json.dumps(replay, indent=2, sort_keys=True) + "\n")
+        from target.placement_replay import assess
+        # arm64() already checked the pinned PE offset and section table.
+        text_rva, = struct.unpack_from("<I", boot, PAGE + 248 + 12)
+        edges = assess(record("boot-placement"), record("initrd-range"), measured,
+                       original_memory, text_rva, packed_size)
+        edges["direct"] = direct(measured, serial_args, "board", log_name="placement",
+                                 fdt_bytes=edges["fdt_bytes"])
+        line, label = tagged_args("placement")
+        edges["silent"] = direct(measured, line, "board", silent=True, run_id=label,
+                                 fdt_bytes=edges["fdt_bytes"])
+        Path("placement-replay.json").write_text(json.dumps(edges, indent=2, sort_keys=True) + "\n")
         # Hold addresses and identity constant. Remove just the generic
         # ramdisk, keeping the vendor fragment and bootconfig intact.
         vendor_size = parse("vendor_boot", vendor[:PAGE], len(vendor))["ramdisk_bytes"]

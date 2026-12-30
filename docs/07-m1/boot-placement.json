@@ -1,0 +1,21 @@
+{
+  "chosen": {
+    "end_margin_bytes": 3808,
+    "initrd_bytes": 20709664,
+    "slot": "b",
+    "start_delta_bytes": -503808,
+    "start_matches_ota_model": false,
+    "velox_boot_verified": false
+  },
+  "fdt_bytes": 924349,
+  "resources": {
+    "kernel_code": {
+      "length": 29360128,
+      "offset": 65536
+    },
+    "kernel_data": {
+      "length": 2752512,
+      "offset": 33554432
+    }
+  }
+}
