@@ -47,7 +47,7 @@ def addresses(window):
 
 
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
-        fdt_bytes=None, identity=None):
+        fdt_bytes=None, identity=None, expect_reset=None):
     require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
             or mode in ("board", "wrong-slot", "missing-init", "root-fault", "storage"), "unknown direct case")
     reset = mode == "root-fault"
@@ -59,7 +59,8 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     if silent:
         require(kernel >= 0x70240000 and "console=ttyAMA0" not in args and "loglevel=6" in args.split(),
                 "invalid silent placement or command line")
-        raw = reserve(raw)
+        if expect_reset is None:
+            raw = reserve(raw)
     if fdt_bytes is not None:
         from target.placement_replay import expand_tree
         raw = expand_tree(raw, fdt_bytes)
@@ -75,6 +76,9 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""
         load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+    if expect_reset is not None:
+        from target.return_probe import observe
+        return observe(load, args, mode, run_id, None if silent else log, expect_reset)
     if silent:
         return capture(load, mode, run_id=run_id, dropped_id=dropped_id,
                        smc=True, timed="panic=1" in args.split())

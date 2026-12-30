@@ -69,6 +69,19 @@ def identity_replay(record, window, args, tagged):
     line, label = tagged("storage")
     storage["silent"] = run(window, line, "storage", silent=True, run_id=label,
                             fdt_bytes=size, identity=(compat, ids))
+    returns = {}
+    for case, request, mode, reset in (
+            ("serial", "match", "board", True), ("matched", "match", "board", True),
+            ("default", None, "board", False), ("mismatch", "mismatch", "board", False),
+            ("storage", "match", "storage", False)):
+        line, label = tagged("return-" + case, request=request)
+        # Virtual DT only. A panic must time out instead of satisfying the reset check.
+        line = line.replace("panic=1", "panic=0")
+        if case == "serial":
+            line = line.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
+        returns[case] = run(window, line, mode, silent=case != "serial", run_id=label,
+                            log_name="return-" + case, identity=(compat, ids),
+                            fdt_bytes=size, expect_reset=reset)
     # Do not accept a cross-product of OTA and live values or ignore trailing data.
     invalid = {"mixed": (compat, ids[:8]), "reverse": (b"qcom,pineapple\0", ids),
                "suffix": (compat + b"x\0", ids), "revision": (compat, ids[:-1] + b"\1")}
@@ -76,5 +89,5 @@ def identity_replay(record, window, args, tagged):
     for key, pair in invalid.items():
         run(window, args, "wrong-soc", log_name="identity-" + key, fdt_bytes=size, identity=pair)
         rejected.append(key)
-    return dict(direct=serial, silent=silent, storage=storage, rejected=rejected, compatible_bytes=len(compat),
+    return dict(return_probe=returns, direct=serial, silent=silent, storage=storage, rejected=rejected, compatible_bytes=len(compat),
                 msm_id_bytes=len(ids), full_phone_tree_used=False)

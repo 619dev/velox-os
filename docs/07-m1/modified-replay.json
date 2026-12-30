@@ -41,6 +41,48 @@
       "suffix",
       "revision"
     ],
+    "return_probe": {
+      "default": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-shutdown",
+        "serial_marker_verified": false,
+        "terminal_psci_smc": true
+      },
+      "matched": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-reset",
+        "serial_marker_verified": false,
+        "terminal_psci_smc": true
+      },
+      "mismatch": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-shutdown",
+        "serial_marker_verified": false,
+        "terminal_psci_smc": true
+      },
+      "serial": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-reset",
+        "serial_marker_verified": true,
+        "terminal_psci_smc": true
+      },
+      "storage": {
+        "native_boot_verified": false,
+        "panic_timeout": 0,
+        "pstore_used": false,
+        "qmp_reason": "guest-shutdown",
+        "serial_marker_verified": false,
+        "terminal_psci_smc": true
+      }
+    },
     "silent": {
       "console_bytes": 1903,
       "different_id_rejected": true,

@@ -53,7 +53,7 @@
     },
     "shutdown": true,
     "silent": {
-      "console_bytes": 1904,
+      "console_bytes": 1964,
       "different_id_rejected": true,
       "guest_order_verified": true,
       "marker_count": 0,

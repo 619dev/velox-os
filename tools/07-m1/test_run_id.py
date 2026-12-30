@@ -7,6 +7,7 @@ from rehearse import record
 from target.image_v4 import encode, trial_args, trial_payload
 from target.outcomes import PREFIX, STATUS, console_filter
 from target.quiet import evidence
+from target.return_probe import check_serial
 from test_image_v4 import flip, image
 
 
@@ -32,6 +33,42 @@ class RunIdentity(unittest.TestCase):
             self.assertRaises(ValueError, trial_args, tagged, clean, RUN, args)
         self.assertRaises(ValueError, trial_payload, tagged, RUN)
         self.assertRaises(ValueError, trial_args, tagged, clean, OTHER, "ro")
+
+    def test_return_request_bound_to_header(self):
+        clean = encode(image(), 123)
+        tagged = trial_payload(clean, RUN, return_id=RUN)
+        self.assertEqual(trial_args(tagged, clean, RUN, "ro", return_id=RUN),
+                         f"ro VELOX_RUN={RUN} VELOX_RETURN={RUN}")
+        self.assertEqual(clean[1580:], tagged[1580:])
+        for wrong in (None, OTHER):
+            self.assertRaises(ValueError, trial_args, tagged, clean, RUN, "ro", return_id=wrong)
+        extra = "VELOX_RETURN=" + OTHER
+        for before, after in ((extra, ""), ("ro", extra)):
+            self.assertRaises(ValueError, trial_args, tagged, clean, RUN, before, after, return_id=RUN)
+        for invalid in ("", RUN.upper(), RUN + " ro"):
+            self.assertRaises(ValueError, trial_payload, clean, RUN, return_id=invalid)
+
+    def test_reset_requires_ordered_serial_evidence(self):
+        start = "Run /velox-init as init process"
+        ready = PREFIX + STATUS["board"] + " run=" + RUN
+        reset = "reboot: Restarting system"
+        log = "\n".join((start, ready, reset))
+        check_serial(log, RUN)
+        for bad in (log.replace(RUN, OTHER), log.replace(RUN, RUN + "0"),
+                    log.replace(ready, ""), log + ready,
+                    log + "Kernel panic", log + "reboot: Power down", start + reset + ready):
+            self.assertRaises(ValueError, check_serial, bad, RUN)
+
+    def test_recorded_return_probe(self):
+        cases = record("modified-replay")["identity"]["return_probe"]
+        self.assertEqual(set(cases), {"serial", "matched", "default", "mismatch", "storage"})
+        for name, test in cases.items():
+            reason = "guest-reset" if name in ("serial", "matched") else "guest-shutdown"
+            self.assertEqual(test["qmp_reason"], reason)
+            self.assertTrue(test["terminal_psci_smc"])
+            self.assertEqual(test["serial_marker_verified"], name == "serial")
+            self.assertFalse(test["pstore_used"] or test["native_boot_verified"])
+            self.assertEqual(test["panic_timeout"], 0)
 
     def test_invalid_labels_fail_before_usb(self):
         for bad in ("", RUN[:-1], RUN+"1", RUN.upper(), RUN+"\n", "é"*32, "';echo x;#"):

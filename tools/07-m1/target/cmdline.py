@@ -51,7 +51,7 @@ def merge(prefix, header, suffix):
     token = header.split(b"\0", 1)[0].decode("ascii")
     for fragment in (prefix, suffix):
         require(fragment.isascii() and fragment.isprintable() and "VELOX_RUN=" not in fragment
-                and "--" not in fragment.split(), "ambiguous trial command")
+                and "VELOX_RETURN=" not in fragment and "--" not in fragment.split(), "ambiguous trial command")
     initial = prefix + " " + token
     require(len(initial) < CAPACITY, "initial ABL command too long")
     return initial + (" " + suffix if suffix else "")

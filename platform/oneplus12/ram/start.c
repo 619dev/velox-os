@@ -228,6 +228,15 @@ int main(int argc, char **argv) {
 #ifdef VELOX_RETURN_TEST
     finish_return(result);
 #endif
+#ifdef VELOX_WAFFLE_PROBE
+    // Opt-in, single-download diagnostic. Never select a slot or a boot mode.
+    // Any rejected input (including log failure) keeps the normal poweroff.
+    const char *trial = getenv("VELOX_RUN");
+    const char *request = getenv("VELOX_RETURN");
+    if (!strcmp(result, "board checks complete") && trial && request &&
+        waffle_run_valid(trial) && !strcmp(trial, request) && isolated())
+        reboot(RB_AUTOBOOT);
+#endif
     reboot(RB_POWER_OFF);
     for (;;) pause();
 }
