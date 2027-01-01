@@ -46,6 +46,11 @@ def exercise(mode, vendor, ram, expected, payload, builtin, transport):
     request = None if mode == "baseline" else other if mode == "wrong-return" else token
     suffix = "loglevel=6 init=/init ro panic=1" if silent else "loglevel=7 init=/init ro panic=1 console=ttyAMA0"
     image, args = entry_payload.extract(payload, token, vendor_args(vendor), suffix, usb, request)
+    return boot(mode, vendor, ram, expected, image, args, token, builtin, transport)
+
+
+def boot(mode, vendor, ram, expected, image, args, token, builtin, transport):
+    silent = mode == "silent"
     Path("entry.Image").write_bytes(image)
     config = config_for("wrong-slot" if mode == "wrong-slot" else "board",
                         bootconfig(vendor), record("boot-path"))
@@ -87,6 +92,19 @@ def exercise(mode, vendor, ram, expected, payload, builtin, transport):
     return dict(result, modules=len(modules), outcome=expected)
 
 
+def ramdisk(vendor, mode):
+    size = int.from_bytes(vendor[24:28], "little")
+    overlay = record("boot-overlay")
+    sample = record("modified-init")
+    length = sample["header"]["ramdisk_bytes"]
+    require(overlay["generic_compressed_bytes"] == length and overlay["generic_blocks"] == 1,
+            "unexpected generic geometry")
+    raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
+                        log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"))
+    generic = legacy_block(raw, length)
+    return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
+
+
 def run():
     report = json.loads(Path("report.json").read_text())
     vendor = Path("/vendor_boot.img").read_bytes()
@@ -102,25 +120,14 @@ def run():
     payload, transport = entry_payload.pack(Path("/boot.img").read_bytes(), Path("Image").read_bytes(),
                                            report, record("fastboot"), record("receipt")["partitions"]["boot"])
     poweroff.prepare(merged_board(record("boot-path")))
-    size = int.from_bytes(vendor[24:28], "little")
     overlay = record("boot-overlay")
-    sample = record("modified-init")
-    length = sample["header"]["ramdisk_bytes"]
-    require(overlay["generic_compressed_bytes"] == length and overlay["generic_blocks"] == 1,
-            "unexpected generic geometry")
-
-    def ramdisk(mode):
-        raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
-                            log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"))
-        generic = legacy_block(raw, length)
-        return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
-
+    length = record("modified-init")["header"]["ramdisk_bytes"]
     cases = {"silent": "reject USB suppliers", "board": "reject USB suppliers", "baseline": "board checks complete",
              "missing-usb": "reject USB request", "wrong-usb": "reject USB request",
              "wrong-return": "reject USB request", "wrong-slot": "reject slot", "storage": "reject storage",
              "wrong-minor": "reject USB suppliers", "wrong-kmsg": "reject log device", "wrong-init": "reject split inputs"}
     proof = {k: report[k] for k in ("kernel_sha256", "kernel_bytes", "init_sha256", "config_sha256")}
-    results = {k: exercise(k, vendor, ramdisk(k), v, payload, builtin, transport) for k, v in cases.items()}
+    results = {k: exercise(k, vendor, ramdisk(vendor, k), v, payload, builtin, transport) for k, v in cases.items()}
     proof.update(native_boot_verified=False, physical_usb_verified=False,
                  transport=transport, guest_commands_verified=True, cases=results,
                  synthetic_generic=dict(compressed_bytes=length, unpacked_bytes=overlay["generic_unpacked_bytes"],

@@ -1,0 +1,82 @@
+{
+  "bootloader_acceptance_verified": false,
+  "client": "fastboot version 36.0.0-13206524",
+  "loopback": {
+    "accepted": {
+      "boot_requested": true,
+      "bytes_match": true,
+      "client_exit": 0
+    },
+    "boot_disconnected": {
+      "boot_requested": true,
+      "bytes_match": true,
+      "client_exit": 1
+    },
+    "boot_failed": {
+      "boot_requested": true,
+      "bytes_match": true,
+      "client_exit": 1
+    },
+    "download_failed": {
+      "boot_requested": false,
+      "bytes_match": true,
+      "client_exit": 1
+    },
+    "explicit_v4": {
+      "boot_requested": true,
+      "bytes_match": true,
+      "client_exit": 0
+    },
+    "plain": {
+      "boot_requested": true,
+      "bytes_match": true,
+      "client_exit": 0
+    }
+  },
+  "modeled_descriptor_cases": 8,
+  "modeled_usb": {
+    "16777216": {
+      "full": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2420736,
+        "requests": 3
+      },
+      "short_first": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2416640,
+        "requests": 4
+      }
+    },
+    "4194304": {
+      "full": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2420736,
+        "requests": 9
+      },
+      "short_first": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2416640,
+        "requests": 10
+      }
+    }
+  },
+  "native_boot_verified": false,
+  "payload_bytes": 35975168,
+  "persistent_write_ruled_out": false,
+  "physical_usb_verified": false,
+  "untagged_sha256": "2f1719be369dee3abf95a0013daba5a2cd1b3b5dfd679374528a728f5f4ea1c9",
+  "virtual_boot": {
+    "board": {
+      "modules": 65,
+      "outcome": "reject USB suppliers",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "silent": {
+      "outcome": "reject USB suppliers",
+      "qmp_reason": "guest-shutdown",
+      "serial": false,
+      "terminal_psci_smc": true
+    }
+  }
+}
