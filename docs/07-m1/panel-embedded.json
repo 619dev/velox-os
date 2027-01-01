@@ -1,5 +1,17 @@
 {
   "cases": {
+    "driver-stall": {
+      "bpf_type_warnings": 6,
+      "btf_mismatch": 1,
+      "firmware_matched": 0,
+      "loaded": 10,
+      "parameter_matched": false,
+      "powered_down": true,
+      "qmp_reason": "guest-shutdown",
+      "registered": 0,
+      "secondary_matched": false,
+      "terminal_psci_smc": true
+    },
     "missing-secondary": {
       "bpf_type_warnings": 0,
       "btf_mismatch": 0,
@@ -53,7 +65,7 @@
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "kernel_bytes": 37870080,
-  "kernel_sha256": "a8c180d1007d8ed62c67fecab29ba6d3de6ccd9725445635e81edd4626650e2c",
+  "kernel_sha256": "25f3fbc272eb97ed82db109cbd6a5260234547a94bc77e2773ae782195e35339",
   "native_boot_verified": false,
   "synthetic_generic": true,
   "synthetic_zero_bytes": 995,
@@ -67,7 +79,7 @@
     "payload_bytes": 37875712,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38535168,
-    "untagged_sha256": "bc373a0886b1b065de5bde716ddcf85664db478e53dc8157bfe35d8ac872f54b"
+    "untagged_sha256": "9b81a2bab5ac7c56d4abbd21ecd7bc703a1a354f7ea1e4cac16e93cc280f644a"
   },
   "virtual_hardware": true
 }

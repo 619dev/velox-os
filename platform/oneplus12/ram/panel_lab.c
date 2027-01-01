@@ -13,6 +13,9 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <time.h>
 #include "isolation.h"
 #include "bound_link.h"
 #include "panel_order.h"
@@ -106,10 +109,35 @@ static bool load(void) {
     return !closedir(drm) && empty && isolated();
 }
 
+// Keep PID 1 runnable even if a module open or probe sleeps indefinitely.
+static bool supervised_load(void) {
+    struct timespec start, now;
+    if (clock_gettime(CLOCK_MONOTONIC, &start)) return false;
+    pid_t child = fork();
+    if (child < 0) return false;
+    if (!child) _exit(load() ? 0 : 1);
+    for (;;) {
+        if (clock_gettime(CLOCK_MONOTONIC, &now)) break;
+        time_t seconds = now.tv_sec - start.tv_sec;
+        if (seconds > 10 || (seconds == 10 && now.tv_nsec >= start.tv_nsec)) {
+            dprintf(1, "VXPANEL driver timeout\n");
+            break;
+        }
+        int status;
+        pid_t done = waitpid(child, &status, WNOHANG);
+        if (done == child) return WIFEXITED(status) && !WEXITSTATUS(status);
+        if (done < 0 && errno != EINTR) break;
+        usleep(20000);
+    }
+    // A task sleeping uninterruptibly may not reap before poweroff.
+    kill(child, SIGKILL);
+    return false;
+}
+
 int main(void) {
     if (getpid() != 1 || mount("sysfs", "/sys", "sysfs",
             MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_RDONLY, NULL)) return 1;
-    bool ok = load();
+    bool ok = supervised_load();
     if (umount("/sys")) ok = false;
     dprintf(1, "VXPANEL %s\n", ok ? "no device" : "rejected");
     reboot(RB_POWER_OFF);

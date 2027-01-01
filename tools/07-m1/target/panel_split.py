@@ -19,6 +19,14 @@ from target.placement_replay import expand_tree
 from target.usb_entry import record
 
 
+def place_initrd(window, data):
+    # addresses() measures the file passed to the QEMU loader.
+    Path("test.initrd").write_bytes(data)
+    layout = addresses(window)
+    require(layout[3] - layout[2] == len(data), "changed initrd extent")
+    return layout
+
+
 def replay(files, options, vendor):
     image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
     info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
@@ -29,20 +37,21 @@ def replay(files, options, vendor):
     config = config_for("board", bootconfig(vendor), record("boot-path"))
     window, external, geometry = fixture(record("window"), record("initrd-range"),
                                          ramdisk(vendor, "board"), config)
-    Path("test.initrd").write_bytes(external)
-    kernel, dtb, start, end = addresses(window)
+    kernel, dtb, start, end = place_initrd(window, external)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     subprocess.run(poweroff.command() + ["-machine", "dumpdtb=smc.dtb"], check=True, timeout=30)
     builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
                 if s.startswith("CONFIG_CMDLINE=")]
     results = {}
-    for case in ("selected", "unbound", "missing-secondary", "wrong-init"):
-        if case == "wrong-init":
+    for case in ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall"):
+        data, mode = external, case
+        if case in ("wrong-init", "driver-stall"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
                                   ramdisk(vendor, case), config)
             require(wrong != external and len(wrong) == len(external), "invalid negative fixture")
-            Path("test.initrd").write_bytes(wrong)
-        mode = "selected" if case == "wrong-init" else case
+            data, mode = wrong, "selected"
+        if case != "selected":
+            require(place_initrd(window, data) == (kernel, dtb, start, end), "changed replay layout")
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
         extracted, args = entry_payload.extract(payload, secrets.token_hex(16), vendor_args(vendor),
                                                 suffix, None, None)

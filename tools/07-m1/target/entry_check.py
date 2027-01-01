@@ -39,15 +39,15 @@ def evidence(log, token, expected, modules):
                                        "kernel_fw_update_init")), "fault or unexpected late driver")
 
 
-def timeout_evidence(text):
+def timeout_evidence(text, event="VELOX07 waffle pid1 reject driver timeout", seconds=30):
     def timestamp(event):
         stamps = [re.match(r"^\[\s*(\d+)\.(\d{6})\]", line)
                   for line in text.splitlines() if event in line]
         require(len(stamps) == 1 and stamps[0], "missing or ambiguous kernel timestamp")
         return int(stamps[0][1])*1000000 + int(stamps[0][2])
 
-    elapsed = timestamp("VELOX07 waffle pid1 reject driver timeout") - timestamp("Run /velox-init as init process")
-    require(30000000 <= elapsed < 40000000, "driver timeout outside expected window")
+    elapsed = timestamp(event) - timestamp("Run /velox-init as init process")
+    require(seconds*1000000 <= elapsed < (seconds+10)*1000000, "driver timeout outside expected window")
 
 
 def exercise(mode, vendor, ram, expected, payload, builtin, transport):

@@ -62,7 +62,7 @@ def options(primary, secondary):
 
 
 def validate(log, files, case, *, config_bytes=232):
-    require(case in ("unbound", "selected", "missing-provider", "no-config", "wrong-init", *REJECT), "unknown panel test")
+    require(case in ("unbound", "selected", "missing-provider", "no-config", "wrong-init", "driver-stall", *REJECT), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
             "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
@@ -72,6 +72,12 @@ def validate(log, files, case, *, config_bytes=232):
             "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
             "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
             "VXPANEL matched port 0", "VXPANEL matched port 1", "VXPANEL no device"]
+    elif case == "driver-stall":
+        from target.entry_check import timeout_evidence
+        require(files[10:11] == ["/lib/modules/gh_arm_drv.ko"], "changed stall target")
+        expected = ["VXPANEL load " + name + " 0" for name in files[:10]] + [
+            "VXPANEL driver timeout", "VXPANEL rejected"]
+        timeout_evidence(log, "reboot: Power down", 10)
     elif case == "wrong-init":
         expected = ["VXPANEL invalid external init", "VXPANEL rejected"]
     elif case == "no-config":
@@ -106,7 +112,7 @@ def validate(log, files, case, *, config_bytes=232):
 def iris_result(log, files, case, *, config_bytes=232):
     require(files[-2:] == ["/iris_probe.ko", "/panel.ko"], "probe must precede display")
     matched = [line[line.index("VXIRIS "):] for line in log.splitlines() if "VXIRIS " in line]
-    if case in ("no-config", "wrong-init", *REJECT):
+    if case in ("no-config", "wrong-init", "driver-stall", *REJECT):
         require(not matched, "unexpected firmware match")
     else:
         require(matched == [f"VXIRIS matched {i}" for i in range(6)], "incomplete firmware")

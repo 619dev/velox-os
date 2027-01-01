@@ -70,10 +70,40 @@ reboot: Power down
         self.assertLess(transport["payload_bytes"], transport["limit_bytes"])
         self.assertGreater(min(transport["gaps"].values()), 0)
         self.assertFalse(transport["bootloader_acceptance_verified"] or transport["physical_forwarding_verified"])
-        for name, count in (("selected", 66), ("unbound", 65), ("missing-secondary", 0), ("wrong-init", 0)):
+        for name, count in (("selected", 66), ("unbound", 65), ("missing-secondary", 0),
+                            ("wrong-init", 0), ("driver-stall", 10)):
             case = proof["cases"][name]
             self.assertEqual(case["loaded"], count)
-            self.assertEqual(case["firmware_matched"], 6 if count else 0)
+            self.assertEqual(case["firmware_matched"], 6 if count >= 65 else 0)
             self.assertTrue(case["terminal_psci_smc"] and case["powered_down"])
             self.assertEqual(case["qmp_reason"], "guest-shutdown")
             self.assertEqual(case["registered"], 2 if count == 66 else 0)
+
+    def test_stalled_provider(self):
+        from target.panel_lab import iris_result
+        files = [f"/p{i}.ko" for i in range(10)] + [
+            "/lib/modules/gh_arm_drv.ko", "/iris_probe.ko", "/panel.ko"]
+        log = "\n".join(["Linux version 6.1.174-velox-target test",
+                         "Machine model: linux,dummy-virt", "Load bootconfig: 331 bytes",
+                         "[    2.100000] Run /velox-init as init process",
+                         *["VXPANEL load "+name+" 0" for name in files[:10]],
+                         "VXPANEL driver timeout", "VXPANEL rejected",
+                         "[   12.100000] reboot: Power down"])
+        result = iris_result(log, files, "driver-stall", config_bytes=331)
+        self.assertEqual((result["loaded"], result["firmware_matched"], result["registered"]), (10, 0, 0))
+        for bad in (log.replace("12.100000", "12.099999"), log.replace("12.100000", "22.100000"),
+                    log.replace("driver timeout", "error"), log+"\nVXPANEL load /panel.ko 0",
+                    log+"\nVXIRIS matched 0", log.replace("2.100000]", "unknown]")):
+            self.assertRaises(ValueError, iris_result, bad, files, "driver-stall", config_bytes=331)
+
+    def test_place_initrd_before_measuring(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from target.panel_split import place_initrd
+        with TemporaryDirectory() as folder:
+            path = Path(folder, "test.initrd")
+            with patch("target.panel_split.Path", return_value=path), patch("target.direct.Path", return_value=path):
+                for data in (b"first", b"second", b"third"):
+                    _, _, start, end = place_initrd(record("window"), data)
+                    self.assertEqual(end-start, len(data))
+                    self.assertEqual(path.read_bytes(), data)
