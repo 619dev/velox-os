@@ -12,6 +12,13 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "driver-stall": {
+      "driver_deadline_ms": 30000,
+      "modules": 1,
+      "outcome": "reject driver timeout",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
     "missing-usb": {
       "modules": 0,
       "outcome": "reject USB request",
@@ -69,9 +76,9 @@
   },
   "config_sha256": "999883a401cad4e0be993fedd79d5e087c4627098cebbb68a56a9cd062d32fcb",
   "guest_commands_verified": true,
-  "init_sha256": "8e4a439b6889490ebd7fc6e11d9ca93df21f91228f7411639981b7b315fc2401",
+  "init_sha256": "ad333be2611f2006bfe5db04c879f32f9a8269d57e30bc20f99c5d1a683b15b3",
   "kernel_bytes": 35969536,
-  "kernel_sha256": "17a23ee454aa08a36aa0a0a16703211ba6bd76f329ee0a313a865a04c65c2d09",
+  "kernel_sha256": "cac98f41175f80730538cbe4a753ca7b13f7a2a831355ac52457198c4cfa853d",
   "native_boot_verified": false,
   "physical_usb_verified": false,
   "synthetic_generic": {
@@ -89,6 +96,6 @@
     "payload_bytes": 35975168,
     "physical_forwarding_verified": false,
     "runtime_bytes": 36634624,
-    "untagged_sha256": "2f1719be369dee3abf95a0013daba5a2cd1b3b5dfd679374528a728f5f4ea1c9"
+    "untagged_sha256": "91893722277a7d3fac11b94aed9b606b21fb19fd864a5abaca73b36e463a2bcb"
   }
 }

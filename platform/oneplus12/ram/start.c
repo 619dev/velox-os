@@ -19,6 +19,7 @@
 #include <signal.h>
 #include <time.h>
 #include "isolation.h"
+#include "worker_wait.h"
 #ifdef VELOX_LIVE_UART_TEST
 #include "live_uart_lab.h"
 #endif
@@ -38,30 +39,15 @@ static bool supplier_fixture(void) { return virtual_model(); }
 #endif
 #ifdef VELOX_WAFFLE_PROBE
 #include "waffle.h"
+static int log_fd = -1;
 #ifdef VELOX_BOARD_USB_ENTRY
 #include "board_boot.h"
 #endif
-static int log_fd = -1;
 #endif
 
 #ifdef VELOX_RETURN_TEST
 #include "return_lab.h"
 #endif
-
-// A stuck worker must not strand PID 1. Even SIGKILL may be delayed by kernel I/O.
-static int wait_worker(pid_t pid, int *status, unsigned milliseconds) {
-    struct timespec start, now;
-    if (clock_gettime(CLOCK_MONOTONIC, &start)) return -1;
-    for (;;) {
-        pid_t done = waitpid(pid, status, WNOHANG);
-        if (done == pid) return 1;
-        if (done < 0 && errno != EINTR) return -1;
-        if (clock_gettime(CLOCK_MONOTONIC, &now)) return -1;
-        if ((now.tv_sec-start.tv_sec)*1000000000LL + now.tv_nsec-start.tv_nsec >=
-            milliseconds*1000000LL) return 0;
-        usleep(10000);
-    }
-}
 
 static int worker(void) {
     if (getppid() != 1 || setgroups(0, NULL) || setgid(65534) || setuid(65534)) return 1;

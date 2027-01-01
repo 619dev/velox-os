@@ -10,6 +10,7 @@
 #include "rails.h"
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 #include "board_drivers.h"
+#include "driver_guard.h"
 #include "board_receipt.h"
 #include "acm_setup.h"
 #include "insert_lab.h"
@@ -43,6 +44,11 @@ static bool board_publish(const char *run) {
     return ok && isolated() && waffle_idle();
 }
 
+static int load_board_drivers(void) {
+    if (close(log_fd) || !isolated() || waffle_port() != PORT_ABSENT) return -1;
+    return board_driver_sequence("/sys/class/regulator", 21, board_load, waffle_idle);
+}
+
 static const char *board_usb_boot(void) {
     const char *run = getenv("VELOX_RUN"), *usb = getenv("VELOX_USB");
     const char *request = getenv("VELOX_RETURN");
@@ -51,7 +57,10 @@ static const char *board_usb_boot(void) {
     if (!live_label(run) || !usb || strcmp(usb, run) || (request && strcmp(request, run)))
         return "reject USB request";
     if (!isolated() || waffle_port() != PORT_ABSENT) return "reject initial USB state";
-    enum usb_stage stage = board_driver_sequence("/sys/class/regulator", 21, board_load, waffle_idle);
+    int stage = guarded_load(load_board_drivers, USB_IDLE, 30000);
+    if (stage == DRIVER_TIMEOUT) return "reject driver timeout";
+    if (stage == DRIVER_UNREAPED) return "reject driver cleanup";
+    if (stage < 0) return "reject driver worker";
     static const char *const errors[] = {
         "reject early modules", "reject USB suppliers", "reject charger modules",
         "reject switch module", "reject switch binding", "reject DWC3 module",

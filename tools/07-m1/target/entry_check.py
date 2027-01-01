@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Exercise the embedded PID 1 without a test overlay or USB emulation."""
 import json
+import re
 from pathlib import Path
 import secrets
 
@@ -36,6 +37,17 @@ def evidence(log, token, expected, modules):
     require(not any(x in log for x in ("Kernel panic", "BUG:", "Oops:", "WARNING:", "VXUART ",
                                        "VXUSB ", "dummy_hcd", "oplus_chg_modules_init",
                                        "kernel_fw_update_init")), "fault or unexpected late driver")
+
+
+def timeout_evidence(text):
+    def timestamp(event):
+        stamps = [re.match(r"^\[\s*(\d+)\.(\d{6})\]", line)
+                  for line in text.splitlines() if event in line]
+        require(len(stamps) == 1 and stamps[0], "missing or ambiguous kernel timestamp")
+        return int(stamps[0][1])*1000000 + int(stamps[0][2])
+
+    elapsed = timestamp("VELOX07 waffle pid1 reject driver timeout") - timestamp("Run /velox-init as init process")
+    require(30000000 <= elapsed < 40000000, "driver timeout outside expected window")
 
 
 def exercise(mode, vendor, ram, expected, payload, builtin, transport):
@@ -87,7 +99,14 @@ def boot(mode, vendor, ram, expected, image, args, token, builtin, transport):
     result = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + cmd)
     text = log.read_text(errors="replace")
     entry_payload.check_command(text, builtin, args)
-    modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"] if mode in ("board", "wrong-minor") else []
+    modules = []
+    if mode in ("board", "wrong-minor"):
+        modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"]
+    elif mode == "driver-stall":
+        require(record("phy")["early_order"][:2] == ["repeater", "gh_arm_drv"], "changed stall target")
+        modules = ["repeater"]
+        timeout_evidence(text)
+        result["driver_deadline_ms"] = 30000
     evidence(text, token, expected, modules)
     return dict(result, modules=len(modules), outcome=expected)
 
@@ -100,7 +119,8 @@ def ramdisk(vendor, mode):
     require(overlay["generic_compressed_bytes"] == length and overlay["generic_blocks"] == 1,
             "unexpected generic geometry")
     raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
-                        log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"))
+                        log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"),
+                        stall_driver=mode == "driver-stall")
     generic = legacy_block(raw, length)
     return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
 
@@ -125,7 +145,8 @@ def run():
     cases = {"silent": "reject USB suppliers", "board": "reject USB suppliers", "baseline": "board checks complete",
              "missing-usb": "reject USB request", "wrong-usb": "reject USB request",
              "wrong-return": "reject USB request", "wrong-slot": "reject slot", "storage": "reject storage",
-             "wrong-minor": "reject USB suppliers", "wrong-kmsg": "reject log device", "wrong-init": "reject split inputs"}
+             "wrong-minor": "reject USB suppliers", "wrong-kmsg": "reject log device", "wrong-init": "reject split inputs",
+             "driver-stall": "reject driver timeout"}
     proof = {k: report[k] for k in ("kernel_sha256", "kernel_bytes", "init_sha256", "config_sha256")}
     results = {k: exercise(k, vendor, ramdisk(vendor, k), v, payload, builtin, transport) for k, v in cases.items()}
     proof.update(native_boot_verified=False, physical_usb_verified=False,
