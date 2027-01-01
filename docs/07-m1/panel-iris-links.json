@@ -1,0 +1,13 @@
+{
+  "system": "crDroid",
+  "project": "exact",
+  "matches": {
+    "iris_qup": 1,
+    "iris_bus": 1,
+    "iris_22": 1,
+    "iris_26": 1,
+    "iris_platform": 1
+  },
+  "unique": true,
+  "native_boot_verified": false
+}
