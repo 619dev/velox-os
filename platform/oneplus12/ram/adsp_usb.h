@@ -11,7 +11,12 @@ enum adsp_usb_stage {
     ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY, ADSP_START_FAILED, ADSP_TYPEC_MISSING, ADSP_TYPEC_STALE
 };
 
-_Static_assert(ELEMENTS(files) == 34 && ELEMENTS(transport_files) == 47 &&
+_Static_assert(ELEMENTS(files) == 34 &&
+#ifdef VELOX_BOARD_UCSI_OBSERVER
+               ELEMENTS(transport_files) == 48 &&
+#else
+               ELEMENTS(transport_files) == 47 &&
+#endif
                ELEMENTS(late_files) == 12, "unexpected ADSP/USB module boundary");
 
 struct adsp_watch {

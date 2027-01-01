@@ -41,12 +41,18 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None, overlay_modules=()):
+def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None, overlay_modules=(),
+        embedded_sha256=None):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
             and hashlib.sha256(Path("/strict/Image").read_bytes()).hexdigest() == strict["kernel_sha256"],
             "unexpected target")
+    kernel = "/strict/Image"
+    if embedded_sha256 is not None:
+        kernel = "/work/target/arch/arm64/boot/Image"
+        require(not overlay_modules and hashlib.sha256(Path(kernel).read_bytes()).hexdigest() == embedded_sha256,
+                "unexpected embedded diagnostic kernel")
     results = {}
     fw = Path("lib/firmware/velox-fixture.bin")
     fw.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +66,7 @@ def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None, o
         overlay = subprocess.check_output(["bsdtar", "--format", "newc", "-cnf", "-", *paths])
         Path("test.initrd").write_bytes(overlay+ram)
         log = Path("/proof", mode+".log")
-        cmd = command()+list(dt_args)+["-kernel", "/strict/Image", "-initrd", "test.initrd",
+        cmd = command()+list(dt_args)+["-kernel", kernel, "-initrd", "test.initrd",
                                       "-append", "console=ttyAMA0 loglevel=7 ro panic=1"+extra]
         if transport:
             result = transport(cmd, log, mode)

@@ -6,11 +6,17 @@ target=$(cd "${1:?strict build}" && pwd)
 ota=${2:?absolute OTA zip}
 test -f "$ota"
 entry=0
+embedded_observer=0
 mounts=(-v "$PWD/docs/07-m1:/record:ro")
 case "${3:-}" in
     "") probe=adsp_probe ;;
     --guard) probe=adsp_guard ;;
-    --entry)
+    --entry|--observer)
+        if [[ $3 == --observer ]]; then
+            embedded_observer=1
+            modules=$(cd "${5:?strict dummy USB modules}" && pwd)
+            mounts+=(-v "$modules:/modules:ro")
+        fi
         probe=adsp_guard
         entry=1
         images=$(cd "${4:?OTA image directory}" && pwd)
@@ -26,7 +32,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
     -v velox-lab-f870a38a2536-690cda35:/cache:ro -v "$ota:/rom.zip:ro" \
     -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
-    "${mounts[@]}" -e entry="$entry" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    "${mounts[@]}" -e entry="$entry" -e embedded_observer="$embedded_observer" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
     bash -euc '
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
         mkdir -p /work
@@ -38,9 +44,17 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         scripts=/project/tools/07-m1/target
         board=/project/platform/oneplus12/ram
         if [[ $probe == adsp_guard ]]; then
-            python3 -B -m target.adsp_guard stage
+            extra=()
+            drivers=()
+            if [[ $embedded_observer == 1 ]]; then
+                extra=(-DVELOX_BOARD_UCSI_OBSERVER)
+                drivers=(velox_ucsi_status.ko pmic_glink.ko ucsi_glink.ko)
+                python3 -B -m target.adsp_guard observer
+            else
+                python3 -B -m target.adsp_guard stage
+            fi
             if [[ $entry == 1 ]]; then
-                gcc -DVELOX_WAFFLE_PROBE -DVELOX_BOARD_USB_ENTRY -DVELOX_BOARD_ADSP_ENTRY \
+                gcc "${extra[@]}" -DVELOX_WAFFLE_PROBE -DVELOX_BOARD_USB_ENTRY -DVELOX_BOARD_ADSP_ENTRY \
                     -I"$board" -I/tmp -Os -std=c11 -static -s -Wall -Wextra -Werror -Wl,--build-id=none "$board/start.c" -o velox-init
             else
                 gcc -DVELOX_ADSP_GUARD -I"$board" -I/tmp -Os -static -s -Wall -Wextra -Werror "$scripts/adsp_usb.c" -o velox-init
@@ -49,6 +63,15 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
             gcc -Os -static -s -Wall -Wextra -Werror "$board/adsp_lab.c" -o velox-init
         fi
         bash "$scripts/firmware_probe_build" "$probe"
+        if [[ $embedded_observer == 1 ]]; then
+            python3 -B -m target.ucsi_status embedded
+            make -C /work/linux O=/tmp/target M=/tmp/observer KBUILD_EXTRA_SYMBOLS=/tmp/peers.symvers modules
+            for f in "${drivers[@]}"; do
+                llvm-strip-19 --strip-debug -o "$f" "observer/$f"
+            done
+            python3 -B -m target.ucsi_status check
+            touch -d "2026-07-03 00:00:00 UTC" "${drivers[@]}"
+        fi
         export LOCALVERSION=-velox-target KBUILD_BUILD_VERSION=1
         export KBUILD_BUILD_TIMESTAMP="2026-07-03 00:00:00 UTC"
         touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init "$probe.ko" lib/firmware/*
@@ -56,7 +79,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         {
             echo "dir /lib 0755 0 0"
             echo "dir /lib/firmware 0755 0 0"
-            for f in "$probe.ko" lib/firmware/*; do
+            for f in "$probe.ko" "${drivers[@]}" lib/firmware/*; do
                 echo "file /$f /tmp/$f 0400 0 0"
             done
         } >> /work/velox.list
@@ -70,6 +93,15 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cd /tmp
         if [[ $entry == 1 ]]; then
             python3 -B -m target.adsp_entry
+            if [[ $embedded_observer == 1 ]]; then
+                export VELOX_DETACH_TEST=observer mode=receipt
+                mkdir fixture
+                cd fixture
+                bash "$scripts/firmware_probe_build" remote_fixture
+                python3 -B -m target.receipt_lab stage
+                gcc -I/tmp/fixture -I"$board" -Os -static -s -Wall -Wextra -Werror -DVELOX_LOADER_TEST "$board/start.c" "$scripts/loader_client.c" -o velox-init
+                python3 -B -m target.receipt_lab run
+            fi
         elif [[ $probe == adsp_guard ]]; then
             python3 -B -m target.adsp_guard run
         else

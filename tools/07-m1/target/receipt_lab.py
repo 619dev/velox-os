@@ -109,8 +109,8 @@ def verify_detach(log, drain=False):
             "unsafe UCSI teardown")
 
 
-def rx_overlap(log, case):
-    overlap = case not in ("no_ack", "refused")
+def rx_overlap(log, case, *, delay=True):
+    overlap = delay and case not in ("no_ack", "refused")
     events = ["callback begin", "draining", "callback end", "drained"] if overlap else ["draining", "drained"]
     require(re.findall(r"VXRX ([^\n]*)\n", log) == events and log.count("VXRX ") == len(events),
             "missing or out-of-order PMIC callback barrier")
@@ -255,6 +255,8 @@ def verify(log, case, *, detached=False, drain=False, observer=False):
 if __name__ == "__main__":
     mode = os.environ.get("VELOX_DETACH_TEST")
     observer = mode == "observer"
+    embedded = os.getenv("embedded_observer") == "1"
+    require(not embedded or observer, "wrong embedded diagnostic mode")
     drain = observer or mode == "drain"
     detach = drain or mode == "detach"
     if sys.argv[1] == "stage":
@@ -275,7 +277,7 @@ if __name__ == "__main__":
             result = verify(log, case, detached=detach, drain=drain, observer=observer)
             if observer:
                 result["driver_result"] = observer_result(log, case)
-                result.update(callback_overlap=rx_overlap(log, case), rx_drained=True)
+                result.update(callback_overlap=rx_overlap(log, case, delay=not embedded), rx_drained=True)
             if drain:
                 result.update(missing_charger_topics=log.count("topic is NULL"),
                               feedback_null="feedback: cmd pointer is null" in log)
@@ -286,8 +288,16 @@ if __name__ == "__main__":
         if observer:
             cases = {"rebind": (16, 0), "no_ack": (15, 0), **cases}
             extra = ("pmic_glink.ko", "velox_ucsi_status.ko", "ucsi_glink.ko")
+        kernel_digest = None
+        if embedded:
+            proof = json.loads(Path("/tmp/board-proof.json").read_text())
+            require(set(proof["archive"]["diagnostic_modules"]) == set(extra) and
+                    not proof["archive"]["callback_delay"], "wrong embedded modules")
+            kernel_digest = proof["embedded_kernel_sha256"]
+            cases = {case: cases[case] for case in ("device", "refused", "no_ack")}
         report = remote_lab.run(validate, ("-dtb", "fixture.dtb"), cases,
-                                transport=transport, overlay_modules=extra)
+                                transport=transport, overlay_modules=() if embedded else extra,
+                                embedded_sha256=kernel_digest)
         if observer:
             report.update(diagnostic_modules=list(extra), independent_driver_result=True,
                           physical_ack_verified=False)
@@ -295,4 +305,8 @@ if __name__ == "__main__":
             report.update(physical_unbind_verified=False, removal_order=[*(DRAIN_ORDER if drain else []), "ucsi_glink"])
         report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0) - 2 * int(observer),
                       virtual_uart_relay=True, usb_verified=False)
+        if embedded:
+            report.update(external_test_init=True, diagnostic_overlay=False)
+            proof["fixture"] = report
+            report = proof
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")

@@ -138,7 +138,7 @@ static const struct of_device_id ucsi_match_table""")
     return code
 
 
-def prepare():
+def prepare(delay=True):
     source = Path("/work/linux/drivers/usb/typec/ucsi")
     build = Path("observer")
     build.mkdir()
@@ -147,7 +147,8 @@ def prepare():
     (build/"pmic_glink.c").write_text(pmic_drain.patch(pmic.read_bytes()))
     shutil.copy(source/"ucsi.h", build)
     shutil.copy(Path(__file__).with_name(STATUS+".c"), build)
-    (build/"Makefile").write_text("ccflags-y += -DVELOX_UCSI_DELAY_TEST\nobj-m := pmic_glink.o velox_ucsi_status.o ucsi_glink.o\n")
+    flags = "ccflags-y += -DVELOX_UCSI_DELAY_TEST\n" if delay else ""
+    (build/"Makefile").write_text(flags+"obj-m := pmic_glink.o velox_ucsi_status.o ucsi_glink.o\n")
     modules, _ = inventory(Path("/vendor_boot.img").read_bytes())
     names = [k.replace("-", "_") for k in record("adsp-usb")["order"]]
     peers = {k: modules[k] for k in names}
@@ -185,4 +186,4 @@ def verify():
 
 
 if __name__ == "__main__":
-    {"stage": prepare, "check": verify}[sys.argv[1]]()
+    {"stage": prepare, "embedded": lambda: prepare(False), "check": verify}[sys.argv[1]]()

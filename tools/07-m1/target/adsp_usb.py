@@ -49,9 +49,14 @@ def verify(log, names, mode):
                 bpf_type_warnings=log.count("BPF: Type tags don't precede modifiers"))
 
 
-def manifest(names):
+def manifest(names, *, observer=False):
+    paths = ["/lib/modules/"+k+".ko" for k in names[:81]]
+    if observer:
+        from target.loader_lab import modules
+        require(paths == modules(), "inconsistent diagnostic transport sequence")
+        paths = modules(True)
     return (pre.header(names[:34])+"static const char *const transport_files[] = {"+
-            ", ".join(json.dumps("/lib/modules/"+k+".ko") for k in names[34:81])+"};\n")
+            ", ".join(map(json.dumps, paths[34:]))+"};\n")
 
 
 def run():

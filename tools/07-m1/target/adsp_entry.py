@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Exercise the firmware gate inside the embedded USB PID 1 on ARM64 virt."""
 import json
+import os
 from pathlib import Path
 
 from builtin.check import digest
@@ -36,7 +37,14 @@ def verify(text, token, mode, expected):
 def run():
     target = Path("/work/target")
     image = (target/"arch/arm64/boot/Image").read_bytes()
-    archive = embedded(image, "adsp_guard.ko")
+    observer = os.getenv("embedded_observer") == "1"
+    extra = ("velox_ucsi_status.ko", "pmic_glink.ko", "ucsi_glink.ko") if observer else ()
+    archive = embedded(image, "adsp_guard.ko", extra)
+    if observer:
+        init = Path("velox-init").read_bytes()
+        require(all(("/"+name+"\0").encode() in init for name in extra) and
+                b"VXRX callback" not in Path("ucsi_glink.ko").read_bytes(), "wrong observer profile")
+        archive.update(diagnostic_modules=list(extra), callback_delay=False)
     entry_check.check_usb_binary(Path("velox-init").read_bytes())
     vendor = Path("/vendor_boot.img").read_bytes()
     stock = record("receipt")["partitions"]
@@ -61,6 +69,10 @@ def run():
     proof = dict(virtual_hardware=True, kernel_bytes=len(image), archive=archive, transport=transport, headroom_bytes=margins,
                  cases=results, native_boot_verified=False, physical_usb_verified=False,
                  adsp_started=False, image_exported=False)
+    if observer:
+        proof["embedded_kernel_sha256"] = digest(image)
+        Path("board-proof.json").write_text(json.dumps(proof))
+        return
     Path("/proof/report.json").write_text(json.dumps(proof, indent=2, sort_keys=True)+"\n")
 
 

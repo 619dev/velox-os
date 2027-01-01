@@ -26,14 +26,14 @@ def header(paths):
     return "\n".join(["static const struct part parts[] = {", *rows, "};", ""])
 
 
-def stage():
+def stage(observer=False):
     paths = sorted(Path("lib/firmware").iterdir())
     Path("expected.h").write_text(header(paths))
     usb_entry.generate(Path("."))
     early = adsp_usb.measured_plan(record("phy")["early_order"], record("usb-suppliers"))
     names = adsp_usb.schedule(record("adsp-preflight")["order"], early)
     require(list(names) == record("adsp-usb")["order"], "unexpected USB sequence")
-    Path("combined.h").write_text(adsp_usb.manifest(names))
+    Path("combined.h").write_text(adsp_usb.manifest(names, observer=observer))
 
 
 CASES = {"full": ("", 0), "replaced": ("lib/firmware", 74),
@@ -95,4 +95,4 @@ def run():
 
 
 if __name__ == "__main__":
-    {"stage": stage, "run": run}[sys.argv[1]]()
+    {"stage": stage, "observer": lambda: stage(True), "run": run}[sys.argv[1]]()
