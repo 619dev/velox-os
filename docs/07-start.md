@@ -1036,3 +1036,26 @@ tools/07-m1/target/panel-lab "$STRICT" "$IMAGES" "$RETAINED_MODULE" --recovery-p
 ```
 
 **仍不能依赖这条路径救援真机。** 两次观察到的原系统第一阶段重启都未证明菜单可用。分流入口和 Recovery 仍共享通用内存盘，该分区损坏时可能同时失效。实验不输出可刷写的分流镜像，也未改动现有独立 Velox 实验镜像。
+
+## Recovery 服务启动对照
+
+[诊断工具](../tools/07-m1/target/recovery_service.py)在无磁盘、无网络的 QEMU 中增加内核日志输出。先用安装包原版通用内存盘定位第一阶段请求重启的原因，再比较原版与带内屏驱动的 Velox 分流版。在第一次看到服务进程查找缺失的 `misc` 设备后由主机停止模拟。超时或仅看到启动服务的请求都不算通过。
+
+[四项结果](07-m1/recovery-service.json)使用相同的 12.11 内核与完整 Recovery 内存盘。所有设备树改动和加载清单调整只存在于模拟环境。
+
+| 输入 | 观察结果 |
+| --- | --- |
+| 原版，保留虚拟机默认外设 | 成功加载 110 个模块，`boot_stats` 和 `bhs-irq-controller` 报告设备不存在。init 在模块加载失败后请求重启到 Recovery |
+| 原版，增加两页虚拟内存与一条虚拟中断描述 | 前两项驱动可以加载。成功加载 207 个模块后，`gunyah_qcom` 报告设备不存在，重现第一阶段中止 |
+| 原版，另从模拟加载清单中去掉 `gunyah_qcom.ko` | 进入第二阶段，启动 Recovery 服务 |
+| 内屏分流版，使用相同模拟外设与调整后的清单 | 从 Velox 分流入口进入原系统第一阶段，进入第二阶段并启动 Recovery 服务 |
+
+模拟内存为启动统计和睡眠计数器提供全零数据，没有运行真实时钟。中断只供查询，没有连接调制解调器。未模拟 Gunyah。最后两项仅将厂商内存盘副本的 `modules.load.recovery` 中一行替换为空白，其他文件和模块内容保持不变。清单原有 374 项，厂商原有的 `modules.blocklist` 禁用了 `llcc_perfmon`。核验会逐项比较剩余 372 个模块的实际加载集合，允许并行加载顺序不同。
+
+复现时沿用上一节的本机输入。
+
+```sh
+tools/07-m1/target/panel-lab "$STRICT" "$IMAGES" "$RETAINED_MODULE" --recovery-service "$RETAINED_BIN" "$ABL"
+```
+
+**证据范围**　必须先出现 Recovery 模式跳过首次挂载、加载 SELinux 策略和 init 第二阶段的记录，随后由启动服务时分配的同一进程号报告找不到 `misc`。这只能确认服务开始执行。尚未验证菜单可见、按键输入、USB 连接或实际恢复。上述清单修改不能用于真机。

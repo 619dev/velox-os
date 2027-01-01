@@ -3,6 +3,7 @@
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import stat
 import subprocess
@@ -110,6 +111,10 @@ def panel_route(program, panel, firmware):
     subprocess.run(COMMAND+["-kernel", "kernel", "-initrd", "ram", "-append", args,
                            "-dtb", "board.dtb", "-serial", "file:"+str(log)], check=True, timeout=90)
     outcome = verify(log.read_text(errors="replace"), "routed")
+    if os.environ.get("RECOVERY_SERVICE_LAB") == "1":
+        from target.recovery_service import diagnose
+        report = diagnose(boot, fragment, prefix, config, args, stock, image)
+        Path("/proof/service.json").write_text(json.dumps(report, indent=2)+"\n")
     return image, ram, dict(archive_bytes=len(merged), compressed_bytes=len(ram), free_bytes=free,
                             recovery_outcome=outcome, recovery_ui_verified=False, lz4_blocks=2)
 

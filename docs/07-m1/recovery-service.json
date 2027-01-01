@@ -1,0 +1,39 @@
+{
+  "cases": {
+    "base": {
+      "loaded": 110,
+      "no_device": [
+        "bhs-irq-controller",
+        "boot_stats"
+      ],
+      "recovery_process": false
+    },
+    "devices": {
+      "loaded": 207,
+      "no_device": [
+        "gunyah_qcom"
+      ],
+      "recovery_process": false
+    },
+    "stock": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true
+    },
+    "routed": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true
+    }
+  },
+  "virtual_only": true,
+  "service_module_set_verified": true,
+  "service_list_omits": [
+    "gunyah_qcom.ko"
+  ],
+  "recovery_ui_verified": false,
+  "physical_restore_verified": false,
+  "phone_contacted": false
+}
