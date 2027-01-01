@@ -141,7 +141,8 @@ static bool dummy_ready(void) {
     return udc_check("/sys/class/udc", "dummy_udc.0", true);
 }
 
-static const char *acm_lab(const char *mode) {
+static const char *acm_lab_cleanup(const char *mode, bool *removed) {
+    *removed = false;
     const char *root = "/sys/class/udc", *name = "dummy_udc.0";
 #ifdef VELOX_BOARD_USB_TEST
     if (!virtual_model() || !isolated() || insert_phy("/cdc-acm.ko") ||
@@ -187,7 +188,15 @@ static const char *acm_lab(const char *mode) {
         else if (device >= 0) close(device);
         if (dir >= 0 && close(dir)) result = "reject gadget close";
     }
-    if (!acm_remove(&setup)) result = "reject gadget cleanup";
-    if (umount("/run/cfg") || umount("/run/ports")) return "reject mounts";
+    bool clean = acm_remove(&setup);
+    if (!clean) result = "reject gadget cleanup";
+    int cfg = umount("/run/cfg");
+    if (umount("/run/ports") || cfg) return "reject mounts";
+    *removed = clean;
     return result;
+}
+
+static inline const char *acm_lab(const char *mode) {
+    bool removed;
+    return acm_lab_cleanup(mode, &removed);
 }

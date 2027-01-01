@@ -1481,7 +1481,7 @@ tools/07-m1/target/gpio-lab "$STRICT" --haptic
 
 在仓库根目录执行 `tools/07-m1/target/remote-lab "$STRICT" --receipt "$BACKUP" "$USB_MODULES"`。USB_MODULES 是 [strict_usb](../tools/07-m1/acm/strict_usb) 输出的模块目录，含核对过摘要的 cdc-acm.ko 和 dummy_hcd.ko。构建容器断网，不传入物理 USB 设备。
 
-[十组记录](07-m1/receipt-lab.json)使用同一套启动和清理检查。
+[十三组记录](07-m1/receipt-lab.json)使用同一套启动和清理检查。
 
 | 模拟条件 | USB 串口 | 结果 |
 | --- | --- | --- |
@@ -1491,6 +1491,11 @@ tools/07-m1/target/gpio-lab "$STRICT" --haptic
 | 错误 ACK | 枚举并打开 | 收到 READY 后拒绝错误确认 |
 | 错误 CLOSE | 枚举并打开 | 已收到 DONE，首进程仍拒绝结束确认 |
 | 错误 RELEASE | 枚举并打开 | 主机已收到 CLOSED，设备拒绝错误的释放通知 |
+| 分别缺少 ACK、CLOSE、RELEASE | 枚举并打开 | 设备等到会话超时，三组均拒绝握手并清理串口 |
+
+[释放检查](../platform/oneplus12/ram/usb_teardown.h)将握手结果与资源清理分开。启动过模拟 USB 时，必须确认 gadget 已移除、私有挂载已卸载、控制器空闲。请求停止前还检查两端串口节点都已消失和存储仍隔离。未启动 USB 时也要确认没有串口占用。条件不满足时保留远端处理器引用，不发停止请求。这里只验证了模拟串口的使用者，未验证物理 DWC3、供电和充电驱动均已停止。
+
+缺帧组保留主机连接并停止发送。按内核时间戳核对从 ttyACM0 枚举至 USB 断开的间隔至少 5.5 秒且小于 10 秒。该测试不模拟拔线。新增的清理标记走测试串口，避免同一内核日志描述符在短时间写入第十一条消息时丢失离线记录。
 
 QEMU 外的测试进程在构建容器中生成挑战。虚拟串口只负责转发帧，数据在客机内经过 ttyACM0 和 ttyGS0。设备侧复查处理器、消息通道、角色及同一对端。虚拟 USB 解除绑定后才请求停止处理器，随后检查消息端点移除、处理器离线、关机事件和终止时的 PSCI 调用。主机通过 CLOSED 确认设备已接受 CLOSE。要判断设备是否完成后续释放，还需客机日志和退出记录。
 

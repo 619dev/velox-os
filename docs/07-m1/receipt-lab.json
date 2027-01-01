@@ -21,6 +21,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": true,
+      "consumers_quiescent": true,
       "port_before_device_role": true,
       "status_delay_ms": 250,
       "terminal_psci_smc": true,
@@ -55,6 +56,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": true,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {
@@ -87,6 +89,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {}
@@ -112,6 +115,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {}
@@ -137,6 +141,7 @@
       "deferred": true,
       "port_created": true,
       "usb_closed": true,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {
@@ -169,6 +174,7 @@
       "deferred": true,
       "port_created": false,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {}
@@ -194,9 +200,100 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {}
+    },
+    "missing_ack": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true
+      }
+    },
+    "missing_close": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": false
+      }
+    },
+    "missing_release": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": false
+      }
     },
     "wrong_ack": {
       "worker_ready": true,
@@ -219,6 +316,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {
@@ -246,6 +344,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {
@@ -275,6 +374,7 @@
       "deferred": false,
       "port_created": true,
       "usb_closed": false,
+      "consumers_quiescent": true,
       "terminal_psci_smc": true,
       "qmp_reason": "guest-shutdown",
       "exchange": {

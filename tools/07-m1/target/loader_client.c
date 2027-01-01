@@ -41,6 +41,9 @@ static int send_request(int fd, bool start) {
         close(attr);
         return EPERM;
     }
+#ifdef VELOX_ROLE_RECEIPT
+    if (!start) dprintf(1, "VXQUIET consumers gone\n");
+#endif
     dprintf(receipt, "<6>VXLD scoped %d\n", start);
     ssize_t n = write(attr, start ? "1" : "0", 1);
     if (close(attr) || n != 1 || !direct_denied()) return EIO;
@@ -112,6 +115,16 @@ static bool virtual_model(void) {
 #define VELOX_LIVE_UART_TEST
 #include "acm_lab.h"
 
+#include "usb_teardown.h"
+
+static bool usb_quiet(void) {
+    return isolated() && acm_absent("/sys/class/tty/ttyGS0") &&
+           acm_absent("/sys/class/tty/ttyACM0") &&
+           (acm_absent("/sys/class/udc/dummy_udc.0") || dummy_idle());
+}
+
+static struct usb_teardown teardown = {.quiescent = usb_quiet};
+
 static bool deliver(int processor, int partner, bool ready) {
     processor_fd = processor;
     partner_fd = partner;
@@ -121,8 +134,11 @@ static bool deliver(int processor, int partner, bool ready) {
     }
     if (mount("tmpfs", "/run", "tmpfs", MS_NODEV|MS_NOSUID|MS_NOEXEC, "size=1m,mode=0700"))
         return false;
-    const char *result = acm_lab("live");
-    if (umount("/run") || !dummy_idle() || !virtual_model()) return false;
+    teardown.started = true;
+    bool removed;
+    const char *result = acm_lab_cleanup("live", &removed);
+    teardown.removed = !umount("/run") && removed && dummy_idle();
+    if (!teardown.removed || !virtual_model()) return false;
     dprintf(1, "VXUSB %s\n", result);
     return true;
 }
@@ -189,7 +205,11 @@ void loader_lab_exercise(void) {
         if (sw >= 0) close(sw);
 #endif
 #endif
+#ifdef VELOX_ROLE_RECEIPT
+        if (usb_remote_release(&s, &teardown)) return;
+#else
         if (remote_release(&s)) return;
+#endif
 #ifdef VELOX_CHANNEL
         snapshot("after");
 #endif

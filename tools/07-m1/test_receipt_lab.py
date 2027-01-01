@@ -7,6 +7,14 @@ from target import receipt_lab
 
 
 class ReceiptLab(unittest.TestCase):
+    def test_timeout(self):
+        start = "UDC configured busy[    2.000000][ T52] cdc_acm: ttyACM0: USB ACM device\n"
+        end = "[    7.500000][ T63] usb 1-1: USB disconnect, device number 2"
+        receipt_lab.check_timeout(start+end)
+        for bad in (start, end, start*2+end, start+end.replace("7.500000", "7.499999"),
+                    start+end.replace("7.500000", "12.000000")):
+            self.assertRaises(ValueError, receipt_lab.check_timeout, bad)
+
     def test_report(self):
         proof = record("receipt-lab")
         self.assertEqual(set(proof["cases"]), set(receipt_lab.CASES))
@@ -16,7 +24,7 @@ class ReceiptLab(unittest.TestCase):
         for flag in ("physical_handshake_verified", "adsp_started", "native_boot_verified", "usb_verified"):
             self.assertIs(proof[flag], False)
         for case, result in proof["cases"].items():
-            role = "device" if case.startswith("wrong") or case == "delayed_status" else case
+            role = "device" if case in receipt_lab.REJECTED or case == "delayed_status" else case
             expected = record("role-lab")["cases"][role]
             if case == "delayed_status":
                 expected = dict(expected, port_before_device_role=True, status_delay_ms=250)
@@ -25,19 +33,19 @@ class ReceiptLab(unittest.TestCase):
             if accepted:
                 exchange = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True,
                                 close_accepted=True, release_sent=True)
-            elif case == "wrong_ack":
+            elif case in ("missing_ack", "wrong_ack"):
                 exchange = dict(rejected=True)
-            elif case == "wrong_close":
-                exchange = dict(rejected=True, ack_confirmed=True, close_sent=True)
-            elif case == "wrong_release":
+            elif case in ("missing_close", "wrong_close"):
+                exchange = dict(rejected=True, ack_confirmed=True, close_sent=case == "wrong_close")
+            elif case in ("missing_release", "wrong_release"):
                 exchange = dict(rejected=True, ack_confirmed=True, close_sent=True,
-                                close_accepted=True, release_sent=True)
-            self.assertEqual(result, dict(expected, exchange=exchange, usb_closed=accepted))
+                                close_accepted=True, release_sent=case == "wrong_release")
+            self.assertEqual(result, dict(expected, exchange=exchange, usb_closed=accepted, consumers_quiescent=True))
 
     @patch.object(receipt_lab.role_lab, "verify", return_value={})
     def test_lifetime(self, roles):
         before = ["VXLD running", "VXROLE 2 1 1 1"]
-        after = ["VXLD scoped 0", "VXCH removed", "VXRP stop", "VXLD offline"]
+        after = ["VXQUIET consumers gone", "VXLD scoped 0", "VXCH removed", "VXRP stop", "VXLD offline"]
         events = ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0",
                   "new high-speed USB device number 2 using dummy_hcd", "UDC configured busy",
                   "ttyACM0: USB ACM device", "ACM endpoint verified", "USB close confirmed",
@@ -53,7 +61,7 @@ class ReceiptLab(unittest.TestCase):
         for event in events + after + before:
             with self.subTest(event=event), self.assertRaises(ValueError):
                 receipt_lab.verify(log.replace(event, ""), "device")
-        for bad in (log+"\nVX1 READY ", log+"\nUDC released", log+"\nVXCH removed",
+        for bad in (log+"\nVX1 READY ", log+"\nVXQUIET consumers gone", log+"\nUDC released", log+"\nVXCH removed",
                     "\n".join(before + events[:-2] + after[:1] + events[-2:] + after[1:]),
                     "\n".join(before + events + [after[1], after[0]] + after[2:])):
             self.assertRaises(ValueError, receipt_lab.verify, bad, "device")
