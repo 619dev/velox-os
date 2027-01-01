@@ -1,0 +1,47 @@
+{
+  "pair_model": {
+    "prefix_counts": {
+      "recovery_first": {
+        "source": 1,
+        "partial": 25601,
+        "mismatched": 1,
+        "target": 14
+      },
+      "vbmeta_first": {
+        "source": 1,
+        "partial": 25601,
+        "mismatched": 14,
+        "target": 1
+      }
+    },
+    "cut_points_per_order": 25617,
+    "block_bytes": 4096,
+    "sparse_file_roundtrip": true,
+    "physical_atomicity_verified": false
+  },
+  "slot": "b",
+  "backup_verified": true,
+  "modified_entry_preserved": true,
+  "original_entry_descriptor_matches": false,
+  "paired_direct_hashes_verified": true,
+  "paired_recovery_verified": true,
+  "unchanged_child_keys": 4,
+  "verification_flags": 0,
+  "root_key_changed": true,
+  "root_trust_verified": false,
+  "physical_boot_verified": false,
+  "modeled_margins": {
+    "dynamic": {
+      "kernel_headroom_bytes": 185516032,
+      "dtb_headroom_bytes": 1176899,
+      "ramdisk_headroom_bytes": 3051
+    },
+    "fallback": {
+      "kernel_headroom_bytes": 6733824,
+      "dtb_headroom_bytes": 1176899,
+      "ramdisk_headroom_bytes": 3051
+    }
+  },
+  "phone_contacted": false,
+  "installable": false
+}
