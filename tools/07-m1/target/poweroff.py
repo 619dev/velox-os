@@ -32,7 +32,8 @@ def prepare(board):
     Path("smc.dtb").write_bytes(dt.buf.raw[:size])
 
 
-def check_exit(messages, trace, *, reset=False, restart=False, cpus=4):
+def check_exit(messages, trace, *, reset=False, restart=False, cpus=4, early=False):
+    require(not early or not (reset or restart), "early poweroff only")
     require(cpus in (4, 8), "unexpected CPU count")
     reason = "guest-reset" if reset else "guest-shutdown"
     rows = [json.loads(line) for line in messages.splitlines()]
@@ -49,9 +50,11 @@ def check_exit(messages, trace, *, reset=False, restart=False, cpus=4):
                 "unexpected QMP reset or shutdown")
     # Inspect the terminal exception, not earlier PSCI calls during SMP startup.
     lines = trace.splitlines()
-    require(len(lines) >= 4 and re.fullmatch(rf"Taking exception 13 \[Secure Monitor Call\] on CPU [0-{cpus-1}]",
+    cpu = "0" if early else f"[0-{cpus-1}]"
+    source = "EL1" if early else "EL2"
+    require(len(lines) >= 4 and re.fullmatch(rf"Taking exception 13 \[Secure Monitor Call\] on CPU {cpu}",
                                               lines[-4]) and
-            lines[-3:] == ["...from EL2 to EL3", "...with ESR 0x17/0x5e000000",
+            lines[-3:] == [f"...from {source} to EL3", "...with ESR 0x17/0x5e000000",
                            "...handled as PSCI call"], "missing terminal SMC/PSCI trace")
     result = dict(terminal_psci_smc=True, qmp_reason=reason)
     if restart:

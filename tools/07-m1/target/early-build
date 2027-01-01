@@ -1,0 +1,26 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+mkdir -p /work
+cp -a /cache/{linux,sm8650-modules,target,velox.list,velox-init} /work/
+cd /work
+cmp target/.config /strict/derived.config
+cmp target/arch/arm64/boot/Image /strict/Image
+cmp velox-init /strict/velox-init
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target LOCALVERSION=-velox-target
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+python3 -B -m target.early_off
+guard=$(python3 -B -m target.strict_init)
+overlay=$(python3 -B -m target.pmsg_cache)
+make -C linux O=/work/target "CFLAGS_main.o=-ivfsoverlay $guard" "CFLAGS_ram.o=-ivfsoverlay $overlay" \
+    -j"$(nproc)" Image >/proof/kernel.log 2>&1 || {
+    grep -E 'error:|Error |No rule|not found|fatal:' /proof/kernel.log | head -20 || true
+    tail -8 /proof/kernel.log
+    exit 1
+}
+cmp target/.config /strict/derived.config
+cmp target/usr/initramfs_data.cpio /strict/initramfs_data.cpio
+image=target/arch/arm64/boot/Image
+grep -aFq 'Velox PID 1 unavailable, refusing fallback' "$image"
+grep -aFq 'VELOX07 early PSCI off run=' "$image"
+cp "$image" /proof/Image

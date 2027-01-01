@@ -1,0 +1,76 @@
+{
+  "cases": {
+    "duplicate": {
+      "before_unpack": false,
+      "cpu_on_calls": 3,
+      "initrd_loaded": true,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "empty": {
+      "before_unpack": true,
+      "cpu_on_calls": 0,
+      "initrd_loaded": false,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "malformed": {
+      "before_unpack": false,
+      "cpu_on_calls": 3,
+      "initrd_loaded": true,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "mismatch": {
+      "before_unpack": false,
+      "cpu_on_calls": 3,
+      "initrd_loaded": true,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "missing": {
+      "before_unpack": false,
+      "cpu_on_calls": 3,
+      "initrd_loaded": true,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "paired": {
+      "before_unpack": true,
+      "cpu_on_calls": 0,
+      "initrd_loaded": true,
+      "qmp_reason": "guest-shutdown",
+      "system_off": true,
+      "terminal_psci_smc": true
+    },
+    "silent": {
+      "qmp_reason": "guest-shutdown",
+      "register_call_verified": false,
+      "serial": false,
+      "terminal_psci_smc": true,
+      "trace_args_added": false
+    }
+  },
+  "flashable": false,
+  "kernel_bytes": 35969536,
+  "kernel_sha256": "8680d2683351f40e62083a8d1b4b0f69383fa6c1b99088239d0e0d05342bec92",
+  "modeled_bytes": 1905,
+  "native_boot_verified": false,
+  "physical_order_verified": false,
+  "physical_poweroff_verified": false,
+  "spare_bytes": 142,
+  "transport": {
+    "bootloader_acceptance_verified": false,
+    "limit_bytes": 201326592,
+    "payload_bytes": 35975168,
+    "physical_forwarding_verified": false,
+    "runtime_bytes": 36634624,
+    "untagged_sha256": "5748b1997c5f2fa4bd37e7816c9da3e73878909edfb7884981632f992708147b"
+  },
+  "virtual_hardware": true
+}

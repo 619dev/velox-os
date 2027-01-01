@@ -1,0 +1,15 @@
+{
+  "backup_files_replayed": 6,
+  "client": "fastboot version 36.0.0-13206524",
+  "device_restore_verified": false,
+  "flashable": false,
+  "gpt_units_replayed": 6,
+  "historical_rollback_allowed": false,
+  "loopback_cases": 3,
+  "native_boot_verified": false,
+  "payload_bytes": 35975168,
+  "persistent_write_ruled_out": false,
+  "phone_contacted": false,
+  "slot_metadata_update_possible": true,
+  "vendor_backup_replayed": true
+}
