@@ -19,6 +19,10 @@ for part in boot vendor_boot init_boot dtbo; do
     test -f "$a/$part.img"
     inputs+=(-v "$a/$part.img:/a/$part.img:ro")
 done
+for part in vendor_boot dtbo; do
+    test -f "$b/$part.img"
+    inputs+=(-v "$b/$part.img:/b/$part.img:ro")
+done
 test -f "$b/boot.img"
 docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
     -e "OTA_PINS=$pins" "${inputs[@]}" -v "$b/boot.img:/boot.img:ro" \

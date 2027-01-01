@@ -6,8 +6,7 @@ from pathlib import Path
 import subprocess
 
 from builtin.check import digest
-from controller.stage import trees
-from controller.tree import Tree
+from target.slot_identity import resolve
 from device import require
 from target.check import kernel_inputs
 from target.fixture import CASES, COMMAND, project_identity, slot_config, verify_board
@@ -30,27 +29,26 @@ def run():
     vendor = (src/"vendor_boot.img").read_bytes()
     original, config = split(vendor, (src/"init_boot.img").read_bytes())
     headers = json.loads(Path("/record/slot-rebuild.json").read_text())["headers"]
-    trees(src, Path("."), headers)
-    merged = Tree("base2.dtb")
-    merged.apply(Tree("board11.dtbo"))
+    merged, identity, mapping = resolve(pins)
     require(merged.strings(0, "compatible") == ["qcom,pineapple"] and
             merged.cells(0, "qcom,msm-id") == [557, 131072], "different A SoC")
     project_identity(merged)
-    identity = dict(reported_base=2, reported_overlay=11, reported_project=22825)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " console=ttyAMA0 ro panic=1"
     require("init=" not in args, "entry must come from kernel")
     boundary = headers["vendor_boot"]["ramdisk_bytes"]
     cases = dict(CASES, vendor="reject vendor", **{"missing-init": "reject missing init"})
+    cases["b-index"] = "reject overlay"
     for mode in cases:
         data = {"vendor": original[boundary:], "missing-init": original[:boundary]}.get(mode, original)
         setup = mode if mode in CASES else "board"
-        Path("board.initrd").write_bytes(data + slot_config(setup, config, identity, "a"))
+        values = dict(identity, reported_overlay=mapping["b_index"]) if mode == "b-index" else identity
+        Path("board.initrd").write_bytes(data + slot_config(setup, config, values, "a"))
         log = Path(mode+".log")
         subprocess.run(COMMAND + ["-kernel", "decoded", "-dtb", "other.dtb" if mode == "wrong-soc" else "board.dtb",
                                   "-initrd", "board.initrd", "-serial", "file:"+str(log),
                                   "-append", args], check=True, timeout=90)
-        verify_board(mode, log.read_text(errors="replace"))
-    result = dict(slot="a", simulated_identity=identity, kernel_sha256=digest(kernel),
+        verify_board("wrong-overlay" if mode == "b-index" else mode, log.read_text(errors="replace"))
+    result = dict(slot="a", simulated_identity=identity, mapping=mapping, kernel_sha256=digest(kernel),
                   payload_bytes=len(trial), cases=cases, phone_contacted=False, device_boot_verified=False)
     Path("slot-a-lab.json").write_text(json.dumps(result, indent=2)+"\n")
 

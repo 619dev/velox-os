@@ -33,7 +33,11 @@ static const char *waffle_config(FILE *f) {
         "androidboot.hardware = \"qcom\"\n",
         "androidboot.usbcontroller = \"a600000.dwc3\"\n",
         "androidboot.dtb_idx = \"2\"\n",
+#ifdef VELOX_SLOT_A_LAB
+        "androidboot.dtbo_idx = \"5\"\n",
+#else
         "androidboot.dtbo_idx = \"11\"\n",
+#endif
         "androidboot.prjname = \"22825\"\n",
 #ifdef VELOX_SLOT_A_LAB
         "androidboot.slot_suffix = \"_a\"\n"

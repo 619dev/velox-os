@@ -81,6 +81,8 @@ def run(a, b, gpt, older, kernel, *, slot_a_lab=False):
         proof = record(profile)
         if slot_a_lab:
             require(proof["slot"] == "a" and proof["payload_bytes"] == len(payload)
+                    and proof["simulated_identity"] == dict(reported_base=2, reported_overlay=5, reported_project=22825)
+                    and proof["cases"]["b-index"] == "reject overlay"
                     and proof["cases"]["board"] == "board checks complete"
                     and proof["cases"]["wrong-slot"] == "reject slot", "unverified lab profile")
         decode(payload, page, proof["kernel_sha256"], size)

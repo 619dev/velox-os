@@ -2,10 +2,26 @@
   "slot": "a",
   "simulated_identity": {
     "reported_base": 2,
-    "reported_overlay": 11,
+    "reported_overlay": 5,
     "reported_project": 22825
   },
-  "kernel_sha256": "25639ded4120c4ed7f366ec9a3877951d9073c23e2abb97212d94d2fb8817e3f",
+  "mapping": {
+    "a_entries": 12,
+    "b_entries": 24,
+    "b_index": 11,
+    "a_index": 5,
+    "matched_fields": [
+      "qcom,msm-id",
+      "qcom,board-id",
+      "oplus,project-id",
+      "oplus,hw-id"
+    ],
+    "a_project_at_b_index": [
+      22877
+    ],
+    "physical_a_selection_verified": false
+  },
+  "kernel_sha256": "bac6144bd7e45ef1ef8e5162f2a8bd7898085d44f48c2438ee90688d824c352f",
   "payload_bytes": 35975168,
   "cases": {
     "board": "board checks complete",
@@ -14,7 +30,8 @@
     "wrong-soc": "reject platform",
     "missing-identity": "reject missing key",
     "vendor": "reject vendor",
-    "missing-init": "reject missing init"
+    "missing-init": "reject missing init",
+    "b-index": "reject overlay"
   },
   "phone_contacted": false,
   "device_boot_verified": false

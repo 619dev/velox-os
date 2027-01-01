@@ -39,7 +39,7 @@ class TargetTests(unittest.TestCase):
         self.assertEqual(config_for("missing-identity", original, record), original)
 
     def test_a_identity_is_separate(self):
-        record = dict(slot="a", reported_base=2, reported_overlay=11, reported_project=22825)
+        record = dict(slot="a", reported_base=2, reported_overlay=5, reported_project=22825)
         original = b"androidboot.hardware=qcom\n" + bytes(20)
         self.assertRaises(ValueError, config_for, "board", original, record)
         self.assertRaises(ValueError, slot_config, "board", original, record, "c")
