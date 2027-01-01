@@ -1,6 +1,9 @@
 {
   "cases": {
     "normal": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -15,6 +18,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "missing": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 1,
       "write_accepted": true,
       "running": false,
       "callbacks": [],
@@ -25,6 +31,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "bad_data": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 1,
       "write_accepted": true,
       "running": false,
       "callbacks": [
@@ -37,6 +46,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "timeout": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 1,
       "write_accepted": true,
       "running": false,
       "callbacks": [
@@ -54,6 +66,20 @@
   "adsp_started": false,
   "physical_handshake_verified": false,
   "native_boot_verified": false,
+  "no_worker": {
+    "worker_ready": false,
+    "modules_loaded": 0,
+    "request_sent": false,
+    "terminal_psci_smc": true,
+    "qmp_reason": "guest-shutdown"
+  },
   "vendor_modules": 81,
-  "vendor_loader": true
+  "vendor_loader": true,
+  "legacy": {
+    "direct_denied": true,
+    "scoped_denied": true,
+    "request_sent": false,
+    "terminal_psci_smc": true,
+    "qmp_reason": "guest-shutdown"
+  }
 }

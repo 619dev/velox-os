@@ -41,7 +41,7 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run(validate=verify, dt_args=(), cases=CASES):
+def run(validate=verify, dt_args=(), cases=CASES, *, extra=""):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
@@ -49,7 +49,7 @@ def run(validate=verify, dt_args=(), cases=CASES):
             "unexpected target")
     results = {}
     fw = Path("lib/firmware/velox-fixture.bin")
-    fw.parent.mkdir(parents=True)
+    fw.parent.mkdir(parents=True, exist_ok=True)
     for mode, (data, _) in cases.items():
         paths = ["velox-init", "remote_fixture.ko"]
         if data is not None:
@@ -59,7 +59,8 @@ def run(validate=verify, dt_args=(), cases=CASES):
         Path("test.initrd").write_bytes(overlay+ram)
         log = Path("/proof", mode+".log")
         result = observe(command()+list(dt_args)+["-kernel", "/strict/Image", "-initrd", "test.initrd",
-                                     "-serial", "file:"+str(log), "-append", "console=ttyAMA0 loglevel=7 ro panic=1"])
+                                     "-serial", "file:"+str(log), "-append", "console=ttyAMA0 loglevel=7 ro panic=1"+
+                                     extra])
         results[mode] = dict(validate(log.read_text(errors="replace"), mode), **result)
     report = dict(cases=results, virtual_hardware=True, adsp_started=False,
                   physical_handshake_verified=False, native_boot_verified=False)

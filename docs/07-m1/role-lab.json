@@ -1,6 +1,9 @@
 {
   "cases": {
     "device": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -21,6 +24,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "power": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -41,6 +47,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "host": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -61,6 +70,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "late": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -81,6 +93,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "missing": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -101,6 +116,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "unplugged": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [

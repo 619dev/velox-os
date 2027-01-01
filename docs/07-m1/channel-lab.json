@@ -1,6 +1,9 @@
 {
   "cases": {
     "port": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -35,6 +38,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "version": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -61,6 +67,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "refused": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -85,6 +94,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "zero": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [
@@ -109,6 +121,9 @@
       "qmp_reason": "guest-shutdown"
     },
     "absent": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
       "write_accepted": true,
       "running": true,
       "callbacks": [

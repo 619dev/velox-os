@@ -2,6 +2,7 @@
 // Diskless virt only. The sole remoteproc must be the software fixture.
 #define _GNU_SOURCE
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include "remote_value.h"
@@ -12,6 +13,7 @@
 #include "typec_partner.h"
 #endif
 #include "remote_session.h"
+#include "adsp_request.h"
 
 // Serialize receipts with messages from the loader workqueue.
 static int receipt;
@@ -25,12 +27,23 @@ static bool fixture(int fd, const char *state) {
         adsp_value(fd, "state", state);
 }
 
+static bool direct_denied(void) {
+    int direct = open(ADSP_CONTROL, O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (direct >= 0) { close(direct); return false; }
+    return errno == EROFS && adsp_readonly();
+}
+
 static int send_request(int fd, bool start) {
-    if (!fixture(fd, start ? "offline\n" : "running\n")) return EPERM;
-    int attr = open("/sys/kernel/boot_adsp/boot", O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
-    if (attr < 0) return errno;
+    if (!fixture(fd, start ? "offline\n" : "running\n") || !direct_denied()) return EPERM;
+    int attr = adsp_control_open();
+    if (attr < 0) { dprintf(receipt, "<6>VXLD open failed %d\n", errno); return EIO; }
+    if (!direct_denied() || !fixture(fd, start ? "offline\n" : "running\n")) {
+        close(attr);
+        return EPERM;
+    }
+    dprintf(receipt, "<6>VXLD scoped %d\n", start);
     ssize_t n = write(attr, start ? "1" : "0", 1);
-    if (close(attr) || n != 1) return EIO;
+    if (close(attr) || n != 1 || !direct_denied()) return EIO;
     if (!start) return 0;
     dprintf(receipt, "<6>VXLD queued\n");
     return EINPROGRESS;
@@ -53,13 +66,32 @@ static void snapshot(const char *phase) {
 }
 #endif
 
-static void exercise(void) {
-    if (mount("sysfs", "/sys", "sysfs", MS_NODEV|MS_NOEXEC|MS_NOSUID, NULL)
-        || !lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
+static bool legacy;
+
+bool loader_lab_mount(void) {
+    legacy = getenv("LEGACY_SYSFS") != NULL;
+    if (legacy) {
+        if (mount("sysfs", "/sys", "sysfs", MS_RDONLY|MS_NODEV|MS_NOEXEC|MS_NOSUID, NULL)) return false;
+    } else if (!adsp_sysfs_mount()) return false;
+    if (!lab() || !isolated()) return false;
+    receipt = open("/dev/kmsg", O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
+    return receipt >= 0;
+}
+
+void loader_lab_exercise(void) {
+    if (!lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
     int fd = open("/sys/class/remoteproc/remoteproc0", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (fd < 0 || !fixture(fd, "offline\n")) return;
     for (size_t i = 0; i < sizeof drivers/sizeof drivers[0]; i++)
         if (!isolated() || insert_phy(drivers[i])) return;
+    if (legacy) {
+        if (!direct_denied()) return;
+        int attr = adsp_control_open();
+        if (attr >= 0) { close(attr); return; }
+        if (errno == EROFS && fixture(fd, "offline\n") && direct_denied())
+            dprintf(receipt, "<6>VXLD legacy read-only\n");
+        return;
+    }
 #ifdef VELOX_CHANNEL
     snapshot("before");
 #endif
@@ -99,12 +131,4 @@ static void exercise(void) {
     }
     if (fixture(fd, "offline\n")) dprintf(receipt, "<6>VXLD offline\n");
     close(fd);
-}
-
-int main(void) {
-    if (getpid() != 1) return 1;
-    receipt = open("/dev/kmsg", O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
-    if (receipt >= 0) exercise();
-    reboot(RB_POWER_OFF);
-    for (;;) pause();
 }

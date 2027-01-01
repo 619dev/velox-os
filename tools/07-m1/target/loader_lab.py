@@ -52,8 +52,18 @@ def stage(extend=None):
                                  ", ".join(map(json.dumps, modules()))+"};\n")
 
 
-def verify(log, case):
+READY = "VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready"
+
+
+def check_worker(log):
     check_start(log)
+    require(log.count("VELOX07 ") == 1 and log.count(READY) == 1 and
+            log.index("Run /velox-init") < log.index(READY) < log.index("PHY /remote_fixture.ko"),
+            "loader before worker readiness")
+
+
+def verify(log, case):
+    check_worker(log)
     require(all(log.count(k) == 1 for k in ("Machine model: linux,dummy-virt", " as init process",
             "Load bootconfig: 232 bytes", "Run /velox-init", "reboot: Power down",
             "powering up velox-fixture")) and not any(k in log for k in ("Kernel panic", "Oops:",
@@ -79,12 +89,33 @@ def verify(log, case):
         expected.append("VXRP start")
     if not error:
         expected.append("VXRP stop")
-    require(callbacks == expected and events == ["VXLD queued"] +
-            (["VXLD unconfirmed"] if error else ["VXLD running", "VXLD released"]) + ["VXLD offline"]
+    require(callbacks == expected and events == ["VXLD scoped 1", "VXLD queued"] +
+            (["VXLD unconfirmed"] if error else ["VXLD running", "VXLD scoped 0", "VXLD released"]) + ["VXLD offline"]
             and log.index(loaded[-1]) < log.index("VXLD queued") < log.index("VXLD offline") <
             log.index("reboot: Power down"), "unexpected loader transitions")
-    return dict(write_accepted=True, running=not error, callbacks=callbacks, final_state="offline",
+    return dict(worker_ready=True, sysfs_readonly=True, scoped_opens=1 if error else 2,
+                write_accepted=True, running=not error, callbacks=callbacks, final_state="offline",
                 kernel_errno=error, btf_warning="BTF mismatch" in log)
+
+
+def missing_worker(log, case):
+    check_start(log)
+    require(case == "no_worker" and log.count("VELOX07 ") == 1 and
+            log.index("Run /velox-init") < log.index("VELOX07 reject exec") < log.index("reboot: Power down") and
+            not any(k in log for k in ("VXLD ", "VXRP ", "PHY ", "powering up", "Kernel panic",
+                                      "Oops:", "BUG:", "WARNING:")), "loader ran without worker")
+    return dict(worker_ready=False, modules_loaded=0, request_sent=False)
+
+
+def legacy_control(log, case):
+    check_worker(log)
+    require(case == "legacy" and log.count("VXLD legacy read-only") == 1 and
+            log.count("VXLD ") == 1 and log.count("reboot: Power down") == 1 and
+            log.index("PHY /lib/modules/adsp_loader_dlkm.ko errno=0") <
+            log.index("VXLD legacy read-only") < log.index("reboot: Power down") and
+            not any(k in log for k in ("VXRP ", "powering up", "Kernel panic", "Oops:", "BUG:", "WARNING:")),
+            "unexpected legacy mount control")
+    return dict(direct_denied=True, scoped_denied=True, request_sent=False)
 
 
 if __name__ == "__main__":
@@ -92,5 +123,9 @@ if __name__ == "__main__":
         stage()
     else:
         report = remote_lab.run(verify, ("-dtb", "fixture.dtb"))
-        report.update(vendor_modules=len(modules()), vendor_loader=True)
+        control = remote_lab.run(legacy_control, ("-dtb", "fixture.dtb"), {"legacy": (0, 0)}, extra=" LEGACY_SYSFS=1")
+        stopped = remote_lab.run(missing_worker, ("-dtb", "fixture.dtb"), {"no_worker": (0, 0)},
+                                 extra=" CASE=missing")
+        report["no_worker"] = stopped["cases"]["no_worker"]
+        report.update(vendor_modules=len(modules()), vendor_loader=True, legacy=control["cases"]["legacy"])
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")

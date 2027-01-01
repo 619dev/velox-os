@@ -135,9 +135,21 @@ static const char *split_inputs(unsigned long flags, bool board) {
     return umount("/proc") ? "reject proc cleanup" : error;
 }
 
+#ifdef VELOX_LOADER_TEST
+#if defined(VELOX_WAFFLE_PROBE) || defined(VELOX_PANEL_CANDIDATE)
+#error Virtual loader fixture cannot be combined with a phone entry
+#endif
+extern bool loader_lab_mount(void);
+extern void loader_lab_exercise(void);
+#endif
+
 static const char *start(const char *entry) {
     const unsigned long flags = MS_NODEV|MS_NOSUID|MS_NOEXEC;
+#ifdef VELOX_LOADER_TEST
+    if (!loader_lab_mount()) return "reject loader mount";
+#else
     if (mount("sysfs", "/sys", "sysfs", flags|MS_RDONLY, NULL)) return "reject platform";
+#endif
 #ifdef VELOX_PANEL_CANDIDATE
     // Force the strict device path even if the caller supplies a lab CASE.
     const bool board = true;
@@ -260,6 +272,10 @@ int main(int argc, char **argv) {
     if (log_fd >= 0 && !waffle_marker(log_fd, result)) result = "reject kmsg";
 #endif
     dprintf(1, "VELOX07 %s\n", result);
+#ifdef VELOX_LOADER_TEST
+    if (!strcmp(result, "pid1 split bootconfig root-ro tmpfs worker-ready") && lab() && isolated())
+        loader_lab_exercise();
+#endif
 #ifdef VELOX_RETURN_TEST
     finish_return(result);
 #endif
