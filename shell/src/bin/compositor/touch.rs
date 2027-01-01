@@ -94,6 +94,7 @@ fn sample_time(now: u32, previous: u32, age: Duration) -> u32 {
 }
 
 pub struct Touch {
+    scanout: scanout::Scanout,
     last_sample: u32,
     tracking: Option<(gesture::Gesture, (f64, f64))>,
     handle: TouchHandle<State>,
@@ -104,8 +105,9 @@ pub struct Touch {
     target: Option<WlSurface>,
 }
 impl Touch {
-    pub fn new(seat: &mut Seat<State>) -> Self {
+    pub fn new(seat: &mut Seat<State>, scanout: scanout::Scanout) -> Self {
         Self {
+            scanout,
             last_sample: 0,
             tracking: None,
             handle: seat.add_touch(),
@@ -276,7 +278,7 @@ impl Touch {
         let mut held = d.contacts.iter().filter(|c| c.next.is_some());
         let first = held.next();
         let multi = held.next().is_some();
-        let point = first.map(|c| s.layout.local(normalized(&d.axes, c)));
+        let point = first.map(|c| s.layout.local(self.scanout.touch(normalized(&d.axes, c))));
         let pressed = first.is_some();
         if self.tracking.is_none() {
             let Some(p) = point else { return false };
@@ -316,6 +318,17 @@ impl Touch {
     }
 
     fn frame(&mut self, s: &mut State, time: u32) {
+        if self.scanout == scanout::Scanout::Waffle
+            && self.device.as_ref().is_some_and(|d| {
+                d.contacts.iter().any(|c| {
+                    c.next.is_some()
+                        && !(0.0..=1.0).contains(&self.scanout.touch(normalized(&d.axes, c))[1])
+                })
+            })
+        {
+            self.cancel(s);
+            return;
+        }
         if self.arbitrate(s, time) {
             return;
         }
@@ -340,7 +353,10 @@ impl Touch {
             .map(|surface| (surface, (0., 0.).into()));
         for (i, c) in d.contacts.iter_mut().enumerate() {
             let slot = Some(i as u32).into();
-            let location = s.layout.local(normalized(&d.axes, c)).into();
+            let location = s
+                .layout
+                .local(self.scanout.touch(normalized(&d.axes, c)))
+                .into();
             if c.active != c.next {
                 #[cfg(feature = "mobile-probe")]
                 if let Some(old) = c.active {

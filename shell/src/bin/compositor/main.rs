@@ -2,6 +2,7 @@
 mod gesture;
 mod kms;
 mod navigation;
+mod scanout;
 use gesture::Action;
 use navigation::Navigation;
 mod layout;
@@ -376,7 +377,8 @@ fn main() -> Result<()> {
         None,
         None,
     )?;
-    eprintln!("M3 protected output 720x1440");
+    let (pw, ph) = output.scanout.size();
+    eprintln!("M3 protected output {pw}x{ph}");
     if std::env::args().nth(1).as_deref() == Some("--protect") {
         let _ = velox_session::call("lock");
         return Ok(());
@@ -386,7 +388,7 @@ fn main() -> Result<()> {
     let mut seats = SeatState::new();
     let mut seat = seats.new_wl_seat(&dh, "seat0");
     dh.create_global::<State, VeloxLayoutV1, _>(1, ());
-    let mut mt = touch::Touch::new(&mut seat);
+    let mut mt = touch::Touch::new(&mut seat, output.scanout);
     input::register(&dh);
     let keyboard = seat.add_keyboard(Default::default(), 200, 25)?;
     let pointer = seat.add_pointer();
