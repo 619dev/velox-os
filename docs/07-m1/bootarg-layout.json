@@ -1,0 +1,15 @@
+{
+  "chosen": {
+    "chosen_at": 1,
+    "counts": {"init": 1, "panic": 0, "rdinit": 0},
+    "length": 1639,
+    "positions": {"board": 1, "board_end": 772, "console": 0, "entry": 1603, "vendor": 785}
+  },
+  "proc": {
+    "chosen_at": 160,
+    "counts": {"init": 1, "panic": 0, "rdinit": 0},
+    "length": 1798,
+    "positions": {"board": 160, "board_end": 931, "console": 1, "entry": 1762, "vendor": 944}
+  },
+  "velox_handoff_verified": false
+}

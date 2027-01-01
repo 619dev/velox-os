@@ -16,9 +16,9 @@
     "native_boot_verified": false,
     "ota_command": {
       "board_bytes": 783,
-      "modeled_bytes": 1172,
+      "modeled_bytes": 1950,
       "physical_order_verified": false,
-      "spare_bytes": 875
+      "spare_bytes": 97
     },
     "ota_kernel_receipt": {
       "cleared": "missing",

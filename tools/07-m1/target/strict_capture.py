@@ -45,6 +45,23 @@ def command_budget(config, line):
     return dict(modeled_bytes=len(full), spare_bytes=2047-len(full), physical_order_verified=False)
 
 
+def board_line(board, vendor, tagged, observed):
+    from bootarg_layout import ANCHORS
+    chosen = observed["chosen"]
+    pos = chosen["positions"]
+    require(board.startswith(ANCHORS["board"]) and board.endswith(ANCHORS["board_end"])
+            and pos["board"] == 1 and pos["board_end"] == len(board)-len(ANCHORS["board_end"])+1
+            and pos["vendor"] == len(board)+2 and vendor == ANCHORS["vendor"]
+            and tagged.startswith(vendor + " VELOX_RUN="), "unexpected board or vendor order")
+    # Preserve measured offsets with inert whitespace, never copy private arguments.
+    before = pos["entry"] - pos["vendor"] - len(vendor)
+    after = chosen["length"] - pos["entry"] + 1 - len("init=/init ro")
+    require(0 < before < 2048 and 0 <= after < 2048 and
+            observed["proc"]["chosen_at"] + chosen["length"] - 1 == observed["proc"]["length"],
+            "invalid measured ranges")
+    return board + " " + tagged + " "*before + "init=/init ro" + " "*after
+
+
 def run():
     target = record("strict-target")
     reference = record("strict-v4")
@@ -65,8 +82,8 @@ def run():
     first = trial_args(payload, plain, token, prefix, suffix, return_id=token, pmsg_id=token)
     args = board.strings(board.node("/chosen"), "bootargs")
     require(len(args) == 1 and args[0].startswith("loglevel=6 "), "unexpected board command")
-    modeled = trial_args(payload, plain, token, prefix, args[0] + " init=/init ro",
-                         return_id=token, pmsg_id=token)
+    tagged_line = trial_args(payload, plain, token, prefix, return_id=token, pmsg_id=token)
+    modeled = board_line(args[0], prefix, tagged_line, record("bootarg-layout"))
     budget = command_budget(Path("/derived.config").read_text(), modeled)
     budget["board_bytes"] = len(args[0])
     following = secrets.token_hex(16)

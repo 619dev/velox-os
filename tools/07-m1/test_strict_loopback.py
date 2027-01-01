@@ -38,8 +38,8 @@ class StrictCaptureTests(unittest.TestCase):
         self.assertTrue(proof["slot_metadata_update_possible"])
         self.assertFalse(proof["persistent_write_ruled_out"] or proof["device_restore_verified"])
         result = proof["virtual_boot"]
-        self.assertEqual(result["ota_command"], dict(board_bytes=783, modeled_bytes=1172,
-                         spare_bytes=875, physical_order_verified=False))
+        self.assertEqual(result["ota_command"], dict(board_bytes=783, modeled_bytes=1950,
+                         spare_bytes=97, physical_order_verified=False))
         self.assertEqual(result["events"], dict(prior_reset="guest-reset",
                          qmp_reason="guest-shutdown", terminal_psci_smc=True))
         self.assertEqual(result["first_receipt_bytes"], 63)
