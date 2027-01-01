@@ -28,8 +28,9 @@ def unpack(token, captured, report, prefix):
 
 
 def run():
-    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"]), "unknown replay mode")
-    rebind = sys.argv[1:] == ["--rebind"]
+    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"], ["--rebind-memory"]), "unknown replay mode")
+    memory = sys.argv[1:] == ["--rebind-memory"]
+    rebind = memory or sys.argv[1:] == ["--rebind"]
     report = record("panel-rebind-candidate" if rebind else "panel-key-candidate")
     key_check(report)
     replay_check(report, record("panel-board"))
@@ -42,7 +43,7 @@ def run():
     primary, secondary = sample(record("panel-modes"), board=True)
     selectors = options(synthetic_primary(primary), secondary)
     position = record("panel-position") if sys.argv[1:] != ["--synthetic"] else None
-    result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position)
+    result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position, memory=memory)
     result["visual_rehearsal"] = rehearse(token, request[2])
     result["synthetic_rebind"] = rehearse(token, request[2], rebind=True)
     result["crdroid_position_used"] = position is not None

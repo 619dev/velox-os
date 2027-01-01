@@ -42,8 +42,13 @@ for d in /sys/class/drm/card*-DSI-*; do
         if(!seen[size]++) print "mode",size
     }'  "$d/modes"
 done
-base=/sys/firmware/devicetree/base/reserved-memory
-for name in splash_region disp_rdump_region; do
+""" + regions("splash_region disp_rdump_region")
+
+
+def regions(names):
+    require(re.fullmatch(r"[a-z0-9_]+ [a-z0-9_]+", names), "invalid reservation names")
+    return r"""base=/sys/firmware/devicetree/base/reserved-memory
+for name in REGION_NAMES; do
     count=0
     for node in "$base/$name" "$base/$name"@*; do
         [ -d "$node" ] || continue
@@ -84,7 +89,7 @@ END {
     if(s[0]<=s[1] && s[0]+l[0]>=s[1]+l[1]) how="contains"
   }
   printf "regions %.0f %.0f %s %s %s\n",l[0],l[1],how,state[0],state[1]
-}'"""
+}'""".replace('REGION_NAMES', names)
 
 
 def analyze(raw):
@@ -100,17 +105,22 @@ def analyze(raw):
             require(connectors and re.fullmatch(r"mode [1-9][0-9]{1,3}x[1-9][0-9]{1,3}", line),
                     "invalid display mode")
             connectors[-1]["modes"].append(line.split()[1])
+    match, splash, dump = parse_regions(rows[-1])
+    return dict(cmdline_panel=rows[0], module_panel=rows[1], connectors=connectors,
+                splash_state=match[4], dump_state=match[5], splash_bytes=splash, dump_bytes=dump, relation=match[3], velox_display_verified=False)
+
+
+def parse_regions(line):
     state = r" (missing|ambiguous|unavailable|invalid|single|zero)"
     match = re.fullmatch(r"regions ([0-9]{1,13}) ([0-9]{1,13}) (unknown|separate|overlap|contains)"
-                         + state * 2, rows[-1])
+                         + state * 2, line)
     require(match, "invalid display regions")
     splash, dump = int(match[1]), int(match[2])
     require(all(size < 2**40 and (size > 0) == (kind == "single")
                 for size, kind in ((splash, match[4]), (dump, match[5]))) and
             (min(splash, dump) > 0) == (match[3] != "unknown") and
             (match[3] != "contains" or splash >= dump), "inconsistent display regions")
-    return dict(cmdline_panel=rows[0], module_panel=rows[1], connectors=connectors,
-                splash_state=match[4], dump_state=match[5], splash_bytes=splash, dump_bytes=dump, relation=match[3], velox_display_verified=False)
+    return match, splash, dump
 
 
 def observe(run=adb):

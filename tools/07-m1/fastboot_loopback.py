@@ -89,7 +89,8 @@ def capture(path, length, line, outcome, *, explicit=False):
                     proc.kill()
 
 
-def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False, rebind=False):
+def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False, rebind=False, memory=False):
+    require(not memory or rebind, "memory lab needs rebind")
     require(not rebind or (panel and not synthetic), "rebind requires measured panel capture")
     require(not synthetic or panel, "synthetic position requires panel capture")
     require(not panel or not (strict or warm), "incompatible replay profiles")
@@ -107,7 +108,7 @@ def simulate(token, captured, target, images, *, strict=False, warm=False, panel
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
             "/project/tools/07-m1/target/" + ("panel_capture.py" if panel else "strict_capture.py" if strict else "received_boot.py")]
     if rebind:
-        cmd.append("--rebind")
+        cmd.append("--rebind-memory" if memory else "--rebind")
     if synthetic:
         cmd.append("--synthetic")
     if warm:

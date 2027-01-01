@@ -1,0 +1,18 @@
+{
+  "relation": "contains",
+  "log_contents_read": false,
+  "native_boot_verified": false,
+  "firmware": {
+    "status": "default",
+    "mapping": "nomap",
+    "length": 475136,
+    "reg": "single"
+  },
+  "boot_log": {
+    "status": "default",
+    "mapping": "mapped",
+    "length": 65536,
+    "reg": "single"
+  },
+  "driver": "not_visible"
+}

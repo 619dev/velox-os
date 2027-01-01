@@ -124,7 +124,9 @@ QUIET = {"full-command": ("selected", "reject panel suppliers"),
          "full-unexpected-secondary": ("unexpected-secondary", "reject panel selection")}
 
 
-def replay(files, options, vendor, *, board=False, capture=None, position=None):
+def replay(files, options, vendor, *, board=False, capture=None, position=None, memory=False):
+    from target import memory_lab
+    require(not memory or capture is not None, "memory lab needs capture")
     from boot_identity import properties
     if board:
         from target.fixture import merged_board
@@ -156,7 +158,7 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None):
     else:
         code = trampoline(kernel, dtb)
     Path("entry.bin").write_bytes(code)
-    subprocess.run(poweroff.command() + ["-machine", "dumpdtb=smc.dtb"], check=True, timeout=30)
+    subprocess.run((memory_lab.command() if memory else poweroff.command()) + ["-machine", "dumpdtb=smc.dtb"], check=True, timeout=30)
     builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
                 if s.startswith("CONFIG_CMDLINE=")]
     results = {}
@@ -172,7 +174,10 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None):
         cases = ("gpio-stall", "gpio-stop", "clock-stall", *cases, "gpio-wrong")
     if capture is not None:
         cases = ("full-command", "full-bad-sn")
-    for case in cases:
+    if memory:
+        cases = (*cases, "no-log-control")
+    for variant in cases:
+        case = "full-command" if variant == "no-log-control" else variant
         if case == "gpio-wrong":
             gpio_lab.tree(115)
             Path("keys.dtb").replace("smc.dtb")
@@ -212,12 +217,16 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None):
                                                 position=position)
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
+        if memory:
+            args += " loglevel=7 console=ttyAMA0"
         raw = boot_tree(args, start, end, properties() if board else None)
-        if quiet:
+        if quiet and not memory:
             raw = reserve(raw)
         if smem:
             raw = panel_smem.attach(raw, kernel)
             Path("smem.bin").write_bytes(panel_smem.heap(22825 if matched else panel_smem.PROJECTS[case]))
+        if memory:
+            raw, reservations = memory_lab.attach(raw, merged, omit_log=variant == "no-log-control")
         tree = expand_tree(raw, record("boot-placement")["fdt_bytes"])
         gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
         require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
@@ -229,6 +238,14 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None):
         for name, addr in (("entry.Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
             cpu = ",cpu-num=0" if addr == STUB else ""
             cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+        if memory:
+            text, shutdown = memory_lab.observe(cmd, reservations, expected)
+            outcome = panel_command.verify(text, builtin+" "+args, label, expected)
+            budget["modeled_bytes"] = len(builtin)+1+len(args)
+            budget["spare_bytes"] = 2047-budget["modeled_bytes"]
+            results[variant] = dict(outcome, **budget, **shutdown)
+            results[variant]["serial"] = True
+            continue
         if quiet:
             console, shutdown = capture_console(cmd, smc=True)
             if capture is None:

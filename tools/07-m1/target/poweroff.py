@@ -32,7 +32,8 @@ def prepare(board):
     Path("smc.dtb").write_bytes(dt.buf.raw[:size])
 
 
-def check_exit(messages, trace, *, reset=False, restart=False):
+def check_exit(messages, trace, *, reset=False, restart=False, cpus=4):
+    require(cpus in (4, 8), "unexpected CPU count")
     reason = "guest-reset" if reset else "guest-shutdown"
     rows = [json.loads(line) for line in messages.splitlines()]
     require(not (reset and restart), "incompatible exit modes")
@@ -48,7 +49,7 @@ def check_exit(messages, trace, *, reset=False, restart=False):
                 "unexpected QMP reset or shutdown")
     # Inspect the terminal exception, not earlier PSCI calls during SMP startup.
     lines = trace.splitlines()
-    require(len(lines) >= 4 and re.fullmatch(r"Taking exception 13 \[Secure Monitor Call\] on CPU [0-3]",
+    require(len(lines) >= 4 and re.fullmatch(rf"Taking exception 13 \[Secure Monitor Call\] on CPU [0-{cpus-1}]",
                                               lines[-4]) and
             lines[-3:] == ["...from EL2 to EL3", "...with ESR 0x17/0x5e000000",
                            "...handled as PSCI call"], "missing terminal SMC/PSCI trace")
@@ -81,7 +82,8 @@ def observe(cmd, *, reset=False, restart=False, trace_mode=None):
                               check=True, timeout=90)
         with trace.open("rb") as f:
             f.seek(max(0, trace.stat().st_size - 4096))
-            result = check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset, restart=restart)
+            result = check_exit(proc.stdout, f.read().decode("ascii", errors="replace"), reset=reset, restart=restart,
+                                cpus=int(cmd[cmd.index("-smp")+1]))
         if trace_mode is not None:
             require(trace.stat().st_size <= 16 << 20, "excessive debug trace")
             sites = reset_probe.addresses(Path("Image").read_bytes())
