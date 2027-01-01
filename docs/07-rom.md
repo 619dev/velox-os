@@ -56,7 +56,7 @@ python3 -B tools/07-rom/recovery_config.py "$OTA_12_11" "$RECOVERY_IMG"
 
 命令生成 `out/07rom/recovery-source/vendor/velox/waffle/`，仅含两个公开 X.509 证书和 [recovery.mk](../platform/oneplus12/recovery.mk)。在独立的 crDroid 源码工作区保持上述 vendor 相对路径，在 waffle 产品定义中引入 `include vendor/velox/waffle/recovery.mk`。不要将工程证书用于正式发布。
 
-[本轮测试](07-m1/ota-recovery-config.json)验证两套构建输入分别能核对相应包的全部签名。未编译专用 Recovery。构建完成后须从实际 Recovery 镜像解出 `system/etc/security/otacerts.zip`，给上述命令追加 `--built-otacerts "$BUILT_CERTS"`。若原构建引入其他证书、遗漏证书或出现重复项，检查会失败。还要独立确认载荷验证使用的信任来源、AVB 链及 Recovery 启动。当前工程包仍携带原版 recovery 分区，尚未解决更新后的专用 Recovery 保留问题。
+[本轮测试](07-m1/ota-recovery-config.json)验证两套构建输入分别能核对相应包的全部签名。这个阶段仅测试配置。全源码构建完成后须从实际 Recovery 镜像解出 `system/etc/security/otacerts.zip`，给上述命令追加 `--built-otacerts "$BUILT_CERTS"`。若原构建引入其他证书、遗漏证书或出现重复项，检查会失败。还要独立确认载荷验证使用的信任来源、AVB 链及 Recovery 启动。首版工程包沿用原版 recovery 分区。下节记录独立构建及配对测试。
 
 ## 原内核只读系统演练
 
@@ -69,3 +69,29 @@ python3 -B tools/07-rom/recovery_config.py "$OTA_12_11" "$RECOVERY_IMG"
 | 工程包原始内容 | 只读挂载成功，收到就绪通知、心跳和锁定状态，正常关机 |
 
 该测试入口只允许 QEMU 设备模型和内存盘，不在真机 init_boot 内。尚未解析真机 super 表项、处理更新快照、接通实际显示或持久运行桌面。测试中的全分区核对不能替代设备上的 AVB 和 dm-verity。
+
+## 专用 Recovery 和 A 槽入口配对
+
+[完整源码构建环境](https://source.android.com/docs/setup/start/requirements)要求 x86-64 Linux。本轮在 ARM64 Mac 上使用本地 12.11 的预编译 Recovery 组件，单独编译 Velox ARM64 启动入口。Recovery 菜单、adbd、更新程序和驱动均沿用原始程序。另行构建的 Recovery 使用 crDroid 和本机 Velox 工程证书，解包逐项比较只允许证书包变化。保留原回滚索引和 100 MiB 分区长度，用本地工程密钥签署新镜像。未从 [crDroid 全部源码](https://github.com/crdroidandroid/android/tree/16.0) 重编图形界面或更新程序。
+
+[入口测试](07-m1/ota-dedicated-route.json)使用 A 槽配置，在原十个文件之外检查证书包和 update_engine_sideload。文件缺失、Recovery 程序被改、证书损坏、更新程序损坏、错误槽位和外部选择参数均触发拒绝。报告中的 signed 为封装前的入口测试状态。原内核在普通启动路径仍因缺少显示依赖而关机。
+
+[服务测试](07-m1/ota-dedicated-service.json)对照原始入口与 Velox 入口，两次都使用新 Recovery。原始虚拟硬件缺少中断等设备，首阶段要求重启。仅在模拟环境补齐设备树节点并略过 gunyah_qcom.ko 后，两种入口都能加载 372 个模块并启动 Recovery 进程。虚拟机没有对应的 misc 分区和 USB 控制器。测试未覆盖菜单、USB 传输或真实分区写入。模拟调整未打入工程包。
+
+### 构建与回读
+
+先按前文准备系统镜像和参考固件。以下命令均在本地运行，不访问手机。使用 panel-lab 输出的目录作为 DEDICATED_ROUTE。工具保留旧版不带专用 Recovery 的对照构建，禁止两种入口与镜像混搭。
+
+```sh
+python3 -B tools/07-rom/recovery_image.py "$RECOVERY_IMG" "$AVBTOOL"
+tools/07-m1/target/panel-lab "$STRICT_BUILD" "$REFERENCE_IMAGES" "$PANEL_BUILD" \
+  --velox-recovery-a "$IRIS_FIRMWARE" "$ABL_IMG" out/07rom/recovery.ENGINEERING-NOT-FOR-INSTALL.img
+python3 -B tools/07-rom/rom.py "$OTA_12_11" "$DEDICATED_ROUTE" "$AVBTOOL" --dedicated-recovery
+python3 -B tools/07-rom/recovery_check.py "$OTA_12_11" "$RECOVERY_IMG"
+```
+
+专用 Recovery 的首次引导是单独的验收项。原系统的 Recovery 在安装前验证 ZIP，不能提前使用包内新证书。工程包内的配对验证也不代表原系统可以单独换入这个 Recovery。维护现有 B 槽和机主的 KernelSU Next 修改版 init_boot，尚未授权或执行任何真机更换。
+
+[配对工程包读回记录](07-m1/ota-dedicated-package.json)显示新版 ZIP 长 1,939,521,129 字节，回放 1,667 项操作，共 40 个分区。相对首版新增 recovery，合计重建七个分区。工具从最终 ZIP 重建 recovery、vbmeta 和 init_boot，核对配对关系，并用取出的证书分别验证参考包与 Velox 整包、清单和载荷。六项离线验签通过。按既有参数长度建模，两种内存布局都有空间，较小窗口中内核与设备树之间余量为 3,039,232 字节。没有真机放置证据。
+
+**不能单刷这份 Recovery。** 现有 12.11 的 vbmeta 中记录的 Recovery 公钥与新镜像不匹配，新工程包的 vbmeta 与之匹配。下一步须先解决首次引导和回退，再验证 Recovery 菜单、USB 和更新程序的实际信任策略。当前正常启动入口仍不会使用物理系统分区或启动桌面。

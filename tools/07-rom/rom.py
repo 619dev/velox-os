@@ -77,7 +77,7 @@ def sign(path, key, cert):
         f.write(struct.pack("<H", size) + prefix + der + struct.pack("<HHH", len(der)+6, 65535, size))
 
 
-def build(source, route, tool, work):
+def build(source, route, tool, work, *, dedicated=False):
     require(digest(source) == record("receipt")["zip_sha256"], "wrong firmware package")
     avb, key, cert = images.keys()
     output = work / NAME
@@ -85,7 +85,7 @@ def build(source, route, tool, work):
         meta, values = payload.header(stream)
         original = targets(meta[24:])
         payload.extract_inputs(stream, meta[24:], work)
-        changed = images.build(work, route, tool.resolve(), avb, original)
+        changed = images.build(work, route, tool.resolve(), avb, original, dedicated=dedicated)
         with tempfile.TemporaryFile(dir=work) as blobs, zipfile.ZipFile(output, "x") as z:
             updated = payload.rewrite(stream, meta[24:], values, changed, blobs)
             with z.open("payload.bin", "w") as dest:
@@ -105,6 +105,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("source", "route", "avbtool"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--dedicated-recovery", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
-        build(args.source, args.route, args.avbtool, Path(folder))
+        build(args.source, args.route, args.avbtool, Path(folder), dedicated=args.dedicated_recovery)

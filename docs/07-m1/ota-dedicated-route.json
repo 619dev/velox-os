@@ -1,0 +1,44 @@
+{
+  "archive_bytes": 13763072,
+  "compressed_bytes": 7123237,
+  "free_bytes": 1257472,
+  "recovery_outcome": "stock first stage, requested recovery restart",
+  "recovery_checks": {
+    "missing": "rejected",
+    "changed": "rejected",
+    "certificates": "rejected",
+    "updater": "rejected",
+    "other-slot": "rejected",
+    "selector": "rejected"
+  },
+  "recovery_ui_verified": false,
+  "lz4_blocks": 2,
+  "build_bound_checkpoints": true,
+  "entry": "/init",
+  "kernel_source": "12.11 boot",
+  "cases": {
+    "project-match": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": 67
+    },
+    "silent": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": null
+    }
+  },
+  "virtual_hardware": true,
+  "physical_binding_verified": false,
+  "display_verified": false,
+  "device_boot_verified": false,
+  "signed": false,
+  "phone_contacted": false,
+  "recovery_pins": 12,
+  "ota_first_stage": true,
+  "virtual_model_required": false,
+  "ota_target_slot": "a",
+  "ota_overlay": 11
+}

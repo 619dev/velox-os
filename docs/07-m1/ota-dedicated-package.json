@@ -1,0 +1,53 @@
+{
+  "partitions": 40,
+  "replaced": [
+    "init_boot",
+    "product",
+    "recovery",
+    "system",
+    "system_ext",
+    "vbmeta",
+    "vbmeta_system"
+  ],
+  "operations": 1667,
+  "zip_bytes": 1939521129,
+  "full_readback": true,
+  "local_signatures": true,
+  "recovery_acceptance_verified": false,
+  "desktop_boot_verified": false,
+  "installable": false,
+  "recovery": {
+    "modeled_margins": {
+      "dynamic": {
+        "kernel_headroom_bytes": 181821440,
+        "dtb_headroom_bytes": 1176899,
+        "ramdisk_headroom_bytes": 3051
+      },
+      "fallback": {
+        "kernel_headroom_bytes": 3039232,
+        "dtb_headroom_bytes": 1176899,
+        "ramdisk_headroom_bytes": 3051
+      }
+    },
+    "physical_placement_verified": false,
+    "stock_parent_matches_velox_recovery": false,
+    "velox_parent_matches_velox_recovery": true,
+    "offline_signatures": {
+      "stock": {
+        "whole_zip": true,
+        "metadata": true,
+        "payload": true
+      },
+      "velox": {
+        "whole_zip": true,
+        "metadata": true,
+        "payload": true
+      }
+    },
+    "recovery_readback": true,
+    "verified_signers": 2,
+    "recovery_menu_verified": false,
+    "device_boot_verified": false,
+    "sideload_verified": false
+  }
+}

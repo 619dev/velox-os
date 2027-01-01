@@ -39,7 +39,7 @@ def keys():
     return avb, ota, cert
 
 
-def build(work, route, tool, key, original):
+def build(work, route, tool, key, original, *, dedicated=False):
     require(digest(tool) == TOOL, "wrong avbtool")
 
     def avb(*args):
@@ -57,6 +57,15 @@ def build(work, route, tool, key, original):
     program = dict(entries(raw))[b"init"]
     require(b'androidboot.slot_suffix = "_a"\n' in program and
             b'androidboot.slot_suffix = "_b"\n' not in program, "expected A route")
+    extra = ()
+    if dedicated:
+        from recovery_image import paired_image
+        require(digest(img("recovery")) == original["recovery"]["sha256"], "recovery source")
+        source = img("recovery").rename(work / "stock-recovery.img")
+        paired_image(source, img("recovery"), program, json.loads((route / "report.json").read_text()))
+        extra = ("recovery",)
+    else:
+        require(b"/system/etc/security/otacerts.zip\0" not in program, "dedicated Recovery required")
     signed = ["--algorithm", "SHA256_RSA4096", "--key", key]
     init = lab[:extent(lab)]
     img("init_boot").write_bytes(init)
@@ -80,7 +89,7 @@ def build(work, route, tool, key, original):
     chain_args = []
     for name, location in CHAIN.items():
         pub = work / (name + ".pub")
-        if name == "vbmeta_system":
+        if name == "vbmeta_system" or name in extra:
             avb("extract_public_key", "--key", key, "--output", pub)
             chains[name] = pub.read_bytes()
         else:
@@ -96,11 +105,11 @@ def build(work, route, tool, key, original):
             all(matches(img(n), h) for n, h in hashes.items()), "invalid chain")
     for name in ("vbmeta", "vbmeta_system", "init_boot"):
         require(img(name).stat().st_size == original[name]["size"], "size changed " + name)
-    for name in ("vbmeta_system", "init_boot", *SYSTEM):
+    for name in ("vbmeta_system", "init_boot", *SYSTEM, *extra):
         avb("verify_image", "--image", img(name), "--key", key)
     avb("verify_image", "--image", img("vbmeta"), "--key", key,
         *["--expected_chain_partition" if v == "--chain_partition" else v for v in chain_args])
-    return {n: img(n) for n in (*SYSTEM, "init_boot", "vbmeta", "vbmeta_system")}
+    return {n: img(n) for n in (*SYSTEM, "init_boot", "vbmeta", "vbmeta_system", *extra)}
 
 
 def metadata_index(path):

@@ -72,7 +72,7 @@ def read_blob(stream, op):
 def extract_inputs(stream, manifest, work):
     start = len(manifest) + 24 + SIG
     for name, part in parts(manifest):
-        if name in ("init_boot", "vendor_boot", "system_dlkm", "vbmeta", "vbmeta_system"):
+        if name in ("init_boot", "recovery", "vendor_boot", "system_dlkm", "vbmeta", "vbmeta_system"):
             with (work / (name + ".img")).open("wb") as dst:
                 for op, size in operations(part):
                     stream.seek(start + op[2])
