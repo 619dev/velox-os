@@ -51,18 +51,64 @@ static int send_request(int fd, bool start) {
 
 #ifdef VELOX_CHANNEL
 #include "typec_port.h"
+static const struct link_check links[] = {
+    {"pmic", "/sys/bus/platform/drivers/pmic_glink",
+     "/sys/firmware/devicetree/base/velox-pmic", "/sys/module/pmic_glink"},
+    {"channel", "/sys/bus/rpmsg/drivers/pmic_glink_rpmsg",
+     "/sys/firmware/devicetree/base/velox-fixture/endpoint", "/sys/module/pmic_glink"},
+    {"ucsi", "/sys/bus/platform/drivers/ucsi_glink",
+     "/sys/firmware/devicetree/base/velox-pmic/ucsi", "/sys/module/ucsi_glink"}
+};
+
 static void snapshot(const char *phase) {
-    static const struct link_check links[] = {
-        {"pmic", "/sys/bus/platform/drivers/pmic_glink",
-         "/sys/firmware/devicetree/base/velox-pmic", "/sys/module/pmic_glink"},
-        {"channel", "/sys/bus/rpmsg/drivers/pmic_glink_rpmsg",
-         "/sys/firmware/devicetree/base/velox-fixture/endpoint", "/sys/module/pmic_glink"},
-        {"ucsi", "/sys/bus/platform/drivers/ucsi_glink",
-         "/sys/firmware/devicetree/base/velox-pmic/ucsi", "/sys/module/ucsi_glink"}
-    };
     enum typec_result port = typec_scan("/sys/class/typec", links+2);
     dprintf(receipt, "<6>VXSN %s %d %d %d %d %d\n", phase, bound_link(links),
             bound_link(links+1), bound_link(links+2), port == TYPEC_BOUND, port == TYPEC_EMPTY);
+}
+#endif
+
+#ifdef VELOX_ROLE_RECEIPT
+#include <sys/wait.h>
+#include <signal.h>
+#include <time.h>
+
+// Keep the same remote processor and Type-C partner through the last frame.
+static int processor_fd, partner_fd;
+static bool virtual_model(void) {
+    if (!fixture(processor_fd, "running\n") || !bound_link(links) || !bound_link(links+1) ||
+        typec_scan("/sys/class/typec", links+2) != TYPEC_BOUND ||
+        !adsp_value(AT_FDCWD, "/sys/class/usb_role/velox-role-switch/role", "device\n"))
+        return false;
+    int port = open("/sys/class/typec/port0", O_DIRECTORY|O_RDONLY|O_CLOEXEC);
+    if (port < 0) return false;
+    int current = typec_partner_open("/sys/class/typec", port, "port0");
+    struct stat a, b;
+    bool ok = current >= 0 && !fstat(current, &a) && !fstat(partner_fd, &b) &&
+              a.st_dev == b.st_dev && a.st_ino == b.st_ino &&
+              adsp_value(port, "data_role", "host [device]\n") &&
+              adsp_value(port, "power_role", "source [sink]\n");
+    if (current >= 0) close(current);
+    close(port);
+    return ok;
+}
+
+#define VELOX_BOARD_USB_TEST
+#define VELOX_LIVE_UART_TEST
+#include "acm_lab.h"
+
+static bool deliver(int processor, int partner) {
+    processor_fd = processor;
+    partner_fd = partner;
+    if (!virtual_model()) {
+        dprintf(1, "VXUSB role unavailable\n");
+        return true;
+    }
+    if (mount("tmpfs", "/run", "tmpfs", MS_NODEV|MS_NOSUID|MS_NOEXEC, "size=1m,mode=0700"))
+        return false;
+    const char *result = acm_lab("live");
+    if (umount("/run") || !dummy_idle() || !virtual_model()) return false;
+    dprintf(1, "VXUSB %s\n", result);
+    return true;
 }
 #endif
 
@@ -115,6 +161,9 @@ void loader_lab_exercise(void) {
                 adsp_value(port, "data_role", "host [device]\n"),
                 adsp_value(port, "power_role", "source [sink]\n"),
                 partner >= 0);
+#ifdef VELOX_ROLE_RECEIPT
+        if (!deliver(fd, partner)) return;
+#endif
         if (partner >= 0) close(partner);
         if (port >= 0) close(port);
         if (sw >= 0) close(sw);

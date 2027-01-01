@@ -1,0 +1,227 @@
+{
+  "cases": {
+    "device": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "run_matched": true,
+        "challenge_matched": true,
+        "ack_confirmed": true,
+        "close_sent": true
+      }
+    },
+    "power": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "none",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "host": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "host",
+      "typec_device": false,
+      "sink": false,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "late": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": true,
+      "port_created": true,
+      "usb_closed": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "run_matched": true,
+        "challenge_matched": true,
+        "ack_confirmed": true,
+        "close_sent": true
+      }
+    },
+    "missing": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "absent",
+      "typec_device": false,
+      "sink": false,
+      "partner": false,
+      "deferred": true,
+      "port_created": false,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "unplugged": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "none",
+      "typec_device": true,
+      "sink": true,
+      "partner": false,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "wrong_ack": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true
+      }
+    },
+    "wrong_close": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": true
+      }
+    }
+  },
+  "virtual_hardware": true,
+  "adsp_started": false,
+  "physical_handshake_verified": false,
+  "native_boot_verified": false,
+  "vendor_modules": 81,
+  "virtual_uart_relay": true,
+  "usb_verified": false
+}

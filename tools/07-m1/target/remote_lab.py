@@ -41,7 +41,7 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run(validate=verify, dt_args=(), cases=CASES, *, extra=""):
+def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
@@ -52,15 +52,20 @@ def run(validate=verify, dt_args=(), cases=CASES, *, extra=""):
     fw.parent.mkdir(parents=True, exist_ok=True)
     for mode, (data, _) in cases.items():
         paths = ["velox-init", "remote_fixture.ko"]
+        if transport:
+            paths.extend(["cdc-acm.ko", "dummy_hcd.ko"])
         if data is not None:
             fw.write_bytes(bytes([data]))
             paths.extend(["lib", "lib/firmware", str(fw)])
         overlay = subprocess.check_output(["bsdtar", "--format", "newc", "-cnf", "-", *paths])
         Path("test.initrd").write_bytes(overlay+ram)
         log = Path("/proof", mode+".log")
-        result = observe(command()+list(dt_args)+["-kernel", "/strict/Image", "-initrd", "test.initrd",
-                                     "-serial", "file:"+str(log), "-append", "console=ttyAMA0 loglevel=7 ro panic=1"+
-                                     extra])
+        cmd = command()+list(dt_args)+["-kernel", "/strict/Image", "-initrd", "test.initrd",
+                                      "-append", "console=ttyAMA0 loglevel=7 ro panic=1"+extra]
+        if transport:
+            result = transport(cmd, log, mode)
+        else:
+            result = observe(cmd+["-serial", "file:"+str(log)])
         results[mode] = dict(validate(log.read_text(errors="replace"), mode), **result)
     report = dict(cases=results, virtual_hardware=True, adsp_started=False,
                   physical_handshake_verified=False, native_boot_verified=False)

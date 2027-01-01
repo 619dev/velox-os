@@ -5,8 +5,12 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role ]]; then
+if [[ ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
     mode=${2#--}
+    if [[ $mode == receipt ]]; then
+        modules=$(cd "${4:?strict dummy USB modules}" && pwd)
+        mounts+=(-v "$modules:/modules:ro")
+    fi
     images=$(cd "${3:?local images}" && pwd)
     for name in vendor_boot dtbo; do
         test -f "$images/$name.img"
