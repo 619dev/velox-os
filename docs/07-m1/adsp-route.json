@@ -5,6 +5,16 @@
     "subsystem": "lpass",
     "endpoint": "/soc/remoteproc-adsp@03000000/glink-edge/qcom,pmic_glink_rpmsg"
   },
+  "reservations": {
+    "/reserved-memory/adspslpi_region@9df00000": [
+      2649751552,
+      86507520
+    ],
+    "/reserved-memory/q6_adsp_dtb_region@9de80000": [
+      2649227264,
+      524288
+    ]
+  },
   "additions": [
     "qcom-ipcc",
     "smp2p",

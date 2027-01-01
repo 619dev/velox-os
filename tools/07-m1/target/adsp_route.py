@@ -64,8 +64,22 @@ def check_order(core, modules, early, extra):
     return refs["matching_references"]
 
 
+def reservations(t):
+    regions = t.resolve(ADSP, "memory-region", 2)
+    result = {}
+    for path in regions:
+        high, base, upper, size = t.cells(t.node(path), "reg")
+        require(high == upper == 0 and size, "unexpected ADSP address cells")
+        result[path] = [base, size]
+    require(result == {"/reserved-memory/adspslpi_region@9df00000": [0x9df00000, 86507520],
+                       "/reserved-memory/q6_adsp_dtb_region@9de80000": [0x9de80000, 524288]},
+            "changed ADSP reservations")
+    return result
+
+
 def audit_route(core, modules, early):
-    info = route(merged_board(record("boot-path")))
+    board = merged_board(record("boot-path"))
+    info = route(board)
     refs = check_order(core, modules, early, EXTRA)
     for owner, symbol in (("adsp_loader_dlkm", "rproc_boot"), ("qcom_q6v5_pas", "qcom_add_glink_subdev"),
                           ("rproc_qcom_common", "qcom_glink_smem_register")):
@@ -76,7 +90,7 @@ def audit_route(core, modules, early):
     require(names and not {Path(x).name for x in names}.intersection(FIRMWARE), "reassess ADSP firmware")
     Path("adsp_files.h").write_text("static const char *const adsp_files[] = {\n" +
                                     "".join(f'    "/lib/modules/{m}.ko",\n' for m in EXTRA) + "};\n")
-    return dict(route=info, additions=EXTRA, matching_references=refs, missing_in_vendor_ramdisk=FIRMWARE)
+    return dict(route=info, reservations=reservations(board), additions=EXTRA, matching_references=refs, missing_in_vendor_ramdisk=FIRMWARE)
 
 
 def run():

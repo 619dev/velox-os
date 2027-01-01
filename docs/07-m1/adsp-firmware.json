@@ -1,0 +1,24 @@
+{
+  "files": 60,
+  "images": {
+    "adsp": {
+      "load_segments": 55,
+      "file_segments": 53,
+      "load_bytes": 43293810,
+      "reserved_bytes": 86507520,
+      "span_bytes": 86507520,
+      "end_margin_bytes": 0
+    },
+    "adsp_dtb": {
+      "load_segments": 1,
+      "file_segments": 1,
+      "load_bytes": 56884,
+      "reserved_bytes": 524288,
+      "span_bytes": 56884,
+      "end_margin_bytes": 467404
+    }
+  },
+  "firmware_authentication_verified": false,
+  "adsp_started": false,
+  "native_boot_verified": false
+}
