@@ -1,0 +1,11 @@
+{
+  "device_restore_verified": false,
+  "modeled_sparse_byte_offsets": {
+    "4096": 4759552,
+    "512": 594944
+  },
+  "ordinary_first_block": 0,
+  "other_writes_excluded": false,
+  "partition_accepted_verified": false,
+  "skip_reaches_block_writer": false
+}

@@ -49,6 +49,16 @@ class VendorBackupTests(unittest.TestCase):
         self.assertEqual(backup.load(folder), self.data)
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["candidate.bin", "manifest.json"])
 
+    def test_reject_zero_offset_and_skipped_block_damage(self):
+        folder = backup.store(self.data, self.geometry[-1])
+        with patch.object(backup, "placement", return_value=0):
+            self.assertRaises(ValueError, backup.rehearse, folder)
+        def corrupt(fd):
+            backup.os.pwrite(fd, bytes(1), 0)
+        with patch.object(backup.os, "fsync", side_effect=corrupt):
+            self.assertRaises(ValueError, backup.rehearse, folder)
+        self.assertEqual(backup.load(folder), self.data)
+
     def test_failed_transfer_leaves_no_backup(self):
         for data in (self.data[:-1], self.data+b"x"):
             self.assertRaises(ValueError, self.capture, data, hashlib.sha256(data).hexdigest(), self.geometry)

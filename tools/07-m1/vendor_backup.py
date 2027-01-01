@@ -15,6 +15,7 @@ from device import adb, require
 from rehearse import record
 from vendor_buffer import UFS_BLOCK, replay
 from vendor_sample import PART, session
+from vendor_placement import placement
 
 
 def metadata(data, capacity):
@@ -26,7 +27,7 @@ def metadata(data, capacity):
                 sha256=hashlib.sha256(data).hexdigest())
 
 
-def load(folder):
+def verified_backup(folder):
     info = folder.lstat()
     require(folder.is_absolute() and folder.resolve() == folder and stat.S_ISDIR(info.st_mode)
             and info.st_uid == os.getuid() and not info.st_mode & 0o077, "unsafe folder")
@@ -36,7 +37,11 @@ def load(folder):
     data = block.read_bytes()
     meta = json.loads(manifest.read_bytes())
     require(isinstance(meta, dict) and meta == metadata(data, meta.get("capacity")), "invalid backup")
-    return data
+    return data, meta
+
+
+def load(folder):
+    return verified_backup(folder)[0]
 
 
 def store(data, capacity):
@@ -50,7 +55,7 @@ def store(data, capacity):
                 f.write(content)
                 f.flush()
                 os.fsync(f.fileno())
-        require(load(folder) == data, "local verification failed")
+        require(verified_backup(folder) == (data, meta), "local verification failed")
     except BaseException:
         shutil.rmtree(folder)
         raise
@@ -72,30 +77,36 @@ def capture(run=adb):
 
 
 def rehearse(folder):
-    data = load(folder)
+    data, meta = verified_backup(folder)
     size = len(data)
     # Anonymous local scratch file only. No caller-supplied destination.
     offset = UFS_BLOCK * size
-    left, right = bytes([0xa5])*size, bytes([0x5a])*size
+    model = record("vendor-placement")
+    destination = placement(size, size, meta["block"], meta["capacity"])
+    require(destination == offset == model["modeled_sparse_byte_offsets"][str(size)] and
+            model["ordinary_first_block"] != meta["block"] and
+            model["skip_reaches_block_writer"] is False, "unexpected modeled write range")
+    # Populate even the skipped blocks so zeroing them cannot pass unnoticed.
+    left, right = bytes([0xa5])*offset, bytes([0x5a])*size
     trials = {"empty": 0, "partial": size//2, "full": size}
     changed = {}
     with tempfile.TemporaryFile(dir=folder) as scratch:
         for name, length in trials.items():
             prepared = replay(size, data[:length])
             changed[name] = prepared != data
-            scratch.seek(offset-size)
+            scratch.seek(0)
             scratch.write(left + prepared + right)
-            scratch.seek(offset-size)
+            scratch.seek(0)
             require(scratch.read() == left + prepared + right, "invalid local fixture")
-            scratch.seek(offset)
+            scratch.seek(destination)
             require(scratch.write(data) == size, "short local restore")
             scratch.flush()
             os.fsync(scratch.fileno())
-            scratch.seek(offset-size)
-            require(scratch.read() == left + data + right, "incorrect restore or adjacent block changed")
-    require(load(folder) == data, "backup changed during rehearsal")
+            scratch.seek(0)
+            require(scratch.read() == left + data + right, "incorrect restore or surrounding blocks changed")
+    require(verified_backup(folder) == (data, meta), "backup changed during rehearsal")
     return dict(backup_verified=True, local_restore_verified=True, modeled_change=changed,
-                device_restore_verified=False,
+                skipped_blocks_preserved=True, device_restore_verified=False,
                 runtime_block_selection_verified=False, persistent_write_ruled_out=False)
 
 
