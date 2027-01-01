@@ -1,0 +1,17 @@
+{
+  "empty_table_allows_cached_defaults": true,
+  "empty_table_and_cache_publish_fields": false,
+  "native_boot_verified": false,
+  "observations": {
+    "differs_from_default": [
+      "slot-successful:a",
+      "slot-unbootable:a",
+      "slot-successful:b",
+      "slot-retry-count:b"
+    ],
+    "matches": 6,
+    "simultaneous_samples": false
+  },
+  "persistent_write_ruled_out": false,
+  "runtime_source_verified": false
+}
