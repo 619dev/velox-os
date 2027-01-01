@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Replay the exact locally captured Fastboot request. No device transport here."""
+import json
+from pathlib import Path
+import sys
+
+from builtin.check import digest
+from device import require
+from target.cmdline import vendor_args
+from target.image_v4 import PAGE, trial_args
+from target.panel_candidate import key_check, replay_check
+from target.panel_lab import options, sample, synthetic_primary
+from target.panel_split import replay
+from target.usb_entry import record
+
+
+def unpack(token, captured, report, prefix):
+    transport = report["transport"]
+    require(len(captured) == transport["payload_bytes"] and len(captured) >= PAGE,
+            "different capture length")
+    plain = captured[:44] + bytes(1536) + captured[1580:]
+    require(digest(plain) == transport["untagged_sha256"], "different panel binary")
+    command = trial_args(captured, plain, token, prefix, panel_id=token)
+    image = captured[PAGE:PAGE+report["kernel_bytes"]]
+    require(digest(image) == report["kernel_sha256"], "different panel kernel")
+    return token, image, command
+
+
+def run():
+    report = record("panel-key-candidate")
+    key_check(report)
+    replay_check(report, record("panel-board"))
+    require(digest(Path("/strict/derived.config").read_bytes()) == record("strict-target")["config_sha256"],
+            "different kernel configuration")
+    token = sys.stdin.buffer.read(32).decode("ascii")
+    captured = sys.stdin.buffer.read(report["transport"]["payload_bytes"]+1)
+    vendor = Path("/vendor_boot.img").read_bytes()
+    request = unpack(token, captured, report, vendor_args(vendor))
+    primary, secondary = sample(record("panel-modes"), board=True)
+    selectors = options(synthetic_primary(primary), secondary)
+    require(sys.argv[1:] in ([], ["--synthetic"]), "unknown replay mode")
+    position = record("panel-position") if not sys.argv[1:] else None
+    result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position)
+    result["crdroid_position_used"] = position is not None
+    require(result["transport"] == report["transport"] and result["external_bytes"] == report["external_bytes"],
+            "different candidate transport or initrd")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    run()

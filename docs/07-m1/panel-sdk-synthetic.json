@@ -1,0 +1,60 @@
+{
+  "cases": {
+    "full-bad-sn": {
+      "board_bytes": 783,
+      "command_lines": 2,
+      "display_committed": false,
+      "modeled_bytes": 1905,
+      "outcome": "reject panel selection",
+      "physical_order_verified": false,
+      "project_observed": false,
+      "qmp_reason": "guest-shutdown",
+      "selector_bytes": 111,
+      "selector_positions_verified": false,
+      "serial": false,
+      "spare_bytes": 142,
+      "terminal_psci_smc": true
+    },
+    "full-command": {
+      "board_bytes": 783,
+      "command_lines": 2,
+      "display_committed": false,
+      "modeled_bytes": 1905,
+      "outcome": "reject panel suppliers",
+      "physical_order_verified": false,
+      "project_observed": true,
+      "qmp_reason": "guest-shutdown",
+      "selector_bytes": 111,
+      "selector_positions_verified": false,
+      "serial": false,
+      "spare_bytes": 142,
+      "terminal_psci_smc": true
+    }
+  },
+  "client": "fastboot version 36.0.0-13206524",
+  "crdroid_position_used": false,
+  "display_verified": false,
+  "external_bytes": 20709664,
+  "external_test_overlay": false,
+  "flashable": false,
+  "kernel_bytes": 37935616,
+  "kernel_sha256": "c0a087f0f1efc37da165f4fe748334388fb89434681a629ac1e5633760bc7c1e",
+  "loopback_only": true,
+  "native_boot_verified": false,
+  "phone_contacted": false,
+  "synthetic_generic": true,
+  "synthetic_zero_bytes": 995,
+  "transport": {
+    "bootloader_acceptance_verified": false,
+    "gaps": {
+      "dtb_headroom_bytes": 1176899,
+      "kernel_headroom_bytes": 207020032
+    },
+    "limit_bytes": 201326592,
+    "payload_bytes": 37941248,
+    "physical_forwarding_verified": false,
+    "runtime_bytes": 38600704,
+    "untagged_sha256": "add1682fe79ad3bb667ff48fd9fcf0a1ea90a953f8f3c3b2d7bba2ba7e9fcc40"
+  },
+  "virtual_hardware": true
+}

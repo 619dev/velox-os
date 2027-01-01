@@ -89,19 +89,24 @@ def capture(path, length, line, outcome, *, explicit=False):
                     proc.kill()
 
 
-def simulate(token, captured, target, images, *, strict=False, warm=False):
+def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False):
+    require(not synthetic or panel, "synthetic position requires panel capture")
+    require(not panel or not (strict or warm), "incompatible replay profiles")
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-w", "/tmp",
            "-e", "PYTHONPATH=/project/tools/07-m1"]
     for source, dest in ((images/"vendor_boot.img", "/vendor_boot.img"), (images/"dtbo.img", "/dtbo.img"),
-                         (target/"derived.config", "/derived.config"), (Path("docs/07-m1"), "/record"),
+                         (target/"derived.config", "/strict/derived.config" if panel else "/derived.config"),
+                         (Path("docs/07-m1"), "/record"),
                          (Path("platform/oneplus12"), "/project/platform/oneplus12"),
                          (Path("tools/07-m1"), "/project/tools/07-m1")):
         cmd += ["-v", f"{source.resolve()}:{dest}:ro"]
-    if strict:
+    if strict or panel:
         cmd += ["-v", f"{(images/'boot.img').resolve()}:/boot.img:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
-            "/project/tools/07-m1/target/" + ("strict_capture.py" if strict else "received_boot.py")]
+            "/project/tools/07-m1/target/" + ("panel_capture.py" if panel else "strict_capture.py" if strict else "received_boot.py")]
+    if synthetic:
+        cmd.append("--synthetic")
     if warm:
         require(strict, "warm capture requires the strict entry")
         cmd.append("--warm")

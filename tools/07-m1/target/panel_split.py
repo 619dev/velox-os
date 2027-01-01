@@ -124,7 +124,7 @@ QUIET = {"full-command": ("selected", "reject panel suppliers"),
          "full-unexpected-secondary": ("unexpected-secondary", "reject panel selection")}
 
 
-def replay(files, options, vendor, *, board=False):
+def replay(files, options, vendor, *, board=False, capture=None, position=None):
     from boot_identity import properties
     if board:
         from target.fixture import merged_board
@@ -134,7 +134,12 @@ def replay(files, options, vendor, *, board=False):
         merged = merged_board(record("boot-path"))
         panel_smem.check_route(merged)
         board_args, = merged.strings(merged.node("/chosen"), "bootargs")
-    image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
+    if capture is not None:
+        require(board and files is None and os.environ.get("PANEL_KEY_CANDIDATE") != "1",
+                "capture replay cannot export")
+        label, image, command = capture
+    else:
+        image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
     info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
     stock = record("receipt")["partitions"]
     require(digest(vendor) == stock["vendor_boot"]["sha256"], "wrong vendor")
@@ -153,20 +158,26 @@ def replay(files, options, vendor, *, board=False):
     if board and os.environ.get("PANEL_KEY_LAB") == "1":
         cases = ("key-stop", "project-match", "full-command", "driver-stall")
     key = os.environ.get("PANEL_KEY_CANDIDATE") == "1"
-    if key:
+    if key or capture is not None:
         require(board and os.environ.get("PANEL_KEY_LAB") != "1", "unexpected key profile")
         Path("smc.dtb").rename("virt.dtb")
         gpio_lab.tree(114)
         Path("keys.dtb").rename("smc.dtb")
         cases = ("gpio-stall", "gpio-stop", "clock-stall", *cases, "gpio-wrong")
+    if capture is not None:
+        cases = ("full-command", "full-bad-sn")
     for case in cases:
         if case == "gpio-wrong":
             gpio_lab.tree(115)
             Path("keys.dtb").replace("smc.dtb")
-        quiet = case in QUIET
+        quiet = case in QUIET or case == "full-bad-sn"
+        if quiet:
+            mode, expected = ("bad-sn", "reject panel selection") if case == "full-bad-sn" else QUIET[case]
         matched = quiet or case in ("gpio-stop", "gpio-wrong")
         smem = matched or case in panel_smem.PROJECTS
-        data, mode = external, QUIET[case][0] if quiet else case
+        data = external
+        if not quiet:
+            mode = case
         fault = {"key-stop": "driver-stall", "gpio-stall": "clock-stall"}.get(case, case)
         if fault in ("wrong-init", "driver-stall", "clock-stall"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
@@ -180,15 +191,19 @@ def replay(files, options, vendor, *, board=False):
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
         if case == "key-stop":
             suffix = suffix.replace("CASE=selected", "CASE=key-stop")
-        label = secrets.token_hex(16)
-        while label[-8:-4] == label[-4:]:
+        if capture is not None:
+            extracted, args = image, command
+        else:
             label = secrets.token_hex(16)
-        panel = label if board and case != "no-request" else None
-        extracted, args = entry_payload.extract(payload, label, vendor_args(vendor),
-                                                "" if quiet else suffix, None, None, panel=panel)
+            while label[-8:-4] == label[-4:]:
+                label = secrets.token_hex(16)
+            panel = label if board and case != "no-request" else None
+            extracted, args = entry_payload.extract(payload, label, vendor_args(vendor),
+                                                    "" if quiet else suffix, None, None, panel=panel)
         if quiet:
             args, budget = panel_command.layout(board_args, vendor_args(vendor), args, options[mode],
-                                                record("bootarg-layout"), Path("/strict/derived.config").read_text())
+                                                record("bootarg-layout"), Path("/strict/derived.config").read_text(),
+                                                position=position)
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
         raw = boot_tree(args, start, end, properties() if board else None)
@@ -210,8 +225,9 @@ def replay(files, options, vendor, *, board=False):
             cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
         if quiet:
             console, shutdown = capture_console(cmd, smc=True)
-            log.write_bytes(console)
-            outcome = panel_command.verify(console.decode(errors="replace"), builtin+" "+args, label, QUIET[case][1])
+            if capture is None:
+                log.write_bytes(console)
+            outcome = panel_command.verify(console.decode(errors="replace"), builtin+" "+args, label, expected)
             results[case] = dict(outcome, **budget, **shutdown)
             continue
         if case in ("gpio-stop", "gpio-stall"):
@@ -234,5 +250,7 @@ def replay(files, options, vendor, *, board=False):
     if key:
         for case in ("gpio-stop", "gpio-stall", "clock-stall", "gpio-wrong"):
             report[case.replace("-", "_")] = results.pop(case)
+    if capture is not None:
+        return report, None
     Path("/proof/report.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
     return report, payload
