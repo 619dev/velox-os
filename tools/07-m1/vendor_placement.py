@@ -10,7 +10,7 @@ from device import require
 from slot_fallback import walk_text
 from slot_origin import local
 from slot_tables import ordered_targets
-from target.handoff import word
+from target.handoff import address, word
 from vendor_buffer import UFS_BLOCK
 
 
@@ -24,6 +24,46 @@ def placement(media, chunk, skipped, capacity):
     first = skipped * (chunk // media)
     require(first == UFS_BLOCK and chunk == media, "range differs from backup")
     return first * media
+
+
+def prefixes(pe, base, count):
+    require(0 <= base and base + 8*count <= len(pe) and count > 0, "invalid table")
+    names = []
+    for pos in range(base, base + 8*count, 8):
+        start = int.from_bytes(pe[pos:pos+8], "little")
+        require(start % 2 == 0 and start < len(pe), "bad name pointer")
+        units = pe[start:start+72]
+        end = next((i for i in range(0, len(units)-1, 2) if units[i:i+2] == bytes(2)), None)
+        require(end is not None and end > 0, "empty or unterminated name")
+        name = units[:end].decode("utf-16le")
+        require(name.isascii() and name.isalnum() and name not in names, "unexpected prefix")
+        names.append(name)
+    return tuple(names)
+
+
+def matches_prefix(name, names):
+    return name.startswith(names)
+
+
+def name_checks(pe):
+    # Conditional rejection paths only. The locked-state error is independent.
+    for site, reg, message in (
+            (0x23f9c, 0, b"Flashing is not allowed for Critical Partitions.\n"),
+            (0x23fc4, 2, b"Flashing of %s is not allowed in %a state"),
+            (0x23fe8, 0, b"Flashing is not allowed in Lock State")):
+        start = address(pe, site, site+4, reg)
+        require(pe[start:start+len(message)+1] == message+b"\0", "different refusal")
+    for branch, continuation in ((0x23f78, 0x23f7c), (0x23f98, 0x23fa8), (0x23fc0, 0x23ff4)):
+        for refused in (False, True):
+            seen, _ = walk_text(pe, branch, {branch: refused == (branch == 0x23f78)},
+                                end=0x9a000, stops={continuation, 0x240e8}, follow_calls=False)
+            require(seen & {continuation, 0x240e8} == {0x240e8 if refused else continuation},
+                    "different refusal branch")
+    groups = {}
+    for label, site, count in (("critical", 0x278a8, 24), ("state_specific", 0x27920, 3)):
+        names = prefixes(pe, address(pe, site, site+4, 22), count)
+        groups[label] = dict(entries=len(names), candidate_matches=matches_prefix("oplusreserve1", names))
+    return groups
 
 
 def review_paths(pe):
@@ -55,6 +95,25 @@ def evidence(image):
     pe = application(image)
     review_paths(pe)
     checks = {
+        # Both name checks use sp+0xc0. A nonzero result selects a refusal.
+        0x23f78: (0x54000380,), 0x23f8c: (0x910303e0, 0x94000e3d, 0x72001c1f, 0x54000080),
+        0x23fa4: (0x14000051,), 0x23fb4: (0x910303e0, 0x94000e4f, 0x72001c1f, 0x540001a0),
+        0x23fe4: (0x14000041,), 0x23ff0: (0x1400003e,), 0x240e8: (0x97ffefd5, 0x140001d7),
+        # Eight-byte pointers, bounded by 0xc0 and 0x18 respectively.
+        0x278a0: (0xaa0003f3, 0xaa1f03f5),
+        0x278b0: (0xf10302bf, 0x540000e0, 0x94000445, 0x940003d8, 0x910022b5,
+                  0xb5ffff60, 0x52800020, 0x14000002, 0x2a1f03e0),
+        0x27904: (0x9400039a,), 0x28770: (0xaa0003f3,),
+        0x2790c: (0x97ffc5c6, 0x121f7808, 0x7100091f, 0x54000181, 0xaa1f03f5),
+        0x27928: (0xf10062bf, 0x540000e0, 0x94000427, 0x940003ba, 0x910022b5,
+                  0xb5ffff60, 0x52800020, 0x14000002, 0x2a1f03e0),
+        # Length of table entry, then bounded UTF-16 compare against input.
+        0x289cc: (0xf8756ad4, 0xaa1403e0, 0x17ff6488),
+        0x1c74: (0x78747a68, 0x34000148), 0x1c98: (0x91000694, 0x17fffff6),
+        0x2881c: (0xaa0003e2, 0xaa1303e0, 0xaa1403e1, 0x17ff6557),
+        0x2a80: (0xaa0203f3, 0xaa0103f4, 0xaa0003f5),
+        0x1e20: (0x34000168, 0x6b08013f, 0xfa420a60, 0x54000103, 0x91000ab5,
+                 0x91000a94, 0xd1000673, 0x794002a9, 0x79400288, 0x35fffee9),
         # Non-sparse fallback: x2 is zero through the wrapper.
         0x241a0: (0x529fe755,), 0x241a8: (0x72bda4d5,),
         0x241b4: (0xb9400288, 0x6b15011f, 0x54000d61),
@@ -84,7 +143,8 @@ def evidence(image):
             "unexpected block placement")
     offsets = {str(size): placement(size, size, UFS_BLOCK, (UFS_BLOCK+1)*size)
                for size in (512, 4096)}
-    return dict(ordinary_first_block=0, modeled_sparse_byte_offsets=offsets,
+    return dict(conditional_prefix_checks=name_checks(pe), independent_lock_check=True,
+                ordinary_first_block=0, modeled_sparse_byte_offsets=offsets,
                 skip_reaches_block_writer=False, partition_accepted_verified=False,
                 other_writes_excluded=False, device_restore_verified=False)
 

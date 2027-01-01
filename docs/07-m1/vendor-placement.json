@@ -1,5 +1,16 @@
 {
+  "conditional_prefix_checks": {
+    "critical": {
+      "candidate_matches": false,
+      "entries": 24
+    },
+    "state_specific": {
+      "candidate_matches": false,
+      "entries": 3
+    }
+  },
   "device_restore_verified": false,
+  "independent_lock_check": true,
   "modeled_sparse_byte_offsets": {
     "4096": 4759552,
     "512": 594944
