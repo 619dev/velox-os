@@ -1,0 +1,13 @@
+{
+  "target": "init_boot_b",
+  "bytes": 8388608,
+  "modified_entry_checked": true,
+  "simulated_profiles": 4,
+  "interrupted_rejected": 4,
+  "false_successes_detected": 4,
+  "complete_readbacks": 4,
+  "usb_queries": null,
+  "phone_contacted": false,
+  "phone_written": false,
+  "physical_restore_verified": false
+}
