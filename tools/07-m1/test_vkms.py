@@ -16,6 +16,7 @@ Load bootconfig: 232 bytes
 Run /velox-init as init process
 [drm] Initialized vkms 1.0
 VXFRAME atomic 12ab 5c3a9ce7
+VXFRAME non-DSI rejected
 VXFRAME invalid rejected 5c3a9ce7
 VXFRAME mode preserved
 VXFRAME atomic cdef f9d53695
@@ -25,10 +26,10 @@ reboot: Power down
         label = "0"*24 + "12abcdef"
         result = validate(log, label)
         self.assertEqual(result["order"], ["12ab", "cdef"])
-        self.assertTrue(result["atomic"] and result["invalid_preserved"])
+        self.assertTrue(result["atomic"] and result["invalid_preserved"] and result["non_dsi_rejected"])
         for wrong in ("0"*32, label[:-1], label.upper(), "0"*24+"cdef12ab"):
             self.assertRaises(ValueError, validate, log, wrong)
-        for bad in (log.replace("VXFRAME mode preserved", ""),
+        for bad in (log.replace("VXFRAME non-DSI rejected", ""), log.replace("VXFRAME mode preserved", ""),
                     log.replace("invalid rejected 5c3a9ce7", "invalid rejected f9d53695"),
                     log.replace("f9d53695", "5c3a9ce7"), log.replace("VXFRAME done", ""),
                     log + "vblank timer overrun", log + "VXFRAME done\n",
@@ -41,6 +42,7 @@ reboot: Power down
         self.assertNotEqual(first, second)
         self.assertEqual(report["composed_crc32"], {k: reference(k) for k in (first, second)})
         self.assertTrue(report["atomic"] and report["mode_preserved"] and report["invalid_preserved"] and report["invalid_labels_rejected"])
+        self.assertTrue(report["non_dsi_rejected"])
         self.assertTrue(report["virtual_hardware"] and report["powered_down"])
         self.assertFalse(report["physical_display_verified"] or report["native_boot_verified"])
 

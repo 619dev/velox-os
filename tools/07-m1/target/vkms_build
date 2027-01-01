@@ -3,6 +3,9 @@
 # Offline builder only. Copy Kbuild state, never modify the cached kernel.
 set -euo pipefail
 export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+gcc -O2 -Wall -Wextra -Werror -I/usr/include/libdrm -I/project/platform/oneplus12/ram \
+    /project/tools/07-m1/target/handoff_fixture.c -o fixture
+./fixture
 mkdir -p /tmp/target/arch/arm64
 cp -a /work/target/{.config,include,scripts,Makefile} /tmp/target/
 cp -a /work/target/arch/arm64/include /tmp/target/arch/arm64/

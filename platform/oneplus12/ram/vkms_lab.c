@@ -18,7 +18,7 @@
 #include <xf86drmMode.h>
 #include "isolation.h"
 #include "receipt_frame.h"
-#include "receipt_atomic.h"
+#include "receipt_handoff.h"
 
 #define CHECK(x) do { if (!(x)) { dprintf(1,"VXFRAME stop %d errno %d\n",__LINE__,errno); return false; } } while (0)
 #define CRC "/sys/kernel/debug/dri/0/crtc-0/crc/"
@@ -126,11 +126,17 @@ static bool run(void) {
     drmModeModeInfo mode = {.clock=4851, .hdisplay=1440, .hsync_start=1456, .hsync_end=1488,
         .htotal=1516, .vdisplay=3168, .vsync_start=3172, .vsync_end=3176, .vtotal=3200,
         .type=DRM_MODE_TYPE_USERDEF, .name="1440x3168"};
-    struct receipt_route route = {out->connector_id, res->crtcs[0], receipt_primary(fd, 0, res->crtcs[0])};
+    struct receipt_route route = {out->connector_id, res->crtcs[0], receipt_primary(fd, 0, res->crtcs[0], false)};
     uint32_t blob, previous = 0;
     unsigned crc = 0;
     CHECK(route.plane && !drmModeCreatePropertyBlob(fd, &mode, sizeof(mode), &blob));
     CHECK(frame(fd, route, blob, (uint16_t)(suffix >> 16), &previous, &crc));
+    struct receipt_route rejected;
+    uint32_t rejected_mode;
+    CHECK(!receipt_handoff(fd, res, &rejected, &rejected_mode));
+    CHECK(!rejected.connector && !rejected.crtc && !rejected.plane && !rejected_mode);
+    CHECK(!receipt_primary(fd, 0, res->crtcs[0], true));
+    dprintf(1, "VXFRAME non-DSI rejected\n");
     CHECK(frame(fd, route, blob, (uint16_t)suffix, &previous, &crc));
     CHECK(!drmModeDestroyPropertyBlob(fd, blob));
     drmModeFreeConnector(out);

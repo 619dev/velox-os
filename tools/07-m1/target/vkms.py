@@ -57,7 +57,8 @@ def validate(log, label):
     first, second = label[-8:-4], label[-4:]
     require(first != second, "identical frame numbers")
     frames = {code: reference(code) for code in (first, second)}
-    expected = [f"VXFRAME atomic {first} {frames[first]}", f"VXFRAME invalid rejected {frames[first]}",
+    expected = [f"VXFRAME atomic {first} {frames[first]}", "VXFRAME non-DSI rejected",
+                f"VXFRAME invalid rejected {frames[first]}",
                 "VXFRAME mode preserved", f"VXFRAME atomic {second} {frames[second]}", "VXFRAME done"]
     require([s for s in log.splitlines() if s.startswith("VXFRAME")] == expected, "wrong output")
     markers = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
@@ -65,7 +66,7 @@ def validate(log, label):
                "[drm] Initialized vkms ", *expected, "reboot: Power down"]
     require(log.count(" as init process") == 1 and all(log.count(m) == 1 for m in markers)
             and [log.index(m) for m in markers] == sorted(log.index(m) for m in markers), "wrong boot")
-    return dict(order=[first, second], atomic=True, invalid_preserved=True, mode_preserved=True,
+    return dict(order=[first, second], atomic=True, non_dsi_rejected=True, invalid_preserved=True, mode_preserved=True,
                 composed_crc32=frames, resolution=[1440, 3168], virtual_hardware=True,
                 powered_down=True, physical_display_verified=False, native_boot_verified=False)
 

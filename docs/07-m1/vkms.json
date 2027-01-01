@@ -1,16 +1,17 @@
 {
   "atomic": true,
   "composed_crc32": {
-    "4baa": "3e9d7fac",
-    "ab3f": "949c0b6e"
+    "6774": "ecce661f",
+    "b982": "5bbdda19"
   },
   "invalid_labels_rejected": true,
   "invalid_preserved": true,
   "mode_preserved": true,
   "native_boot_verified": false,
+  "non_dsi_rejected": true,
   "order": [
-    "ab3f",
-    "4baa"
+    "b982",
+    "6774"
   ],
   "physical_display_verified": false,
   "powered_down": true,

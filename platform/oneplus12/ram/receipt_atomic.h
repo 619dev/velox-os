@@ -32,7 +32,7 @@ static uint32_t receipt_property(int fd, uint32_t object, uint32_t type,
 }
 
 // The caller must supply the CRTC's index in drmModeRes, not its object ID.
-static uint32_t receipt_primary(int fd, unsigned index, uint32_t crtc) {
+static uint32_t receipt_primary(int fd, unsigned index, uint32_t crtc, bool splash) {
     if (index >= 32 || !crtc) return 0;
     drmModePlaneRes *planes = drmModeGetPlaneResources(fd);
     if (!planes) return 0;
@@ -40,17 +40,24 @@ static uint32_t receipt_primary(int fd, unsigned index, uint32_t crtc) {
     for (uint32_t i = 0; i < planes->count_planes; ++i) {
         drmModePlane *p = drmModeGetPlane(fd, planes->planes[i]);
         if (!p) { selected = 0; break; }
+        // A bootloader-owned plane may have a CRTC but no GEM framebuffer.
+        // Reject a live userspace framebuffer or another layer on this CRTC.
+        bool bound = p->crtc_id == crtc;
         bool available = (p->possible_crtcs & (1u << index)) &&
-                         (!p->crtc_id || p->crtc_id == crtc);
+                         (splash ? bound && !p->fb_id : !p->crtc_id || bound);
         bool supported = false;
         for (uint32_t j = 0; j < p->count_formats; ++j)
             if (p->formats[j] == DRM_FORMAT_XRGB8888) supported = true;
         uint32_t id = p->plane_id;
         drmModeFreePlane(p);
+        if (splash && bound && (!available || !supported)) { selected = 0; break; }
         if (!available || !supported) continue;
         uint64_t type;
         if (!receipt_property(fd, id, DRM_MODE_OBJECT_PLANE, "type", &type)) { selected = 0; break; }
-        if (type != DRM_PLANE_TYPE_PRIMARY) continue;
+        if (type != DRM_PLANE_TYPE_PRIMARY) {
+            if (splash) { selected = 0; break; }
+            continue;
+        }
         if (selected) { selected = 0; break; }
         selected = id;
     }
@@ -58,7 +65,7 @@ static uint32_t receipt_primary(int fd, unsigned index, uint32_t crtc) {
     return selected;
 }
 
-static drmModeAtomicReq *receipt_request(int fd, struct receipt_route route,
+static inline drmModeAtomicReq *receipt_request(int fd, struct receipt_route route,
                                          uint32_t mode_blob, uint32_t fb) {
     if (!route.connector || !route.crtc || !route.plane || !mode_blob || !fb) return NULL;
     const struct {
@@ -94,7 +101,7 @@ static drmModeAtomicReq *receipt_request(int fd, struct receipt_route route,
 
 // For a route that has already completed the first commit. Do not use for
 // bootloader handoff, which can lack an ordinary framebuffer on the plane.
-static uint32_t receipt_active_mode(int fd, struct receipt_route route, uint32_t fb) {
+static inline uint32_t receipt_active_mode(int fd, struct receipt_route route, uint32_t fb) {
     uint64_t value;
     if (!fb || !receipt_property(fd, route.connector, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", &value)
         || value != route.crtc ||
