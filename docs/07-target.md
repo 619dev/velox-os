@@ -1273,3 +1273,28 @@ python3 -B tools/07-m1/early_loopback.py "$EARLY" "$BACKUP" "$GPT" "$BLOCK" "$AB
 ```
 
 两个阶段都可能关机。物理设备接线后还可能进入充电界面或重启，不能将关机、黑屏、USB 消失或重新进入系统单独视为内核执行证据。候选只用于诊断，未验证真机关机、启动或恢复。下一步需要可独立区分两条路径的观测结果。
+
+## 显示转储区与启动画面保留
+
+早期显示检查只查过 reserved-memory。此次[固件核对](07-m1/splash-contract.json)定位到另一路径。固定版本 ABL 两次读取 DisplaySplashBufferInfo，初始长度 12 字节，调试格式依次列出版本、地址和大小。成功路径分别处理两个 reg 属性，按从零计数的单元编号更新。此处核对本地固件指令，无法判断上次临时启动是否走过这些分支。
+
+| 节点 | 地址与长度各占 | 更新的单元 | 真机长度 |
+| --- | ---: | --- | ---: |
+| /reserved-memory/splash_region | 2 个 32 位单元 | 1、3 | 43 MiB |
+| /soc/disp_rdump_region（允许单元地址后缀） | 1 个 32 位单元 | 0 | 8 MiB |
+
+[真机检查](../tools/07-m1/splash_layout.py)在 crDroid B 槽内比较两个起点并核对父节点的单元宽度。[结果](07-m1/splash-layout.json)为起点相同，转储区完全包含在画面区中。chosen 的直接子节点没有声明 simple-framebuffer。未导出地址、读取画面或接触显示寄存器。该结果补充此前的 missing 分类。两个区域不能相加计入预留总量。
+
+显示源码中，sde_plane_validate_src_addr 通过管线读取源地址并检查范围。设备树没有证明哪个偏移正在使用，也未提供可靠的像素格式与跨度。AA545 P3 是命令模式面板，即使知道帧地址，也没有证据表明直接改写内存会触发刷新。禁止用这里的范围推算可写画面。
+
+在最后一个显示引用释放时，原驱动的 _sde_kms_splash_mem_put 解除一对一映射并调用 _sde_kms_release_shared_buffer。按本次布局，后者跳过头部 8 MiB，剩余 35 MiB 先交给 memblock_free，再逐页执行 free_reserved_page。驱动传入从物理资源起点推导的指针，目标内核 mm/memblock.c 却对指针执行 __pa 转换。这是条件性风险。没有观察到真机执行此分支，不能归因于它。
+
+[短时实验补丁](../tools/07-m1/target/retain_splash.py)只在指定选项下处理已核对摘要的源码副本。保留引用计数、解除 IOMMU 映射和清空记录，去掉该处对保留页的释放。代价是诊断期间最多额外占用 35 MiB，长期系统仍需正确管理回收。原候选及默认构建保持不变。
+
+```sh
+tools/07-m1/target/panel "$STRICT" "$BACKUP" --retain-splash
+tools/07-m1/target/splash-audit "$ORIGINAL_PANEL" "$RETAINED_PANEL" "$ABL"
+tools/07-m1/target/panel-lab "$STRICT" "$BACKUP" "$RETAINED_PANEL" --retain-splash
+```
+
+第一步打印新目录，后两步用 RETAINED_PANEL 指向它。[独立模块](07-m1/panel-retained-build.json)的版本化导入从 724 项减到 723 项，只去掉 memblock_free，其他版本化导入、导出与 vermagic 相同。[八组虚拟对照](07-m1/panel-retained-lab.json)的启动结果与加载次序均与原版一致。正常选择组加载 65 个模块，两路选择参数匹配，仍记录 1 次 BTF 不匹配和 10 次 BPF 类型警告。虚拟机没有真实显示交接，未触发实机回收流程。新模块尚未打入手机镜像。

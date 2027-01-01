@@ -128,13 +128,16 @@ def iris_result(log, files, case, *, config_bytes=232):
     return dict(validate(log, files, case, config_bytes=config_bytes), firmware_matched=len(matched))
 
 
-def run(*, suppliers=False, iris=False):
+def run(*, suppliers=False, iris=False, retain=False):
     prepare()
     panel = Path("/panel/msm_drm.ko")
     report = verify(panel)
-    require(report == record("panel-build"), "changed display build")
+    require(report == record("panel-retained-build" if retain else "panel-build"), "changed display build")
     modules = json.loads(Path("/tmp/panel.json").read_text())
     modules["msm_drm"] = inspect_module(panel)
+    if retain:
+        require(suppliers and not iris and os.environ.get("EMBED_PANEL") != "1"
+                and "memblock_free" not in modules["msm_drm"]["required"], "unexpected release profile")
     core = kernel_exports(Path("/strict/vmlinux.symvers").read_text())
     sequence = order(modules, report["target_modules"], core)
     ram = Path("/strict/normal.initrd").read_bytes()
@@ -262,11 +265,14 @@ def run(*, suppliers=False, iris=False):
     result = dict(cases=cases, synthetic_selectors=[primary, secondary], stripped_bytes=Path("panel.ko").stat().st_size, load_order=sequence,
                   virtual_hardware=True, physical_binding_verified=False, display_verified=False,
                   native_boot_verified=False)
+    if retain:
+        result.update(module_sha256=report["module_sha256"], memblock_free_imported=False,
+                      physical_handoff_verified=False, flashable=False)
     if iris:
         result["probe_before_display"] = True
     Path("/proof/report.json").write_text(json.dumps(result, indent=2, sort_keys=True)+"\n")
 
 
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--suppliers"], ["--iris"]), "unknown display test")
-    run(suppliers=bool(sys.argv[1:]), iris=sys.argv[1:] == ["--iris"])
+    require(sys.argv[1:] in ([], ["--suppliers"], ["--iris"], ["--retain-splash"]), "unknown display test")
+    run(suppliers=bool(sys.argv[1:]), iris=sys.argv[1:] == ["--iris"], retain=sys.argv[1:] == ["--retain-splash"])

@@ -1,0 +1,19 @@
+{
+  "actual_release_observed": false,
+  "dump_cells_updated": [
+    0
+  ],
+  "firmware_executed": false,
+  "modeled_release_bytes": 36700160,
+  "other_interfaces_match": true,
+  "physical_display_verified": false,
+  "removed_imports": [
+    "memblock_free"
+  ],
+  "retained_release_bytes": 0,
+  "splash_cells_updated": [
+    1,
+    3
+  ],
+  "variable_bytes": 12
+}
