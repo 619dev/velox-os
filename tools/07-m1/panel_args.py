@@ -27,12 +27,13 @@ for port in 0 1; do
     END {
         if(NR>2 || count>1) exit 1
         n=split(arg,a,":")
-        p=(arg==""?"absent":"unknown")
+        p=(count==0?"absent":"unknown")
         """ + markers + r"""
         out=""
         for(i=2;i<=n;i++) {
             s=a[i]
             if(s~/^PanelID-0x[0-9a-fA-F]+$/ && length(s)==18) s="id8"
+            else if(s~/^PanelSN-0x[0-9a-fA-F]+$/ && length(s)==26) s="sn16"
             else if(s~/^PanelID/) s="invalid_id"
             else if(s=="") s="empty"
             else if(s!~/^(config|timing)[0-9][0-9]?$/) s="unknown"
@@ -51,7 +52,7 @@ def analyze(raw):
         fields = row.split()
         require(2 <= len(fields) <= 10 and fields[0] in set(NAMES) | {"unknown", "absent"} and
                 fields[1] in ("equal", "different") and all(re.fullmatch(
-                    r"id8|invalid_id|unknown|empty|(?:config|timing)[0-9]{1,2}", s) for s in fields[2:]),
+                    r"id8|sn16|invalid_id|unknown|empty|(?:config|timing)[0-9]{1,2}", s) for s in fields[2:]),
                 "invalid panel selection")
         report[str(port)] = dict(panel=fields[0], param_matches=fields[1] == "equal", fields=fields[2:])
     return report
@@ -60,6 +61,13 @@ def analyze(raw):
 def patterns(report, modes):
     """Create strict module templates from redacted, matching DSI observations."""
     require(set(report) == {"0", "1"}, "missing DSI port")
+    if report["1"]["panel"] == "absent":
+        require(report == {
+            "0": dict(panel="AA545_P3", fields=["id8", "sn16", "empty"], param_matches=True),
+            "1": dict(panel="absent", fields=[], param_matches=True),
+        } and modes["primary"]["panel"] == "AA545_P3" and
+                modes["secondary"]["panel"] == "AA545_P3_second", "unexpected Iris defaults")
+        return [NAMES["AA545_P3"] + ":PanelID-0x########:PanelSN-0x################:", ""]
     result = []
     for key, role in (("0", "primary"), ("1", "secondary")):
         observed, group = report[key], modes[role]

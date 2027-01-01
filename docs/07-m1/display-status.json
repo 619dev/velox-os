@@ -4,6 +4,8 @@
     {"modes": ["1440x3168"], "status": "connected"},
     {"modes": ["1440x3168", "1080x1660"], "status": "connected"}
   ],
+  "dump_state": "missing",
+  "splash_state": "single",
   "dump_bytes": 0,
   "module_panel": "AA545_P3",
   "relation": "unknown",

@@ -27,6 +27,35 @@ class PanelArgs(unittest.TestCase):
             self.assertEqual(report["1"], dict(panel="AA545_P3_second", param_matches=False, fields=["unknown"]))
             self.assertRaises(ValueError, analyze, raw.replace("id8", "ABCD1234"))
 
+    def test_live_shape(self):
+        from rehearse import record
+        from panel_args import patterns
+        modes = record("panel-modes")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            primary = NAMES["AA545_P3"] + ":PanelID-0xABCD1234:PanelSN-0x0123456789AbCdEf:"
+            arg = "msm_drm.dsi_display0=" + primary
+            (root/"cmd").write_text(arg + "\n")
+            (root/"dsi_display0").write_text(primary + "\n")
+            (root/"dsi_display1").write_text("\n")
+            script = probe().replace("/proc/cmdline", "./cmd").replace("/sys/module/msm_drm/parameters/", "./")
+            def sample():
+                raw = subprocess.check_output(["sh", "-c", script], text=True, cwd=root)
+                self.assertNotIn("ABCD1234", raw)
+                self.assertNotIn("0123456789", raw)
+                return analyze(raw)
+            report = sample()
+            self.assertEqual(report, record("panel-live")["selectors"])
+            self.assertEqual(patterns(report, modes),
+                             [NAMES["AA545_P3"]+":PanelID-0x########:PanelSN-0x################:", ""])
+            for suffix in (" msm_drm.dsi_display1=", " msm_drm.dsi_display1=private"):
+                (root/"cmd").write_text(arg + suffix + "\n")
+                self.assertRaises(ValueError, patterns, sample(), modes)
+            for bad in (primary[:-1], primary[:-2]+":", primary+"config0", primary.replace("PanelSN", "Other")):
+                (root/"cmd").write_text("msm_drm.dsi_display0=" + bad + "\n")
+                (root/"dsi_display0").write_text(bad + "\n")
+                self.assertRaises(ValueError, patterns, sample(), modes)
+
     def test_reviewed_templates(self):
         from panel_args import patterns
         from rehearse import record

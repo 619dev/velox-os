@@ -44,16 +44,28 @@ for d in /sys/class/drm/card*-DSI-*; do
 done
 base=/sys/firmware/devicetree/base/reserved-memory
 for name in splash_region disp_rdump_region; do
-    if [ -r "$base/$name/reg" ]; then
-        od -An -v -tu1 "$base/$name/reg"
+    count=0
+    for node in "$base/$name" "$base/$name"@*; do
+        [ -d "$node" ] || continue
+        count=$((count+1))
+        path="$node/reg"
+    done
+    if [ ! -r "$base" ] || [ ! -x "$base" ]; then echo end unavailable
+    elif [ "$count" = 0 ]; then echo end missing
+    elif [ "$count" != 1 ]; then echo end ambiguous
+    elif [ ! -r "$path" ]; then echo end unavailable
+    elif od -An -v -tu1 "$path" 2>/dev/null; then echo end read
+    else echo end unavailable
     fi
-    echo end
 done | awk '
 BEGIN { n=0; i=0 }
 $1=="end" {
-  if(i==16 && !bad) {s[n]=a; l[n]=b}
-  else if(i || bad) {l[n]=-1}
-  else {l[n]=0}
+  state[n]=$2
+  l[n]=0
+  if($2=="read") {
+    if(i==16 && !bad) {s[n]=a; l[n]=b; state[n]=(b>0?"single":"zero")}
+    else state[n]="invalid"
+  }
   n++; i=0; a=0; b=0; bad=0; next
 }
 {
@@ -71,7 +83,7 @@ END {
     if(s[0]<s[1]+l[1] && s[1]<s[0]+l[0]) how="overlap"
     if(s[0]<=s[1] && s[0]+l[0]>=s[1]+l[1]) how="contains"
   }
-  printf "regions %.0f %.0f %s\n",l[0],l[1],how
+  printf "regions %.0f %.0f %s %s %s\n",l[0],l[1],how,state[0],state[1]
 }'"""
 
 
@@ -88,13 +100,17 @@ def analyze(raw):
             require(connectors and re.fullmatch(r"mode [1-9][0-9]{1,3}x[1-9][0-9]{1,3}", line),
                     "invalid display mode")
             connectors[-1]["modes"].append(line.split()[1])
-    match = re.fullmatch(r"regions (-1|[0-9]{1,13}) (-1|[0-9]{1,13}) (unknown|separate|overlap|contains)", rows[-1])
+    state = r" (missing|ambiguous|unavailable|invalid|single|zero)"
+    match = re.fullmatch(r"regions ([0-9]{1,13}) ([0-9]{1,13}) (unknown|separate|overlap|contains)"
+                         + state * 2, rows[-1])
     require(match, "invalid display regions")
     splash, dump = int(match[1]), int(match[2])
-    require((min(splash, dump) > 0) == (match[3] != "unknown") and
+    require(all(size < 2**40 and (size > 0) == (kind == "single")
+                for size, kind in ((splash, match[4]), (dump, match[5]))) and
+            (min(splash, dump) > 0) == (match[3] != "unknown") and
             (match[3] != "contains" or splash >= dump), "inconsistent display regions")
     return dict(cmdline_panel=rows[0], module_panel=rows[1], connectors=connectors,
-                splash_bytes=splash, dump_bytes=dump, relation=match[3], velox_display_verified=False)
+                splash_state=match[4], dump_state=match[5], splash_bytes=splash, dump_bytes=dump, relation=match[3], velox_display_verified=False)
 
 
 def observe(run=adb):

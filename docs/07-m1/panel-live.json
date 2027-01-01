@@ -1,0 +1,11 @@
+{
+  "selectors": {
+    "0": {"fields": ["id8", "sn16", "empty"], "panel": "AA545_P3", "param_matches": true},
+    "1": {"fields": [], "panel": "absent", "param_matches": true}
+  },
+  "bindings": {"pdc": 1, "tlmm": 1, "gcc": 1, "smmu": 1, "dispcc": 1},
+  "rails": [[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]],
+  "card": {"cards": 1, "card0_matches": true, "owner_links": 1, "unique": true, "native_boot_verified": false},
+  "system": "crDroid",
+  "native_boot_verified": false
+}

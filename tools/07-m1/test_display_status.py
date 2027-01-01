@@ -21,8 +21,7 @@ class DisplayTests(unittest.TestCase):
                 node.mkdir()
                 (node/"status").write_text("connected\n")
                 (node/"modes").write_text("1440x3168@120-private\n"+modes+"\n")
-            for key in ("splash_region", "disp_rdump_region"):
-                (root/key).mkdir()
+            (root/"splash_region").mkdir()
             (root/"splash_region/reg").write_bytes(struct.pack(">QQ", 2**34, 45088768))
             script = (probe().replace("/proc/cmdline", "./cmd")
                       .replace("/sys/module/msm_drm/parameters/dsi_display0", "./panel")
@@ -34,13 +33,25 @@ class DisplayTests(unittest.TestCase):
                 self.assertNotIn(str(2**34), raw)
                 return analyze(raw)
             self.assertEqual(read(), record("display-status"))
+            dump = root/"disp_rdump_region"
+            dump.mkdir()
+            self.assertEqual(read()["dump_state"], "unavailable")
+            (dump/"reg").write_bytes(b"short")
+            self.assertEqual(read()["dump_state"], "invalid")
+            (dump/"reg").write_bytes(bytes(16))
+            self.assertEqual(read()["dump_state"], "zero")
             for pos, relation in ((0, "contains"), (-1, "overlap"), (45088768, "separate")):
                 (root/"disp_rdump_region/reg").write_bytes(struct.pack(">QQ", 2**34+pos, 4096))
                 self.assertEqual(read()["relation"], relation)
+            dump.rename(root/"disp_rdump_region@200")
+            self.assertEqual(read()["relation"], "separate")
+            dump.mkdir()
+            self.assertEqual(read()["dump_state"], "ambiguous")
             (root/"panel").write_text("unrecognized-private")
             self.assertEqual(read()["module_panel"], "unknown")
 
     def test_invalid_samples(self):
         for value in ("", "mode 1440x3168\n", "connector connected\nmode private\n"):
             end = "regions 0 1 contains" if not value else "regions 1 1 contains"
+            end += " single single"
             self.assertRaises(ValueError, analyze, "unknown\nunknown\n"+value+end)
