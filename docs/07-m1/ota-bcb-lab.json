@@ -1,0 +1,26 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "empty": {
+      "recovery_process": true,
+      "boot_once_logged": false,
+      "sampled_message_unchanged": true,
+      "drm_missing": true,
+      "menu_verified": false
+    },
+    "once": {
+      "recovery_process": true,
+      "boot_once_logged": true,
+      "sampled_message_unchanged": true,
+      "drm_missing": true,
+      "menu_verified": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

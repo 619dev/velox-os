@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 from device import require
 from ram.start import bootconfig
@@ -35,9 +36,25 @@ def simulate():
     original = subprocess.check_output(["lz4", "-dc"], input=vendor[4096:4096+word(vendor, 24)])
     virtual = subprocess.check_output(["lz4", "-l", "-c"], input=service.adjusted(original))
     reports = {}
-    for name, recovery in (("reference", source("recovery")),
-                           ("dedicated", Path("/candidate.img").read_bytes())):
+    dedicated = Path("/candidate.img").read_bytes()
+    cases = {"reference": source("recovery"), "dedicated": dedicated}
+    display = sys.argv[1:] == ["--display"]
+    simulate_bcb = display or sys.argv[1:] == ["--bcb"]
+    if simulate_bcb:
+        import bcb_lab
+        subprocess.run(["gcc", "-static", "-Wall", "-Wextra", "-Werror", "-Os", "-s",
+                        "/recipe/bcb_observer.c", "-o", "observer"], check=True)
+        cases = dict.fromkeys(bcb_lab.MODES, dedicated)
+    if display:
+        subprocess.run(["bash", "/recipe/virtual-display"], check=True)
+        cases = {"once": dedicated}
+    for name, recovery in cases.items():
         prefix = recovery[4096:4096+word(recovery, 12)]
+        if simulate_bcb:
+            raw = subprocess.check_output(["lz4", "-dc"], input=prefix)
+            test = bcb_lab.fixture(raw, name, Path("observer").read_bytes(),
+                                   Path("vkms.ko").read_bytes() if display else None)
+            prefix = subprocess.check_output(["lz4", "-l", "-c"], input=test)
         combined = virtual + prefix + generic[4096:4096+word(generic, 12)]
         data, _ = padded_ramdisk(boot, generic, combined, cfg)
         Path("ram").write_bytes(data+cfg)
@@ -45,6 +62,9 @@ def simulate():
         cmd = COMMAND + ["-kernel", "kernel", "-initrd", "ram", "-append",
                          args+" console=ttyAMA0 ro panic=1 printk.devkmsg=on loglevel=8",
                          "-dtb", "providers.dtb", "-serial", "file:"+str(log)]
+        if simulate_bcb:
+            reports[name] = bcb_lab.run_case(cmd, log, original, name, display)
+            continue
         try:
             service.observe(cmd, log, service=True)
             text = log.read_text(errors="replace")
@@ -59,6 +79,8 @@ def simulate():
                     ("reboot", "reboot: Restarting"), ("misc", service.MISC))})
     print(json.dumps(dict(slot="b", generic="12.11 original", cases=reports, virtual_only=True, omitted=["gunyah_qcom.ko"],
                           device_boot_verified=False, sideload_verified=False), indent=2))
+    if simulate_bcb:
+        return
     require(reports["reference"] == reports["dedicated"] and reports["dedicated"]["recovery_process"],
             "B-slot service comparison failed")
 

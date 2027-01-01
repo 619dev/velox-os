@@ -1,0 +1,20 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "once": {
+      "recovery_process": true,
+      "boot_once_logged": true,
+      "display_enabled": true,
+      "virtual_format": "BGRX_8888",
+      "message_cleared": true,
+      "menu_verified": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

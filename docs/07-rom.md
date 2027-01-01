@@ -145,4 +145,27 @@ python3 -B tools/07-rom/embedded_check.py "$REFERENCE_IMAGES" "$FULL" "$ABL_IMG"
 
 按 [AOSP bootloader_message 字段布局](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/bootloader_message/include/bootloader_message/bootloader_message.h)和 [Recovery 参数读取逻辑](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/recovery_main.cpp)检查待处理命令。项目中的 recovery_pending.py 只在单次授权后使用，先后核对同一 USB 传输、机型、固件和槽位，手机端核对 misc 映射与容量并返回固定分类。二次命令分类需要独立授权。未知值不能推断为清除数据请求，也不能当作空值。含义未确认时停止真机引导，不清除字段。现场分类不作为后续操作的授权或永久基线。
 
+### 一次性 Bootloader 请求与专用 Recovery
+
+新增的 `recovery_state.py` 仅用于另行授权的两次只读采样。命令字段只在内存中分类，恢复参数和阶段在手机端归约为是否全零。稳定性只覆盖命令及两项布尔值。遇到未知值、尾部残留、短读或两次结果不一致，不能据此继续引导。工具不清除命令，也不启动手机。
+
+[AOSP 写入逻辑](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/bootloader_message/bootloader_message.cpp#233)将 `bootonce-bootloader` 用作一次进入 Bootloader 的请求。用固定的 12.11 ABL 和工程包复核这一标准样例：
+
+```sh
+python3 -B tools/07-rom/recovery_modes.py
+tools/07-rom/first-boot-lab "$reference" --bcb
+```
+
+* 该字符串未命中已核对的 RecoveryInit 两个前缀。复位原因 2 仍能独立请求 Fastboot。这一局部判断不能推断请求来源、其他固件阶段或最终模式。
+* [合成对照](07-m1/ota-bcb-lab.json)在无磁盘的虚拟机使用原版 12.11 内核和原版 init_boot。仅在临时归档中追加 1 MiB 内存文件、观察程序和启动脚本配置。两组均略过虚拟机缺失的 gunyah_qcom 模块，加载 372 个模块。仅一次性请求组在 Recovery 日志中出现对应命令。两组均到达显示初始化并报告缺少 DRM 设备。
+* 观察程序每隔约 100 毫秒比较完整的 2048 字节合成消息，共 160 次，未见变化。扫描 Recovery 日志前 128 KiB 未命中清除数据、旁加载、Fastboot 或救援选项。采样不能排除两次读取之间的变化、退出时的清理或真实块设备写入。虚拟机未经过手机引导器，不构成真机安全性证明。
+
+#### 延长观察与虚拟显示
+
+短窗口不能判断进入交互流程后的行为。`tools/07-rom/first-boot-lab "$reference" --display` 在无磁盘虚拟机内使用本地测试内核、匹配的 VKMS 显示模块和原版 12.11 入口。测试内核只接受 `/velox-init`，虚拟机专用的 PID 1 直接执行 `/init`。只在内存归档内将 `prop.default` 中的 RGBX_8888 改为 BGRX_8888。原设置请求 XB24，这个测试内核的 VKMS 主平面不接受该格式。此差异不代表手机面板存在相同限制。
+
+[虚拟显示结果](07-m1/ota-display-bcb.json)要求 Recovery 记录一次性请求、虚拟接口进入 enabled、Recovery 开始运行并记录命令行。400 次采样中，合成消息从带有请求的 2048 字节变为全零。没有向虚拟机发送按键或更新包。这与 [AOSP FinishRecovery 清除启动消息](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/recovery.cpp#129)相符。测试不证明实际菜单内容、触控、真机显示或 USB 可用。
+
+**首次临时引导须按可能改写 misc 处理。** 保留 B 槽的启动镜像并不隔离两槽共享的 misc。不能用 16 秒短测的结果承诺只读。后续真机测试须先复核待处理状态，将可能清除启动消息的风险明确纳入单次授权。不得自动清除或回写旧消息。仍要分别检查其他写入路径、独立返回方式和引导器对槽位状态的影响。
+
 尚需验证首次菜单、实际 USB、签名接受、恢复与回退。正常启动的 A 槽入口仍须完成物理动态分区映射、快照交接和桌面启动。
