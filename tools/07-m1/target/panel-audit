@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Only the pinned untagged payload and matching vendor and DTBO images are mounted.
 set -euo pipefail
-test "$#" = 2
+[[ $# == 2 || ( $# == 3 && $3 == --key ) ]]
 candidate=$(cd "$1" && pwd)/PJD110-panel-untagged.bin
 vendor=$(cd "$2" && pwd)/vendor_boot.img
 dtbo=$(cd "$2" && pwd)/dtbo.img
@@ -11,4 +11,4 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
     -v "$candidate:/candidate:ro" -v "$vendor:/vendor_boot.img:ro" -v "$dtbo:/dtbo.img:ro" \
     -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
     -v "$PWD/docs/07-m1:/record:ro" -w /tmp -e PYTHONPATH=/project/tools/07-m1 \
-    "$(cat out/07m1/target/builder.id)" python3 -B -m target.panel_audit
+    "$(cat out/07m1/target/builder.id)" python3 -B -m target.panel_audit "${@:3}"

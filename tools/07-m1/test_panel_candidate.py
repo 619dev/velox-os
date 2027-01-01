@@ -7,7 +7,7 @@ from builtin.check import digest
 from panel_offline import loopback, verify
 from rehearse import record
 from target.image_v4 import encode
-from target.panel_candidate import check_program, replay_check
+from target.panel_candidate import check_program, key_check, key_program, replay_check
 from test_image_v4 import image, flip
 
 
@@ -22,6 +22,26 @@ class Candidate(unittest.TestCase):
         for altered in (data[:-5], flip(data, 18), data.replace(b"VELOX_PANEL", b"VELOX_USB")):
             self.assertRaises(ValueError, check_program, altered)
 
+    def test_key_program(self):
+        code = b"stop volume down\0/sys/class/input\0gpio-keys/input0\0"
+        key_program(code, True)
+        key_program(b"", False)
+        for bad in (b"", code[1:], code[:-3], code+b"key-stop"):
+            self.assertRaises(ValueError, key_program, bad, True)
+        self.assertRaises(ValueError, key_program, code, False)
+
+    def test_key_proof(self):
+        report = record("panel-key-candidate")
+        replay_check(report, record("panel-board"))
+        key_check(report)
+        self.assertFalse(report["physical_key_verified"])
+        self.assertNotEqual(report["embedded"]["pid1_sha256"], record("panel-candidate")["embedded"]["pid1_sha256"])
+        self.assertRaises(ValueError, key_check, record("panel-candidate"))
+        for field, value in dict(loaded=10, display_committed=True, terminal_psci_smc=False,
+                                 outcome="reject panel suppliers", qmp_reason="guest-reset").items():
+            bad = dict(report["gpio_stop"], **{field: value})
+            self.assertRaises(ValueError, key_check, dict(report, gpio_stop=bad))
+
     def test_header_only_request(self):
         raw = b"synthetic"
         packed = gzip.compress(raw)
@@ -35,6 +55,11 @@ class Candidate(unittest.TestCase):
                       transport=dict(payload_bytes=len(payload), limit_bytes=len(payload), untagged_sha256=digest(payload)))
         args = (report, payload[:4096], "console=ttynull", token)
         verify(payload, *args)
+        self.assertRaises(ValueError, verify, payload, *args, key=True)
+        keyed = dict(report, profile="PJD110-panel-key", physical_key_verified=False,
+                     gpio_stop=record("panel-key-candidate")["gpio_stop"])
+        verify(payload, keyed, *args[1:], key=True)
+        self.assertRaises(ValueError, verify, payload, keyed, *args[1:])
         for offset in (0, 44, 1579, 4096+512, len(payload)-1):
             self.assertRaises(ValueError, verify, flip(payload, offset), *args)
         self.assertRaises(ValueError, verify, payload, *args[:-1], "bad")

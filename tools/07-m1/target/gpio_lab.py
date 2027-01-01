@@ -77,17 +77,43 @@ def wait_for(proc, condition):
 def run(case):
     held = case in ("already-held", "release-hold")
     tree(115 if case == "other-key" else 114)
-    for name in ("console", "gpio.sock", "trace"):
-        Path(name).unlink(missing_ok=True)
+    Path("console").unlink(missing_ok=True)
     args = "console=ttyAMA0 ro panic=1"+(" HELD=1" if held else "")
     cmd = poweroff.command()+["-kernel", "/Image", "-initrd", "test.initrd", "-dtb", "keys.dtb",
-        "-append", args, "-serial", "file:console", "-qmp", "stdio",
+        "-append", args, "-serial", "file:console"]
+
+    def exercise(marker, drive):
+        if held:
+            marker("opened")
+            drive(1)
+        if case != "other-key":
+            marker("watching")
+            if case == "release-hold":
+                drive(0)
+                marker("up")
+            if case != "already-held":
+                time.sleep(.3)
+                drive(1)
+                marker("down")
+                if case == "tap":
+                    time.sleep(.25)
+                    drive(0)
+                    marker("up")
+    result = inject(cmd, Path("console"), "VXKEY ", exercise)
+    text = Path("console").read_text(errors="replace")
+    return dict(verify(case, text), **result)
+
+
+def inject(cmd, log, prefix, exercise):
+    for name in ("gpio.sock", "trace"):
+        Path(name).unlink(missing_ok=True)
+    cmd = cmd + ["-qmp", "stdio",
         "-qtest", "unix:gpio.sock,server=on,wait=on", "-qtest-log", "/dev/null", "-d", "int", "-D", "trace"]
     with socket.socket(socket.AF_UNIX) as s, subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         def marker(name):
-            wait_for(proc, lambda: Path("console").exists() and
-                     ("VXKEY "+name).encode() in Path("console").read_bytes())
+            wait_for(proc, lambda: log.exists() and
+                     (prefix+name).encode() in log.read_bytes())
 
         def drive(value):
             s.sendall(f"set_irq_in /machine/unattached/device[9] unnamed-gpio-in 3 {value}\n".encode())
@@ -99,31 +125,22 @@ def run(case):
             s.connect("gpio.sock")
             proc.stdin.write(b'{"execute":"qmp_capabilities"}\n')
             proc.stdin.flush()
-            if held:
-                marker("opened")
-                drive(1)
-            if case != "other-key":
-                marker("watching")
-                if case == "release-hold":
-                    drive(0)
-                    marker("up")
-                if case != "already-held":
-                    time.sleep(.3)
-                    drive(1)
-                    marker("down")
-                    if case == "tap":
-                        time.sleep(.25)
-                        drive(0)
-                        marker("up")
+            exercise(marker, drive)
             messages = proc.communicate(timeout=15)[0]
             require(proc.returncode == 0, "virtual machine failure")
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-    text = Path("console").read_text(errors="replace")
-    result = poweroff.check_exit(messages, Path("trace").read_bytes()[-4096:].decode(errors="replace"))
-    return dict(verify(case, text), **result)
+    return poweroff.check_exit(messages, Path("trace").read_bytes()[-4096:].decode(errors="replace"))
+
+
+def cancel(cmd, log):
+    def hold(marker, drive):
+        marker("key ready")
+        time.sleep(.3)
+        drive(1)
+    return inject(cmd, log, "VXPANEL ", hold)
 
 
 if __name__ == "__main__":

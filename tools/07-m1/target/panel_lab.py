@@ -193,6 +193,9 @@ def run(*, suppliers=False, iris=False):
     if os.environ.get("PANEL_KEY_LAB") == "1":
         require(board and not candidate, "key simulation requires virtual board")
         frame.append("-DVELOX_PANEL_STOP")
+    if os.environ.get("PANEL_KEY_CANDIDATE") == "1":
+        require(candidate, "physical key requires candidate profile")
+        frame.append("-DVELOX_PANEL_STOP")
     if candidate:
         frame.append("-DVELOX_PANEL_CANDIDATE")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",

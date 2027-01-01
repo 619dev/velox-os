@@ -18,12 +18,15 @@ from rehearse import record
 from target import download
 from target.cmdline import vendor_args
 from target.image_v4 import decode, trial_args, trial_payload
-from target.panel_candidate import NAME, replay_check
+from target.panel_candidate import NAME, key_check, replay_check
 
 
-def verify(payload, report, header, prefix, token):
+def verify(payload, report, header, prefix, token, *, key=False):
     transport = report["transport"]
-    require(report["profile"] == "PJD110-panel" and report["request_present"] is False and
+    if key:
+        key_check(report)
+        require(report["physical_key_verified"] is False, "unexpected physical key claim")
+    require(report["profile"] == ("PJD110-panel-key" if key else "PJD110-panel") and report["request_present"] is False and
             report["flashable"] is False and report["physical_recovery_verified"] is False and
             len(payload) == transport["payload_bytes"] and digest(payload) == transport["untagged_sha256"]
             and not any(payload[44:1580]), "not the pinned untagged diagnostic")
@@ -52,33 +55,38 @@ def loopback(path, tagged, abl):
                 slot_metadata_update_possible=result["slot_metadata_update_possible"])
 
 
-def audit(folder, backup, gpt, vendor_block, abl):
-    report = record("panel-candidate")
+def audit(folder, backup, gpt, vendor_block, abl, *, key=False):
+    report = record("panel-key-candidate" if key else "panel-candidate")
     replay_check(report, record("panel-board"))
     path = folder/NAME
     require(private_file(path) == report["transport"]["payload_bytes"], "unexpected payload size")
     require(rehearse(backup) == record("boot-backup") and check(backup, panel=True) == record("boot-overlay"),
             "backup replay changed")
     script = Path(__file__).resolve().parent/"target/panel-audit"
-    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()],
+    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()] + (["--key"] if key else []),
                                                 cwd=script.parents[3], timeout=90))
-    require(modules == record("panel-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
+    require(modules == record("panel-key-modules" if key else "panel-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
             "different display module audit")
     with (backup/"boot.img").open("rb") as boot, (backup/"vendor_boot.img").open("rb") as vendor:
-        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16))
+        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16), key=key)
     tables = gpt_backup.replay(gpt)
     block = vendor_backup.rehearse(vendor_block)
     require(tables["units"] == 6 and tables["primary_and_backup_verified"] and tables["local_replay_verified"]
             and block["backup_verified"] and block["local_restore_verified"] and
             not block["historical_rollback_allowed"], "incomplete private recovery set")
-    return dict(loopback(path, tagged, abl), untagged_verified=True, request_in_memory_only=True,
+    result = dict(loopback(path, tagged, abl), untagged_verified=True, request_in_memory_only=True,
                 module_table_verified=modules["module_table_verified"], audited_modules=modules["modules"],
                 persistent_write_ruled_out=False, bounded_shutdown_verified=False,
                 phone_contacted=False, backup_files_replayed=6, gpt_units_replayed=6,
                 vendor_backup_replayed=True, historical_rollback_allowed=False,
                 device_restore_verified=False, native_boot_verified=False, flashable=False)
+    if key:
+        result.update(profile=report["profile"], kernel_sha256=report["kernel_sha256"],
+                      physical_key_verified=False)
+    return result
 
 
 if __name__ == "__main__":
-    require(len(sys.argv) == 6, "expected candidate, boot backups, GPT, vendor backup and ABL")
-    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:])), indent=2))
+    key = sys.argv[6:] == ["--key"]
+    require(len(sys.argv) == 6 or key, "expected candidate, boot backups, GPT, vendor backup and ABL")
+    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:6]), key=key), indent=2))

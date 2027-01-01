@@ -86,7 +86,13 @@ static bool panel_suppliers(void) {
     _Static_assert(sizeof(panel_rails)/sizeof(*panel_rails) == 8, "unexpected display rails");
     unsigned missing = 0;
     int rails = 0;
-    for (unsigned attempt = 0; attempt <= 20; ++attempt) {
+#if defined(VELOX_PANEL_STOP) && defined(VELOX_PANEL_CANDIDATE)
+    // Allow a two-second hold while late suppliers bind. Return immediately on success.
+    const unsigned retries = 80;
+#else
+    const unsigned retries = 20;
+#endif
+    for (unsigned attempt = 0; attempt <= retries; ++attempt) {
         if (!isolated()) return false;
         missing = iris_missing(iris_links, false) << 5;
         for (unsigned j = 0; j < 5; ++j)
@@ -94,7 +100,7 @@ static bool panel_suppliers(void) {
         rails = rail_count("/sys/class/regulator", panel_rails, 8);
         if (rails < 0) return false;
         if (!missing && rails == 8) return true;
-        if (attempt < 20) usleep(50000);
+        if (attempt < retries) usleep(50000);
     }
     dprintf(1, "VXPANEL rails %d\n", rails);
     dprintf(1, "VXPANEL missing suppliers %02x\n", missing);
@@ -116,8 +122,12 @@ static int panel_worker(void) {
 #endif
         if (final) {
             if (!panel_project()) return PANEL_PROJECT;
+#if defined(VELOX_PANEL_STOP) && defined(VELOX_PANEL_CANDIDATE)
+            if (!panel_watch(panel_key_open())) return PANEL_BIND;
+            dprintf(1, "VXPANEL key ready\n");
+#endif
             if (!panel_suppliers()) return PANEL_BIND;
-#ifdef VELOX_PANEL_STOP
+#if defined(VELOX_PANEL_STOP) && defined(SYNTHETIC_PANEL)
             if (!panel_watch(panel_key_open())) return PANEL_BIND;
 #endif
         }

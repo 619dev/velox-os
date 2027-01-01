@@ -1,0 +1,23 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "loopback_cases": 3,
+  "payload_bytes": 37941248,
+  "slot_metadata_update_possible": true,
+  "untagged_verified": true,
+  "request_in_memory_only": true,
+  "module_table_verified": true,
+  "audited_modules": 65,
+  "persistent_write_ruled_out": false,
+  "bounded_shutdown_verified": false,
+  "phone_contacted": false,
+  "backup_files_replayed": 6,
+  "gpt_units_replayed": 6,
+  "vendor_backup_replayed": true,
+  "historical_rollback_allowed": false,
+  "device_restore_verified": false,
+  "native_boot_verified": false,
+  "flashable": false,
+  "profile": "PJD110-panel-key",
+  "kernel_sha256": "7e31c158719aa542e120e30fc4c66f9fcbeff3a6e8d49d6b524f3122b578fde6",
+  "physical_key_verified": false
+}

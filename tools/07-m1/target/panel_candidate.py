@@ -58,8 +58,23 @@ def replay_check(report, reference):
             report["transport"]["gaps"]["dtb_headroom_bytes"] > 0, "unexpected board replay")
 
 
+def key_check(report):
+    require(report.get("gpio_stop") == dict(outcome="stop volume down", loaded=64,
+            display_committed=False, terminal_psci_smc=True, qmp_reason="guest-shutdown"),
+            "missing GPIO cancellation evidence")
+
+
+def key_program(init, key):
+    markers = (b"stop volume down\0", b"/sys/class/input\0", b"gpio-keys/input0")
+    require(all((s in init) == key for s in markers) and b"key-stop" not in init,
+            "wrong key profile or synthetic trigger")
+
+
 def export(report, payload):
     replay_check(report, record("panel-board"))
+    key = os.environ.get("PANEL_KEY_CANDIDATE") == "1"
+    if key:
+        key_check(report)
     transport = report["transport"]
     with Path("/boot.img").open("rb") as original:
         image = decode(payload, original.read(4096), report["kernel_sha256"], transport["limit_bytes"])
@@ -72,7 +87,9 @@ def export(report, payload):
             b"Velox PID 1 unavailable, refusing fallback" in image, "missing strict archive")
     lines = Path(__file__).with_name("iris.sha256").read_text().splitlines()
     firmware = {name: value for value, name in (line.split() for line in lines)}
-    info = archive(raw, Path("velox-init").read_bytes(), Path("panel.ko").read_bytes(), firmware)
+    init = Path("velox-init").read_bytes()
+    key_program(init, key)
+    info = archive(raw, init, Path("panel.ko").read_bytes(), firmware)
     info.update(kernel_offset=image.index(compressed), compressed_bytes=len(compressed))
     proof = Path("/proof")
     temp = proof/(NAME+".partial")
@@ -84,6 +101,8 @@ def export(report, payload):
     require(temp.read_bytes() == payload, "candidate readback failed")
     summary = dict(report, embedded=info, profile="PJD110-panel", request_present=False,
                    flashable=False, physical_recovery_verified=False)
+    if key:
+        summary.update(profile="PJD110-panel-key", physical_key_verified=False)
     with (proof/"candidate.json").open("x") as stream:
         json.dump(summary, stream, indent=2, sort_keys=True)
         stream.write("\n")
