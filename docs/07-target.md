@@ -246,6 +246,8 @@ tools/07-m1/acm/strict_usb "$STRICT" "$RUN/images" "$PROOF"
 
 [主机回归](../tools/07-m1/test_boot_observer.py)可用 `python3 -B -m unittest discover -s tools/07-m1 -p test_boot_observer.py` 复现。Mac 通过本地伪终端与编译后的 Velox C 握手程序通信。USB 注册表、手机连接变化、ADB 和 Fastboot 响应均为模拟输入。真实串口路径、首帧时序、DWC3 和故障后恢复尚未验证。观察结果不包含设备序列号、端口、设备路径或启动编号。
 
+[主机观察器](../tools/07-m1/boot_observer.py)的 monitor 接收已启动的客户端进程。设备端串口握手只有约 5.5 秒，不能先等 Fastboot 退出再找回执。观察器立即监听同一 USB 端口，只有客户端退出后才允许另发 Bootloader 查询。它独立记录客户端状态、串口回执和 Android 返回结果。若结果为 pending，调用方仍需管理进程，不能重发启动请求。回归测试用尚未退出的模拟客户端和真实伪终端执行 C 握手，未向手机发送启动命令。
+
 ### 从 DWC3 绑定到串口回执
 
 [设备端会话入口](../platform/oneplus12/ram/board_receipt.h) `board_acm_run` 要求调用方先创建独占的 Velox ConfigFS gadget、链接 ACM 功能并在 /run/ports 挂载私有内存文件系统。入口使用已打开的 gadget 目录，固定选择 a600000.dwc3。只有控制器空闲、UDC 属性为空、配置链接指向端口 0 的 ACM 功能时才尝试绑定。它会等待主机完成枚举，最多轮询 200 次，每次间隔 20 毫秒。

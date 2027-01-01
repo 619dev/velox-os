@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Observe a completed boot request. Never issue boot, restart or partition commands."""
+"""Observe a boot request, including USB arrival before client exit. Never issue boot, restart or partition commands."""
 import subprocess
 import time
 
@@ -30,7 +30,7 @@ def returned(before, instance, read, scan):
 
 
 def observe(before, loader, token, *, read=adb, command=run, scan=registry,
-            clock=time.monotonic, pause=time.sleep, seconds=120):
+            clock=time.monotonic, pause=time.sleep, seconds=120, client_done=lambda: True):
     """Use the pre-boot Android endpoint and Bootloader identity, never a saved serial."""
     label(token)
     serial, port, initial = loader
@@ -55,7 +55,7 @@ def observe(before, loader, token, *, read=adb, command=run, scan=registry,
         if last == "fastboot_interface":
             require(node.get("USB Serial Number") == serial, "different Bootloader")
             # Do not race a departing loader with queries on its old interface.
-            if instance != initial or clock() >= end:
+            if (instance != initial or clock() >= end) and client_done() is True:
                 try:
                     query(command, scan, (serial, port, instance))
                 except (ValueError, OSError, subprocess.TimeoutExpired):
@@ -89,3 +89,16 @@ def observe(before, loader, token, *, read=adb, command=run, scan=registry,
         if clock() >= end:
             return report("timeout_" + last)
         pause(min(0.1, max(0, end-clock())))
+
+
+def monitor(before, loader, token, client, **options):
+    """Observe immediately after client launch. Never wait for its final USB reply first."""
+    def finished():
+        return client.poll() is not None
+
+    state = observe(before, loader, token, client_done=finished, **options)
+    code = client.poll()
+    # Firmware can release USB before the SDK receives its final response.
+    # Keep that status independent of the device receipt and Android return.
+    status = "pending" if code is None else "accepted" if code == 0 else "error"
+    return dict(state, sdk_status=status)

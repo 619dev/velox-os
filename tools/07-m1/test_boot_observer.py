@@ -9,10 +9,10 @@ import termios
 import time
 import tty
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from acm import mac
-from boot_observer import observe
+from boot_observer import monitor, observe
 from cold_return import Endpoint
 from entry import KEYS
 from rehearse import record
@@ -150,8 +150,12 @@ int main(void) {
 
             with patch("cold_entry.record", side_effect=fixture), patch("acm.mac.os.open", mapped_open), \
                     patch("acm.mac.os.lstat", mapped_stat):
-                report = observe(BEFORE, LOADER, RUN, scan=scan, read=phone.fake_adb,
+                client = Mock()
+                client.poll.return_value = None
+                report = monitor(BEFORE, LOADER, RUN, client, scan=scan, read=phone.fake_adb,
                                  command=self.fail, seconds=4)
+                self.assertEqual(report["sdk_status"], "pending")
+                client.wait.assert_not_called()
             self.assertEqual(proc.wait(timeout=3), 0)
             self.assertEqual(report["receipt"], "close_sent")
             self.assertTrue(report["android_return_verified"])
