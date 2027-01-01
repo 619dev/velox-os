@@ -33,7 +33,7 @@ def prepare(backup, gpt):
     return old, images
 
 
-def visit(before, command=sdk, scan=registry, clock=time.monotonic, pause=time.sleep):
+def visit(before, command=sdk, scan=registry, clock=time.monotonic, pause=time.sleep, *, witness=None):
     """Bind the first getvar through the single reboot to one USB instance."""
     require(re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", before.serial), "unexpected Android selector")
     pin = None
@@ -57,13 +57,21 @@ def visit(before, command=sdk, scan=registry, clock=time.monotonic, pause=time.s
         # Optional SDK variables can fail. Never strand a recognized phone for that alone.
         # A new full set of required checks still has to succeed before returning.
         profile = None
+    if witness is not None:
+        # The worker never controls reboot. Even a failed local check must
+        # be followed by fresh USB and slot checks before returning.
+        try:
+            witnessed = witness(pin[2]) is True
+        except (OSError, ValueError, subprocess.SubprocessError):
+            witnessed = False
     query(readonly, scan, pin)
     require(identify(command, scan) == pin, "lost Bootloader connection")
     result = command("-s", before.serial, "reboot")
     text = result.stdout+"\n"+result.stderr
     require(result.returncode == 0 and len(re.findall(r"\bOKAY\b", text)) == 1
             and "FAILED" not in text, "return not acknowledged")
-    return dict(entry=arrival, usb_queries=profile, same_selector_across_modes=True,
+    evidence = {} if witness is None else dict(restarted_worker_matches=witnessed)
+    return dict(**evidence, entry=arrival, usb_queries=profile, same_selector_across_modes=True,
                 reboot_accepted=True, phone_written=False, physical_restore_verified=False)
 
 

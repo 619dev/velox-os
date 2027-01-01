@@ -23,7 +23,7 @@ class RescueVisitTests(unittest.TestCase):
     def pause(self, seconds):
         self.now += seconds
 
-    def run_visit(self, missing=(), *, ack="OKAY", capacity="0x800000", change=None):
+    def run_visit(self, missing=(), *, ack="OKAY", capacity="0x800000", change=None, witness=None):
         values = dict(record("recovery-entry"))
         values.update({"has-slot:init_boot_b": "no", "is-logical:init_boot_b": "no",
                        "partition-size:init_boot_b": capacity})
@@ -45,7 +45,7 @@ class RescueVisitTests(unittest.TestCase):
             if values[key] is None or key.split(":")[0] in missing:
                 return CompletedProcess(args, 1, "", "GetVar Variable Not found")
             return CompletedProcess(args, 0, "", key+": "+values[key])
-        return visit(self.before, sdk, scan, lambda: self.now, self.pause)
+        return visit(self.before, sdk, scan, lambda: self.now, self.pause, witness=witness)
 
     def test_cold_to_reboot(self):
         for missing in PROFILES:
@@ -116,3 +116,18 @@ class RescueVisitTests(unittest.TestCase):
         for required in ("max-download-size", "partition-size:init_boot_b"):
             response = CompletedProcess([], 0, "", failure.replace(key, required))
             self.assertRaises(ValueError, value, required, response)
+
+    def test_local_witness_failure_still_rechecks_before_return(self):
+        def timeout(instance):
+            self.assertEqual(instance, 101)
+            raise TimeoutError
+        result = self.run_visit(witness=timeout)
+        self.assertFalse(result["restarted_worker_matches"])
+        self.assertEqual([c[-1] for c in self.calls[-len(KEYS)-1:]], list(KEYS)+["reboot"])
+
+    def test_usb_change_during_witness_prevents_return(self):
+        def change(instance):
+            self.device = node(3, instance+1)
+            return True
+        self.assertRaises(ValueError, self.run_visit, witness=change)
+        self.assertNotIn("reboot", [c[-1] for c in self.calls])

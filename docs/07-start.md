@@ -1168,3 +1168,17 @@ python3 -B tools/07-m1/init_restore_session_lab.py "$BOOT_BACKUP" "$GPT_BACKUP"
 ```sh
 python3 -B tools/07-m1/rescue_checkpoint_lab.py "$BOOT_BACKUP" "$GPT_BACKUP"
 ```
+
+### 冷启动时跨进程核对设备
+
+[往返工具](../tools/07-m1/rescue_continuity.py)在进入 Bootloader 前后使用两个独立的核验进程。主进程保留 USB 监测和返回系统的职责。此项测试检查设备身份与备份是否能由新进程重新核对。主进程仍在运行，整机断电和主进程丢失不在本项覆盖范围内。
+
+```sh
+python3 -B tools/07-m1/rescue_continuity.py "$BOOT_BACKUP" "$GPT_BACKUP" --simulate
+```
+
+[本机模拟](07-m1/rescue-continuity.json)使用本机原始备份和 GPT，Android 端点和 USB 为模拟数据。SDK 对本机回环端点执行 70 次查询和一次模拟重启。两个进程使用独立读取的备份核对成功。未触碰手机。
+
+真机模式 `--cold-entry-and-return` 需要机主同意本轮手动关机按键、临时记录、只读核对及一次返回系统的重启。保持 USB 连接和临时 Shell 权限，等程序报告 `ready` 再操作。第一进程先检查原系统清单、B 槽六份摘要、UFS 启动单元和六组主备 GPT。主进程收到的临时记录仅含随机盐、端口、连接编号和一致性校验值。该记录通过匿名文件传递，两端均检查它属于当前用户、无文件名且无组和其他用户权限。校验范围特意与写回会话分开，不保存设备序列号原文，也无法直接作为恢复记录使用。
+
+新进程只枚举 Fastboot 设备并检查本机备份，要求识别出同一序列号、端口以及主进程观察到的 Bootloader 连接实例。新进程失败时，主进程仍尝试重新核对完整的基础变量和原连接，全部匹配才执行已授权的返回操作。设备更换或重新枚举就停止。返回后复查原系统和启动存储。只有核验进程匹配、救援变量核对通过、记录关闭并完成返回检查，才可认定本次往返成功。该结果不能证明真实写入后的恢复能力。

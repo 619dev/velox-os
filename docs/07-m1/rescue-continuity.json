@@ -1,0 +1,10 @@
+{
+  "simulated_getvars": 70,
+  "simulated_reboots": 1,
+  "restarted_worker_matches": true,
+  "android_simulated": true,
+  "usb_simulated": true,
+  "phone_contacted": false,
+  "physical_restore_verified": false,
+  "anonymous_record_closed": true
+}

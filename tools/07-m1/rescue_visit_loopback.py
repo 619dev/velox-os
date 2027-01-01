@@ -52,10 +52,11 @@ def getvar(request, missing):
     return exchange(request, b"OKAY"+values[key].encode("ascii"))
 
 
-def simulate(missing):
+def simulate(missing, *, witness=None):
     before = Endpoint("simulated", 12, 1, "transport_id:1")
     now = 0
     commands = []
+
     def command(*args):
         if args == ("devices",):
             return subprocess.CompletedProcess(args, 0, "simulated fastboot\n", "")
@@ -75,11 +76,13 @@ def simulate(missing):
         nonlocal now
         now += seconds
 
-    result = visit(before, command, scan, lambda: now, pause)
+    result = visit(before, command, scan, lambda: now, pause, witness=witness)
     expected = KEYS*2+(KEYS+QUERIES)*2+KEYS*2
     require(commands == [("getvar", key) for key in expected]+[("reboot",)] and
             result["usb_queries"] and result["usb_queries"]["missing"] == list(missing)
             and result["reboot_accepted"], "SDK drill mismatch")
+    if witness is not None:
+        require(result['restarted_worker_matches'], 'restarted witness failed')
     return len(expected)
 
 
