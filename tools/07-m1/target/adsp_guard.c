@@ -14,7 +14,17 @@ static int __init validate_adsp(void)
     unsigned int i;
 
     static_assert(ARRAY_SIZE(parts) == 56);
+#ifdef VELOX_BOARD_ADSP_ENTRY
+    // The replay substitutes board compatibility but keeps QEMU's root model.
+    struct device_node *root = of_find_node_by_path("/");
+    const char *model;
+    bool guest = root && !of_property_read_string(root, "model", &model) &&
+                 !strcmp(model, "linux,dummy-virt");
+    of_node_put(root);
+    if (!guest)
+#else
     if (!of_machine_is_compatible("linux,dummy-virt"))
+#endif
         return -ENODEV;
     for (i = 0; i < ARRAY_SIZE(parts); ++i) {
         const struct firmware *fw;

@@ -10,6 +10,13 @@
 #include "rails.h"
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
 #include "board_drivers.h"
+#ifdef VELOX_BOARD_ADSP_ENTRY
+#include "combined.h"
+#include "adsp_usb.h"
+enum { BOARD_LAST = ADSP_TYPEC_STALE + 1 };
+#else
+enum { BOARD_LAST = USB_IDLE };
+#endif
 #include "driver_guard.h"
 #include "board_receipt.h"
 #include "acm_setup.h"
@@ -46,7 +53,12 @@ static bool board_publish(const char *run) {
 
 static int load_board_drivers(void) {
     if (close(log_fd) || !isolated() || waffle_port() != PORT_ABSENT) return -1;
+#ifdef VELOX_BOARD_ADSP_ENTRY
+    if (insert_phy("/adsp_guard.ko") || !isolated()) return BOARD_LAST;
+    return adsp_usb_sequence("/sys/class/regulator", 21, board_load, waffle_startup);
+#else
     return board_driver_sequence("/sys/class/regulator", 21, board_load, waffle_startup);
+#endif
 }
 
 static const char *board_usb_boot(void) {
@@ -57,10 +69,21 @@ static const char *board_usb_boot(void) {
     if (!live_label(run) || !usb || strcmp(usb, run) || (request && strcmp(request, run)))
         return "reject USB request";
     if (!isolated() || waffle_port() != PORT_ABSENT) return "reject initial USB state";
-    int stage = guarded_load(load_board_drivers, USB_IDLE, 30000);
+    int stage = guarded_load(load_board_drivers, BOARD_LAST, 30000);
     if (stage == DRIVER_TIMEOUT) return "reject driver timeout";
     if (stage == DRIVER_UNREAPED) return "reject driver cleanup";
     if (stage < 0) return "reject driver worker";
+#ifdef VELOX_BOARD_ADSP_ENTRY
+    static const char *const errors[] = {
+        "reject ADSP modules", "reject ADSP suppliers", "reject ADSP channel",
+        "reject USB suppliers", "reject USB role", NULL, "reject ADSP start",
+        "reject Type-C binding", "reject stale Type-C", "reject ADSP firmware"
+    };
+    _Static_assert(ELEMENTS(errors) == BOARD_LAST + 1, "missing ADSP failure marker");
+    if (stage != ADSP_PORT_READY) return errors[stage];
+    struct adsp_watch watch = {"/sys/class/regulator", -1, ADSP_PORT_BUSY};
+    if (!adsp_ready_now(&watch)) return errors[watch.failure];
+#else
     static const char *const errors[] = {
         "reject early modules", "reject USB suppliers", "reject charger modules",
         "reject switch module", "reject switch binding", "reject DWC3 module",
@@ -68,7 +91,11 @@ static const char *board_usb_boot(void) {
     };
     _Static_assert(ELEMENTS(errors) == USB_IDLE, "missing driver failure marker");
     if (stage != USB_IDLE) return errors[stage];
+#endif
     if (!board_publish(run)) return "reject USB session";
+#ifdef VELOX_BOARD_ADSP_ENTRY
+    if (!adsp_ready_now(&watch)) return errors[watch.failure];
+#endif
     dprintf(1, "VELOX07 USB session released\n");
     return "board checks complete";
 }

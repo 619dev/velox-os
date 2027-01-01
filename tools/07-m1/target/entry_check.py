@@ -50,7 +50,7 @@ def timeout_evidence(text, event="VELOX07 waffle pid1 reject driver timeout", se
     require(seconds*1000000 <= elapsed < (seconds+10)*1000000, "driver timeout outside expected window")
 
 
-def exercise(mode, vendor, ram, expected, payload, builtin, transport):
+def exercise(mode, vendor, ram, expected, payload, builtin, transport, *, verify=None):
     token = secrets.token_hex(16)
     other = ("1" if token[0] == "0" else "0") + token[1:]
     silent = mode == "silent"
@@ -58,10 +58,10 @@ def exercise(mode, vendor, ram, expected, payload, builtin, transport):
     request = None if mode == "baseline" else other if mode == "wrong-return" else token
     suffix = "loglevel=6 init=/init ro panic=1" if silent else "loglevel=7 init=/init ro panic=1 console=ttyAMA0"
     image, args = entry_payload.extract(payload, token, vendor_args(vendor), suffix, usb, request)
-    return boot(mode, vendor, ram, expected, image, args, token, builtin, transport)
+    return boot(mode, vendor, ram, expected, image, args, token, builtin, transport, verify=verify)
 
 
-def boot(mode, vendor, ram, expected, image, args, token, builtin, transport):
+def boot(mode, vendor, ram, expected, image, args, token, builtin, transport, *, verify=None):
     silent = mode == "silent"
     Path("entry.Image").write_bytes(image)
     config = config_for("wrong-slot" if mode == "wrong-slot" else "board",
@@ -99,6 +99,8 @@ def boot(mode, vendor, ram, expected, image, args, token, builtin, transport):
     result = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + cmd)
     text = log.read_text(errors="replace")
     entry_payload.check_command(text, builtin, args)
+    if verify:
+        return dict(result, outcome=expected, **verify(text, token, mode, expected))
     modules = []
     if mode in ("board", "wrong-minor"):
         modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"]
@@ -120,7 +122,8 @@ def ramdisk(vendor, mode):
             "unexpected generic geometry")
     raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
                         log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"),
-                        stall_driver=mode == "driver-stall", stall_clock=mode == "clock-stall")
+                        stall_driver=mode == "driver-stall", stall_clock=mode == "clock-stall",
+                        damaged_firmware=mode == "damaged-firmware")
     generic = legacy_block(raw, length)
     return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
 

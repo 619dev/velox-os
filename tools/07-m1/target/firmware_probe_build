@@ -14,6 +14,9 @@ mkdir probe
 cp /project/tools/07-m1/target/$name.c probe/
 if [[ $name != remote_fixture ]]; then cp expected.h probe/; fi
 echo "obj-m := $name.o" > probe/Makefile
+if [[ $name == adsp_guard && ${entry:-} == 1 ]]; then
+    echo "ccflags-y += -DVELOX_BOARD_ADSP_ENTRY" >> probe/Makefile
+fi
 if [[ $name == remote_fixture && ( ${mode:-} == channel || ${mode:-} == role || ${mode:-} == receipt ) ]]; then
     cp /project/tools/07-m1/target/channel_fixture.h /work/linux/drivers/rpmsg/rpmsg_internal.h probe/
     echo "ccflags-y += -DVELOX_CHANNEL" >> probe/Makefile
