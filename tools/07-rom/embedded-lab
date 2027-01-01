@@ -1,0 +1,14 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$(cd "${1:?12.11 images}" && pwd)
+proof=$(cd "${2:?embedded build}" && pwd)
+[[ $proof == "$PWD"/out/07rom/embedded.* && -s $proof/Image ]]
+docker run --rm --network none --pull never --read-only --tmpfs /tmp:size=1024m \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --ulimit core=0 \
+  -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -e PYTHONPATH=/project/tools/07-m1 \
+  -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+  -v "$PWD/tools/07-rom/embedded_lab.py:/lab.py:ro" -v "$PWD/docs/07-m1:/record:ro" \
+  -v "$base/vendor_boot.img:/vendor_boot.img:ro" -v "$base/dtbo.img:/dtbo.img:ro" \
+  -v "$proof:/proof" -w /tmp "$(cat out/07m1/target/builder.id)" python3 -B /lab.py "${3:-guest}"

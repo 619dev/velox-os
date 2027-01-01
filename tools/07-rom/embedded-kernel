@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target LOCALVERSION=-velox-target
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+mkdir -p /work
+cd /work
+cp -a /cache/{linux,sm8650-modules,target} .
+cp /proof/recovery.cpio.zst /work/
+sed -i -e 's|^CONFIG_INITRAMFS_SOURCE=.*|CONFIG_INITRAMFS_SOURCE="/work/recovery.cpio.zst"|' \
+  -e 's/^# CONFIG_INITRAMFS_FORCE is not set/CONFIG_INITRAMFS_FORCE=y/' \
+  -e 's| rdinit=/velox-init"|"|' target/.config
+make -s -C linux O=/work/target olddefconfig
+grep -Fxq CONFIG_INITRAMFS_FORCE=y target/.config
+grep -Fxq 'CONFIG_INITRAMFS_SOURCE="/work/recovery.cpio.zst"' target/.config
+grep -Fxq CONFIG_RD_ZSTD=y target/.config
+if grep -q 'rdinit=' target/.config; then exit 1; fi
+make -C linux O=/work/target -j"$(nproc)" Image >/proof/build.log 2>&1 || {
+    tail -16 /proof/build.log
+    exit 1
+}
+cmp recovery.cpio.zst target/usr/initramfs_inc_data
+cp target/arch/arm64/boot/Image target/vmlinux.symvers target/.config /proof/

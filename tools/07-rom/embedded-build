@@ -1,0 +1,13 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+base=$(cd "${1:?12.11 images}" && pwd)
+proof=$(mktemp -d "$PWD/out/07rom/embedded.XXXXXX")
+echo "$proof"
+python3 -B tools/07-rom/embedded_input.py "$base" "$proof" "${@:2}"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+  -v velox-lab-f870a38a2536-690cda35:/cache:ro \
+  -v "$PWD/tools/07-rom:/recipe:ro" -v "$proof:/proof" \
+  "$(cat out/07m1/target/builder.id)" bash /recipe/embedded-kernel
