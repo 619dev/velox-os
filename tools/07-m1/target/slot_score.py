@@ -9,6 +9,7 @@ import zipfile
 from device import require
 from extract import unpack
 from target.handoff import address, word
+from target.slot_project import firmware_fields
 
 OLD_PE = "c9cc9f3dd295b5cb8bef9539e12f95ded5a311875568957992aacb2dfe8f2c78"
 GROUPS = {1: [8, 9], 3: [24, 16], 5: [40, 25, 32, 33]}
@@ -16,7 +17,9 @@ GROUPS = {1: [8, 9], 3: [24, 16], 5: [40, 25, 32, 33]}
 
 def review(ota, parts):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(ota) as archive:
-        unpack(archive, parts, Path(tmp), firmware=("abl",))
+        unpack(archive, parts, Path(tmp), firmware=("abl", "uefi"))
+        uefi = (Path(tmp)/"uefi.img").read_bytes()
+        require(parts["uefi"] == dict(size=len(uefi), sha256=hashlib.sha256(uefi).hexdigest()), "different UEFI")
         raw = (Path(tmp)/"abl.img").read_bytes()
     require(parts["abl"] == dict(size=len(raw), sha256=hashlib.sha256(raw).hexdigest()), "different ABL")
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE, memlimit=64 << 20)
@@ -39,7 +42,7 @@ def review(ota, parts):
     }
     for pc, words in checks.items():
         require(all(word(pe, pc+i*4) == w for i, w in enumerate(words)), "changed ABL scorer")
-    return dict(project_bit=8, hardware_bit=4)
+    return dict(project_bit=8, hardware_bit=4), firmware_fields(pe, uefi)
 
 
 def rank(rows, pcb, bits):

@@ -10,7 +10,7 @@ import sys, json
 from pathlib import Path
 parts = read_manifest(Path(sys.argv[1]), OLDER)
 pins = {k: parts[k] for k in ("boot","vendor_boot","init_boot","dtbo")}
-pins["score"] = review(Path(sys.argv[1]), parts)
+pins["score"], pins["project"] = review(Path(sys.argv[1]), parts)
 print(json.dumps(pins))' "${3:?11.7 zip}")
 base=$PWD/out/07m1/builtin
 (cd "$base" && shasum -a 256 -c "$OLDPWD/tools/07-m1/builtin/sources.sha256")

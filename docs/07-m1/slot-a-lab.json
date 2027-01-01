@@ -6,6 +6,13 @@
     "reported_project": 22825
   },
   "mapping": {
+    "project_fields": {
+      "smem_item": 135,
+      "project_offset": 4,
+      "pcb_offset": 64,
+      "both_vendor_drivers_match": true,
+      "cross_boot_value_verified": false
+    },
     "score": {
       "conditional_index": 5,
       "tested_group_members": 4,
