@@ -916,3 +916,11 @@ tools/07-m1/target/panel-lab "$STRICT_BUILD" "$BACKUP" "$PANEL_BUILD"
 本地厂商源码的 `dsi_display_get_modes_helper` 在清零临时模式后、读取 `cell-index` 前就比较了时序编号。因此指定 0 会让每组时序都进入首选分支，指定非零编号则没有一组进入。仅用循环序号比较也会选错。[构建修正](../tools/07-m1/target/panel_fix.py)只作用于临时解包的源码，在 `dsi_panel_get_mode` 读取编号后、解析拓扑前调用[选择函数](../platform/oneplus12/ram/panel_timing.h)。仅匹配的时序保留指定拓扑，其余沿用各自默认配置。构建和回放同时核对设备树记录及模块摘要，旧模块不能混入新实验。
 
 [编译测试](../tools/07-m1/test_panel_modes.py)覆盖九组时序、未指定和越界请求以及三种拓扑参数，共 177 次比较。虚拟机只能验证新模块能否加载和注册，无法触发真机的面板探测。尚未确认 crDroid 实际指定的时序，亦无证据表明此问题导致先前两次未加载显示模块的临时启动缺少回执。
+
+### 在虚拟显示器上核对两帧启动编号
+
+运行 `tools/07-m1/target/vkms-lab "$STRICT_BUILD"`。离线构建器从同一内核源码单独编译 VKMS 模块，核验内核和外部内存盘摘要后，在无磁盘、无网络的 ARM64 virt 上启动。实验使用内存盘内的独立 [PID 1](../platform/oneplus12/ram/vkms_lab.c)，不包含手机镜像打包步骤。原内核配置没有启用 VKMS，外部模块加载会留下内核标志。
+
+实验要求设备树标识为 linux,dummy-virt，存储隔离，驱动名为 vkms 且只有一个虚拟接口。程序在内存中创建两份 1440 × 3168 的 XRGB8888 缓冲区，按驱动返回的行跨度[绘制 V 和四位编号](../platform/oneplus12/ram/receipt_frame.h)，分别提交并回读活动缓冲区编号与尺寸。初次尝试约 30 Hz 时，模拟器出现一次垂直消隐计时超时。最终使用约 1 Hz 的合成模式，遇到同类超时即判失败。禁止将此时序用于手机面板。
+
+虚拟机内从 debugfs 读取 VKMS 合成后的帧校验值。[主机验证器](../tools/07-m1/target/vkms.py)独立生成 16 位 ARGB 各通道数据并按行计算 CRC32。[实测](07-m1/vkms.json)中 12AB 和 CDEF 两帧均匹配，虚拟机随后关机。两个编号是固定测试样本。此处验证的是绘制、提交和合成路径，未在真机上验证 MSM 显示驱动、屏幕接管或 Velox 启动回执。

@@ -1,0 +1,14 @@
+{
+  "composed_crc32": {
+    "12ab": "5c3a9ce7",
+    "cdef": "f9d53695"
+  },
+  "native_boot_verified": false,
+  "physical_display_verified": false,
+  "powered_down": true,
+  "resolution": [
+    1440,
+    3168
+  ],
+  "virtual_hardware": true
+}

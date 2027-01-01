@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Offline builder only. Copy Kbuild state, never modify the cached kernel.
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+mkdir -p /tmp/target/arch/arm64
+cp -a /work/target/{.config,include,scripts,Makefile} /tmp/target/
+cp -a /work/target/arch/arm64/include /tmp/target/arch/arm64/
+cmp /strict/vmlinux.symvers /work/target/vmlinux.symvers
+cmp /strict/derived.config /work/target/.config
+clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLINKER_SCRIPT -I/work/linux/arch/arm64/include \
+    -I/tmp/target/include -include /work/linux/include/linux/kconfig.h /work/linux/scripts/module.lds.S \
+    -o /tmp/target/scripts/module.lds
+cp /work/target/vmlinux.symvers /tmp/target/Module.symvers
+cp -a /work/linux/drivers/gpu/drm/vkms /tmp/
+make -C /work/linux O=/tmp/target M=/tmp/vkms CONFIG_DRM_VKMS=m -j4 modules
+llvm-strip-19 --strip-debug -o vkms.ko vkms/vkms.ko
+gcc -Os -static -s -Wall -Wextra -Werror -I/usr/include/libdrm /project/platform/oneplus12/ram/vkms_lab.c -ldrm -o velox-init
+bsdtar --format newc -cf test.initrd velox-init vkms.ko
+cat /strict/normal.initrd >> test.initrd
+python3 -B -m target.vkms
