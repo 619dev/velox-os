@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Synthetic DRM objects only. Link without libdrm so any new real I/O fails to link.
 #include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
 #define mmap fixture_map
 #define munmap fixture_unmap
 #include "receipt_present.h"
@@ -227,5 +229,18 @@ int main(void) {
     assert(!receipt_role(duplicate, sizeof(duplicate)));
     assert(!receipt_role(hidden, sizeof(hidden)));
     assert(!receipt_role(mismatch, sizeof(mismatch)));
+#ifdef PANEL_PIXELS
+    // Only the mock mapping exists here. Export the digit strip via an anonymous pipe.
+    char id[33] = {0};
+    assert(fread(id, 1, 32, stdin) == 32 && getchar() == EOF && !ferror(stdin));
+    assert(strspn(id, "0123456789abcdef") == 32);
+    allocations = tests = commits = frees = 0;
+    memset(pixels, 0, sizeof(pixels));
+    assert(receipt_splash(-1, (uint16_t)strtoul(id+28, NULL, 16)));
+    assert(allocations == 1 && tests == 1 && commits == 1 && frees == 1);
+    for (size_t y = 1810; y < 2006; ++y)
+        assert(fwrite(pixels + y*6000 + 356*4, 4, 728, stdout) == 728);
+    assert(!fflush(stdout));
+#endif
     return 0;
 }

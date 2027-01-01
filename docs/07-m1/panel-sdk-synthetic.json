@@ -56,5 +56,15 @@
     "runtime_bytes": 38600704,
     "untagged_sha256": "add1682fe79ad3bb667ff48fd9fcf0a1ea90a953f8f3c3b2d7bba2ba7e9fcc40"
   },
-  "virtual_hardware": true
+  "virtual_hardware": true,
+  "visual_rehearsal": {
+    "flashable": false,
+    "glyphs_checked": 16,
+    "native_boot_verified": false,
+    "observation": "match",
+    "physical_visibility_verified": false,
+    "recovery_verified": false,
+    "synthetic_drm": true,
+    "usb_verified": false
+  }
 }

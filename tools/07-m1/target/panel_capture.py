@@ -11,6 +11,7 @@ from target.image_v4 import PAGE, trial_args
 from target.panel_candidate import key_check, replay_check
 from target.panel_lab import options, sample, synthetic_primary
 from target.panel_split import replay
+from target.panel_witness import rehearse
 from target.usb_entry import record
 
 
@@ -41,6 +42,7 @@ def run():
     require(sys.argv[1:] in ([], ["--synthetic"]), "unknown replay mode")
     position = record("panel-position") if not sys.argv[1:] else None
     result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position)
+    result["visual_rehearsal"] = rehearse(token, request[2])
     result["crdroid_position_used"] = position is not None
     require(result["transport"] == report["transport"] and result["external_bytes"] == report["external_bytes"],
             "different candidate transport or initrd")
