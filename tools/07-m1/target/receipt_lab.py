@@ -16,7 +16,7 @@ from acm.live import Stream, exchange, open_usb
 from device import require
 from target import loader_lab, poweroff, remote_lab, role_lab
 
-REJECTED = {kind+"_"+frame for kind in ("wrong", "missing") for frame in ("ack", "close", "release")}
+REJECTED = {kind+"_"+frame for kind in ("cut", "wrong", "missing") for frame in ("ack", "close", "release")}
 CASES = dict(delayed_status=(13, 0), **role_lab.CASES,
              **{case: role_lab.CASES["device"] for case in sorted(REJECTED)})
 ACTIVE = {"delayed_status", "device", "late"} | REJECTED
@@ -47,7 +47,9 @@ def transport(cmd, log, case):
                     open_usb(wire, token, end)
                     finish_console(wire, end)
                     if case in REJECTED:
-                        result = negative(wire, token, end, case)
+                        result = negative(wire, token, end, case.replace("cut_", "missing_"))
+                        if case.startswith("cut_"):
+                            wire.send(b"!", end)
                         data.extend(wire.line(deadline, 4096))
                     else:
                         result = exchange(wire, token, end, confirm_close=True)
@@ -67,14 +69,18 @@ def transport(cmd, log, case):
         return dict(poweroff.check_exit(messages, f.read().decode(errors="replace")), exchange=result)
 
 
-def check_timeout(segment):
+def check_timeout(segment, *, disconnected=False):
     # Kernel messages may share a line with a partial serial print.
     def timestamp(event):
         stamps = re.findall(r"\[\s*(\d+)\.(\d{6})\]\[[^\]\n]+\] [^\n\[]*" + re.escape(event), segment)
         require(len(stamps) == 1, "missing or ambiguous USB timestamp")
         return int(stamps[0][0])*1000000 + int(stamps[0][1])
     elapsed = timestamp("USB disconnect, device number 2") - timestamp("ttyACM0: USB ACM device")
-    require(5500000 <= elapsed < 10000000, "unexpected USB timeout window")
+    if disconnected:
+        cleanup = timestamp("VXLD scoped 0") - timestamp("USB disconnect, device number 2")
+        require(0 < elapsed < 5500000 and 0 < cleanup < 1000000, "delayed USB disconnect cleanup")
+    else:
+        require(5500000 <= elapsed < 10000000, "unexpected USB timeout window")
 
 
 def verify(log, case):
@@ -83,6 +89,9 @@ def verify(log, case):
     stop = log.index("VXQUIET consumers gone")
     require(log.count("VXQUIET ") == 1, "unsafe processor release")
     segment = log[start:stop]
+    cut = case.startswith("cut_")
+    require(log.count("VXCUT ") == log.count("UDC had already stopped") == int(cut),
+            "unexpected controller disconnect")
     require(log.index("VXLD running") < start < stop < log.index("VXLD scoped 0") < log.index("VXCH removed") <
             log.index("VXRP stop") < log.index("VXLD offline") and
             log.count("VXCH removed") == 1 and "VX1 " not in log and log.count("VXUSB ") == 1,
@@ -95,6 +104,12 @@ def verify(log, case):
         check_timeout(segment)
     if case in ACTIVE:
         expected = usb_events(segment, True, case in REJECTED)
+        if cut:
+            check_timeout(log, disconnected=True)
+            frame = {"cut_ack": 3, "cut_close": 5, "cut_release": 7}[case]
+            expected.insert(-3, f"VXCUT before {frame}")
+            expected.insert(-2, "udc dummy_udc.0: UDC had already stopped")
+            expected[-1] = "VXUSB reject lost endpoint"
         require(all(log.count(key) == 1 for key in expected) and
                 [segment.index(k) for k in expected] == sorted(segment.index(k) for k in expected),
                 "wrong virtual USB order")
@@ -106,6 +121,8 @@ def verify(log, case):
                 ("dummy_hcd", "ttyACM", "ACM endpoint", "UDC ", "USB close confirmed")), "unexpected USB")
     result = dict(role_lab.verify(log, role), usb_closed=case in ("device", "late", "delayed_status"))
     result["consumers_quiescent"] = True
+    if cut:
+        result.update(disconnected_before=case[4:].upper(), cleanup_within_one_second=True)
     if case == "delayed_status":
         result.update(port_before_device_role=True, status_delay_ms=250)
     return result

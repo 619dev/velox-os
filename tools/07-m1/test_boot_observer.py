@@ -3,7 +3,7 @@ import json
 import os
 import select
 from pathlib import Path
-from subprocess import CompletedProcess, Popen, run
+from subprocess import CompletedProcess, PIPE, Popen, run
 import tempfile
 import termios
 import time
@@ -70,6 +70,42 @@ class MacReceipt(unittest.TestCase):
         with patch("acm.mac.os.open") as opened:
             self.assertRaises(ValueError, mac.receive, target, "b"*32, lambda: [gadget()])
             opened.assert_not_called()
+
+    def test_role_loss_while_waiting(self):
+        source = r"""
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <errno.h>
+#include <unistd.h>
+#include "live_receipt.h"
+
+static bool connected(void *context) {
+    int *samples = context;
+    return ++*samples == 1;
+}
+
+int main(void) {
+    int samples = 0;
+    long long start = live_clock();
+    bool result = live_session(0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                               start + 2500, connected, &samples);
+    long long elapsed = live_clock() - start;
+    return result || samples != 2 || elapsed < 90 || elapsed > 1000;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "loss"
+            root = Path(__file__).resolve().parents[2]
+            run(["cc", "-Wall", "-Werror", "-I", str(root/"platform/oneplus12/ram"),
+                 "-x", "c", "-", "-o", str(exe)], input=source.encode(), check=True)
+            # Leave the writer open. Neither EOF nor a complete frame wakes poll.
+            for prefix in (b"", b"VX1 OP"):
+                with self.subTest(prefix=prefix), Popen([str(exe)], stdin=PIPE) as proc:
+                    proc.stdin.write(prefix)
+                    proc.stdin.flush()
+                    self.assertEqual(proc.wait(timeout=3), 0)
 
     def test_native_session(self):
         source = r"""

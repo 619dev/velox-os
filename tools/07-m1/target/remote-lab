@@ -5,7 +5,7 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
+if [[ ${2:-} == --exit-audit || ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
     mode=${2#--}
     if [[ $mode == receipt ]]; then
         modules=$(cd "${4:?strict dummy USB modules}" && pwd)
@@ -29,6 +29,10 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
         cmp /strict/vmlinux.symvers /work/target/vmlinux.symvers
         cmp /strict/derived.config /work/target/.config
+        if [[ $mode == exit-audit ]]; then
+            python3 -B -m target.exit_audit
+            exit
+        fi
         scripts=/project/tools/07-m1/target
         bash "$scripts/firmware_probe_build" remote_fixture
         client=$mode

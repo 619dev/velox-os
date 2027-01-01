@@ -113,6 +113,34 @@ static bool virtual_model(void) {
 
 #define VELOX_BOARD_USB_TEST
 #define VELOX_LIVE_UART_TEST
+#include "udc.h"
+
+// Only the software UDC in the diskless fixture. Keep ConfigFS bound so
+// the parent must detect a real controller state change and unbind itself.
+static bool disconnect_dummy(size_t frame) {
+    const char *root = "/sys/class/udc";
+    const char *name = "dummy_udc.0";
+    if (!lab() || !virtual_model() || !isolated() || !udc_check(root, name, true)) return false;
+    int tree = open_tree(AT_FDCWD, "/sys/class/udc/dummy_udc.0", OPEN_TREE_CLONE|OPEN_TREE_CLOEXEC);
+    if (tree < 0) return false;
+    struct mount_attr attr = {.attr_clr = MOUNT_ATTR_RDONLY,
+        .attr_set = MOUNT_ATTR_NOSUID|MOUNT_ATTR_NODEV|MOUNT_ATTR_NOEXEC};
+    int fd = -1;
+    if (!mount_setattr(tree, "", AT_EMPTY_PATH, &attr, sizeof attr))
+        fd = openat(tree, "soft_connect", O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
+    int failed = close(tree);
+    if (fd < 0) return false;
+    struct stat expected, actual;
+    bool ok = !failed && !lstat("/sys/class/udc/dummy_udc.0/soft_connect", &expected) &&
+              !fstat(fd, &actual) && S_ISREG(actual.st_mode) && expected.st_dev == actual.st_dev &&
+              expected.st_ino == actual.st_ino && direct_denied() && udc_check(root, name, true);
+    if (ok) {
+        dprintf(1, "VXCUT before %zu\n", frame);
+        ok = write(fd, "disconnect", 10) == 10;
+    }
+    return !close(fd) && ok;
+}
+
 #include "acm_lab.h"
 
 #include "usb_teardown.h"

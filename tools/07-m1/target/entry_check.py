@@ -130,7 +130,7 @@ def ramdisk(vendor, mode):
 
 def check_usb_binary(binary):
     required = (b"reject USB suppliers", b"VX1 CLOSED %s %s\n", b"VX1 RELEASE ")
-    forbidden = (b"dummy_udc.0", b"VXUART", b"/sys/kernel/boot_adsp/boot")
+    forbidden = (b"dummy_udc.0", b"VXUART", b"VXCUT ", b"soft_connect", b"/sys/kernel/boot_adsp/boot")
     require(all(marker in binary for marker in required) and
             not any(marker in binary for marker in forbidden), "unexpected USB diagnostic profile")
 

@@ -50,7 +50,7 @@ def inspect_module(path):
         return dict(required=required, exported=exported, vermagic=versions[0])
 
 
-def inventory(vendor):
+def inventory(vendor, *, inspect=inspect_module):
     record = Path("/record")
     expected = json.loads((record / "receipt.json").read_text())["partitions"]["vendor_boot"]
     require(hashlib.sha256(vendor).hexdigest() == expected["sha256"], "unexpected vendor_boot")
@@ -67,7 +67,7 @@ def inventory(vendor):
         for path in sorted(root.glob("*.ko")):
             key = module(path.name)
             require(not path.is_symlink() and key not in modules, "unexpected module path")
-            modules[key] = inspect_module(path)
+            modules[key] = inspect(path)
     sets = {"usb": dependencies(graph, USB), "ufs": dependencies(graph, {"ufs_qcom"}),
             "normal": dependencies(graph, normal), "all": set(modules)}
     require(sets["usb"] == set(json.loads((record / "usb.json").read_text())["vendor_usb_set"]),

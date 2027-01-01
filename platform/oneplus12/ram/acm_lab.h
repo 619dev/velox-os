@@ -85,7 +85,16 @@ static bool relay_frames(int host, int uart, long long end) {
     for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
         int from = i % 2 ? uart : host;
         int to = i % 2 ? host : uart;
-        if (!live_io(from, buf, lengths[i], false, end) ||
+        size_t prefix = 0;
+#ifdef VELOX_ROLE_RECEIPT
+        // A test-only UART control byte is never sent over the USB link.
+        if (i == 3 || i == 5 || i == 7) {
+            if (!live_io(from, buf, 1, false, end)) return false;
+            if (buf[0] == '!') return disconnect_dummy(i);
+            prefix = 1;
+        }
+#endif
+        if (!live_io(from, buf+prefix, lengths[i]-prefix, false, end) ||
             !live_io(to, buf, lengths[i], true, end)) return false;
     }
     return true;

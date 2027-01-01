@@ -15,6 +15,15 @@ class ReceiptLab(unittest.TestCase):
                     start+end.replace("7.500000", "12.000000")):
             self.assertRaises(ValueError, receipt_lab.check_timeout, bad)
 
+    def test_cut_deadline(self):
+        start = "[    2.000000][ T52] cdc_acm: ttyACM0: USB ACM device\n"
+        end = "[    2.500000][ T63] usb 1-1: USB disconnect, device number 2\n"
+        stop = "[    2.600000][ T1] VXLD scoped 0"
+        receipt_lab.check_timeout(start+end+stop, disconnected=True)
+        for bad in (start+end, start+end+stop*2, start+end+stop.replace("2.600", "3.600"),
+                    start+end+stop.replace("2.600", "2.100")):
+            self.assertRaises(ValueError, receipt_lab.check_timeout, bad, disconnected=True)
+
     def test_report(self):
         proof = record("receipt-lab")
         self.assertEqual(set(proof["cases"]), set(receipt_lab.CASES))
@@ -28,16 +37,18 @@ class ReceiptLab(unittest.TestCase):
             expected = record("role-lab")["cases"][role]
             if case == "delayed_status":
                 expected = dict(expected, port_before_device_role=True, status_delay_ms=250)
+            if case.startswith("cut_"):
+                expected = dict(expected, disconnected_before=case[4:].upper(), cleanup_within_one_second=True)
             accepted = case in ("device", "late", "delayed_status")
             exchange = {}
             if accepted:
                 exchange = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True,
                                 close_accepted=True, release_sent=True)
-            elif case in ("missing_ack", "wrong_ack"):
+            elif case in ("cut_ack", "missing_ack", "wrong_ack"):
                 exchange = dict(rejected=True)
-            elif case in ("missing_close", "wrong_close"):
+            elif case in ("cut_close", "missing_close", "wrong_close"):
                 exchange = dict(rejected=True, ack_confirmed=True, close_sent=case == "wrong_close")
-            elif case in ("missing_release", "wrong_release"):
+            elif case in ("cut_release", "missing_release", "wrong_release"):
                 exchange = dict(rejected=True, ack_confirmed=True, close_sent=True,
                                 close_accepted=True, release_sent=case == "wrong_release")
             self.assertEqual(result, dict(expected, exchange=exchange, usb_closed=accepted, consumers_quiescent=True))

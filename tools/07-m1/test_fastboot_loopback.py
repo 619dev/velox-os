@@ -71,7 +71,7 @@ class Loopback(unittest.TestCase):
         check_usb_binary(binary)
         for field in fields:
             self.assertRaises(ValueError, check_usb_binary, binary.replace(field, b""))
-        for other in (b"dummy_udc.0", b"VXUART", b"/sys/kernel/boot_adsp/boot"):
+        for other in (b"dummy_udc.0", b"VXUART", b"VXCUT ", b"soft_connect", b"/sys/kernel/boot_adsp/boot"):
             self.assertRaises(ValueError, check_usb_binary, binary+other)
 
     def test_record(self):

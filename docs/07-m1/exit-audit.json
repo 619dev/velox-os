@@ -1,0 +1,192 @@
+{
+  "modules": 91,
+  "no_exit_after_init": [
+    "debug_symbol",
+    "qcom_dma_heaps",
+    "qcom_ipc_logging",
+    "qcom_ipcc",
+    "qcom_pdc",
+    "cmd_db",
+    "qcom_rpmh",
+    "icc_bcm_voter",
+    "qnoc_pineapple",
+    "boot_mode",
+    "qcom_iommu_util",
+    "oplus_bsp_boot_projectinfo",
+    "device_info"
+  ],
+  "retained_by_symbol_or_init": [
+    "boot_mode",
+    "buildvariant",
+    "cmd_db",
+    "crm",
+    "debug_symbol",
+    "device_info",
+    "gh_arm_drv",
+    "gh_dbl",
+    "gh_mem_notifier",
+    "gh_msgq",
+    "gh_rm_drv",
+    "icc_bcm_voter",
+    "icc_debug",
+    "icc_rpmh",
+    "mem_buf_dev",
+    "minidump",
+    "msm_dma_iommu_mapping",
+    "oplus_bsp_boot_projectinfo",
+    "oplus_charger_present",
+    "oplus_ftm_mode",
+    "oplusboot",
+    "qcom_dma_heaps",
+    "qcom_hwspinlock",
+    "qcom_iommu_util",
+    "qcom_ipc_logging",
+    "qcom_ipcc",
+    "qcom_pdc",
+    "qcom_rpmh",
+    "qcom_scm",
+    "qnoc_pineapple",
+    "qnoc_qos",
+    "secure_buffer",
+    "smem",
+    "socinfo"
+  ],
+  "drivers": {
+    "pmic_glink": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "ucsi_glink",
+        "oplus_chg_v2"
+      ]
+    },
+    "ucsi_glink": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "wcd_usbss_i2c"
+      ],
+      "direct_calls": {
+        "cleanup_module": [
+          "platform_driver_unregister"
+        ],
+        "ucsi_remove": [
+          "cancel_work_sync",
+          "cancel_work_sync",
+          "cancel_work_sync",
+          "ucsi_unregister",
+          "ucsi_destroy",
+          "pmic_glink_unregister_client"
+        ]
+      }
+    },
+    "adsp_loader_dlkm": {
+      "init": true,
+      "exit": true,
+      "users": [],
+      "direct_calls": {
+        "cleanup_module": [
+          "platform_driver_unregister"
+        ],
+        "adsp_loader_remove": [
+          "rproc_shutdown"
+        ]
+      }
+    },
+    "device_info": {
+      "init": true,
+      "exit": false,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "kernel_fb": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "olc": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "panel_event_notifier": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "test_kit": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "ufcs_class": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "oplus_bsp_fw_update": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "oplus_chg_v2"
+      ]
+    },
+    "oplus_chg_v2": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "wcd_usbss_i2c"
+      ]
+    },
+    "wcd_usbss_i2c": {
+      "init": true,
+      "exit": true,
+      "users": [
+        "dwc3_msm"
+      ],
+      "direct_calls": {
+        "cleanup_module": [
+          "i2c_del_driver"
+        ],
+        "wcd_usbss_remove": [
+          "kthread_stop",
+          "unregister_ucsi_glink_notifier",
+          "cancel_work_sync",
+          "cancel_delayed_work_sync",
+          "unregister_chg_glink_notifier"
+        ]
+      }
+    },
+    "dwc3_msm": {
+      "init": true,
+      "exit": true,
+      "users": [],
+      "direct_calls": {
+        "cleanup_module": [
+          "platform_driver_unregister"
+        ],
+        "dwc3_msm_remove": [
+          "usb_role_switch_unregister",
+          "cancel_delayed_work_sync",
+          "cancel_work_sync",
+          "of_platform_depopulate",
+          "destroy_workqueue",
+          "destroy_workqueue"
+        ]
+      }
+    }
+  },
+  "runtime_removal_verified": false,
+  "adsp_stop_verified": false
+}
