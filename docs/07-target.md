@@ -217,6 +217,16 @@ tools/07-m1/acm/strict_usb "$STRICT" "$RUN/images" "$PROOF"
 
 本实验与厂商前置模块实验分开运行。未连接物理 USB，未启动一加 12 的 DWC3 控制器，也未验证复位后进入 crDroid。常规真机入口不包含虚拟 USB 模块。
 
+### 从 DWC3 绑定到串口回执
+
+[设备端会话入口](../platform/oneplus12/ram/board_receipt.h) `board_acm_run` 要求调用方先创建独占的 Velox ConfigFS gadget、链接 ACM 功能并在 /run/ports 挂载私有内存文件系统。入口使用已打开的 gadget 目录，固定选择 a600000.dwc3。只有控制器空闲、UDC 属性为空、配置链接指向端口 0 的 ACM 功能时才尝试绑定。它会等待主机完成枚举，最多轮询 200 次，每次间隔 20 毫秒。
+
+[共用的绑定代码](../platform/oneplus12/ram/acm_binding.h)在打开串口后立即删除临时设备节点，保留打开的文件描述符。握手前后都要确认该描述符是可读写、非阻塞的字符终端，设备号与 ttyGS0 一致，配置仍属于本次控制器。结束时先复核绑定再解绑。即使已收到 CLOSE，只要解绑后控制器仍忙，就不能报告成功。该过程假定私有 gadget 只有一个写入方。
+
+* 严格版 ARM64 虚拟机在 dummy_udc.0 上运行相同的绑定与串口检查，同时确认主机端 ttyACM0 无法通过设备端校验。记录中的 endpoint_verified 只描述虚拟串口。
+* [本地伪终端测试](../tools/07-m1/test_udc_links.py)用模拟的一加 12 设备目录运行 DWC3 会话，记录 UDC 写入顺序，覆盖正常握手、控制器占用、预先绑定同名或其他控制器、端口号错误、配置链接错误、终端设备号不符、绑定被替换及解绑后仍忙。
+* 真机常规入口尚未调用该会话。它仍需独立完成厂商驱动加载、硬件绑定和 USB 设备模式初始化。以上测试没有对手机写入 ConfigFS 或加载镜像。
+
 ### 判断接线后的 USB 角色
 
 [实机记录](07-m1/usb-role.json)来自 B 槽 crDroid 与 Mac 已建立 USB 连接时的两次连续采样。DWC3 核心设备树的 dr_mode 为 otg，UDC 为 configured。两个 usb_role 开关分别指向 DWC3 核心和 msm-dwc3 父设备。核心开关没有 role 属性，父设备开关报告 device。UCSI 对应的 Type-C 端口报告 host [device] 和 source [sink]，方括号标明当前角色。经机主授权后，可用 `python3 -B tools/07-m1/usb_role.py` 通过现有 Shell 临时权限只读复核。

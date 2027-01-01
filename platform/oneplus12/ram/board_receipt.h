@@ -5,6 +5,7 @@
 #include <time.h>
 #include "board_udc.h"
 #include "live_receipt.h"
+#include "acm_binding.h"
 #ifndef UCSI_INDEX
 #error Include the generated board driver manifest first
 #endif
@@ -26,3 +27,27 @@ static inline bool waffle_connected(void) {
 static inline bool board_receipt(int device, const char *run, long long deadline) {
     return live_session(device, run, deadline, waffle_connected);
 }
+
+static inline bool waffle_idle(void) {
+    return waffle_port() == PORT_IDLE;
+}
+
+// Caller supplies a private, prepared gadget and a raw ttyGS0 opener. Never
+// adopt a configured controller. Always relinquish our binding on failure.
+static inline bool board_acm_session(int gadget, int (*open_device)(void), const char *run) {
+    const struct acm_binding binding = {gadget, "a600000.dwc3\n", waffle_idle, waffle_connected};
+    if (!live_label(run) || !open_device || !acm_bind(&binding)) return false;
+    int fd = open_device();
+    long long start = live_clock();
+    bool ok = fd >= 0 && start >= 0 && acm_endpoint(&binding, fd, VELOX_CLASS_ROOT "/tty") &&
+              board_receipt(fd, run, start + 5500) &&
+              acm_endpoint(&binding, fd, VELOX_CLASS_ROOT "/tty");
+    if (fd >= 0 && close(fd)) ok = false;
+    return acm_release(&binding) && ok;
+}
+
+#ifdef __linux__
+static inline bool board_acm_run(int gadget, const char *run) {
+    return board_acm_session(gadget, acm_open_device, run);
+}
+#endif

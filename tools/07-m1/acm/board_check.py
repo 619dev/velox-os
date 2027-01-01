@@ -55,7 +55,7 @@ def usb_events(text, handshake, rejected):
         raise ValueError("unexpected virtual controller activity")
     # The host driver may probe before or after the gadget sees SET_CONFIGURATION.
     return ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0", start,
-            "ttyACM0: USB ACM device", *([] if rejected else ["USB close confirmed"]),
+            "ttyACM0: USB ACM device", "ACM endpoint verified", *([] if rejected else ["USB close confirmed"]),
             stop, "UDC released",
             "VXUSB reject live receipt" if rejected else "VXUSB live acm verified"]
 
@@ -88,7 +88,7 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
         try:
             if handshake:
                 while (b"VELOX07 board checks complete" not in log or
-                       (usb and (b"ttyACM0: USB ACM device" not in log or b"UDC configured busy" not in log))):
+                       (usb and (b"ttyACM0: USB ACM device" not in log or b"ACM endpoint verified" not in log))):
                     log.extend(wire.line(deadline, 4096))
                     if len(log) > 131072:
                         raise ValueError("excessive startup output")
@@ -133,6 +133,7 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
     if usb:
         events.extend(usb_events(text, handshake, rejected))
         result.update(virtual_usb_enumerated=handshake, udc_released=handshake,
+                      endpoint_verified=handshake,
                       close_confirmed=handshake and not rejected)
     if handshake:
         events.append("VXUART failed" if rejected else "VXUART complete")

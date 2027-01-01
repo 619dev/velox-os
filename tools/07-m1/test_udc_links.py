@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 from pathlib import Path
+import os
 import socket
+import tty
 import subprocess
 import tempfile
 import time
@@ -45,9 +47,31 @@ class BoardPort(unittest.TestCase):
         manifest = header(early, CONTROLLER, bindings, record("usb-resources"), record("crdroid-pins"))
         source = '#include "board_udc.h"\n' + manifest.replace('"/sys/', '"sys/') + """
 #define VELOX_CLASS_ROOT "sys/class"
+// Emulate the kernel updating sysfs synchronously on a ConfigFS write.
+static ssize_t config_write(int fd, const void *buf, size_t n) {
+    int log = open("writes", O_WRONLY|O_CREAT|O_APPEND, 0600);
+    if (log < 0 || write(log, buf, n) != (ssize_t)n || close(log)) return -1;
+    ssize_t written = write(fd, buf, n);
+    if (written != (ssize_t)n) return written;
+    int attr = open("sys/class/udc/a600000.dwc3/function", O_WRONLY|O_TRUNC);
+    if (attr < 0) return -1;
+    if ((n > 1 || !access("stuck", F_OK)) && write(attr, "velox\\n", 6) != 6) written = -1;
+    close(attr);
+    return written;
+}
+#define write config_write
+#include "acm_binding.h"
+#undef write
 #include "board_receipt.h"
+static int endpoint(void) { return dup(0); }
 int main(int argc, char **argv) {
     if (argc == 1) return waffle_port();
+    if (argc == 3) {
+        int gadget = open("gadget", O_RDONLY|O_DIRECTORY);
+        bool ok = board_acm_session(gadget, endpoint, argv[1]);
+        close(gadget);
+        return ok ? 0 : 1;
+    }
     return board_receipt(0, argv[1], live_clock() + 2500) ? 0 : 1;
 }
 """
@@ -153,6 +177,7 @@ int main(int argc, char **argv) {
             (port/"function").write_text("velox\n")
             check(configured)
             self.check_receipt(root, role, power)
+            self.check_binding(root, port)
             role.write_text("host\n")
             check(invalid)
             role.write_text("device\n")
@@ -194,3 +219,66 @@ int main(int argc, char **argv) {
                     self.assertEqual(host.recv(1), b"")
             role.write_text("device\n")
             power.write_text("source [sink]\n")
+
+    def check_binding(self, root, port):
+        gadget = root/"gadget"
+        function = gadget/"functions/acm.usb0"
+        function.mkdir(parents=True)
+        config = gadget/"configs/c.1"
+        config.mkdir(parents=True)
+        link = config/"acm.usb0"
+        link.symlink_to(function)
+        udc = gadget/"UDC"
+        dev = root/"sys/class/tty/ttyGS0/dev"
+        dev.parent.mkdir(parents=True)
+        token = "a" * 32
+        for fault in ("none", "busy", "foreign", "adopt", "wrong-port", "wrong-tty", "lost-binding",
+                      "wrong-link", "stuck"):
+            with self.subTest(binding=fault):
+                host, device = os.openpty()
+                try:
+                    tty.setraw(device)
+                    os.set_blocking(device, False)
+                    number = os.fstat(device).st_rdev
+                    actual = f"{os.major(number)}:{os.minor(number)}\n"
+                    dev.write_text("1:1\n" if fault == "wrong-tty" else actual)
+                    (port/"function").write_text("other\n" if fault == "busy" else "")
+                    (function/"port_num").write_text("1\n" if fault == "wrong-port" else "0\n")
+                    initial = {"foreign": "other\n", "adopt": "a600000.dwc3\n"}.get(fault, "\n")
+                    udc.write_text(initial)
+                    (root/"writes").write_text("")
+                    if fault == "wrong-link":
+                        link.unlink()
+                        link.symlink_to(config)
+                    if fault == "stuck":
+                        (root/"stuck").touch()
+                    with subprocess.Popen(["./probe", token, "bind"], cwd=root, stdin=device) as proc:
+                        if fault in ("none", "lost-binding", "stuck"):
+                            wire = Stream(host, host)
+                            deadline = time.monotonic() + 3
+                            if fault != "lost-binding":
+                                exchange(wire, token, deadline, confirm_close=True)
+                            else:
+                                self.assertEqual(wire.line(deadline), b"VX1 HELLO " + token.encode() + b"\n")
+                                self.assertEqual(udc.read_text(), "a600000.dwc3\n")
+                                udc.write_text("other\n")
+                                wire.send(b"VX1 PING " + token.encode() + b"\n", deadline)
+                        self.assertEqual(proc.wait(timeout=3), int(fault != "none"))
+                    expected = ""
+                    if fault in ("none", "wrong-tty", "stuck"):
+                        expected = "a600000.dwc3\n\n"
+                    elif fault == "lost-binding":
+                        expected = "a600000.dwc3\n"
+                    self.assertEqual((root/"writes").read_text(), expected)
+                    self.assertEqual(udc.read_text(), "other\n" if fault == "lost-binding" else initial)
+                    if fault != "lost-binding":
+                        state = {"busy": "other\n", "stuck": "velox\n"}.get(fault, "")
+                        self.assertEqual((port/"function").read_text(), state)
+                finally:
+                    if fault == "wrong-link":
+                        link.unlink()
+                        link.symlink_to(function)
+                    (root/"stuck").unlink(missing_ok=True)
+                    os.close(device)
+                    os.close(host)
+        (port/"function").write_text("velox\n")

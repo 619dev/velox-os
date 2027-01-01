@@ -15,7 +15,7 @@ class StrictUsb(unittest.TestCase):
     def test_configured_interval(self):
         lines = ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0",
                  "new high-speed USB device number 2 using dummy_hcd", "UDC configured busy",
-                 "ttyACM0: USB ACM device", "USB close confirmed", "USB disconnect, device number 2", "UDC released",
+                 "ttyACM0: USB ACM device", "ACM endpoint verified", "USB close confirmed", "USB disconnect, device number 2", "UDC released",
                  "VXUSB live acm verified"]
         required = lines[:3] + lines[4:]
         self.assertEqual(usb_events("\n".join(lines), True, False), required)
@@ -35,6 +35,7 @@ class StrictUsb(unittest.TestCase):
                                                 "wrong-close", "missing-close"})
         for mode, case in cases.items():
             self.assertEqual(case["virtual_usb_enumerated"], mode not in rejected)
+            self.assertEqual(case["endpoint_verified"], mode not in rejected)
             self.assertEqual(case["udc_released"], mode not in rejected)
             self.assertEqual(case.get("ack_confirmed", False), mode in ("board", "wrong-return", "wrong-close", "missing-close"))
             self.assertEqual(case["close_confirmed"], mode in ("board", "wrong-return"))

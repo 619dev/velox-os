@@ -3,6 +3,7 @@
 #pragma once
 #include "udc.h"
 #include "acm_setup.h"
+#include "acm_binding.h"
 #include <poll.h>
 #include <termios.h>
 #include <time.h>
@@ -21,28 +22,6 @@ static bool attribute(const char *path, const char *value) {
     if (fd < 0) return false;
     ssize_t written = write(fd, value, strlen(value));
     return !close(fd) && written == (ssize_t)strlen(value);
-}
-
-static int serial_port(const char *name) {
-    char path[80];
-    snprintf(path, sizeof path, "/sys/class/tty/%s/dev", name);
-    FILE *f = NULL;
-    for (int i = 0; i < 200 && !(f = fopen(path, "r")); ++i) usleep(20000);
-    if (!f) return -1;
-    unsigned maj, min;
-    int count = fscanf(f, "%u:%u", &maj, &min);
-    fclose(f);
-    snprintf(path, sizeof path, "/run/ports/%s", name);
-    if (count != 2 || !maj || mknod(path, S_IFCHR|0600, makedev(maj, min))) return -1;
-    int fd = open(path, O_RDWR|O_NONBLOCK|O_NOCTTY|O_NOFOLLOW);
-    if (fd < 0) return -1;
-    struct termios t;
-    if (!tcgetattr(fd, &t)) {
-        cfmakeraw(&t);
-        if (!tcsetattr(fd, TCSANOW, &t)) return fd;
-    }
-    close(fd);
-    return -1;
 }
 
 static long now_ms(void) {
@@ -148,6 +127,14 @@ static const char *live_lab(int host, int device) {
     return "live acm verified";
 }
 
+static bool dummy_idle(void) {
+    return udc_check("/sys/class/udc", "dummy_udc.0", false);
+}
+
+static bool dummy_ready(void) {
+    return udc_check("/sys/class/udc", "dummy_udc.0", true);
+}
+
 static const char *acm_lab(const char *mode) {
     const char *root = "/sys/class/udc", *name = "dummy_udc.0";
 #ifdef VELOX_BOARD_USB_TEST
@@ -170,25 +157,28 @@ static const char *acm_lab(const char *mode) {
     struct acm_setup setup = {0};
     if (acm_create(&setup) && attribute(ACM_PATH "/idVendor", "0x1d6b") &&
         attribute(ACM_PATH "/idProduct", "0x0104") && acm_link(&setup) &&
-        udc_check(root, name, false) && attribute(ACM_PATH "/UDC", name)) {
-        bool ready = false;
-        for (int i = 0; i < 200; ++i) {
-            if (udc_check(root, name, true)) { ready = true; break; }
-            usleep(20000);
-        }
-        if (!ready || udc_check(root, name, false)) {
-            result = "reject controller state";
-        } else {
+        isolated()) {
+        int dir = open(ACM_PATH, O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
+        struct acm_binding binding = {dir, "dummy_udc.0\n", dummy_idle, dummy_ready};
+        if (dir >= 0 && acm_bind(&binding)) {
             dprintf(1, "UDC configured busy\n");
-            int device = serial_port("ttyGS0"), host = serial_port("ttyACM0");
-            result = device < 0 ? "reject device port" : host < 0 ? "reject host port" :
-                     !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
+            int device = acm_open_device(), host = serial_port("ttyACM0");
+            if (device < 0 || host < 0 || !acm_endpoint(&binding, device, "/sys/class/tty") ||
+                acm_endpoint(&binding, host, "/sys/class/tty")) {
+                result = "reject ACM endpoint";
+            } else {
+#ifdef VELOX_BOARD_USB_TEST
+                dprintf(1, "ACM endpoint verified\n");
+#endif
+                result = !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
+                if (!acm_endpoint(&binding, device, "/sys/class/tty")) result = "reject lost endpoint";
+            }
             if (host >= 0) close(host);
             if (device >= 0) close(device);
+            if (!acm_release(&binding)) result = "reject unbind";
+            else dprintf(1, "UDC released\n");
         }
-        if (!attribute(ACM_PATH "/UDC", "\n") || !udc_check(root, name, false))
-            result = "reject unbind";
-        else dprintf(1, "UDC released\n");
+        if (dir >= 0 && close(dir)) result = "reject gadget close";
     }
     if (!acm_remove(&setup)) result = "reject gadget cleanup";
     if (umount("/run/cfg") || umount("/run/ports")) return "reject mounts";
