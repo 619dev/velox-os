@@ -5,13 +5,18 @@ umask 077
 target=$(cd "${1:?strict build}" && pwd)
 ota=${2:?absolute OTA zip}
 test -f "$ota"
+case "${3:-}" in
+    "") probe=adsp_probe ;;
+    --guard) probe=adsp_guard ;;
+    *) exit 2 ;;
+esac
 d=$(mktemp -d "$PWD/out/07m1/target/adsp-embedded.XXXXXX")
 echo "$d"
 docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
     -v velox-lab-f870a38a2536-690cda35:/cache:ro -v "$ota:/rom.zip:ro" \
     -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
-    -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    -v "$PWD/docs/07-m1:/record:ro" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
     bash -euc '
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
         mkdir -p /work
@@ -20,16 +25,23 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cmp /strict/vmlinux.symvers /work/target/vmlinux.symvers
         cmp /strict/derived.config /work/target/.config
         python3 -B -m target.adsp_lab stage
-        bash /project/tools/07-m1/target/firmware_probe_build adsp_probe
-        gcc -Os -static -s -Wall -Wextra -Werror /project/platform/oneplus12/ram/adsp_lab.c -o velox-init
+        scripts=/project/tools/07-m1/target
+        board=/project/platform/oneplus12/ram
+        if [[ $probe == adsp_guard ]]; then
+            python3 -B -m target.adsp_guard stage
+            gcc -DVELOX_ADSP_GUARD -I"$board" -I/tmp -Os -static -s -Wall -Wextra -Werror "$scripts/adsp_usb.c" -o velox-init
+        else
+            gcc -Os -static -s -Wall -Wextra -Werror "$board/adsp_lab.c" -o velox-init
+        fi
+        bash "$scripts/firmware_probe_build" "$probe"
         export LOCALVERSION=-velox-target KBUILD_BUILD_VERSION=1
         export KBUILD_BUILD_TIMESTAMP="2026-07-03 00:00:00 UTC"
-        touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init adsp_probe.ko lib/firmware/*
+        touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init "$probe.ko" lib/firmware/*
         cp -p velox-init /work/
         {
             echo "dir /lib 0755 0 0"
             echo "dir /lib/firmware 0755 0 0"
-            for f in adsp_probe.ko lib/firmware/*; do
+            for f in "$probe.ko" lib/firmware/*; do
                 echo "file /$f /tmp/$f 0400 0 0"
             done
         } >> /work/velox.list
@@ -41,5 +53,9 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cmp target/.config /strict/derived.config
         cmp target/vmlinux.symvers /strict/vmlinux.symvers
         cd /tmp
-        python3 -B -m target.adsp_embedded'
+        if [[ $probe == adsp_guard ]]; then
+            python3 -B -m target.adsp_guard run
+        else
+            python3 -B -m target.adsp_embedded
+        fi'
 test -s "$d/report.json"

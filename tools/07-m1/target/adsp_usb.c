@@ -43,6 +43,9 @@ static bool unexpected(void) {
 static void probe(const char *mode) {
     if (!mode || mount("sysfs", "/sys", "sysfs", MS_RDONLY|MS_NODEV|MS_NOEXEC|MS_NOSUID, NULL)
         || !lab() || !isolated()) return;
+#ifdef VELOX_ADSP_GUARD
+    if (strcmp(mode, "guard") || insert_phy("/adsp_guard.ko") || !isolated()) return;
+#endif
     if (!strcmp(mode,"guard")) {
         if (adsp_usb_sequence("/sys/class/regulator", 2, load, unexpected)
             == ADSP_SUPPLIERS_MISSING) dprintf(1,"VXUSB suppliers missing\n");

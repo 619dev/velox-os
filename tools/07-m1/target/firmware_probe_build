@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 set -euo pipefail
 name=${1:?probe}
-[[ $name == iris_probe || $name == adsp_probe ]]
+[[ $name == iris_probe || $name == adsp_probe || $name == adsp_guard ]]
 mkdir -p /tmp/target/arch/arm64
 cp -a /work/target/{.config,include,scripts,Makefile} /tmp/target/
 cp -a /work/target/arch/arm64/include /tmp/target/arch/arm64/
