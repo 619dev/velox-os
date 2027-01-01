@@ -227,6 +227,14 @@ python3 -B tools/07-m1/acm/board_check.py "$TARGET" "$RUN/images" "$PROOF" --sup
 python3 -B tools/07-m1/acm/board_check.py "$STRICT" "$RUN/images" "$PROOF" --strict-suppliers
 ```
 
+### USB 供电节点与上级驱动
+
+[真机供电对照](07-m1/usb-rails.json)确认了上文 9 条没有直接驱动链接的依赖。它们都是 regulator 类设备。控制器和 SuperSpeed PHY 各引用一个 GDSC 节点，另外 7 条引用由 5 个 RPMh 节点提供。高速 PHY 的 vdda12 和 SuperSpeed PHY 的 core 共用一处，中继器的 vdd18 和 USB 开关的 vdd-usb-cp 共用另一处。两个上级模块 gdsc_regulator 和 rpmh_regulator 已在前置集合内。
+
+经机主允许临时使用 Shell 的 su 后，可在 crDroid 运行期间用 `python3 -B tools/07-m1/usb_rails.py` 复核。程序按消费者逐条比对固件中的供电引用、类设备的设备树节点、上级设备树节点、驱动和模块链接，不读取电压或写入控制属性。链接匹配无法说明电压、供电时序或 Velox 下的实际工作状态。
+
+上面的 --strict-suppliers 实验另按 7 个不同的设备树节点检查 regulator 类，忽略动态编号。QEMU 预期没有这 7 个物理节点，发现匹配节点、重复链接或归属不符时终止实验。主机模拟目录另行验证全部匹配与部分匹配。该检查仅用于测试版启动程序。
+
 ## OTA 驱动加载对照
 
 [十八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)

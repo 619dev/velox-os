@@ -27,6 +27,7 @@ def supplier_events(text, mode, measured=False):
     expected = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules] + ["WAIT " + k for k in nodes]
     if measured and modules:
         expected.insert(len(modules), "PHY SDAM and EUD registered")
+        expected.append("PHY USB rails 0/7 bound")
     if modules:
         expected.extend(["ACM controller absent", "ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
     if ([line for line in text.splitlines() if "PHY /lib/modules/" in line or line.startswith(("PHY ", "WAIT ", "ACM "))] != expected
@@ -91,6 +92,8 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
         steps, counts = supplier_events(text, mode, strict)
         result.update(counts)
         if strict:
+            if counts["loaded"]:
+                result["regulators"] = dict(expected=7, bound=0)
             result["additional_registered"] = ["qcom,spmi-sdam", "msm-eud"] if counts["loaded"] else []
     events = ["Linux version 6.1.174-velox-target ", "Run /velox-init as init process",
               *steps, f"VELOX07 waffle pid1 {outcome} run={token}"]

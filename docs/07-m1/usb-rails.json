@@ -1,0 +1,15 @@
+{
+  "verified": {
+    "controller|USB3_GDSC-supply": "gdsc_regulator",
+    "hs|vdd-supply": "rpmh_regulator",
+    "hs|vdda12-supply": "rpmh_regulator",
+    "repeater|vdd18-supply": "rpmh_regulator",
+    "repeater|vdd3-supply": "rpmh_regulator",
+    "ss|core-supply": "rpmh_regulator",
+    "ss|usb3_dp_phy_gdsc-supply": "gdsc_regulator",
+    "ss|vdd-supply": "rpmh_regulator",
+    "switch|vdd-usb-cp-supply": "rpmh_regulator"
+  },
+  "system": "crDroid",
+  "native_boot_verified": false
+}

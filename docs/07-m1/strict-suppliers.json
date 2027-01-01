@@ -21,6 +21,10 @@
       "partial_cleanup": true,
       "controller_absent_verified": true,
       "unbound_acm_cycles": 2,
+      "regulators": {
+        "expected": 7,
+        "bound": 0
+      },
       "additional_registered": [
         "qcom,spmi-sdam",
         "msm-eud"

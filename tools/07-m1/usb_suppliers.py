@@ -27,15 +27,7 @@ inspect() {
             [ "$(readlink -f "$link/consumer")" = "$dev" ] || exit 1
             supplier=$(readlink -f "$link/supplier")
             [ -d "$supplier" ] || exit 1
-            drv=-
-            mod=-
-            if [ -L "$supplier/driver" ]; then
-                drv=$(readlink -f "$supplier/driver")
-                if [ -L "$drv/module" ]; then
-                    mod=$(readlink -f "$drv/module")
-                fi
-            fi
-            echo "$1|${drv##*/}|${mod##*/}"
+            describe "$1" "$supplier"
             count=$((count+1))
         done
         echo "$1|end|$count"
@@ -44,10 +36,23 @@ inspect() {
 }
 """
 
+DRIVER = r"""describe() {
+    drv=-
+    mod=-
+    if [ -L "$supplier/driver" ]; then
+        drv=$(readlink -f "$supplier/driver")
+        if [ -L "$drv/module" ]; then
+            mod=$(readlink -f "$drv/module")
+        fi
+    fi
+    echo "$1|${drv##*/}|${mod##*/}"
+}
+"""
 
-def script():
+
+def script(describe=DRIVER):
     drivers = record("crdroid-bindings")["drivers"]
-    return SCRIPT + "".join(shlex.join(["inspect", key, NODES[key][0], drivers[key], NODES[key][2]]) + "\n"
+    return SCRIPT + describe + "".join(shlex.join(["inspect", key, NODES[key][0], drivers[key], NODES[key][2]]) + "\n"
                             for key in KEYS)
 
 
@@ -84,7 +89,7 @@ def analyze(raw):
     return dict(system="crDroid", direct_suppliers=devices, native_boot_verified=False)
 
 
-def observe(run=adb):
+def capture(run, command):
     shell = usb_shell(run)
 
     def verify():
@@ -93,9 +98,13 @@ def observe(run=adb):
                 shell("getprop", "ro.boot.usbcontroller") == "a600000.dwc3", "unexpected platform")
 
     verify()
-    raw = shell("su -c " + shlex.quote(script()))
+    raw = shell("su -c " + shlex.quote(command))
     verify()
-    return analyze(raw)
+    return raw
+
+
+def observe(run=adb):
+    return analyze(capture(run, script()))
 
 
 if __name__ == "__main__":

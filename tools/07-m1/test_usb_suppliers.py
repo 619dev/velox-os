@@ -43,6 +43,7 @@ class UsbSuppliers(unittest.TestCase):
         lines = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules]
         lines.append("PHY SDAM and EUD registered")
         lines.extend("WAIT " + key for key in prior["unbound"])
+        lines.append("PHY USB rails 0/7 bound")
         lines.extend(["ACM controller absent", "ACM partial setup released",
                       "ACM port 0 unbound released", "ACM port 0 reused released"])
         _, counts = supplier_events("\n".join(lines), "board", True)
@@ -55,6 +56,6 @@ class UsbSuppliers(unittest.TestCase):
             self.assertEqual(case["qmp_reason"], "guest-shutdown")
             self.assertEqual(case["additional_registered"],
                              ["qcom,spmi-sdam", "msm-eud"] if key == "board" else [])
-        for i in (63, 64, 65):
+        for i in (63, 64, 65, lines.index("PHY USB rails 0/7 bound")):
             with self.assertRaises(ValueError):
                 supplier_events("\n".join(lines[:i] + lines[i+1:]), "board", True)
