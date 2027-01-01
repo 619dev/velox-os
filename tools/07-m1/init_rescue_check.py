@@ -11,14 +11,23 @@ from return_audit import observe
 from usb_watch import registry
 
 
+class ProfileError(ValueError):
+    """SDK-specific getvar result is unusable, separate from USB binding errors."""
+
+
 def value(key, response):
     require(key in QUERIES, "unreviewed query")
     text = response.stdout + "\n" + response.stderr
     lines = re.findall("^"+re.escape(key)+r":[ \t]*([^\r\n]*)", text, re.M)
-    if response.returncode:
+    if response.returncode or "FAILED" in text:
+        # SDK 36 can exit zero for a remote FAIL on getvar. Match the exact
+        # optional request and diagnostic, never just the exit code or a substring.
+        missing = (r"getvar:"+re.escape(key)+r"[ \t]+FAILED \(remote: 'GetVar Variable Not found'\)"
+                   r"(?:\r?\nFinished\. Total time: [0-9]+\.[0-9]+s)?")
         require(key.split(":")[0] in ("has-slot", "is-logical") and not lines and
-                response.returncode == 1 and "variable not found" in text.lower()
-                and "timeout" not in text.lower(), "required Fastboot query failed")
+                ((response.returncode == 1 and text.strip() == "GetVar Variable Not found") or
+                 (response.returncode in (0, 1) and re.fullmatch(missing, text.strip()))),
+                "required Fastboot query failed")
         return None
     require(len(lines) == 1 and "FAILED" not in text, "ambiguous Fastboot value")
     raw = lines[0].strip()
@@ -40,7 +49,11 @@ def preflight(identity, command=run, scan=registry):
         result = {}
         for key in QUERIES:
             require(identify(command, scan) == identity, "Fastboot device changed")
-            observed = value(key, command("-s", identity[0], "getvar", key))
+            response = command("-s", identity[0], "getvar", key)
+            try:
+                observed = value(key, response)
+            except ValueError as exc:
+                raise ProfileError("unusable rescue variable") from exc
             require(result.setdefault(key, observed) == observed, "unstable SDK response")
         return result
 

@@ -1,0 +1,48 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "cases": [
+    {
+      "missing": [],
+      "getvar_requests": 70,
+      "simulated_reboots": 1,
+      "explicit_failure_detected": true,
+      "false_ok_detected": true,
+      "restored": true
+    },
+    {
+      "missing": [
+        "has-slot"
+      ],
+      "getvar_requests": 70,
+      "simulated_reboots": 1,
+      "explicit_failure_detected": true,
+      "false_ok_detected": true,
+      "restored": true
+    },
+    {
+      "missing": [
+        "is-logical"
+      ],
+      "getvar_requests": 70,
+      "simulated_reboots": 1,
+      "explicit_failure_detected": true,
+      "false_ok_detected": true,
+      "restored": true
+    },
+    {
+      "missing": [
+        "has-slot",
+        "is-logical"
+      ],
+      "getvar_requests": 70,
+      "simulated_reboots": 1,
+      "explicit_failure_detected": true,
+      "false_ok_detected": true,
+      "restored": true
+    }
+  ],
+  "modeled_usb": true,
+  "modeled_storage": true,
+  "phone_contacted": false,
+  "physical_restore_verified": false
+}
