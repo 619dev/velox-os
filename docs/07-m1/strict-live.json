@@ -1,0 +1,51 @@
+{
+  "cases": {
+    "board": {
+      "run_matched": true,
+      "challenge_matched": true,
+      "ack_confirmed": true,
+      "qmp_reason": "guest-reset",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    },
+    "wrong-slot": {
+      "receipt_sent": false,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "reject slot"
+    },
+    "storage": {
+      "receipt_sent": false,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "reject storage"
+    },
+    "wrong-ack": {
+      "rejected": true,
+      "ack_confirmed": false,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    },
+    "missing-ack": {
+      "rejected": true,
+      "ack_confirmed": false,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    },
+    "wrong-return": {
+      "run_matched": true,
+      "challenge_matched": true,
+      "ack_confirmed": true,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    }
+  },
+  "uart_overlay": true,
+  "external_host": true,
+  "physical_usb_verified": false,
+  "native_boot_verified": false,
+  "strict_return": true
+}

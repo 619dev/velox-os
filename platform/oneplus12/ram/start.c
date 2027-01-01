@@ -252,8 +252,11 @@ int main(int argc, char **argv) {
 #endif
 #ifdef VELOX_WAFFLE_PROBE
 #ifdef VELOX_LIVE_UART_TEST
-    if (!strcmp(result, "board checks complete"))
-        dprintf(1, "VXUART %s\n", live_uart_lab(getenv("VELOX_RUN")) ? "complete" : "failed");
+    if (!strcmp(result, "board checks complete")) {
+        bool confirmed = live_uart_lab(getenv("VELOX_RUN"));
+        dprintf(1, "VXUART %s\n", confirmed ? "complete" : "failed");
+        if (!confirmed) result = "reject live receipt";
+    }
 #endif
     // Opt-in, single-download diagnostic. Never select a slot or a boot mode.
     // Any rejected input (including log failure) keeps the normal poweroff.

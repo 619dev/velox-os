@@ -7,8 +7,10 @@ import subprocess
 import time
 
 if __package__:
+    from .host_check import negative
     from .live import Stream, exchange
 else:
+    from host_check import negative
     from live import Stream, exchange
 
 
@@ -32,7 +34,10 @@ def supplier_events(text, mode):
                           unbound_acm_cycles=2 if modules else 0)
 
 
-def run(target, images, proof, mode, suppliers=False):
+def run(target, images, proof, mode, suppliers=False, strict=False):
+    bad_ack = mode in ("wrong-ack", "missing-ack")
+    handshake = (bad_ack or mode in ("board", "wrong-return")) and not suppliers
+    reset = strict and mode == "board"
     token = secrets.token_hex(16)
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -44,18 +49,26 @@ def run(target, images, proof, mode, suppliers=False):
         cmd += ["-v", f"{path.resolve()}:{dest}:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "timeout", "45",
             "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token,
-            "suppliers" if suppliers else "uart"]
+            "strict-return" if strict else "suppliers" if suppliers else "uart"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
         wire = Stream(child.stdout.fileno(), child.stdin.fileno())
         log = bytearray()
         deadline = time.monotonic()+50
         try:
-            if mode == "board" and not suppliers:
+            if handshake:
                 while b"VELOX07 board checks complete" not in log:
                     log.extend(wire.line(deadline, 4096))
                     if len(log) > 131072:
                         raise ValueError("excessive startup output")
-                result = exchange(wire, token, min(deadline, time.monotonic()+5))
+                end = min(deadline, time.monotonic()+5)
+                if bad_ack:
+                    result = negative(wire, token, end, mode.replace("-", "_"))
+                    # Keep stdin open through the guest timeout so EOF cannot
+                    # substitute for an absent ACK.
+                    log.extend(wire.line(deadline, 4096))
+                    result["ack_confirmed"] = False
+                else:
+                    result = exchange(wire, token, end)
                 log.extend(wire.pending)
             else:
                 result = dict(receipt_sent=False)
@@ -68,21 +81,28 @@ def run(target, images, proof, mode, suppliers=False):
     text = log.decode(errors="replace")
     outcome = {"board": "stopped before charger" if suppliers else "root-ro worker-ready",
                "wrong-slot": "reject slot", "storage": "reject storage",
-               "wrong-model": "reject supplier model"}[mode]
+               "wrong-model": "reject supplier model"}["board" if handshake else mode]
     steps = []
     if suppliers:
         steps, counts = supplier_events(text, mode)
         result.update(counts)
     events = ["Linux version 6.1.174-velox-target ", "Run /velox-init as init process",
               *steps, f"VELOX07 waffle pid1 {outcome} run={token}"]
-    if mode == "board" and not suppliers:
-        events += ["VELOX07 board checks complete", "VXUART complete"]
+    if handshake:
+        events += ["VELOX07 board checks complete", "VXUART failed" if bad_ack else "VXUART complete"]
     elif "VXUART" in text or "worker-ready" in text:
         raise ValueError("unexpected readiness")
-    events.append("reboot: Power down")
+    events.append("reboot: Restarting system" if reset else "reboot: Power down")
+    if strict:
+        reason = "guest-reset" if reset else "guest-shutdown"
+        events.append("VXEXIT " + reason)
+        result.update(qmp_reason=reason, terminal_psci_smc=True)
+    if (text.count("VXUART ") != int(handshake) or text.count("VXEXIT ") != int(strict)
+            or ("reboot: Power down" if reset else "reboot: Restarting system") in text):
+        raise ValueError("conflicting board outcome")
     if (any(text.count(e) != 1 for e in events)
             or [text.index(e) for e in events] != sorted(text.index(e) for e in events)
-            or any(e in text for e in ("VX1 ", "VXUART failed", "Kernel panic", "Oops:", "BUG:"))):
+            or any(e in text for e in ("VX1 ", "Kernel panic", "Oops:", "BUG:"))):
         raise ValueError("unexpected board sequence")
     return dict(result, outcome=outcome)
 
@@ -91,14 +111,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("target", "images", "proof"):
         parser.add_argument(arg, type=Path)
-    parser.add_argument("--suppliers", action="store_true")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--strict-return", action="store_true")
+    profiles.add_argument("--suppliers", action="store_true")
     args = parser.parse_args()
     modes = ["board", "wrong-slot", "storage"]
     if args.suppliers:
         modes.append("wrong-model")
-    cases = {mode: run(args.target, args.images, args.proof, mode, args.suppliers) for mode in modes}
+    if args.strict_return:
+        modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
+    cases = {mode: run(args.target, args.images, args.proof, mode, args.suppliers, args.strict_return)
+             for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,
                   native_boot_verified=False)
     if args.suppliers:
         report["supplier_overlay"] = True
+    if args.strict_return:
+        report["strict_return"] = True
     print(json.dumps(report, indent=2))
