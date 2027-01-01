@@ -258,6 +258,8 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
             from target.route_candidate import generate
             generate(record("receipt")["partitions"])
             source = Path("/project/platform/oneplus12/ram/recovery_route.c")
+            if os.environ.get("VELOX_OTA_SLOT_A") == "1":
+                frame.append("-DVELOX_OTA_SLOT_A")
             frame.append("-lcrypto")
         else:
             source = Path(__file__).with_name("recovery_init.c")

@@ -39,7 +39,10 @@ static const char *waffle_config(FILE *f) {
         "androidboot.dtbo_idx = \"11\"\n",
 #endif
         "androidboot.prjname = \"22825\"\n",
-#ifdef VELOX_SLOT_A_LAB
+#if defined(VELOX_OTA_SLOT_A) && (!defined(VELOX_GENERIC_PANEL_ID) || defined(VELOX_SLOT_A_LAB))
+#error OTA slot A needs the full 12.11 generic panel profile
+#endif
+#if defined(VELOX_SLOT_A_LAB) || defined(VELOX_OTA_SLOT_A)
         "androidboot.slot_suffix = \"_a\"\n"
 #else
         "androidboot.slot_suffix = \"_b\"\n"

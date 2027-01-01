@@ -107,7 +107,9 @@ def panel_route(program, panel, firmware, *, label=None):
         image, ram = wrapped_payload(image, label)
     recovery = Path("/recovery.img").read_bytes()
     prefix = recovery[PAGE:PAGE+word(recovery, 12)]
-    config = config_for("board", bootconfig(vendor), board)
+    from target.fixture import slot_config
+    slot = "a" if os.environ.get("VELOX_OTA_SLOT_A") == "1" else "b"
+    config = slot_config("board", bootconfig(vendor), board, slot)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii")+" console=ttyAMA0 ro panic=1"
 
     def run_case(name, middle=prefix, cfg=config, extra=""):
@@ -127,7 +129,7 @@ def panel_route(program, panel, firmware, *, label=None):
                               ("changed", corrupt(full, b"system/bin/recovery"))):
             run_case(name, subprocess.check_output(["lz4", "-l", "-c"], input=changed))
             checks[name] = "rejected"
-        run_case("other-slot", cfg=config_for("wrong-slot", bootconfig(vendor), board))
+        run_case("other-slot", cfg=slot_config("wrong-slot", bootconfig(vendor), board, slot))
         checks["other-slot"] = "rejected"
         run_case("selector", extra=" VELOX_RUN="+"1"*32)
         checks["selector"] = "rejected"

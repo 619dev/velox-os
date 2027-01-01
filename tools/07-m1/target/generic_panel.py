@@ -9,7 +9,7 @@ from builtin.check import digest
 from device import require
 from ram.start import bootconfig
 from target import direct, gpio_lab, panel_smem, poweroff, quiet
-from target.fixture import config_for, merged_board
+from target.fixture import slot_config, merged_board
 from target.generic_direct import command, full_config, layout
 from target.handoff import word
 from target.outcomes import run_suffix
@@ -74,6 +74,8 @@ def run(vendor, files, options, firmware, label):
     panel = Path("panel.ko").read_bytes()
     recovery = os.environ.get("PANEL_RECOVERY_LAB") == "1"
     routed = os.environ.get("PANEL_ROUTE_CANDIDATE") == "1"
+    ota = os.environ.get("VELOX_OTA_SLOT_A") == "1"
+    require(not ota or routed, "missing OTA router")
     if routed:
         require(recovery and b"VXRECOVERY rejected" in program and b"/orig\0" in program,
                 "missing B recovery route")
@@ -115,7 +117,7 @@ def run(vendor, files, options, firmware, label):
             damaged["iris7.fw"] = data[:-1]+bytes([data[-1]^1])
             current, payload, _ = build(program, panel, word(boot, 16), damaged)
         setup = "wrong-slot" if mode == "wrong-slot" else "board"
-        cfg = full_config(config_for(setup, bootconfig(vendor), board), record("boot-identity"))
+        cfg = full_config(slot_config(setup, bootconfig(vendor), board, "a" if ota else "b"), record("boot-identity"))
         combined, _ = padded_ramdisk(boot, current, fragment+payload, cfg)
         pos = layout(record("window"), placement["chosen"], record("modified-init"),
                      arm64(kernel), len(combined), len(cfg))
@@ -152,6 +154,8 @@ def run(vendor, files, options, firmware, label):
                   signed=False, phone_contacted=False)
     if routed:
         report.update(recovery_pins=10, ota_first_stage=True, virtual_model_required=False)
+    if ota:
+        report.update(ota_target_slot="a", ota_overlay=11)
     if routed and not replay:
         for name, content in (("init_boot.route.lab.img", image),
                               ("session.json", (json.dumps(dict(label=label, image_sha256=digest(image)))+"\n").encode())):
