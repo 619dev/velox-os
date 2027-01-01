@@ -1,0 +1,9 @@
+{
+  "slot": "b",
+  "rounds": 2,
+  "capacity_visible": true,
+  "capacity_matches_backup": true,
+  "logical_block_matches_backup": true,
+  "write_verified": false,
+  "restore_verified": false
+}
