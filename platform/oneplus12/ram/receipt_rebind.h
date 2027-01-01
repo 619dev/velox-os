@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Offline only. A full atomic request may reset the display pipeline.
+// A full atomic request may reset the pipeline. Never use as a fallback.
 #pragma once
-#if !defined(VELOX_REBIND_LAB) || defined(VELOX_PANEL_CANDIDATE) || defined(VELOX_WAFFLE_PROBE)
+#ifdef VELOX_PANEL_REBIND
+#if !defined(VELOX_PANEL_CANDIDATE) || !defined(VELOX_PANEL_STOP) || !defined(VELOX_WAFFLE_PROBE) || !defined(VELOX_BOARD_PANEL_ENTRY) || defined(VELOX_REBIND_LAB)
+#error Require the dedicated side-key candidate
+#endif
+#elif !defined(VELOX_REBIND_LAB) || defined(VELOX_PANEL_CANDIDATE) || defined(VELOX_WAFFLE_PROBE)
 #error Only for standalone virtual display tests
 #endif
 #include "receipt_present.h"
@@ -34,12 +38,12 @@ static bool detached_splash(int fd, struct receipt_route r, uint32_t old) {
                 ok = id == r.connector && !e.crtc;
                 primary++;
             } else if (ok) {
-                ok = id != r.connector && e.role == PANEL_SECONDARY && e.crtc != r.crtc;
+                ok = id != r.connector && e.role == PANEL_SECONDARY && !e.crtc;
                 secondary++;
             }
         } else {
             uint64_t crtc;
-            ok = receipt_property(fd, id, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", &crtc) && crtc != r.crtc;
+            ok = receipt_property(fd, id, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", &crtc) && !crtc;
         }
         drmModeFreeConnector(c);
     }
@@ -86,4 +90,29 @@ static bool receipt_rebind(int fd, struct receipt_route r, uint32_t old, uint32_
               receipt_active_mode(fd, r, fb) == clone;
     if (req) drmModeAtomicFree(req);
     return !drmModeDestroyPropertyBlob(fd, clone) && ok;
+}
+
+// This profile issues exactly one full request after checking the splash.
+// A failed plane-only request may have already destroyed the original route.
+static inline bool receipt_rebind_splash(int fd, uint16_t code) {
+    drmVersion *v = drmGetVersion(fd);
+    if (!v) return false;
+    bool msm = v->name && v->name_len == 7 && !memcmp(v->name, "msm_drm", 7);
+    drmFreeVersion(v);
+    if (!msm || drmIsMaster(fd) != 1) return false;
+    drmModeRes *res = drmModeGetResources(fd);
+    if (!res) return false;
+    struct receipt_route r;
+    uint32_t old;
+    bool ok = receipt_handoff(fd, res, &r, &old);
+    for (int i = 0; ok && i < res->count_connectors; ++i) {
+        uint32_t id = res->connectors[i];
+        uint64_t binding;
+        if (id != r.connector)
+            ok = receipt_property(fd, id, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", &binding) && !binding;
+    }
+    drmModeFreeResources(res);
+    if (!ok) return false;
+    uint32_t fb = receipt_buffer(fd, code);
+    return fb && receipt_rebind(fd, r, old, fb, 0);
 }

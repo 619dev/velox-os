@@ -9,25 +9,27 @@ import sys
 from boot_backup import private_file
 from device import require
 from fastboot_loopback import CLIENT, capture, simulate
-from panel_offline import verify
+from panel_offline import sdk_line, verify
 from rehearse import record
 from target.cmdline import vendor_args
-from target.panel_candidate import NAME
+from target.panel_candidate import NAME, REBIND_NAME
 
 
-def run(folder, backup, target, *, synthetic=False):
-    report = record("panel-key-candidate")
+def run(folder, backup, target, *, synthetic=False, rebind=False):
+    require(not (rebind and synthetic), "rebind requires measured positions")
+    profile = "panel-rebind" if rebind else "panel-key"
+    report = record(profile+"-candidate")
     client = subprocess.check_output([CLIENT, "--version"], text=True, timeout=5).splitlines()[0]
-    require(client == record("panel-key-offline")["client"], "different SDK client")
-    path = folder/NAME
+    require(client == record(profile+"-offline")["client"], "different SDK client")
+    path = folder/(REBIND_NAME if rebind else NAME)
     require(private_file(path) == report["transport"]["payload_bytes"], "different candidate")
     token = secrets.token_hex(16)
     with (backup/"boot.img").open("rb") as boot, (backup/"vendor_boot.img").open("rb") as vendor:
-        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), token, key=True)
-    line = tagged[44:1580].split(b"\0", 1)[0].decode("ascii")
+        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), token, key=True, rebind=rebind)
+    line = sdk_line(tagged)
     received, code = capture(path, len(tagged), line, "accepted")
     require(code == 0 and received == tagged, "different SDK capture")
-    result = simulate(token, received, target, backup, panel=True, synthetic=synthetic)
+    result = simulate(token, received, target, backup, panel=True, synthetic=synthetic, rebind=rebind)
     require(result["crdroid_position_used"] is (not synthetic) and
             result["kernel_sha256"] == report["kernel_sha256"] and result["transport"] == report["transport"]
             and set(result["cases"]) == {"full-command", "full-bad-sn"}, "unexpected capture replay")
@@ -36,5 +38,6 @@ def run(folder, backup, target, *, synthetic=False):
 
 if __name__ == "__main__":
     synthetic = sys.argv[4:] == ["--synthetic"]
-    require(len(sys.argv) == 4 or synthetic, "expected candidate, B backup, strict build")
-    print(json.dumps(run(*map(Path, sys.argv[1:4]), synthetic=synthetic), indent=2, sort_keys=True))
+    rebind = sys.argv[4:] == ["--rebind"]
+    require(len(sys.argv) == 4 or synthetic or rebind, "expected candidate, B backup, strict build")
+    print(json.dumps(run(*map(Path, sys.argv[1:4]), synthetic=synthetic, rebind=rebind), indent=2, sort_keys=True))

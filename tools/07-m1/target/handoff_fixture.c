@@ -262,6 +262,7 @@ static void check(bool expected) {
 static void rebind_test(enum transition change, enum fault which, unsigned commit, bool success) {
     struct receipt_route r;
     uint32_t original;
+    secondary_crtc = 0;
     assert(receipt_handoff(-1, &res, &r, &original));
     transition = change;
     fault = which;
@@ -285,6 +286,8 @@ static void rebind_test(enum transition change, enum fault which, unsigned commi
 
 int main(void) {
 #ifdef VELOX_REBIND_LAB
+    assert(!receipt_rebind_splash(-1, 0x1234));
+    assert(!allocations && !tests && !commits);
     rebind_test(SDE_PLANE_ONLY, NONE, 0, false);
     rebind_test(SDE_FULL, NONE, 1, true);
     rebind_test(SDE_FULL, FAIL_TEST, 0, false);
@@ -335,13 +338,9 @@ int main(void) {
     allocations = tests = commits = frees = 0;
     memset(pixels, 0, sizeof(pixels));
 #ifdef VELOX_REBIND_LAB
-    struct receipt_route route;
-    uint32_t saved;
     transition = SDE_FULL;
     clones = destroyed = 0;
-    assert(receipt_handoff(-1, &res, &route, &saved));
-    uint32_t fb = receipt_buffer(-1, (uint16_t)strtoul(id+28, NULL, 16));
-    assert(receipt_rebind(-1, route, saved, fb, 0));
+    assert(receipt_rebind_splash(-1, (uint16_t)strtoul(id+28, NULL, 16)));
     assert(clones == 1 && destroyed == 1);
 #else
     assert(receipt_splash(-1, (uint16_t)strtoul(id+28, NULL, 16)));

@@ -10,7 +10,7 @@ import sys
 
 from builtin.check import digest
 from device import require
-from target.panel_candidate import check_program, key_program
+from target.panel_candidate import check_program, key_program, rebind_program
 from target.usb_entry import record
 from usb_report import module
 
@@ -123,9 +123,10 @@ def keys(payload, paths, sequence):
     return result
 
 
-def inspect(*, key_enabled=False):
+def inspect(*, key_enabled=False, rebind=False):
     from elftools.elf.elffile import ELFFile
-    report = record("panel-key-candidate" if key_enabled else "panel-candidate")
+    require(not rebind or key_enabled, "rebind requires key profile")
+    report = record("panel-rebind-candidate" if rebind else "panel-key-candidate" if key_enabled else "panel-candidate")
     payload = Path("/candidate").read_bytes()
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(payload) == report["transport"]["untagged_sha256"] and
@@ -142,6 +143,7 @@ def inspect(*, key_enabled=False):
     init = Path("velox-init").read_bytes()
     check_program(init)
     key_program(init, key_enabled)
+    rebind_program(init, rebind)
     require(digest(init) == info["pid1_sha256"] and digest(Path("panel.ko").read_bytes()) ==
             info["module_sha256"], "wrong embedded files")
     paths = {}
@@ -177,5 +179,5 @@ def inspect(*, key_enabled=False):
 
 
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--key"]), "unknown candidate profile")
-    print(json.dumps(inspect(key_enabled=sys.argv[1:] == ["--key"]), sort_keys=True, indent=2))
+    require(sys.argv[1:] in ([], ["--key"], ["--rebind"]), "unknown candidate profile")
+    print(json.dumps(inspect(key_enabled=len(sys.argv) == 2, rebind=sys.argv[1:] == ["--rebind"]), sort_keys=True, indent=2))

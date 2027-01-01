@@ -14,6 +14,11 @@ from target.iris import FILES
 from target.usb_entry import record
 
 NAME = "PJD110-panel-untagged.bin"
+REBIND_NAME = "PJD110-rebind-untagged.bin"
+
+
+def rebind_program(init, enabled):
+    require((b"VXPANEL exact mode rebind\n" in init) == enabled, "wrong display commit profile")
 
 
 def check_program(program):
@@ -96,10 +101,14 @@ def export(report, payload):
     firmware = {name: value for value, name in (line.split() for line in lines)}
     init = Path("velox-init").read_bytes()
     key_program(init, key)
+    rebind = os.environ.get("PANEL_REBIND") == "1"
+    require(not rebind or key, "rebind needs GPIO cancellation")
+    rebind_program(init, rebind)
+    name = REBIND_NAME if rebind else NAME
     info = archive(raw, init, Path("panel.ko").read_bytes(), firmware)
     info.update(kernel_offset=image.index(compressed), compressed_bytes=len(compressed))
     proof = Path("/proof")
-    temp = proof/(NAME+".partial")
+    temp = proof/(name+".partial")
     os.umask(0o077)
     with temp.open("xb") as output:
         output.write(payload)
@@ -110,7 +119,9 @@ def export(report, payload):
                    flashable=False, physical_recovery_verified=False)
     if key:
         summary.update(profile="PJD110-panel-key", physical_key_verified=False)
+    if rebind:
+        summary.update(profile="PJD110-panel-rebind", allow_modeset=True, physical_handoff_verified=False)
     with (proof/"candidate.json").open("x") as stream:
         json.dump(summary, stream, indent=2, sort_keys=True)
         stream.write("\n")
-    temp.rename(proof/NAME)
+    temp.rename(proof/name)

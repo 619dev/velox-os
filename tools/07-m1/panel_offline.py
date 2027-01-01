@@ -2,6 +2,7 @@
 """Verify a pinned PJD110 panel payload and rehearse the six local backups. No phone I/O."""
 import gzip
 import json
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -18,15 +19,22 @@ from rehearse import record
 from target import download
 from target.cmdline import vendor_args
 from target.image_v4 import decode, trial_args, trial_payload
-from target.panel_candidate import NAME, key_check, replay_check
+from target.panel_candidate import NAME, REBIND_NAME, key_check, replay_check
 
 
-def verify(payload, report, header, prefix, token, *, key=False):
+def verify(payload, report, header, prefix, token, *, key=False, rebind=False):
     transport = report["transport"]
     if key:
         key_check(report)
         require(report["physical_key_verified"] is False, "unexpected physical key claim")
-    require(report["profile"] == ("PJD110-panel-key" if key else "PJD110-panel") and report["request_present"] is False and
+    profile = "PJD110-panel-key" if key else "PJD110-panel"
+    if rebind:
+        require(key and report.get("allow_modeset") is True and report.get("physical_handoff_verified") is False,
+                "invalid rebind profile")
+        profile = "PJD110-panel-rebind"
+    else:
+        require("allow_modeset" not in report, "unexpected modeset capability")
+    require(report["profile"] == profile and report["request_present"] is False and
             report["flashable"] is False and report["physical_recovery_verified"] is False and
             len(payload) == transport["payload_bytes"] and digest(payload) == transport["untagged_sha256"]
             and not any(payload[44:1580]), "not the pinned untagged diagnostic")
@@ -43,10 +51,20 @@ def verify(payload, report, header, prefix, token, *, key=False):
     return tagged
 
 
+def sdk_line(tagged):
+    # ABL supplies vendor_boot arguments. Never give the merged kernel line to the SDK.
+    raw = tagged[44:1580]
+    line, nul, padding = raw.partition(b"\0")
+    require(len(raw) == 1536 and nul and not any(padding) and
+            re.fullmatch(rb"VELOX_RUN=([0-9a-f]{32}) VELOX_PANEL=\1", line),
+            "expected only the matched v4 panel request")
+    return line.decode("ascii")
+
+
 def loopback(path, tagged, abl):
     version = subprocess.check_output([CLIENT, "--version"], text=True, timeout=5).splitlines()[0]
     require(version == record("fastboot-loopback")["client"], "unexpected SDK version")
-    line = tagged[44:1580].split(b"\0", 1)[0].decode("ascii")
+    line = sdk_line(tagged)
     for response in ("download_failed", "boot_failed", "accepted"):
         received, code = capture(path, len(tagged), line, response)
         require(received == tagged and (code == 0) == (response == "accepted"), "unexpected SDK response")
@@ -55,20 +73,22 @@ def loopback(path, tagged, abl):
                 slot_metadata_update_possible=result["slot_metadata_update_possible"])
 
 
-def audit(folder, backup, gpt, vendor_block, abl, *, key=False):
-    report = record("panel-key-candidate" if key else "panel-candidate")
+def audit(folder, backup, gpt, vendor_block, abl, *, key=False, rebind=False):
+    require(not rebind or key, "missing key guard")
+    base = "panel-rebind" if rebind else "panel-key" if key else "panel"
+    report = record(base+"-candidate")
     replay_check(report, record("panel-board"))
-    path = folder/NAME
+    path = folder/(REBIND_NAME if rebind else NAME)
     require(private_file(path) == report["transport"]["payload_bytes"], "unexpected payload size")
     require(rehearse(backup) == record("boot-backup") and check(backup, panel=True) == record("boot-overlay"),
             "backup replay changed")
     script = Path(__file__).resolve().parent/"target/panel-audit"
-    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()] + (["--key"] if key else []),
+    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()] + (["--rebind"] if rebind else ["--key"] if key else []),
                                                 cwd=script.parents[3], timeout=90))
-    require(modules == record("panel-key-modules" if key else "panel-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
+    require(modules == record(base+"-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
             "different display module audit")
     with (backup/"boot.img").open("rb") as boot, (backup/"vendor_boot.img").open("rb") as vendor:
-        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16), key=key)
+        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16), key=key, rebind=rebind)
     tables = gpt_backup.replay(gpt)
     block = vendor_backup.rehearse(vendor_block)
     require(tables["units"] == 6 and tables["primary_and_backup_verified"] and tables["local_replay_verified"]
@@ -83,10 +103,13 @@ def audit(folder, backup, gpt, vendor_block, abl, *, key=False):
     if key:
         result.update(profile=report["profile"], kernel_sha256=report["kernel_sha256"],
                       physical_key_verified=False)
+    if rebind:
+        result.update(allow_modeset=True, physical_handoff_verified=False)
     return result
 
 
 if __name__ == "__main__":
-    key = sys.argv[6:] == ["--key"]
+    rebind = sys.argv[6:] == ["--rebind"]
+    key = rebind or sys.argv[6:] == ["--key"]
     require(len(sys.argv) == 6 or key, "expected candidate, boot backups, GPT, vendor backup and ABL")
-    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:6]), key=key), indent=2))
+    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:6]), key=key, rebind=rebind), indent=2))

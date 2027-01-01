@@ -214,6 +214,13 @@ def run(*, suppliers=False, iris=False):
         require(files[55:57] == ["/lib/modules/pinctrl-spmi-gpio.ko", "/lib/modules/clk-qcom.ko"],
                 "unexpected early GPIO boundary")
         frame.append("-DVELOX_PANEL_STOP")
+    if os.environ.get("PANEL_REBIND") == "1":
+        require(candidate and "-DVELOX_PANEL_STOP" in frame and
+                record("panel-position")["outputs"] == ["connected disabled", "connected enabled"] and
+                record("vkms-rebind")["cloned_mode_crc_preserved"] is True and
+                record("panel-sdk-position")["crdroid_position_used"] is True,
+                "missing rebind rehearsal")
+        frame.append("-DVELOX_PANEL_REBIND")
     if candidate:
         frame.append("-DVELOX_PANEL_CANDIDATE")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",

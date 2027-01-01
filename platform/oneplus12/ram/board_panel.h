@@ -15,6 +15,9 @@
 #endif
 #include "iris_links.h"
 #include "receipt_present.h"
+#ifdef VELOX_PANEL_REBIND
+#include "receipt_rebind.h"
+#endif
 #ifdef VELOX_PANEL_STOP
 #include "panel_key.h"
 #endif
@@ -73,7 +76,16 @@ static bool panel_show(void) {
     bool ok = fd >= 0 && !fstat(fd, &st) && S_ISCHR(st.st_mode) &&
               st.st_rdev == makedev(226, 0) && panel_ready() && isolated() &&
               !drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) &&
+#ifdef VELOX_PANEL_REBIND
+              isolated();
+    if (ok) {
+        uint16_t code = (uint16_t)strtoul(id+28, NULL, 16);
+        dprintf(1, "VXPANEL exact mode rebind\n");
+        ok = receipt_rebind_splash(fd, code);
+    }
+#else
               receipt_splash(fd, (uint16_t)strtoul(id+28, NULL, 16));
+#endif
     if (ok) ok = !sleep(5);
     if (fd >= 0 && close(fd)) ok = false;
     return !umount("/run") && ok && isolated();

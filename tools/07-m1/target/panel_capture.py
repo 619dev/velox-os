@@ -28,7 +28,9 @@ def unpack(token, captured, report, prefix):
 
 
 def run():
-    report = record("panel-key-candidate")
+    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"]), "unknown replay mode")
+    rebind = sys.argv[1:] == ["--rebind"]
+    report = record("panel-rebind-candidate" if rebind else "panel-key-candidate")
     key_check(report)
     replay_check(report, record("panel-board"))
     require(digest(Path("/strict/derived.config").read_bytes()) == record("strict-target")["config_sha256"],
@@ -39,8 +41,7 @@ def run():
     request = unpack(token, captured, report, vendor_args(vendor))
     primary, secondary = sample(record("panel-modes"), board=True)
     selectors = options(synthetic_primary(primary), secondary)
-    require(sys.argv[1:] in ([], ["--synthetic"]), "unknown replay mode")
-    position = record("panel-position") if not sys.argv[1:] else None
+    position = record("panel-position") if sys.argv[1:] != ["--synthetic"] else None
     result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position)
     result["visual_rehearsal"] = rehearse(token, request[2])
     result["synthetic_rebind"] = rehearse(token, request[2], rebind=True)
