@@ -40,6 +40,19 @@ def verified_backup(folder):
     return data, meta
 
 
+def historical_status(old, first, second):
+    """Historical blocks are evidence only. Never infer permission to roll back."""
+    require(all(type(x) is bytes and len(x) == len(old) for x in (old, first, second))
+            and len(old) in (512, 4096), "incomplete candidate")
+    if first != second:
+        return "unstable"
+    if first == old:
+        return "no_change"
+    if first == replay(len(old), old):
+        return "consistent_with_prefix_update"
+    return "unexplained_change"
+
+
 def load(folder):
     return verified_backup(folder)[0]
 
@@ -106,6 +119,7 @@ def rehearse(folder):
             require(scratch.read() == left + data + right, "incorrect restore or surrounding blocks changed")
     require(verified_backup(folder) == (data, meta), "backup changed during rehearsal")
     return dict(backup_verified=True, local_restore_verified=True, modeled_change=changed,
+                historical_rollback_allowed=False,
                 skipped_blocks_preserved=True, device_restore_verified=False,
                 runtime_block_selection_verified=False, persistent_write_ruled_out=False)
 
