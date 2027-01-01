@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Static checks on the exact PJD110 diagnostic. Never load the inspected modules."""
+import gzip
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+
+from builtin.check import digest
+from device import require
+from target.panel_candidate import check_program
+from target.usb_entry import record
+from usb_report import module
+
+STORAGE = re.compile(r"^(?:__)?(?:vfs_|filp_|kernel_(?:read|write)|blk|bio_|submit_bio|nvmem_|"
+                     r"pstore|efivar|ufs|scsi|mmc_|mtd_|ubi_|rpmb|kallsyms|request_module|"
+                     r"call_usermodehelper|bdev_|file_open_root|io_uring|ksys_(?:open|write)|"
+                     r"get_device_by_path|sync_filesystem|generic_file_write)")
+WATCH = {"panic", "pm_power_off", "register_restart_handler", "qcom_scm_io_writel",
+         "qseecom_send_command", "request_firmware", "request_firmware_into_buf", "request_firmware_nowait",
+         "regmap_write", "rpmh_write", "mipi_dsi_dcs_write", "qcom_scm_assign_mem"}
+
+
+def verify_table(raw, segments, paths):
+    require(len(paths) == len(set(paths)) == 65 and paths[-1] == "/panel.ko" and
+            all(re.fullmatch(r"/lib/modules/[\w.-]+\.ko", p) for p in paths[:-1]),
+            "wrong panel path list")
+    addresses = []
+    for path in paths:
+        key = path.encode("ascii")+b"\0"
+        require(raw.count(key) == 1, "ambiguous PID 1 module path")
+        offset = raw.index(key)
+        matches = [base+offset-start for start, length, base in segments
+                   if start <= offset and offset+len(key) <= start+length]
+        require(len(matches) == 1, "unmapped module path")
+        addresses.append(matches[0])
+    table = struct.pack("<65Q", *addresses)
+    require(raw.count(table) == 1 and any(start <= raw.index(table) and
+            raw.index(table)+len(table) <= start+length for start, length, _ in segments),
+            "unexpected PID 1 module sequence")
+
+
+def inspect_imports(symbols):
+    require(not any(STORAGE.match(s) for s in symbols), "storage or dynamic loading API needs review")
+    return sorted(WATCH.intersection(symbols))
+
+
+def shutdown(disassembly):
+    current = None
+    calls = {}
+    for line in disassembly.splitlines():
+        symbol = re.fullmatch(r"[0-9a-f]+ <([^>]+)>:", line)
+        if symbol:
+            current = symbol[1]
+        elif current:
+            call = re.search(r"\bbl\s+0x[0-9a-f]+ <(\w+)>", line) or re.search(
+                r"R_AARCH64_(?:CALL26|JUMP26)\s+(\w+)$", line)
+            if call:
+                calls.setdefault(current, []).append(call[1])
+    require("msm_lastclose" in calls.get("msm_pdev_shutdown", []), "changed DRM shutdown")
+    close = calls.get("msm_lastclose", [])
+    waits = {key: close.count(key) for key in ("del_timer_sync", "__flush_workqueue", "kthread_flush_worker")}
+    require(all(waits.values()) and "drm_client_modeset_commit_locked" in close, "changed last close")
+    panics = sorted(name for name, refs in calls.items() if "panic" in refs)
+    require(panics == ["_sde_dump_array", "sde_dbg_ctrl"], "unexpected display panic sites")
+    return dict(shutdown_calls_lastclose=True, lastclose_wait_sites=waits,
+                modeset_possible=True, panic_callers=panics, bounded_shutdown_verified=False)
+
+
+def inspect():
+    from elftools.elf.elffile import ELFFile
+    report = record("panel-candidate")
+    payload = Path("/candidate").read_bytes()
+    vendor = Path("/vendor_boot.img").read_bytes()
+    require(digest(payload) == report["transport"]["untagged_sha256"] and
+            digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"],
+            "unreviewed candidate or vendor")
+    info = report["embedded"]
+    start = 4096+info["kernel_offset"]
+    archive = gzip.decompress(payload[start:start+info["compressed_bytes"]])
+    require(digest(archive) == info["archive_sha256"], "archive mismatch")
+    subprocess.run(["bsdtar", "-xf", "-", "panel.ko", "velox-init"], input=archive, check=True)
+    length = int.from_bytes(vendor[24:28], "little")
+    ram = subprocess.check_output(["lz4", "-dc"], input=vendor[4096:4096+length])
+    subprocess.run(["bsdtar", "-xf", "-", "lib/modules/*.ko"], input=ram, check=True)
+    init = Path("velox-init").read_bytes()
+    check_program(init)
+    require(digest(init) == info["pid1_sha256"] and digest(Path("panel.ko").read_bytes()) ==
+            info["module_sha256"], "wrong embedded files")
+    paths = {}
+    for path in Path("lib/modules").glob("*.ko"):
+        key = module(path.name)
+        require(key not in paths and not path.is_symlink(), "ambiguous vendor module")
+        paths[key] = path
+    paths["msm_drm"] = Path("panel.ko")
+    sequence = record("panel-suppliers")["load_order"]
+    with Path("velox-init").open("rb") as stream:
+        segments = [(s["p_offset"], s["p_filesz"], s["p_vaddr"]) for s in ELFFile(stream).iter_segments()
+                    if s["p_type"] == "PT_LOAD"]
+    verify_table(init, segments, ["/"+str(paths[key]) for key in sequence])
+    watched, total = {}, 0
+    for key in sequence:
+        path = paths[key]
+        symbols = subprocess.check_output(["llvm-nm-19", "-uj", path], text=True).split()
+        require(symbols and b"/dev/block/" not in path.read_bytes(), "empty imports or block path")
+        total += len(symbols)
+        hits = inspect_imports(symbols)
+        if hits:
+            watched[key] = hits
+    require("pm_power_off" in watched["pinctrl_msm"] and
+            b"ps_hold\0" not in paths["pinctrl_pineapple"].read_bytes(), "review poweroff provider")
+    disassembly = subprocess.check_output(["llvm-objdump-19", "-dr", "panel.ko"], text=True)
+    return dict(kernel_sha256=report["kernel_sha256"], module_table_verified=True,
+                modules=len(sequence), undefined_references=total, watched_imports=watched,
+                matched_storage_imports=0, pineapple_ps_hold_literal=False, display=shutdown(disassembly),
+                persistent_write_ruled_out=False, native_boot_verified=False)
+
+
+if __name__ == "__main__":
+    print(json.dumps(inspect(), sort_keys=True, indent=2))

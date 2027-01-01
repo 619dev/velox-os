@@ -1,0 +1,87 @@
+{
+  "display": {
+    "bounded_shutdown_verified": false,
+    "lastclose_wait_sites": {
+      "__flush_workqueue": 1,
+      "del_timer_sync": 1,
+      "kthread_flush_worker": 3
+    },
+    "modeset_possible": true,
+    "panic_callers": [
+      "_sde_dump_array",
+      "sde_dbg_ctrl"
+    ],
+    "shutdown_calls_lastclose": true
+  },
+  "kernel_sha256": "ae469904fb7f889a407d9b4f9eac90a0550f7c7a4baa5e33b4a7ce72b29d18cf",
+  "matched_storage_imports": 0,
+  "module_table_verified": true,
+  "modules": 65,
+  "native_boot_verified": false,
+  "persistent_write_ruled_out": false,
+  "pineapple_ps_hold_literal": false,
+  "undefined_references": 3594,
+  "watched_imports": {
+    "arm_smmu": [
+      "qcom_scm_io_writel"
+    ],
+    "clk_qcom": [
+      "regmap_write"
+    ],
+    "clk_rpmh": [
+      "rpmh_write"
+    ],
+    "gcc_pineapple": [
+      "regmap_write"
+    ],
+    "gdsc_regulator": [
+      "regmap_write"
+    ],
+    "gh_cpusys_vm_mem_access": [
+      "qcom_scm_assign_mem"
+    ],
+    "gunyah_loader": [
+      "qcom_scm_assign_mem",
+      "request_firmware"
+    ],
+    "hdcp_qseecom_dlkm": [
+      "qseecom_send_command"
+    ],
+    "llcc_qcom": [
+      "regmap_write"
+    ],
+    "mdt_loader": [
+      "panic",
+      "request_firmware_into_buf"
+    ],
+    "msm_drm": [
+      "mipi_dsi_dcs_write",
+      "panic",
+      "request_firmware",
+      "request_firmware_nowait"
+    ],
+    "msm_hw_fence": [
+      "qcom_scm_assign_mem"
+    ],
+    "pinctrl_msm": [
+      "pm_power_off",
+      "qcom_scm_io_writel",
+      "register_restart_handler"
+    ],
+    "qcom_dma_heaps": [
+      "qcom_scm_assign_mem"
+    ],
+    "qcom_iommu_util": [
+      "qcom_scm_assign_mem"
+    ],
+    "qcom_pdc": [
+      "qcom_scm_io_writel"
+    ],
+    "qcom_scm": [
+      "register_restart_handler"
+    ],
+    "rpmh_regulator": [
+      "rpmh_write"
+    ]
+  }
+}

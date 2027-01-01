@@ -59,6 +59,11 @@ def audit(folder, backup, gpt, vendor_block, abl):
     require(private_file(path) == report["transport"]["payload_bytes"], "unexpected payload size")
     require(rehearse(backup) == record("boot-backup") and check(backup, panel=True) == record("boot-overlay"),
             "backup replay changed")
+    script = Path(__file__).resolve().parent/"target/panel-audit"
+    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()],
+                                                cwd=script.parents[3], timeout=90))
+    require(modules == record("panel-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
+            "different display module audit")
     with (backup/"boot.img").open("rb") as boot, (backup/"vendor_boot.img").open("rb") as vendor:
         tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16))
     tables = gpt_backup.replay(gpt)
@@ -67,6 +72,8 @@ def audit(folder, backup, gpt, vendor_block, abl):
             and block["backup_verified"] and block["local_restore_verified"] and
             not block["historical_rollback_allowed"], "incomplete private recovery set")
     return dict(loopback(path, tagged, abl), untagged_verified=True, request_in_memory_only=True,
+                module_table_verified=modules["module_table_verified"], audited_modules=modules["modules"],
+                persistent_write_ruled_out=False, bounded_shutdown_verified=False,
                 phone_contacted=False, backup_files_replayed=6, gpt_units_replayed=6,
                 vendor_backup_replayed=True, historical_rollback_allowed=False,
                 device_restore_verified=False, native_boot_verified=False, flashable=False)
