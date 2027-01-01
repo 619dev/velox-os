@@ -18,7 +18,7 @@
       "enumerated": false
     }
   },
-  "kernel_sha256": "820e67974a2848690d7387f3a5d3470f438182b46cfa591f8801bd740376a6af",
+  "kernel_sha256": "b74c0f64a4c627641670139c079cc799d97f6d0d37cdccb5e669ef67fbc1922c",
   "external_host": true,
   "physical_usb_verified": false,
   "native_boot_verified": false

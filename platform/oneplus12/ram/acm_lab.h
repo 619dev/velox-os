@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Dummy USB stays in the diskless guest. The live test relays bytes over its virtual UART.
 #pragma once
+#include "udc.h"
 #include <poll.h>
 #include <termios.h>
 #include <time.h>
@@ -127,7 +128,8 @@ static const char *live_lab(int host, int device) {
 }
 
 static const char *acm_lab(const char *mode) {
-    if (!lab() || access("/sys/class/udc/dummy_udc.0", F_OK)) return "reject dummy";
+    const char *root = "/sys/class/udc", *name = "dummy_udc.0";
+    if (!lab() || !udc_check(root, name, false)) return "reject dummy";
     unsigned long flags = MS_NOSUID|MS_NOEXEC;
     if (mkdir("/run/ports", 0700) || mkdir("/run/cfg", 0700) ||
         mount("tmpfs", "/run/ports", "tmpfs", flags, "size=64k,mode=0700"))
@@ -141,15 +143,26 @@ static const char *acm_lab(const char *mode) {
         attribute("idVendor", "0x1d6b") && attribute("idProduct", "0x0104") &&
         !mkdir("functions/acm.usb0", 0700) && !mkdir("configs/c.1", 0700) &&
         !symlink("/run/cfg/usb_gadget/velox/functions/acm.usb0", "configs/c.1/acm.usb0") &&
-        attribute("UDC", "dummy_udc.0")) {
-        int device = serial_port("ttyGS0"), host = serial_port("ttyACM0");
-        result = device < 0 ? "reject device port" : host < 0 ? "reject host port" :
-                 !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
-        if (host >= 0) close(host);
-        if (device >= 0) close(device);
-        if (!attribute("UDC", "\n") || unlink("configs/c.1/acm.usb0") ||
+        udc_check(root, name, false) && attribute("UDC", name)) {
+        bool ready = false;
+        for (int i = 0; i < 200; ++i) {
+            if (udc_check(root, name, true)) { ready = true; break; }
+            usleep(20000);
+        }
+        if (!ready || udc_check(root, name, false)) {
+            result = "reject controller state";
+        } else {
+            dprintf(1, "UDC configured busy\n");
+            int device = serial_port("ttyGS0"), host = serial_port("ttyACM0");
+            result = device < 0 ? "reject device port" : host < 0 ? "reject host port" :
+                     !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
+            if (host >= 0) close(host);
+            if (device >= 0) close(device);
+        }
+        if (!attribute("UDC", "\n") || !udc_check(root, name, false) || unlink("configs/c.1/acm.usb0") ||
             rmdir("configs/c.1") || rmdir("functions/acm.usb0") ||
             chdir("..") || rmdir("velox")) result = "reject unbind";
+        else dprintf(1, "UDC released\n");
     }
     if (!strcmp(result, "reject gadget")) dprintf(1, "configfs errno %d\n", errno);
     if (chdir("/") || umount("/run/cfg") || umount("/run/ports")) return "reject mounts";

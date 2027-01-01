@@ -110,6 +110,14 @@ tools/07-m1/acm/run "$TARGET"
 
 两个内核配置都内置了 ConfigFS 和 ACM 所需的七项功能。目标配置没有虚拟控制器，USB_DWC3_MSM 为模块。仍需验证一加 12 在没有 Android 服务时能否初始化控制器、进入设备模式并对外枚举。此次实验没有加载厂商模块，也没有验证物理 USB 或真机返回路径。
 
+### 核对 USB 控制器占用和释放
+
+[控制器检查](../platform/oneplus12/ram/udc.h)目前接入虚拟 ACM 实验。创建 gadget 前和绑定前都要求 /sys/class/udc 只有预期的控制器，且 function 读取结果为空。缺少属性、读取失败或存在其他控制器都会停止。绑定仍以内核接受 UDC 写入为准，预检查无法锁定控制器。
+
+绑定后最多轮询 200 次，间隔 20 毫秒。只有 function 与本次创建的 velox 名称一致、state 为 configured、速度为 high-speed 或 super-speed，才打开串口。实验还复查此时空闲检查会拒绝再次使用控制器。解除绑定后再次读取 function 确认已经释放。虚拟机日志分别记录 `UDC configured busy` 和 `UDC released`。控制器配置完成和主机串口出现可能先后互换，Mac 等到两者均出现才处理握手。
+
+经机主授权后可用 `python3 -B tools/07-m1/udc_owner.py` 只读核对 crDroid 的 function 是否与绑定的 ConfigFS 目录名一致。脚本在手机端比较名称，只返回状态、速度和判断结果。该观察不能验证 Velox 能否在一加 12 上独立绑定或释放硬件。
+
 ## 关机前向 Mac 报告就绪状态
 
 为避免依赖跨重启保留的日志，Mac 在虚拟机运行期间核对本轮启动编号。收到匹配的 HELLO 后，[主机程序](../tools/07-m1/acm/live.py) 才生成 128 位随机挑战并发送 PING。READY 必须同时带回启动编号和挑战值。Mac 发出 ACK，收到匹配的 DONE 后才判定成功。该协议能识别旧回执，不提供设备身份认证。

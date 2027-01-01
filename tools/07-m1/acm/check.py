@@ -26,12 +26,16 @@ def validate(log, mode, nonce):
     usb = ["new high-speed USB device number 2 using dummy_hcd", "ttyACM0: USB ACM device"]
     if connected:
         markers.extend(usb)
-    elif any(x in log for x in (*usb, "USB disconnect", "ttyACM")):
+        busy = "UDC configured busy"
+        before = "HOST ttyACM0" if mode == "normal" else "USB disconnect"
+        if log.count(busy) != 1 or not log.index(usb[0]) < log.index(busy) < log.index(before):
+            raise ValueError("invalid UDC state")
+    elif any(x in log for x in (*usb, "USB disconnect", "ttyACM", "UDC ")):
         raise ValueError("premature USB publication")
     if mode == "normal":
         markers.append(f"HOST ttyACM0 VELOX07 worker-ready {nonce}\n")
     if connected:
-        markers.append("USB disconnect, device number 2")
+        markers.extend(["USB disconnect, device number 2", "UDC released"])
     markers.extend(["VELOX07 " + CASES[mode] + "\n", "reboot: Power down"])
     if (log.count(" as init process") != 1 or log.count("HOST ") != (mode == "normal")
             or log.count("VELOX07 ") != 1 + (mode == "normal")

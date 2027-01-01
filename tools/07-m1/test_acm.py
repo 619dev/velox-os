@@ -9,15 +9,16 @@ class SerialReceipt(unittest.TestCase):
     prefix = ("Machine model: linux,dummy-virt\nLoad bootconfig: 232 bytes\n"
               "Run /velox-init as init process\n")
     usb = ("new high-speed USB device number 2 using dummy_hcd\n"
-           "ttyACM0: USB ACM device\n")
+           "UDC configured busy\nttyACM0: USB ACM device\n")
     host = "HOST ttyACM0 VELOX07 worker-ready " + nonce + "\n"
-    drop = "USB disconnect, device number 2\n"
+    drop = "USB disconnect, device number 2\nUDC released\n"
     end = "VELOX07 acm verified\nreboot: Power down\n"
 
     def test_order_and_freshness(self):
         log = self.prefix + self.usb + self.host + self.drop + self.end
         validate(log, "normal", self.nonce)
-        for bad in (log.replace(self.nonce, "b" * 32), log + self.host,
+        for bad in (log.replace(self.nonce, "b" * 32), log + self.host, log.replace("UDC released", ""),
+                    log.replace("UDC configured busy", ""),
                     log.replace(self.drop, ""), log.replace(self.usb, ""),
                     self.prefix + self.usb + self.drop + self.host + self.end,
                     log + "Kernel panic", log + "Run /init as init process"):

@@ -54,7 +54,7 @@ def run(image, target, case):
             if case == "no_config":
                 result = dict(enumerated=False)
             else:
-                while b"ttyACM0: USB ACM device" not in log:
+                while b"ttyACM0: USB ACM device" not in log or b"UDC configured busy" not in log:
                     log.extend(wire.line(end, 4096))
                     if len(log) > 131072:
                         raise ValueError("unexpected boot output")
@@ -72,12 +72,15 @@ def run(image, target, case):
     usb = ["new high-speed USB device number 2 using dummy_hcd", "ttyACM0: USB ACM device",
            "USB disconnect, device number 2"]
     if case == "no_config":
-        if any(m in lines for m in (*usb, "ttyACM", "USB disconnect")):
+        if any(m in lines for m in (*usb, "ttyACM", "USB disconnect", "UDC ")):
             raise ValueError("premature USB publication")
         events = ["no bootconfig found", "Run /velox-init as init process", "VELOX07 reject split inputs"]
     else:
+        busy = "UDC configured busy"
+        if lines.count(busy) != 1 or not lines.index(usb[0]) < lines.index(busy) < lines.index(usb[2]):
+            raise ValueError("invalid UDC state")
         outcome = "live acm verified" if case == "normal" else "reject live receipt"
-        events = ["Load bootconfig: 232 bytes", "Run /velox-init as init process", *usb, "VELOX07 " + outcome]
+        events = ["Load bootconfig: 232 bytes", "Run /velox-init as init process", *usb, "UDC released", "VELOX07 " + outcome]
     events.append("reboot: Power down")
     if (lines.count("VELOX07 ") != 1 or any(lines.count(m) != 1 for m in events)
             or [lines.index(m) for m in events] != sorted(lines.index(m) for m in events)
