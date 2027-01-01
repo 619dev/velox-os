@@ -735,3 +735,22 @@ Fastboot 36.0.0-13206524 在模拟的 has-slot 与 is-logical 返回 no 或找�
 [20 个分区的核对结果](07-m1/slot-compare.json)显示十组容量均相等，只有 recovery 整分区一致。boot、init_boot、vendor_boot、dtbo、vbmeta、abl、xbl、xbl_config 和 uefi 整分区均不同。B 槽六个启动分区与本机私有备份均一致。比较包含填充区，无法据此判定具体固件版本或差异位置。
 
 A 槽上次被 Bootloader 标为不可启动。无法将其视为 B 槽的副本，也不能假设只替换 boot_a 就能复用 B 槽验证过的引导环境。下一步要分开核对引导固件有效范围和 A 槽启动镜像组合。此次未重启、刷写、切槽或验证真机恢复。
+
+### 两槽固件版本与恢复文件
+
+[范围检查](../tools/07-m1/slot_extents.py)固定本机两份 crDroid 安装包的摘要，核对两份完整更新清单的镜像长度一致且不超过两槽容量。在机主单次授权下，按 4096 字节块读取十组分区的共同安装包范围，在手机计算摘要，主机仅记录[匹配分类](07-m1/slot-extents.json)。这次没有加载镜像、重启或切槽。
+
+| 按安装包长度核对的项目 | A 槽 | B 槽 |
+| --- | --- | --- |
+| abl、xbl、xbl_config、uefi | 11.7 | 12.11 |
+| boot、vendor_boot、dtbo、vbmeta | 11.7 | 12.11 |
+| init_boot | 11.7 | 两者均不匹配，先前已核对 KernelSU Next 修改版备份 |
+| recovery | 12.11 | 12.11 |
+
+这些结果仅对应所列分区的有效范围。没有根据分区名或旧包推断其他分区的内容。11.7 包只作离线核对与重建来源。
+
+[重建工具](../tools/07-m1/slot_rebuild.py)提取旧包的六份启动镜像，核对布局后换入已匹配的 12.11 recovery，再逐份复核长度和摘要。输出保存在本机忽略目录中，目录权限 0700，文件权限 0600。[重建记录](07-m1/slot-rebuild.json)显示 boot、init_boot、vendor_boot、dtbo、recovery 覆盖完整分区。vbmeta 只覆盖 12,288 字节，未补写或推测剩余 53,248 字节。该目录不能作为六份完整分区备份。
+
+[元数据检查](../tools/07-m1/slot_metadata.py)比较 A 槽重建文件及 B 槽私有备份。[结果](07-m1/slot-metadata.json)中，两个槽的 boot、dtbo、recovery 子镜像公钥都与对应父级声明相同，描述符指定范围内的内容摘要也都一致。A 槽的 init_boot 和 vendor_boot 均匹配父级直接摘要，B 槽只有已修改的 init_boot 不匹配。未验证签名、设备信任根或系统分区。
+
+A 槽 boot 和 dtbo 声明的回滚索引均为 1751328000，B 槽对应值为 1780272000。两槽 recovery 均为 1780272000。设备实际存储的回滚计数未知，不能由这些值推断 Bootloader 会接受或拒绝。A 槽此前被标为不可启动，原因未查明。下一步优先在本机演练 A 槽单个 boot 分区的传输、损坏检测和恢复，并核对其他分区保持不变。实际切槽、刷写与设备恢复尚未验证。

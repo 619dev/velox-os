@@ -1,0 +1,67 @@
+{
+  "active_slot": "b",
+  "pairs": {
+    "abl": {
+      "bytes": 278528,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "xbl": {
+      "bytes": 1118208,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "xbl_config": {
+      "bytes": 237568,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "uefi": {
+      "bytes": 3158016,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "init_boot": {
+      "bytes": 8388608,
+      "equal": false,
+      "a": "11.7",
+      "b": "neither"
+    },
+    "vbmeta": {
+      "bytes": 12288,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "dtbo": {
+      "bytes": 25165824,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "recovery": {
+      "bytes": 104857600,
+      "equal": true,
+      "a": "12.11",
+      "b": "12.11"
+    },
+    "boot": {
+      "bytes": 201326592,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    },
+    "vendor_boot": {
+      "bytes": 201326592,
+      "equal": false,
+      "a": "11.7",
+      "b": "12.11"
+    }
+  },
+  "slot_a_boot_verified": false,
+  "restore_verified": false
+}

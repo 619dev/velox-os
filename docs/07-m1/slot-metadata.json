@@ -1,0 +1,60 @@
+{
+  "a": {
+    "flags": 3,
+    "direct_hash_matches": {
+      "init_boot": true,
+      "vendor_boot": true
+    },
+    "children": {
+      "boot": {
+        "key_matches_parent": true,
+        "rollback_index": 1751328000,
+        "location": 4,
+        "content_matches": true
+      },
+      "dtbo": {
+        "key_matches_parent": true,
+        "rollback_index": 1751328000,
+        "location": 3,
+        "content_matches": true
+      },
+      "recovery": {
+        "key_matches_parent": true,
+        "rollback_index": 1780272000,
+        "location": 1,
+        "content_matches": true
+      }
+    }
+  },
+  "b": {
+    "flags": 3,
+    "direct_hash_matches": {
+      "init_boot": false,
+      "vendor_boot": true
+    },
+    "children": {
+      "boot": {
+        "key_matches_parent": true,
+        "rollback_index": 1780272000,
+        "location": 4,
+        "content_matches": true
+      },
+      "dtbo": {
+        "key_matches_parent": true,
+        "rollback_index": 1780272000,
+        "location": 3,
+        "content_matches": true
+      },
+      "recovery": {
+        "key_matches_parent": true,
+        "rollback_index": 1780272000,
+        "location": 1,
+        "content_matches": true
+      }
+    }
+  },
+  "signature_verified": false,
+  "device_rollback_counters_known": false,
+  "boot_verified": false,
+  "restore_verified": false
+}

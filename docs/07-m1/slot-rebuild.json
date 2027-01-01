@@ -1,0 +1,46 @@
+{
+  "slot": "a",
+  "headers": {
+    "boot": {
+      "version": 4,
+      "kernel_bytes": 35445248,
+      "ramdisk_bytes": 0
+    },
+    "init_boot": {
+      "version": 4,
+      "kernel_bytes": 0,
+      "ramdisk_bytes": 2770840
+    },
+    "vendor_boot": {
+      "version": 4,
+      "ramdisk_bytes": 14391095,
+      "fragments": 1,
+      "dtb_bytes": 3173441,
+      "bootconfig_bytes": 226
+    },
+    "dtbo": {
+      "entries": 12
+    },
+    "vbmeta": {
+      "magic": "AVB0"
+    },
+    "recovery": {
+      "version": 4,
+      "kernel_bytes": 0,
+      "ramdisk_bytes": 20193186
+    }
+  },
+  "unobserved_tail_bytes": {
+    "init_boot": 0,
+    "vbmeta": 53248,
+    "dtbo": 0,
+    "recovery": 0,
+    "boot": 0,
+    "vendor_boot": 0
+  },
+  "verified_extents": 6,
+  "complete_partitions": 5,
+  "device_restore_verified": false,
+  "boot_verified": false,
+  "phone_contacted": false
+}
