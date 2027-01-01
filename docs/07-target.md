@@ -217,6 +217,22 @@ tools/07-m1/acm/strict_usb "$STRICT" "$RUN/images" "$PROOF"
 
 本实验与厂商前置模块实验分开运行。未连接物理 USB，未启动一加 12 的 DWC3 控制器，也未验证复位后进入 crDroid。常规真机入口不包含虚拟 USB 模块。
 
+### Mac 直接接收回执和核对返回状态
+
+[启动观察程序](../tools/07-m1/boot_observer.py)接收本轮开机前的 Android 连接、Bootloader 连接和启动编号。调用方应在临时启动请求结束后立即开始观察。程序没有加载镜像、重启或切换槽位的功能。它分别记录本轮握手和最终连接状态。
+
+[Mac 串口接收程序](../tools/07-m1/acm/mac.py)在原 USB 端口查找新的设备实例。实验用标识 1d6b:0104 还需同时匹配 ACM 控制接口、数据接口及其下唯一的串口服务。程序按注册表给出的设备路径打开串口，核对字符设备，设置独占和原始模式，保留已经排队的 HELLO。只有收到本轮编号才会开始发送数据。发送 PING、ACK、CLOSE 前各复查一次连接和设备节点。每轮最多尝试一次握手。
+
+| 观察结果 | 可确认的范围 |
+| --- | --- |
+| `receipt=close_sent` | Mac 已核对本轮编号、挑战应答和 DONE，并向串口写入 CLOSE。无法确认对端收到最后一帧或已经重启 |
+| `outcome=crdroid` | 原端口出现同一台手机的新 ADB 连接，系统开机完成，设备清单和 B 槽与基线匹配。即使没有 Velox 回执，也可单独确认这一项 |
+| `outcome=bootloader` | 原端口的 Bootloader 可完成只读查询，结果与既有记录匹配。若最初的 Fastboot 实例一直存在，等观察窗口结束才查询 |
+| `android_unverified`、`fastboot_unverified` 或超时 | 缺少完整验证。USB 消失不能确认关机，出现接口也不能确认对应系统正常运行 |
+| `ambiguous` 或 `emergency_candidate` | 停止观察，不操作该接口 |
+
+[主机回归](../tools/07-m1/test_boot_observer.py)可用 `python3 -B -m unittest discover -s tools/07-m1 -p test_boot_observer.py` 复现。Mac 通过本地伪终端与编译后的 Velox C 握手程序通信。USB 注册表、手机连接变化、ADB 和 Fastboot 响应均为模拟输入。真实串口路径、首帧时序、DWC3 和故障后恢复尚未验证。观察结果不包含设备序列号、端口、设备路径或启动编号。
+
 ### 从 DWC3 绑定到串口回执
 
 [设备端会话入口](../platform/oneplus12/ram/board_receipt.h) `board_acm_run` 要求调用方先创建独占的 Velox ConfigFS gadget、链接 ACM 功能并在 /run/ports 挂载私有内存文件系统。入口使用已打开的 gadget 目录，固定选择 a600000.dwc3。只有控制器空闲、UDC 属性为空、配置链接指向端口 0 的 ACM 功能时才尝试绑定。它会等待主机完成枚举，最多轮询 200 次，每次间隔 20 毫秒。
