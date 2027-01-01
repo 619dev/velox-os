@@ -8,6 +8,12 @@ for part in boot vendor_boot dtbo recovery; do
     inputs+=(-v "$images/$part.img:/$part.img:ro")
 done
 test -f "${2:?12.11 abl.img}"
+if [[ $# == 3 ]]; then
+    test -f "$3"
+    inputs+=(-v "$(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/envelope.img:ro")
+elif [[ $# != 2 ]]; then
+    exit 2
+fi
 proof=$(mktemp -d "$PWD/out/07m1/target/generic.XXXXXX")
 echo "$proof"
 docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \

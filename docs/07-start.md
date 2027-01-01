@@ -858,3 +858,21 @@ python3 -B tools/07-m1/generic_replay.py "$BOOT_BACKUP" "$GPT_BACKUP" "$PROOF/in
 2. 按已验证的关机按键路径回到系统后，`after_return` 使用本轮关机前的 Android 身份、私有 GPT 与启动备份清单核对新连接。需符合已记录的冷启动原因、原系统清单、UFS 启动单元、完整 GPT 和六份 B 槽摘要。若原系统无法启动或没有临时 Shell 权限，不能完成此核验。
 
 即使全部匹配，也只证明原系统状态与备份一致。没有独立的实际写入证据时，不能称为真机恢复成功。
+
+## 带校验信息的实验镜像
+
+在 B 槽本机备份中，KernelSU Next 修改版的镜像尾部记录了更新后的内容长度，但它内嵌的 832 字节元数据与 12.11 安装包完全相同。内嵌摘要仍描述原始内容。原系统顶层 `vbmeta` 对 `init_boot` 的直接摘要同样只匹配安装包。手机曾启动修改版这一事实不能证明引导器会接受其他镜像。
+
+[封装工具](../tools/07-m1/init_envelope.py)保留已测试的 393216 字节 v4 头部和对齐内存盘，用 [AOSP avbtool 1.3.0](https://android.googlesource.com/platform/external/avb/+/refs/tags/android-15.0.0_r1/avbtool.py) 生成新的本地摘要和 AVB 尾部。工具只接受源码中固定摘要对应的脚本。元数据只描述 Velox 实验配置，没有复制原系统的版本属性。算法为 NONE，没有签名。内嵌 SHA-256 能检出内容损坏，不能认证来源。
+
+[两次封装](07-m1/init-envelope.json)结果逐字节一致。独立检查了分区名、长度、填充、哈希和属性，官方工具通过了完整文件验证，在内存盘首字节翻转一位后拒绝了受损副本。[虚拟机复测](07-m1/envelope-lab.json)先核对完整文件，再按分离路径提取内存盘，七项结果与原实验一致。QEMU 不执行手机引导器。[恢复演练](07-m1/envelope-replay.json)对完整 8 MiB 文件执行替换和还原。
+
+在项目根目录复现，使用上一节默认入口实验输出的未封装文件作为 `LAB`，为 `WRAPPED` 指定一个尚不存在的本机输出文件。输入的 `STOCK_INIT` 是 12.11 安装包的 init_boot。此过程只使用本地文件和回环地址。
+
+```sh
+python3 -B tools/07-m1/init_envelope.py "$AVBTOOL_PY" "$STOCK_INIT" "$BOOT_BACKUP" "$LAB" "$WRAPPED"
+tools/07-m1/target/generic-lab "$IMAGES" "$ABL" "$WRAPPED"
+python3 -B tools/07-m1/generic_replay.py "$BOOT_BACKUP" "$GPT_BACKUP" "$WRAPPED"
+```
+
+**该文件仅供离线测试。** 新摘要不匹配手机现有顶层描述符。没有修改顶层元数据或验证策略，没有验证真机引导、硬件显示或实机还原。

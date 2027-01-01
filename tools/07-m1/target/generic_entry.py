@@ -93,6 +93,15 @@ def run():
     program = Path("probe").read_bytes()
     image = pack(program, version)
     ram = unpack(image, program, version)
+    wrapped = Path("/envelope.img").is_file()
+    if wrapped:
+        from init_envelope import validate
+        candidate = Path("/envelope.img").read_bytes()
+        validate(candidate, image)
+        require(hashlib.sha256(candidate).hexdigest() == record("init-envelope")["image_sha256"],
+                "unreviewed envelope")
+        image = candidate
+        ram = image[PAGE:PAGE+word(image, 12)]
     board = record("boot-path")
     identity_tree(board)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " console=ttyAMA0 ro panic=1"
@@ -119,7 +128,9 @@ def run():
                   image_sha256=hashlib.sha256(image).hexdigest(), cases=cases,
                   entry="/init", rdinit_override=False, recovery_order_fixture="symlink_only",
                   signed=False, phone_contacted=False, device_boot_verified=False)
-    Path("generic-lab.json").write_text(json.dumps(result, indent=2)+"\n")
+    if wrapped:
+        result["envelope_verified"] = True
+    Path("envelope-lab.json" if wrapped else "generic-lab.json").write_text(json.dumps(result, indent=2)+"\n")
 
 
 if __name__ == "__main__":

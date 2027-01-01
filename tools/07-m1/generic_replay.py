@@ -34,6 +34,13 @@ def run(backup, gpt, image):
             "different init_boot size")
     raw = image.read_bytes()
     trial = dict(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+    profile = "generic-lab"
+    if trial["sha256"] != proof["image_sha256"]:
+        profile = "envelope-lab"
+        wrapped = record(profile)
+        require(wrapped.get("envelope_verified") is True and wrapped["cases"] == proof["cases"] and
+                wrapped["image_sha256"] == record("init-envelope")["image_sha256"], "wrong envelope lab")
+        proof = wrapped
     require(trial["sha256"] == proof["image_sha256"] != original["sha256"] and
             proof["cases"]["board"] == "board checks complete" and proof["entry"] == "/init"
             and proof["rdinit_override"] is False, "unverified candidate")
@@ -49,7 +56,7 @@ def run(backup, gpt, image):
         require(path.write_bytes(raw) == size, "short candidate write")
         cycle(disk, (start, size), total, [(path.parent, trial), (backup, original)],
               target=("init_boot", "b"))
-    return dict(client=version, target="init_boot_b", partition_bytes=size, profile="generic-lab",
+    return dict(client=version, target="init_boot_b", partition_bytes=size, profile=profile,
                 interrupted_writes_rejected=2, full_writes_verified=2, original_restored=True,
                 model_outside_target_unchanged=True, phone_contacted=False, device_restore_verified=False)
 
