@@ -79,3 +79,23 @@ class WitnessTests(unittest.TestCase):
         release = "stock"
         with self.assertRaises(ValueError):
             witness.identify(archive, run)
+
+
+class TransportTests(unittest.TestCase):
+    def test_new_connections(self):
+        from cold_return import Endpoint
+        from sideload_visit import observe, returned
+        rec, side, back = (Endpoint("test", 4, n, "transport_id:"+str(n)) for n in range(3))
+        self.assertEqual(observe(rec, lambda: (side, "sideload"), lambda _: None), side)
+        self.assertFalse(returned(rec, side, back, "recovery")["package_transfer_verified"])
+        for other in (rec, side, Endpoint("other", 4, 3, "transport_id:3"),
+                      Endpoint("test", 8, 3, "transport_id:3"),
+                      Endpoint("test", 4, 1, "transport_id:3")):
+            with self.assertRaises(ValueError):
+                returned(rec, side, other, "recovery")
+        for mode in ("recovery", "unauthorized", "device"):
+            with self.assertRaises(ValueError):
+                observe(rec, lambda: (side, mode), lambda _: None)
+        readings = iter([(side, "sideload"), (back, "sideload")])
+        with self.assertRaises(ValueError):
+            observe(rec, lambda: next(readings), lambda _: None)
