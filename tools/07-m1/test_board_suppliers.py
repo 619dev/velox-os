@@ -13,7 +13,7 @@ class BoardSuppliers(unittest.TestCase):
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
         self.steps = [f"PHY /lib/modules/{m}.ko errno=0" for m in early]
         self.steps.extend("WAIT " + k for k in CHECKS)
-        self.steps.extend(["ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
+        self.steps.extend(["ACM controller absent", "ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
 
     def test_measured_layout(self):
         report = record("board-suppliers")
@@ -38,7 +38,7 @@ class BoardSuppliers(unittest.TestCase):
                 supplier_events(self.steps[0], mode)
 
     def test_acm_cleanup(self):
-        for i in range(1, 4):
+        for i in range(1, 5):
             bad = self.steps.copy()
             del bad[-i]
             with self.assertRaises(ValueError):

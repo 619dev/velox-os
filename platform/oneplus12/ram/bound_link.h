@@ -16,7 +16,9 @@ static bool same_node(int dir, const char *link, const char *target) {
            S_ISDIR(a.st_mode) && a.st_dev == b.st_dev && a.st_ino == b.st_ino;
 }
 
-static bool bound_link(const struct link_check *check) {
+static bool bound_device(const struct link_check *check, int expected) {
+    struct stat target;
+    if (expected >= 0 && fstat(expected, &target)) return false;
     DIR *dir = opendir(check->driver);
     if (!dir) return false;
     int fd = dirfd(dir);
@@ -32,10 +34,22 @@ static bool bound_link(const struct link_check *check) {
         int device = openat(fd, name, O_RDONLY|O_DIRECTORY|O_CLOEXEC);
         if (device < 0) break;
         if (same_node(device, "of_node", check->node) &&
-            same_node(device, "driver", check->driver)) ++matches;
+            same_node(device, "driver", check->driver)) {
+            struct stat actual;
+            if (expected >= 0 && (fstat(device, &actual) || actual.st_dev != target.st_dev ||
+                                  actual.st_ino != target.st_ino)) {
+                close(device);
+                break;
+            }
+            ++matches;
+        }
         close(device);
     }
 done:
     closedir(dir);
     return ok;
+}
+
+static inline bool bound_link(const struct link_check *check) {
+    return bound_device(check, -1);
 }

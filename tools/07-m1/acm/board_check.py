@@ -22,12 +22,13 @@ def supplier_events(text, mode):
     nodes = "pdc tlmm gcc tcsr smmu gpi qup i2c pmic ucsi repeater hs ss".split() if modules else []
     expected = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules] + ["WAIT " + k for k in nodes]
     if modules:
-        expected.extend(["ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
+        expected.extend(["ACM controller absent", "ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
     if ([line for line in text.splitlines() if "PHY /lib/modules/" in line or line.startswith(("PHY ", "WAIT ", "ACM "))] != expected
             or any(x in text for x in ("Unknown symbol", "oplus_chg_modules_init", "kernel_fw_update_init",
                                        "board checks complete", "WARNING:", "Restarting system"))):
         raise ValueError("unexpected supplier activity")
     return expected, dict(loaded=len(modules), unbound=nodes, partial_cleanup=bool(modules),
+                          controller_absent_verified=bool(modules),
                           unbound_acm_cycles=2 if modules else 0)
 
 
