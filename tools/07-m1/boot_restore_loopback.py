@@ -20,8 +20,11 @@ def partition(name, slot):
     return name + "_" + slot
 
 
-def transfer(peer, name, size, expected, *, receiver=None, slot="b"):
+def transfer(peer, name, size, expected, *, receiver=None, slot="b", missing=()):
     target = partition(name, slot).encode("ascii")
+    require(set(missing) <= {"has-slot", "is-logical"}, "unexpected missing variable")
+    unavailable = {b"getvar:" + key.encode() + b":" + target for key in missing}
+    trace = []
     length = b"%08x" % size
     require(exact(peer, 4) == b"FB01", "unexpected protocol")
     peer.sendall(b"FB01")
@@ -39,7 +42,11 @@ def transfer(peer, name, size, expected, *, receiver=None, slot="b"):
     downloaded = False
     for _ in range(24):
         cmd = frame(peer, 64)
-        if cmd in answers:
+        if cmd in unavailable:
+            trace.append(cmd.decode())
+            reply(peer, b"FAILGetVar Variable Not found")
+        elif cmd in answers:
+            trace.append(cmd.decode())
             reply(peer, b"OKAY" + answers[cmd])
         elif cmd == b"download:" + length and not downloaded:
             reply(peer, b"DATA" + length)
@@ -63,13 +70,13 @@ def transfer(peer, name, size, expected, *, receiver=None, slot="b"):
             require(type(accepted) is bool, "invalid simulated write status")
             reply(peer, b"OKAY" if accepted else b"FAILsimulated incomplete write")
             require(not peer.recv(1), "unexpected follow-up command")
-            return
+            return trace
         else:
             raise ValueError("unexpected SDK command " + repr(cmd))
     raise ValueError("too many SDK commands")
 
 
-def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="b"):
+def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="b", missing=()):
     target = partition(name, slot)
     require(not expect_failure or receiver is not None, "missing simulated target")
     path = folder / (name + ".img")
@@ -88,9 +95,11 @@ def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="
                 peer, _ = server.accept()
                 with peer:
                     peer.settimeout(8)
-                    transfer(peer, name, size, entry["sha256"], receiver=receiver, slot=slot)
+                    trace = transfer(peer, name, size, entry["sha256"], receiver=receiver,
+                                     slot=slot, missing=missing)
                 code = proc.wait(timeout=8)
                 require(code > 0 if expect_failure else code == 0, "unexpected SDK exit")
+                return trace
             finally:
                 if proc.poll() is None:
                     proc.kill()

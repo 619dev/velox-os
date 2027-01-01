@@ -1,0 +1,30 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "target": "init_boot_b",
+  "bytes": 8388608,
+  "queries": [
+    "has-slot:init_boot_b",
+    "max-download-size",
+    "is-logical:init_boot_b",
+    "is-logical:init_boot_b",
+    "partition-size:init_boot_b"
+  ],
+  "simulated_missing": [
+    [],
+    [
+      "has-slot"
+    ],
+    [
+      "is-logical"
+    ],
+    [
+      "has-slot",
+      "is-logical"
+    ]
+  ],
+  "explicit_failures": 4,
+  "false_successes_detected": 4,
+  "full_restores_verified": 4,
+  "device_restore_verified": false,
+  "phone_contacted": false
+}
