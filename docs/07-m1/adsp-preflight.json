@@ -1,0 +1,176 @@
+{
+  "terminal_psci_smc": true,
+  "qmp_reason": "guest-shutdown",
+  "order": [
+    "gh_arm_drv",
+    "gh_dbl",
+    "gh_msgq",
+    "gh_rm_drv",
+    "qcom-scm",
+    "debug_symbol",
+    "qcom_hwspinlock",
+    "smem",
+    "secure_buffer",
+    "gh_mem_notifier",
+    "mem_buf_dev",
+    "msm_dma_iommu_mapping",
+    "qcom_dma_heaps",
+    "minidump",
+    "qcom_ipc_logging",
+    "crm",
+    "proxy-consumer",
+    "debug-regulator",
+    "gdsc-regulator",
+    "clk-qcom",
+    "qcom-ipcc",
+    "qcom_aoss",
+    "qcom-pdc",
+    "cmd-db",
+    "qcom_rpmh",
+    "clk-rpmh",
+    "rpmh-regulator",
+    "icc-debug",
+    "socinfo",
+    "icc-bcm-voter",
+    "icc-rpmh",
+    "qnoc-qos",
+    "qnoc-pineapple",
+    "smp2p"
+  ],
+  "references": {
+    "kernel": 1488,
+    "peer": 103
+  },
+  "checks": {
+    "ipcc": [
+      "/soc/qcom,ipcc@406000",
+      "qcom-ipcc",
+      "qcom_ipcc"
+    ],
+    "smp2p": [
+      "/soc/qcom,smp2p-adsp",
+      "qcom_smp2p",
+      "smp2p"
+    ],
+    "pdc": [
+      "/soc/interrupt-controller@b220000",
+      "qcom_pdc",
+      "qcom_pdc"
+    ],
+    "hwlock": [
+      "/soc/hwlock",
+      "qcom_hwspinlock",
+      "qcom_hwspinlock"
+    ],
+    "smem": [
+      "/reserved-memory/smem_region@81d00000",
+      "qcom-smem",
+      "smem"
+    ],
+    "scm": [
+      "/firmware/qcom_scm",
+      "qcom_scm",
+      "qcom_scm"
+    ],
+    "qmp": [
+      "/soc/power-controller@c300000",
+      "qcom_aoss_qmp",
+      "qcom_aoss"
+    ],
+    "xo": [
+      "/soc/rsc@17a00000/drv@2/clock-controller",
+      "clk-rpmh",
+      "clk_rpmh"
+    ],
+    "cmd_db": [
+      "/reserved-memory/aop_cmd_db_region@81c60000",
+      "cmd-db",
+      "cmd_db"
+    ],
+    "rsc0": [
+      "/soc/rsc@17a00000",
+      "rpmh",
+      "qcom_rpmh"
+    ],
+    "rsc1": [
+      "/soc/rsc@af20000",
+      "rpmh",
+      "qcom_rpmh"
+    ],
+    "rsc2": [
+      "/soc/rsc@add9000",
+      "rpmh",
+      "qcom_rpmh"
+    ],
+    "icc0": [
+      "/soc/interconnect@7430000",
+      "qnoc-pineapple",
+      "qnoc_pineapple"
+    ],
+    "icc1": [
+      "/soc/interconnect@1",
+      "qnoc-pineapple",
+      "qnoc_pineapple"
+    ],
+    "icc2": [
+      "/soc/interconnect@1700000",
+      "qnoc-pineapple",
+      "qnoc_pineapple"
+    ],
+    "voter0": [
+      "/soc/rsc@17a00000/drv@2/bcm_voter",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter1": [
+      "/soc/rsc@af20000/drv@0/bcm_voter",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter2": [
+      "/soc/rsc@add9000/drv@0/bcm_voter",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter3": [
+      "/soc/rsc@add9000/drv@1/bcm_voter",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter4": [
+      "/soc/rsc@add9000/drv@2/bcm_voter",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter5": [
+      "/soc/bcm_voter@0",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "voter6": [
+      "/soc/bcm_voter@1",
+      "bcm_voter",
+      "icc_bcm_voter"
+    ],
+    "cx": [
+      "/soc/rsc@17a00000/drv@2/rpmh-regulator-lcxlvl",
+      "qcom,rpmh-regulator",
+      "rpmh_regulator"
+    ],
+    "mx": [
+      "/soc/rsc@17a00000/drv@2/rpmh-regulator-lmxlvl",
+      "qcom,rpmh-regulator",
+      "rpmh_regulator"
+    ]
+  },
+  "rails": {
+    "cx": "/soc/rsc@17a00000/drv@2/rpmh-regulator-lcxlvl/regulator-pm-v6d-s4-level",
+    "mx": "/soc/rsc@17a00000/drv@2/rpmh-regulator-lmxlvl/regulator-pm-v6d-l2-level"
+  },
+  "virtual_hardware": true,
+  "physical_binding_verified": false,
+  "adsp_started": false,
+  "usb_verified": false,
+  "native_boot_verified": false,
+  "btf_mismatch": true
+}
