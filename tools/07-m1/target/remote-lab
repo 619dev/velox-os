@@ -1,0 +1,21 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+target=$(cd "${1:?strict build}" && pwd)
+umask 077
+d=$(mktemp -d "$PWD/out/07m1/target/remote.XXXXXX")
+echo "$d"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -v velox-lab-f870a38a2536-690cda35:/work:ro \
+    -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
+    -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
+    -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    bash -euc '
+        export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+        cmp /strict/vmlinux.symvers /work/target/vmlinux.symvers
+        cmp /strict/derived.config /work/target/.config
+        scripts=/project/tools/07-m1/target
+        bash "$scripts/firmware_probe_build" remote_fixture
+        gcc -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/remote_client.c" -o velox-init
+        python3 -B -m target.remote_lab'
+test -s "$d/report.json"

@@ -33,7 +33,29 @@ static bool load(const char *const paths[], size_t count) {
     return true;
 }
 static bool idle(void) { return access("busy", F_OK) != 0; }
-int main(void) { return adsp_usb_sequence("sys/class/regulator", 1, load, idle); }
+static bool verified(void) {
+    static int checks;
+    return ++checks == 1 ? access("bad", F_OK) != 0 : access("changed", F_OK) != 0;
+}
+static int request(int fd, bool start) {
+    fputs(start ? "start " : "stop ", stderr);
+    if (!access("timeout", F_OK)) return ETIMEDOUT;
+    int state = openat(fd, "state", O_WRONLY|O_TRUNC|O_NOFOLLOW);
+    if (state < 0) return errno;
+    if (write(state, start ? "running\n" : "offline\n", 8) != 8 || close(state)) return EIO;
+    if (!access("appear", F_OK) && rename(start ? "pending" : "channel/mock", start ? "channel/mock" : "pending"))
+        return EIO;
+    return 0;
+}
+int main(void) {
+    const char *root = "sys/class/regulator";
+    if (access("session", F_OK)) return adsp_usb_sequence(root, 1, load, idle);
+    struct remote_session s = {REMOTE_NEW, -1, NULL, request};
+    int result = adsp_usb_session(root, 1, load, idle, &s, verified);
+    if (s.phase == REMOTE_OWNED && remote_release(&s)) return 90;
+    if (s.fd >= 0) close(s.fd);
+    return result;
+}
 """
 
 
@@ -97,9 +119,10 @@ class Integrated(unittest.TestCase):
                 (dev/"driver").symlink_to(folder)
                 return dev
 
-            def check(stage, count):
+            def check(stage, count, actions=""):
                 res = subprocess.run(["./check"], cwd=root, text=True, capture_output=True)
                 self.assertEqual(res.returncode, stage, res.stderr)
+                self.assertEqual(res.stderr.strip(), actions)
                 self.assertEqual(res.stdout.splitlines(), ["/lib/modules/"+n+".ko" for n in self.names[:count]])
 
             check(1, 34)
@@ -142,6 +165,26 @@ class Integrated(unittest.TestCase):
             duplicate.symlink_to(proc)
             check(2, 81)
             duplicate.unlink()
+            session = root/"session"
+            session.touch()
+            check(6, 81)  # already running, do not take a second reference
+            (proc/"state").write_text("offline\n")
+            channel = root/"sys/bus/rpmsg/drivers/pmic_glink_rpmsg"
+            (root/"channel").symlink_to(channel)
+            # Move the device link out until the start callback.
+            link = next(x for x in channel.iterdir() if x.name != "module")
+            link.rename(root/"pending")
+            for flag, count, actions in (("bad", 0, ""), ("changed", 81, ""), ("timeout", 81, "start")):
+                (root/flag).touch()
+                check(6, count, actions)
+                (root/flag).unlink()
+            check(2, 81, "start stop")
+            (root/"appear").touch()
+            check(5, 91, "start stop")
+            self.assertEqual((proc/"state").read_text(), "offline\n")
+            session.unlink()
+            (root/"pending").rename(link)
+            (proc/"state").write_text("running\n")
             for flag, stage, count in (("busy",4,91), ("fail",0,90), ("lost",2,89)):
                 (root/flag).touch()
                 check(stage, count)

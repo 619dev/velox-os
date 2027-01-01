@@ -3,19 +3,25 @@
 #pragma once
 #include "adsp_suppliers.h"
 #include "adsp_channel.h"
+#include "remote_session.h"
 
 enum adsp_usb_stage {
     ADSP_LOAD_FAILED, ADSP_SUPPLIERS_MISSING, ADSP_CHANNEL_MISSING,
-    ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY
+    ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY, ADSP_START_FAILED
 };
 
 _Static_assert(ELEMENTS(files) == 34 && ELEMENTS(transport_files) == 47 &&
                ELEMENTS(late_files) == 12, "unexpected ADSP/USB module boundary");
 
 // The running check must observe a bound, running remote processor and its
-// message channel. This function never writes to a processor control file.
-static enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts,
-        bool (*load)(const char *const [], size_t), bool (*idle)(void)) {
+// message channel. Only the optional caller callback can request a transition.
+// Optional session is caller-owned. Keep its descriptor through USB teardown;
+// release an owned reference only after dependent users have stopped.
+static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
+        bool (*load)(const char *const [], size_t), bool (*idle)(void),
+        struct remote_session *session, bool (*verified)(void)) {
+    if (session && (session->phase != REMOTE_NEW || session->fd != -1 || !session->request ||
+                    !verified || !verified())) return ADSP_START_FAILED;
     if (!attempts || !load(files, ELEMENTS(files))) return ADSP_LOAD_FAILED;
     for (unsigned i = 0; ; i++) {
         if (adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails))) break;
@@ -23,8 +29,21 @@ static enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts
         usleep(50000);
     }
     if (!load(transport_files, ELEMENTS(transport_files))) return ADSP_LOAD_FAILED;
+    if (session) {
+        for (unsigned i = 0; ; ++i) {
+            session->fd = adsp_open("offline\n", false);
+            if (session->fd >= 0) break;
+            if (i+1 == attempts) return ADSP_START_FAILED;
+            usleep(50000);
+        }
+        session->matches = adsp_processor;
+        if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
+            return ADSP_SUPPLIERS_MISSING;
+        if (!verified() || remote_acquire(session)) return ADSP_START_FAILED;
+    }
+    int expected = session ? session->fd : -1;
     // Allow asynchronous probing only on initial acquisition. Later loss stops immediately.
-    for (unsigned i = 0; !adsp_running(); ++i) {
+    for (unsigned i = 0; !adsp_matches(expected, "running\n", true); ++i) {
         if (i+1 == attempts) return ADSP_CHANNEL_MISSING;
         usleep(50000);
     }
@@ -34,11 +53,17 @@ static enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts
         size_t required = EARLY_LINKS + (stage > 1 ? stage-1 : 0);
         if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
             return ADSP_SUPPLIERS_MISSING;
-        if (!adsp_running()) return ADSP_CHANNEL_MISSING;
+        if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         if (!usb_wait_bound(root, required, attempts)) return ADSP_USB_MISSING;
-        if (!adsp_running()) return ADSP_CHANNEL_MISSING;
+        if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         if (stage+1 < ELEMENTS(start) &&
             !load(late_files+start[stage], start[stage+1]-start[stage])) return ADSP_LOAD_FAILED;
     }
     return idle() ? ADSP_PORT_READY : ADSP_PORT_BUSY;
+}
+
+// Existing observation-only callers never request a state transition.
+static inline enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts,
+        bool (*load)(const char *const [], size_t), bool (*idle)(void)) {
+    return adsp_usb_session(root, attempts, load, idle, NULL, NULL);
 }

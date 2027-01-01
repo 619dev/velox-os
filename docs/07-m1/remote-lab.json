@@ -1,0 +1,44 @@
+{
+  "cases": {
+    "normal": {
+      "errno": 0,
+      "loads": 1,
+      "starts": 1,
+      "stops": 1,
+      "final_state": "offline",
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "missing": {
+      "errno": 2,
+      "loads": 0,
+      "starts": 0,
+      "stops": 0,
+      "final_state": "offline",
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "bad_data": {
+      "errno": 74,
+      "loads": 1,
+      "starts": 0,
+      "stops": 0,
+      "final_state": "offline",
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "timeout": {
+      "errno": 110,
+      "loads": 1,
+      "starts": 1,
+      "stops": 0,
+      "final_state": "offline",
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    }
+  },
+  "virtual_hardware": true,
+  "adsp_started": false,
+  "physical_handshake_verified": false,
+  "native_boot_verified": false
+}
