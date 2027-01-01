@@ -22,13 +22,13 @@ def prepare():
 BLOCKED = {"dwc3_msm", "wcd_usbss_i2c", "oplus_chg_v2", "ufs_qcom", "altmode_glink", "msm_ext_display"}
 
 
-def closure(modules, core):
+def closure(modules, core, *, root="msm_drm"):
     providers = {}
     for key, mod in modules.items():
         for symbol in mod["exported"]:
             providers.setdefault(symbol, []).append(key)
     seen = set()
-    pending = ["msm_drm"]
+    pending = [root]
     while pending:
         key = pending.pop()
         if key in seen:
@@ -40,7 +40,7 @@ def closure(modules, core):
             if peers:
                 pending.append(peers[0])
     audit = compare(core, modules, seen)
-    require(not audit["affected_modules"], "version mismatch in panel dependencies")
+    require(not audit["affected_modules"], "version mismatch in module dependencies")
     return seen, audit["matching_references"]
 
 

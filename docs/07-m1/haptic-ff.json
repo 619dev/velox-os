@@ -1,0 +1,20 @@
+{
+  "challenge_matched": true,
+  "decoded": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "native_boot_verified": false,
+  "physical_playback_verified": false,
+  "qmp_reason": "guest-shutdown",
+  "rejected_upload_no_playback": true,
+  "terminal_psci_smc": true,
+  "virtual_hardware": true
+}
