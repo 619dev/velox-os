@@ -65,7 +65,7 @@ def recovery_link():
     return bytes(raw)
 
 
-def run():
+def inputs():
     def record(name):
         return json.loads(Path("/record", name+".json").read_text())
 
@@ -87,10 +87,19 @@ def run():
     recovery_files = dict(entries(recovery_raw))
     require(stat.S_ISLNK(metadata(recovery_raw)[b"init"][0]), "wrong recovery entry type")
     require(recovery_files.get(b"init") == b"/system/bin/init", "different recovery entry")
-    subprocess.run(["gcc", "-DVELOX_WAFFLE_PROBE", "-DVELOX_GENERIC_INIT", "-std=c11", "-Wall",
+    return record, boot, vendor, kernel, fragment, version
+
+
+def compile_init(*flags):
+    subprocess.run(["gcc", *flags, "-DVELOX_WAFFLE_PROBE", "-DVELOX_GENERIC_INIT", "-std=c11", "-Wall",
                     "-Wextra", "-Werror", "-Os", "-static", "-s", "-Wl,--build-id=none",
                     "/project/platform/oneplus12/ram/start.c", "-o", "probe"], check=True)
-    program = Path("probe").read_bytes()
+    return Path("probe").read_bytes()
+
+
+def run():
+    record, boot, vendor, kernel, fragment, version = inputs()
+    program = compile_init()
     image = pack(program, version)
     ram = unpack(image, program, version)
     wrapped = Path("/envelope.img").is_file()

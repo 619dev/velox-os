@@ -62,12 +62,16 @@ static int load_board_drivers(void) {
 }
 
 static const char *board_usb_boot(void) {
+#ifdef VELOX_GENERIC_USB_ID
+    const char *run = VELOX_GENERIC_USB_ID;
+#else
     const char *run = getenv("VELOX_RUN"), *usb = getenv("VELOX_USB");
     const char *request = getenv("VELOX_RETURN");
     // Preserve the unrequested diagnostic baseline, but never restart it as a USB success.
     if (!usb && !request) return "board checks complete";
     if (!live_label(run) || !usb || strcmp(usb, run) || (request && strcmp(request, run)))
         return "reject USB request";
+#endif
     if (!isolated() || waffle_port() != PORT_ABSENT) return "reject initial USB state";
     int stage = guarded_load(load_board_drivers, BOARD_LAST, 30000);
     if (stage == DRIVER_TIMEOUT) return "reject driver timeout";

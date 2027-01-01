@@ -1,0 +1,47 @@
+{
+  "entry": "/init",
+  "kernel_source": "12.11 boot",
+  "cases": {
+    "board": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject USB suppliers",
+      "serial": true,
+      "observed_loads": 65
+    },
+    "storage": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject storage",
+      "serial": true,
+      "observed_loads": 0
+    },
+    "override": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject USB request",
+      "serial": true,
+      "observed_loads": 0
+    },
+    "wrong-slot": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject slot",
+      "serial": true,
+      "observed_loads": 0
+    },
+    "silent": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject USB suppliers",
+      "serial": false,
+      "observed_loads": null
+    }
+  },
+  "embedded_session": true,
+  "image_bytes": 8388608,
+  "signed": false,
+  "usb_exchange_verified": false,
+  "device_boot_verified": false,
+  "phone_contacted": false
+}

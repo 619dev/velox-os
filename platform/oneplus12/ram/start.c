@@ -18,6 +18,12 @@
 #include <unistd.h>
 #include <signal.h>
 #include <time.h>
+#ifdef VELOX_GENERIC_USB_ID
+#if !defined(VELOX_GENERIC_INIT) || !defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_ADSP_ENTRY) || defined(VELOX_RETURN_TEST)
+#error Generic USB requires the standalone generic driver profile
+#endif
+_Static_assert(sizeof(VELOX_GENERIC_USB_ID) == 33, "bad generic USB label");
+#endif
 #include "isolation.h"
 #include "worker_wait.h"
 #ifdef VELOX_LIVE_UART_TEST
@@ -102,7 +108,7 @@ static const char *split_inputs(unsigned long flags, bool board) {
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
 #ifdef VELOX_GENERIC_INIT
-#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_SLOT_A_LAB) || defined(VELOX_PANEL_CANDIDATE) || defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_PANEL_ENTRY)
+#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_SLOT_A_LAB) || defined(VELOX_PANEL_CANDIDATE) || (defined(VELOX_BOARD_USB_ENTRY) && !defined(VELOX_GENERIC_USB_ID)) || defined(VELOX_BOARD_PANEL_ENTRY)
 #error Generic init requires the standalone B probe
 #endif
     if (!board || !S_ISREG(st.st_mode) || st.st_uid || (st.st_mode & 07777) != 0500)
@@ -188,7 +194,13 @@ static const char *start(const char *entry) {
     // Report isolation failures even without a serial console. Only open
     // the checked kernel log device after the platform and storage probes.
     if (board && (log_fd = waffle_log()) < 0) return "reject log device";
+#ifdef VELOX_GENERIC_USB_ID
+    // The build selects the session. Never accept command-line substitution.
+    if (getenv("VELOX_RUN") || getenv("VELOX_USB") || getenv("VELOX_RETURN") ||
+        getenv("VELOX_PMSG") || !live_label(VELOX_GENERIC_USB_ID)) return "reject USB request";
+#else
     if (board && !waffle_run_valid(getenv("VELOX_RUN"))) return "reject run id";
+#endif
 #endif
     if (!storage_ok) return "reject storage";
     const char *mode = board ? NULL : getenv("CASE");
