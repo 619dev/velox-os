@@ -83,6 +83,20 @@ class AndroidConsole(unittest.TestCase):
             with self.subTest(case=bad):
                 self.assertFalse(inspect(bad)["run_id_matched"])
 
+    def test_exact_module_free_restart_request(self):
+        args = f"VELOX_RUN={LABEL} VELOX_RETURN={LABEL} VELOX_PMSG={LABEL}"
+
+        def check(request, pmsg=True):
+            text = f"Kernel command line: bootconfig {request} ro\n" + ENTRY + "reboot: Restarting system\n"
+            return replay(text.encode(), CONSOLE_SIZE, LABEL, restart=True, pmsg=pmsg)["run_id_matched"]
+
+        self.assertTrue(check(args))
+        self.assertFalse(check(args, False))
+        for bad in (args.split(" VELOX_PMSG")[0], args[:-2]+"ff", args+" VELOX_USB="+LABEL,
+                    args+" VELOX_PMSG="+LABEL, args.replace("PMSG", "USB")):
+            self.assertFalse(check(bad))
+        self.assertRaises(ValueError, observe, self.fail, run_id=LABEL, pmsg=True)
+
     def test_unbound_restart_fails_before_usb(self):
         for label in (None, "", "invalid"):
             self.assertRaises(ValueError, observe, lambda *args: self.fail("USB accessed"),

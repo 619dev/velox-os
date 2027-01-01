@@ -11,9 +11,10 @@ from target.outcomes import STATUS, console_filter, restart_filter, root_fault_f
 CONSOLE = "/sys/fs/pstore/console-ramoops-0"
 
 
-def probe(run_id=None, *, restart=False):
+def probe(run_id=None, *, restart=False, pmsg=False):
     # Validate the optional local label before opening USB. No user-provided paths.
-    classify = restart_filter(run_id) if restart else console_filter(run_id)
+    require(not pmsg or restart, "pmsg requires restart")
+    classify = restart_filter(run_id, pmsg=pmsg) if restart else console_filter(run_id)
     return f"""set -e
 grep -q ' /sys/fs/pstore pstore ' /proc/mounts
 od -An -tx1 {REGION}/console-size
@@ -72,8 +73,8 @@ def analyze(raw, run_id=None, *, restart=False):
                 run_id_matched=run_id is not None and outcome in STATUS)
 
 
-def observe(run=adb, *, run_id=None, restart=False):
-    command = probe(run_id, restart=restart)
+def observe(run=adb, *, run_id=None, restart=False, pmsg=False):
+    command = probe(run_id, restart=restart, pmsg=pmsg)
     shell = usb_shell(run)
     check_identity(shell)
     require(shell("getprop", "ro.bootmode") in ("normal", "reboot"), "normal crDroid required")
@@ -86,5 +87,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-id")
     parser.add_argument("--expect-restart", action="store_true")
+    parser.add_argument("--expect-pmsg", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(observe(run_id=args.run_id, restart=args.expect_restart), indent=2, sort_keys=True))
+    print(json.dumps(observe(run_id=args.run_id, restart=args.expect_restart, pmsg=args.expect_pmsg), indent=2, sort_keys=True))

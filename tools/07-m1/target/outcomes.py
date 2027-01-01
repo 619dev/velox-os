@@ -133,7 +133,7 @@ case "$stage" in
 esac"""
 
 
-def restart_filter(run_id):
+def restart_filter(run_id, *, pmsg=False):
     """Require one ordered command, matching PID 1 receipt and ordinary reset."""
     suffix = run_suffix(run_id)
     require(suffix, "restart inspection requires a trial ID")
@@ -154,10 +154,11 @@ while IFS= read -r line || [ -n "$line" ]; do
                 case "$arg" in
                     VELOX_RUN={run_id}) seen=${{seen}}R ;;
                     VELOX_RETURN={run_id}) seen=${{seen}}T ;;
-                    VELOX_RUN=*|VELOX_RETURN=*|--) seen=bad ;;
+                    VELOX_PMSG={run_id}) seen=${{seen}}P ;;
+                    VELOX_*|--) seen=bad ;;
                 esac
             done
-            [ "$seen" = RT ] || {{ result=ambiguous; break; }}
+            [ "$seen" = {"RTP" if pmsg else "RT"} ] || {{ result=ambiguous; break; }}
             stage=command ;;
         *'{PREFIX}'*)
             [ "$stage" = command ] || {{ result=ambiguous; break; }}
