@@ -44,8 +44,13 @@ def validate(text, case):
     text = check_gate(text, case == "changed-firmware")
     if case == "changed-firmware":
         return dict(firmware_rejected=True, vendor_modules=0, pid1_executed=True)
+    handoff = ("VXLD queued", "VXOWN worker acquired", "VXOWN pid1 received", "VXLD running",
+               "VXOBS write acknowledged", "VXLD scoped 0", "VXLD offline")
+    require(text.count("VXOWN ") == 2 and all(text.count(event) == 1 for event in handoff)
+            and [text.index(k) for k in handoff] == sorted(text.index(k) for k in handoff),
+            "processor descriptor handoff failed")
     result = receipt_lab.verify(text, case, detached=True, drain=True, observer=True)
-    result.update(driver_result=receipt_lab.observer_result(text, case),
+    result.update(worker_handoff=True, driver_result=receipt_lab.observer_result(text, case),
                   callback_overlap=receipt_lab.rx_overlap(text, case, delay=False), rx_drained=True,
                   missing_charger_topics=text.count("topic is NULL"),
                   feedback_null="feedback: cmd pointer is null" in text)

@@ -48,6 +48,7 @@ class SealedReceipt(unittest.TestCase):
                 self.assertEqual(evidence["pid1_executed"], name == "changed-firmware")
                 self.assertEqual(evidence["exchange"], {})
             else:
+                self.assertTrue(evidence["worker_handoff"])
                 exchange = evidence["exchange"]
                 if name == "device":
                     self.assertEqual(exchange, dict(run_matched=True, challenge_matched=True, ack_confirmed=True,

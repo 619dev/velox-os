@@ -54,3 +54,28 @@ static int adsp_control_open(void) {
     }
     return fd;
 }
+
+static bool adsp_direct_denied(void) {
+    int direct = open(ADSP_CONTROL, O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (direct >= 0) { close(direct); return false; }
+    return errno == EROFS && adsp_readonly();
+}
+
+static int adsp_scoped_request(int fd, bool start, bool (*matches)(int, const char *), int receipt) {
+    if (!matches(fd, start ? "offline\n" : "running\n") || !adsp_direct_denied()) return EPERM;
+    int attr = adsp_control_open();
+    if (attr < 0) return EIO;
+    if (!adsp_direct_denied() || !matches(fd, start ? "offline\n" : "running\n")) {
+        close(attr);
+        return EPERM;
+    }
+#ifdef VELOX_ROLE_RECEIPT
+    if (!start) dprintf(1, "VXQUIET consumers gone\n");
+#endif
+    if (receipt >= 0) dprintf(receipt, "<6>VXLD scoped %d\n", start);
+    ssize_t n = write(attr, start ? "1" : "0", 1);
+    if (close(attr) || n != 1 || !adsp_direct_denied()) return EIO;
+    if (!start) return 0;
+    if (receipt >= 0) dprintf(receipt, "<6>VXLD queued\n");
+    return EINPROGRESS;
+}

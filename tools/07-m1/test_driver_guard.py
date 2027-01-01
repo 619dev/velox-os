@@ -61,6 +61,51 @@ int main(void) {
 """
 
 
+HANDOFF = r"""
+#include <assert.h>
+#include "remote_guard.h"
+static pid_t parent;
+static int mode, stopped;
+static bool match(int fd, const char *state) {
+    if (mode == 3 && getpid() == parent) return false;
+    return fd >= 0 && !strcmp(state, stopped ? "offline\n" : "running\n");
+}
+static int request(int fd, bool start) {
+    assert(getpid() == parent && !start && fd >= 0);
+    ++stopped;
+    return 0;
+}
+static int load(struct remote_session *s) {
+    if (mode == 1) for (;;) pause();
+    if (mode == 2) return 0;
+    if (mode == 5) return 2;
+    s->fd = open(mode == 4 ? "/dev/null" : ".", O_RDONLY);
+    s->phase = mode == 6 ? REMOTE_PENDING : REMOTE_OWNED;
+    return 0;
+}
+int main(void) {
+    parent = getpid();
+    for (mode = 6; mode >= 0; --mode) {
+        struct remote_session s = {REMOTE_NEW, -1, match, request};
+        int rc = guarded_remote(&s, load, 0, 2, mode == 1 ? 50 : 1000);
+        assert(guarded_remote(&s, load, 0, 2, 1000) == DRIVER_FAILED);
+        assert(remote_acquire(&s) == EALREADY);
+        if (mode) {
+            assert(rc == (mode == 1 ? DRIVER_TIMEOUT : mode == 5 ? 2 : DRIVER_FAILED));
+            assert(s.fd == -1 && remote_release(&s) == EPERM && !stopped);
+        } else {
+            assert(rc == 0 && s.phase == REMOTE_OWNED && s.fd >= 0);
+            assert(fcntl(s.fd, F_GETFD) & FD_CLOEXEC);
+            assert(remote_release(&s) == 0 && stopped == 1);
+            assert(remote_release(&s) == EPERM);
+            close(s.fd);
+        }
+        assert(waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+    }
+}
+"""
+
+
 class DriverGuard(unittest.TestCase):
     def compile_and_run(self, source):
         root = Path(__file__).resolve().parents[2] / "platform/oneplus12/ram"
@@ -69,6 +114,9 @@ class DriverGuard(unittest.TestCase):
             subprocess.run(["cc", "-Wall", "-Werror", "-I", str(root), "-x", "c", "-", "-o", str(exe)],
                            input=source.encode(), check=True)
             subprocess.run([exe], timeout=6, check=True)
+
+    def test_remote_handoff(self):
+        self.compile_and_run(HANDOFF)
 
     def test_loader_outcomes(self):
         self.compile_and_run(SOURCE)

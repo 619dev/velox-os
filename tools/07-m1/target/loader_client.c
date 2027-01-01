@@ -27,29 +27,8 @@ static bool fixture(int fd, const char *state) {
         adsp_value(fd, "state", state);
 }
 
-static bool direct_denied(void) {
-    int direct = open(ADSP_CONTROL, O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
-    if (direct >= 0) { close(direct); return false; }
-    return errno == EROFS && adsp_readonly();
-}
-
 static int send_request(int fd, bool start) {
-    if (!fixture(fd, start ? "offline\n" : "running\n") || !direct_denied()) return EPERM;
-    int attr = adsp_control_open();
-    if (attr < 0) { dprintf(receipt, "<6>VXLD open failed %d\n", errno); return EIO; }
-    if (!direct_denied() || !fixture(fd, start ? "offline\n" : "running\n")) {
-        close(attr);
-        return EPERM;
-    }
-#ifdef VELOX_ROLE_RECEIPT
-    if (!start) dprintf(1, "VXQUIET consumers gone\n");
-#endif
-    dprintf(receipt, "<6>VXLD scoped %d\n", start);
-    ssize_t n = write(attr, start ? "1" : "0", 1);
-    if (close(attr) || n != 1 || !direct_denied()) return EIO;
-    if (!start) return 0;
-    dprintf(receipt, "<6>VXLD queued\n");
-    return EINPROGRESS;
+    return adsp_scoped_request(fd, start, fixture, receipt);
 }
 
 #ifdef VELOX_CHANNEL
@@ -133,7 +112,7 @@ static bool disconnect_dummy(size_t frame) {
     struct stat expected, actual;
     bool ok = !failed && !lstat("/sys/class/udc/dummy_udc.0/soft_connect", &expected) &&
               !fstat(fd, &actual) && S_ISREG(actual.st_mode) && expected.st_dev == actual.st_dev &&
-              expected.st_ino == actual.st_ino && direct_denied() && udc_check(root, name, true);
+              expected.st_ino == actual.st_ino && adsp_direct_denied() && udc_check(root, name, true);
     if (ok) {
         dprintf(1, "VXCUT before %zu\n", frame);
         ok = write(fd, "disconnect", 10) == 10;
@@ -172,7 +151,7 @@ static bool typec_empty(void) {
 static bool remove_test_module(int fd, const char *name) {
     char path[128];
     snprintf(path, sizeof path, "/sys/module/%s/refcnt", name);
-    if (!lab() || !channel_valid(&fd) || !direct_denied() || !usb_quiet() ||
+    if (!lab() || !channel_valid(&fd) || !adsp_direct_denied() || !usb_quiet() ||
         !adsp_value(AT_FDCWD, path, "0\n")) return false;
     dprintf(1, "VXDET removing %s\n", name);
     if (syscall(SYS_delete_module, name, O_NONBLOCK)) {
@@ -250,28 +229,53 @@ bool loader_lab_mount(void) {
     return receipt >= 0;
 }
 
-void loader_lab_exercise(void) {
+static int prepare_processor(void) {
 #ifdef VELOX_SEALED_RECEIPT
-    if (!lab() || !isolated() || insert_phy("/adsp_guard.ko")) return;
+    if (!lab() || !isolated() || insert_phy("/adsp_guard.ko")) return -1;
 #endif
-    if (!lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
+    if (!lab() || !isolated() || insert_phy("/remote_fixture.ko")) return -1;
     int fd = open("/sys/class/remoteproc/remoteproc0", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
-    if (fd < 0 || !fixture(fd, "offline\n")) return;
+    if (fd < 0 || !fixture(fd, "offline\n")) return -1;
     for (size_t i = 0; i < sizeof drivers/sizeof drivers[0]; i++)
-        if (!isolated() || insert_phy(drivers[i])) return;
+        if (!isolated() || insert_phy(drivers[i])) return -1;
     if (legacy) {
-        if (!direct_denied()) return;
+        if (!adsp_direct_denied()) return -1;
         int attr = adsp_control_open();
-        if (attr >= 0) { close(attr); return; }
-        if (errno == EROFS && fixture(fd, "offline\n") && direct_denied())
+        if (attr >= 0) { close(attr); return -1; }
+        if (errno == EROFS && fixture(fd, "offline\n") && adsp_direct_denied())
             dprintf(receipt, "<6>VXLD legacy read-only\n");
-        return;
+        return -1;
     }
 #ifdef VELOX_CHANNEL
     snapshot("before");
 #endif
+    return fd;
+}
+
+#ifdef VELOX_SEALED_RECEIPT
+#include "remote_guard.h"
+static int acquire_fixture(struct remote_session *s) {
+    if (getppid() != 1 || getpid() == 1) return -1;
+    s->fd = prepare_processor();
+    if (s->fd < 0 || remote_acquire_wait(s, 21)) return -1;
+    dprintf(1, "VXOWN worker acquired\n");
+    return 0;
+}
+#endif
+
+void loader_lab_exercise(void) {
+#ifdef VELOX_SEALED_RECEIPT
+    struct remote_session s = {REMOTE_NEW, -1, fixture, send_request};
+    if (guarded_remote(&s, acquire_fixture, 0, 0, 30000) || getpid() != 1 ||
+        s.phase != REMOTE_OWNED || !fixture(s.fd, "running\n")) return;
+    dprintf(1, "VXOWN pid1 received\n");
+    int fd = s.fd, result = 0;
+#else
+    int fd = prepare_processor();
+    if (fd < 0) return;
     struct remote_session s = {REMOTE_NEW, fd, fixture, send_request};
     int result = remote_acquire_wait(&s, 21);
+#endif
     if (remote_acquire(&s) != EALREADY) return;
     if (!result) {
         dprintf(receipt, "<6>VXLD running\n");

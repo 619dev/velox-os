@@ -13,10 +13,10 @@
     "missing_ack",
     "wrong_close"
   ],
-  "embedded_kernel_sha256": "e8cea1c44e1de5496e4d028f2c15dd0a1590f43f4d34e1b9505c56c77bfd2eb7",
+  "embedded_kernel_sha256": "1233495fb1b7f61e7cdbfe15d1cc0e3e093665bcaf82d2f152eacc8ec31e6cad",
   "archive": {
     "files": 56,
-    "compressed_bytes": 28571260,
+    "compressed_bytes": 28571328,
     "archive_bytes": 44352512
   },
   "cases": {
@@ -45,6 +45,7 @@
       "ucsi_removed": true,
       "notifications_disabled": true,
       "stop_requested": true,
+      "worker_handoff": true,
       "driver_result": "write acknowledged",
       "callback_overlap": false,
       "rx_drained": true,
@@ -88,6 +89,7 @@
       "stop_requested": true,
       "disconnected_before": "RELEASE",
       "cleanup_within_one_second": true,
+      "worker_handoff": true,
       "driver_result": "write acknowledged",
       "callback_overlap": false,
       "rx_drained": true,
@@ -128,6 +130,7 @@
       "ucsi_removed": true,
       "notifications_disabled": true,
       "stop_requested": true,
+      "worker_handoff": true,
       "driver_result": "write acknowledged",
       "callback_overlap": false,
       "rx_drained": true,
@@ -164,6 +167,7 @@
       "ucsi_removed": true,
       "notifications_disabled": true,
       "stop_requested": true,
+      "worker_handoff": true,
       "driver_result": "write acknowledged",
       "callback_overlap": false,
       "rx_drained": true,
