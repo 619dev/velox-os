@@ -1,0 +1,57 @@
+{
+  "cases": {
+    "devices": {
+      "loaded": 207,
+      "no_device": [
+        "gunyah_qcom"
+      ],
+      "recovery_process": false
+    },
+    "service": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true
+    }
+  },
+  "vendor_bytes": 17275870,
+  "recovery_bytes": 20193186,
+  "generic_bytes": 7123159,
+  "virtual_generic_bytes": 7126659,
+  "config_bytes": 1346,
+  "model_fdt_bytes": 924349,
+  "dynamic": {
+    "kernel_offset": 0,
+    "window_bytes": 268435456,
+    "dtb_offset": 221732864,
+    "ramdisk_offset": 223834112,
+    "kernel_headroom_bytes": 185425920,
+    "dtb_headroom_bytes": 1176899,
+    "ramdisk_headroom_bytes": 3902,
+    "minimum_window_bytes": 83009536,
+    "combined_bytes": 44596096,
+    "initrd_bytes": 44597442
+  },
+  "fallback": {
+    "kernel_offset": 524288,
+    "window_bytes": 90177536,
+    "dtb_offset": 43474944,
+    "ramdisk_offset": 45576192,
+    "kernel_headroom_bytes": 6643712,
+    "dtb_headroom_bytes": 1176899,
+    "ramdisk_headroom_bytes": 3902,
+    "minimum_window_bytes": 83533824,
+    "combined_bytes": 44596096,
+    "initrd_bytes": 44597442
+  },
+  "fallback_boot_tested": false,
+  "physical_placement_verified": false,
+  "phone_contacted": false,
+  "service_list_omits": [
+    "gunyah_qcom.ko"
+  ],
+  "recovery_ui_verified": false,
+  "session_matches": true,
+  "archive_reassembled": true,
+  "signed": false
+}

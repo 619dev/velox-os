@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+[[ $# == 3 && -f $2 ]]
+images=$(cd "$1" && pwd)
+abl=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+candidate=$(cd "$3" && pwd)
+inputs=()
+for name in boot init_boot vendor_boot dtbo recovery; do
+    [[ -f $images/$name.img ]]
+    inputs+=(-v "$images/$name.img:/$name.img:ro")
+done
+for name in init_boot.route.lab.img session.json; do
+    [[ -f $candidate/$name ]]
+    inputs+=(-v "$candidate/$name:/$name:ro")
+done
+proof=$(mktemp -d "$PWD/out/07m1/target/route-replay.XXXXXX")
+echo "$proof"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    "${inputs[@]}" -v "$abl:/abl.img:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$proof:/proof" -v "$PWD/docs/07-m1:/record:ro" \
+    -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -w /tmp -e PYTHONPATH=/project/tools/07-m1 \
+    "$(cat out/07m1/target/builder.id)" python3 -B -m target.route_replay
