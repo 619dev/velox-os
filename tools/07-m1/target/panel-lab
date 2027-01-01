@@ -4,9 +4,17 @@ set -euo pipefail
 target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
+extra=()
+if [[ ${4:-} == --stock-retain ]]; then
+    [[ $# == 5 && -f $5 ]]
+    extra+=(-v "$(cd "$(dirname "$5")" && pwd)/$(basename "$5"):/candidate:ro")
+    set -- "$1" "$2" "$3" "$4"
+    test -f "$images/boot.img"
+    extra+=(-v "$images/boot.img:/boot.img:ro")
+fi
 proof=$(mktemp -d "$PWD/out/07m1/target/panel-test.XXXXXX")
 echo "$proof"
-docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+docker run --rm ${extra[@]+"${extra[@]}"} --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
     -v "$images/vendor_boot.img:/vendor_boot.img:ro" -v "$images/dtbo.img:/dtbo.img:ro" \
     -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
     -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$target:/strict:ro" -v "$proof:/proof" \

@@ -1,0 +1,51 @@
+{
+  "archive_bytes": 7984640,
+  "compressed_bytes": 3515681,
+  "free_bytes": 4866048,
+  "damaged_rejected_before_load": true,
+  "cases": {
+    "selected": {
+      "loaded": 65,
+      "registered": 2,
+      "parameter_matched": true,
+      "secondary_matched": true,
+      "btf_mismatch": 0,
+      "bpf_type_warnings": 0,
+      "powered_down": true
+    },
+    "unbound": {
+      "loaded": 64,
+      "registered": 0,
+      "parameter_matched": false,
+      "secondary_matched": false,
+      "btf_mismatch": 0,
+      "bpf_type_warnings": 0,
+      "powered_down": true
+    },
+    "duplicate": {
+      "loaded": 0,
+      "registered": 0,
+      "parameter_matched": false,
+      "secondary_matched": false,
+      "btf_mismatch": 0,
+      "bpf_type_warnings": 0,
+      "powered_down": true
+    },
+    "missing-provider": {
+      "loaded": 0,
+      "registered": 0,
+      "parameter_matched": false,
+      "secondary_matched": false,
+      "btf_mismatch": 0,
+      "bpf_type_warnings": 0,
+      "powered_down": true
+    }
+  },
+  "entry": "/init",
+  "kernel_source": "12.11 boot",
+  "retained_module": "7247efbdef4bc2615404568853ebeda5ce81d2934b2ef511bca467328dc3bc90",
+  "iris_included": true,
+  "virtual_hardware": true,
+  "physical_binding_verified": false,
+  "device_boot_verified": false
+}

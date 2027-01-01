@@ -7,7 +7,7 @@ import stat
 import subprocess
 
 
-def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=None, generic=False):
+def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=None, generic=False, lab_panel=None, iris=None):
     data = bytearray()
 
     def add(name, mode=0, blob=b"", major=0, minor=0):
@@ -30,6 +30,19 @@ def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=No
         add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
     if generic:
         add("dev/kmsg", stat.S_IFCHR | 0o600, major=1, minor=11)
+    if lab_panel is not None:
+        if not generic or not lab_panel.startswith(b"\x7fELF"):
+            raise ValueError("expected generic lab display module")
+        add("panel.ko", stat.S_IFREG | 0o400, lab_panel)
+    if iris is not None:
+        if lab_panel is None:
+            raise ValueError("expected lab panel")
+        add("lib", stat.S_IFDIR | 0o755)
+        add("lib/firmware", stat.S_IFDIR | 0o755)
+        for name, blob in sorted(iris.items()):
+            if "/" in name or "\0" in name or not name.endswith(".fw"):
+                raise ValueError("invalid firmware name")
+            add("lib/firmware/"+name, stat.S_IFREG | 0o400, blob)
     if reader_files is not None:
         if overlay or fixture or modules:
             raise ValueError("standalone virtual reader only")

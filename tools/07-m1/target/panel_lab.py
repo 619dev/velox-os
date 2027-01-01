@@ -68,7 +68,7 @@ def options(primary, secondary):
             "secondary-alias": pair + " msm_drm.dsi-display1=" + secondary}
 
 
-def validate(log, files, case, *, config_bytes=232):
+def validate(log, files, case, *, config_bytes=232, stock=False):
     require(case in ("unbound", "selected", "missing-provider", "no-config", "wrong-init", "driver-stall", *REJECT), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
@@ -101,8 +101,10 @@ def validate(log, files, case, *, config_bytes=232):
     lines = [line for line in log.splitlines() if line.startswith("VXPANEL ")]
     require(lines == expected and ("Unknown symbol" in log) == (case == "missing-provider"),
             "wrong display sequence")
-    sequence = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
-                f"Load bootconfig: {config_bytes} bytes", "Run /velox-init as init process",
+    release = "6.1.174-gf870a38a2536" if stock else "6.1.174-velox-target"
+    entry = "/init" if stock else "/velox-init"
+    sequence = [f"Linux version {release} ", "Machine model: linux,dummy-virt",
+                f"Load bootconfig: {config_bytes} bytes", f"Run {entry} as init process",
                 *expected, "reboot: Power down"]
     require(log.count(" as init process") == 1 and all(log.count(s) == 1 for s in sequence)
             and [log.index(s) for s in sequence] == sorted(log.index(s) for s in sequence),
@@ -128,7 +130,7 @@ def iris_result(log, files, case, *, config_bytes=232):
     return dict(validate(log, files, case, config_bytes=config_bytes), firmware_matched=len(matched))
 
 
-def run(*, suppliers=False, iris=False, retain=False):
+def run(*, suppliers=False, iris=False, retain=False, stock=False):
     prepare()
     panel = Path("/panel/msm_drm.ko")
     report = verify(panel)
@@ -235,10 +237,20 @@ def run(*, suppliers=False, iris=False, retain=False):
         frame.append("-DVELOX_PANEL_REBIND")
     if candidate:
         frame.append("-DVELOX_PANEL_CANDIDATE")
+    if stock:
+        from target.stock_panel import prepare_iris
+        firmware = prepare_iris()
+        frame.append("-DCHECK_STOCK_IRIS")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     source, *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
     require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
+
+    if stock:
+        require(retain and suppliers and not iris and not embedded, "wrong stock panel profile")
+        from target.stock_panel import replay
+        replay(vendor, files, sequence, options(primary, secondary), firmware)
+        return
 
     if embedded:
         from target.panel_embedded import build
@@ -283,5 +295,6 @@ def run(*, suppliers=False, iris=False, retain=False):
 
 
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--suppliers"], ["--iris"], ["--retain-splash"]), "unknown display test")
-    run(suppliers=bool(sys.argv[1:]), iris=sys.argv[1:] == ["--iris"], retain=sys.argv[1:] == ["--retain-splash"])
+    require(sys.argv[1:] in ([], ["--suppliers"], ["--iris"], ["--retain-splash"], ["--stock-retain"]), "unknown display test")
+    run(suppliers=bool(sys.argv[1:]), iris=sys.argv[1:] == ["--iris"], retain=sys.argv[1:] in (["--retain-splash"], ["--stock-retain"]),
+        stock=sys.argv[1:] == ["--stock-retain"])

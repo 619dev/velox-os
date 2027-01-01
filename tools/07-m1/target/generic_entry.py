@@ -37,7 +37,10 @@ def recovery_order(pe):
 
 def pack(program, version):
     audit(gzip.decompress(archive(program)))
-    raw = gzip.decompress(archive(program, generic=True))
+    return pack_archive(gzip.decompress(archive(program, generic=True)), version)
+
+
+def pack_archive(raw, version):
     ram = compress(raw)
     head = struct.pack("<8s9I", b"ANDROID!", 0, len(ram), version, 1584, 0, 0, 0, 0, 4)
     require(PAGE+aligned(len(ram)) <= SIZE, "ramdisk too long")
