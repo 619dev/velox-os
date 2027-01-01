@@ -22,6 +22,17 @@ class CommandLine(unittest.TestCase):
         for bad in ("-- init", TOKEN, "ro\n", "ro\0"):
             self.assertRaises(ValueError, trial_args, tagged, plain, RUN, VENDOR, bad)
 
+    def test_panel_profile(self):
+        plain = encode(image(), 1)
+        tagged = trial_payload(plain, RUN, panel_id=RUN)
+        args = trial_args(tagged, plain, RUN, VENDOR, SUFFIX, panel_id=RUN)
+        self.assertEqual(args.split(), VENDOR.split() + [TOKEN, "VELOX_PANEL="+RUN] + SUFFIX.split())
+        for extra in (dict(usb_id=RUN), dict(return_id=RUN), dict(pmsg_id=RUN)):
+            self.assertRaises(ValueError, trial_payload, plain, RUN, panel_id=RUN, **extra)
+        self.assertRaises(ValueError, trial_payload, plain, RUN, panel_id="f"*32)
+        self.assertRaises(ValueError, trial_args, tagged, plain, RUN, VENDOR)
+        self.assertRaises(ValueError, trial_args, tagged, plain, RUN, VENDOR, "VELOX_PANEL="+RUN, panel_id=RUN)
+
     def test_termination_and_capacity(self):
         vendor = bytes(28) + b"x"*2047 + b"\0"
         boot = b"y"*1535 + b"\0"

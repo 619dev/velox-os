@@ -39,7 +39,27 @@ def receipt(text, case, label, config_bytes):
     return result
 
 
-def replay(files, options, vendor):
+BOARD_CASES = {"selected": ("reject panel suppliers", 64), "missing-secondary": ("reject panel selection", 0),
+               "wrong-init": ("reject split inputs", 0), "no-request": ("reject panel request", 0),
+               "driver-stall": ("reject driver timeout", 10)}
+
+
+def board_result(text, files, case, label):
+    from target.entry_check import evidence, timeout_evidence
+    expected, count = BOARD_CASES[case]
+    evidence(text, label, expected, [])
+    loads = [line for line in text.splitlines() if "VXBOARD" in line]
+    require(len(files) == 65 and files[-1] == "/panel.ko" and
+            loads == ["VXBOARD loaded "+name for name in files[:count]] and
+            not any(k in text for k in ("VXFRAME", "VXIRIS", "Initialized vkms", "panel committed")),
+            "unexpected board display sequence")
+    if case == "driver-stall":
+        timeout_evidence(text)
+    return dict(outcome=expected, loaded=count, display_committed=False)
+
+
+def replay(files, options, vendor, *, board=False):
+    from boot_identity import properties
     image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
     info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
     stock = record("receipt")["partitions"]
@@ -55,7 +75,8 @@ def replay(files, options, vendor):
     builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
                 if s.startswith("CONFIG_CMDLINE=")]
     results = {}
-    for case in ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall"):
+    cases = BOARD_CASES if board else ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall")
+    for case in cases:
         data, mode = external, case
         if case in ("wrong-init", "driver-stall"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
@@ -64,15 +85,18 @@ def replay(files, options, vendor):
             data, mode = wrong, "selected"
         if case != "selected":
             require(place_initrd(window, data) == (kernel, dtb, start, end), "changed replay layout")
+        if case == "no-request":
+            mode = "selected"
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
         label = secrets.token_hex(16)
         while label[-8:-4] == label[-4:]:
             label = secrets.token_hex(16)
+        panel = label if board and case != "no-request" else None
         extracted, args = entry_payload.extract(payload, label, vendor_args(vendor),
-                                                suffix, None, None)
+                                                suffix, None, None, panel=panel)
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
-        tree = expand_tree(boot_tree(args, start, end), record("boot-placement")["fdt_bytes"])
+        tree = expand_tree(boot_tree(args, start, end, properties() if board else None), record("boot-placement")["fdt_bytes"])
         gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
         require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
         Path("board.dtb").write_bytes(tree)
@@ -85,6 +109,9 @@ def replay(files, options, vendor):
         text = log.read_text(errors="replace")
         poweroff.check_start(text)
         entry_payload.check_command(text, builtin, args)
+        if board:
+            results[case] = dict(board_result(text, files, case, label), **shutdown)
+            continue
         config_bytes = len(config)-20
         results[case] = dict(iris_result(text, files, case, config_bytes=config_bytes), **shutdown)
         results[case]["virtual_receipt"] = receipt(text, case, label, config_bytes)

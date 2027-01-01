@@ -40,6 +40,9 @@ static bool supplier_fixture(void) { return virtual_model(); }
 #ifdef VELOX_WAFFLE_PROBE
 #include "waffle.h"
 static int log_fd = -1;
+#ifdef VELOX_BOARD_PANEL_ENTRY
+#include "board_panel.h"
+#endif
 #ifdef VELOX_BOARD_USB_ENTRY
 #include "board_boot.h"
 #endif
@@ -209,7 +212,9 @@ static const char *start(const char *entry) {
     return phy_lab(mode);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
-#ifdef VELOX_BOARD_USB_ENTRY
+#ifdef VELOX_BOARD_PANEL_ENTRY
+    if (board) return board_panel_boot();
+#elif defined(VELOX_BOARD_USB_ENTRY)
     if (board) return board_usb_boot();
 #elif defined(VELOX_BOARD_SUPPLIER_TEST)
     if (board) {

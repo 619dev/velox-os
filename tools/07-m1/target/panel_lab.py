@@ -147,11 +147,17 @@ def run(*, suppliers=False, iris=False):
     listing = subprocess.check_output(["bsdtar", "-tf", "-"], input=archive).decode().splitlines()
     paths = {module(name): "/"+name for name in listing if name.startswith("lib/modules/") and name.endswith(".ko")}
     files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
+    board = os.environ.get("PANEL_BOARD_LAB") == "1"
     if iris:
         from target.iris import FILES, PANEL
         require(suppliers, "need display suppliers")
-        files.insert(-1, "/iris_probe.ko")
+        if not board:
+            files.insert(-1, "/iris_probe.ko")
     embedded = iris and os.environ.get("EMBED_PANEL") == "1"
+    if board:
+        require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
+                "unexpected board profile")
+        bindings += "#define SYNTHETIC_PANEL\n"
     if embedded:
         size = record("modified-init")["init_bytes"]
         bindings += f"#define SPLIT_INIT_BYTES {size}\n"
@@ -162,14 +168,18 @@ def run(*, suppliers=False, iris=False):
             'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
     frame = ["-DEMBED_FRAME", "-I/usr/include/libdrm",
              "/project/platform/oneplus12/ram/vkms_lab.c", "-ldrm"] if embedded else []
+    source = "/project/platform/oneplus12/ram/panel_lab.c"
+    if board:
+        source = "/project/platform/oneplus12/ram/start.c"
+        frame = ["-DVELOX_BOARD_PANEL_ENTRY", "-DVELOX_WAFFLE_PROBE", "-I/usr/include/libdrm", "-ldrm"]
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
-                    "/project/platform/oneplus12/ram/panel_lab.c", *frame, "-o", "velox-init"], check=True)
+                    source, *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
     require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
 
     if embedded:
         from target.panel_embedded import build
-        build(files, options(primary, secondary), vendor)
+        build(files, options(primary, secondary), vendor, board=board)
         return
 
     def pack(missing=False):

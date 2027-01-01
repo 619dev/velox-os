@@ -20,8 +20,8 @@ def pack(boot, image, report, fast, stock):
                          physical_forwarding_verified=False, bootloader_acceptance_verified=False)
 
 
-def extract(payload, token, prefix, suffix, usb, request):
-    fields = dict(usb_id=usb, return_id=request)
+def extract(payload, token, prefix, suffix, usb, request, *, panel=None):
+    fields = dict(usb_id=usb, return_id=request, panel_id=panel)
     tagged = trial_payload(payload, token, **fields)
     args = trial_args(tagged, payload, token, prefix, suffix, **fields)
     require(tagged[1579] == 0 and not any(tagged[1580:PAGE]), "invalid header tail")

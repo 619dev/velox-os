@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Dedicated strict PID 1 profile. Never combine display with USB or VKMS.
+#pragma once
+#if defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_LIVE_UART_TEST) || defined(EMBED_FRAME) || defined(VELOX_PHY_TEST) || defined(VELOX_ACM_TEST) || defined(VELOX_RETURN_TEST)
+#error Incompatible panel profile
+#endif
+#include <sys/syscall.h>
+#include "board_card.h"
+#include "driver_guard.h"
+#include "panel_selection.h"
+#include "panel_order.h"
+#include "receipt_present.h"
+
+enum { PANEL_INPUT, PANEL_LOAD, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
+
+static bool panel_value(const char *path, const char *expected) {
+    int fd = open(path, O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+    if (fd < 0) return false;
+    char buf[514];
+    ssize_t count = read(fd, buf, sizeof buf);
+    return !close(fd) && count > 0 && (size_t)count == strlen(expected) &&
+           !memcmp(buf, expected, count);
+}
+
+static bool panel_inputs(void) {
+#ifdef SYNTHETIC_PANEL
+    // The board identity fixture retains QEMU's model and peripherals.
+    int fd = open("/sys/firmware/devicetree/base/model", O_RDONLY|O_CLOEXEC);
+    char model[32];
+    if (fd < 0) return false;
+    ssize_t n = read(fd, model, sizeof model);
+    if (close(fd) || n != sizeof("linux,dummy-virt") ||
+        memcmp(model, "linux,dummy-virt", sizeof("linux,dummy-virt"))) return false;
+#endif
+    if (mount("proc", "/proc", "proc", MS_NODEV|MS_NOEXEC|MS_NOSUID|MS_RDONLY, NULL)) return false;
+    FILE *f = fopen("/proc/cmdline", "r");
+    char line[4096];
+    bool ok = f && fgets(line, sizeof line, f) && strchr(line, '\n') && fgetc(f) == EOF &&
+              !ferror(f) && panel_selection(line, PRIMARY_VALUE, SECONDARY_VALUE);
+    if (f && fclose(f)) ok = false;
+    return !umount("/proc") && ok;
+}
+
+static bool panel_show(void) {
+    if (!board_card() || !isolated() ||
+        mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NOEXEC, "size=64k,mode=0700")) return false;
+    int fd = -1;
+    if (!mknod("/run/card", S_IFCHR|0600, makedev(226, 0)))
+        fd = open("/run/card", O_RDWR|O_NOFOLLOW|O_CLOEXEC);
+    struct stat st;
+    const char *id = getenv("VELOX_RUN");
+    bool ok = fd >= 0 && !fstat(fd, &st) && S_ISCHR(st.st_mode) &&
+              st.st_rdev == makedev(226, 0) && board_card() && isolated() &&
+              !drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) &&
+              receipt_splash(fd, (uint16_t)strtoul(id+28, NULL, 16));
+    if (ok) ok = !sleep(5);
+    if (fd >= 0 && close(fd)) ok = false;
+    return !umount("/run") && ok && isolated();
+}
+
+static int panel_worker(void) {
+    if (close(log_fd) || !isolated() || !panel_inputs()) return PANEL_INPUT;
+    for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
+        bool final = i+1 == sizeof(files)/sizeof(*files);
+        if (final != !strcmp(files[i], "/panel.ko") || !isolated()) return PANEL_LOAD;
+        if (final) {
+            for (size_t j = 0; j < sizeof(required)/sizeof(*required); ++j)
+                if (!bound_link(&required[j])) return PANEL_BIND;
+        }
+        int fd = open(files[i], O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        if (fd < 0) return PANEL_LOAD;
+        int rc = syscall(SYS_finit_module, fd, final ? PANEL_ARGS : "", 0);
+        if (close(fd) || rc || !isolated()) return PANEL_LOAD;
+        dprintf(1, "VXBOARD loaded %s\n", files[i]);
+    }
+    if (!panel_value("/sys/module/msm_drm/parameters/dsi_display0", PRIMARY_VALUE "\n") ||
+        !panel_value("/sys/module/msm_drm/parameters/dsi_display1", SECONDARY_VALUE "\n"))
+        return PANEL_DRIVER;
+    for (int i = 0; i < 50; ++i) {
+        if (board_card()) return panel_show() ? PANEL_DONE : PANEL_FRAME;
+        usleep(100000);
+    }
+    return PANEL_CARD;
+}
+
+static const char *board_panel_boot(void) {
+    const char *run = getenv("VELOX_RUN"), *request = getenv("VELOX_PANEL");
+    if (!run || !waffle_run_valid(run) || !request || strcmp(request, run) ||
+        getenv("VELOX_USB") || getenv("VELOX_RETURN") || getenv("VELOX_PMSG"))
+        return "reject panel request";
+    int stage = guarded_load(panel_worker, PANEL_DONE, 30000);
+    static const char *const status[] = {
+        "reject panel selection", "reject panel modules", "reject panel suppliers",
+        "reject panel parameters", "reject panel card", "reject panel frame", "panel committed"
+    };
+    if (stage == DRIVER_TIMEOUT) return "reject driver timeout";
+    return stage < 0 ? "reject panel worker" : status[stage];
+}
