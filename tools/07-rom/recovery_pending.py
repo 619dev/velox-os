@@ -8,6 +8,9 @@ from images import require
 from device import adb, usb_shell
 from initrd_range import check_identity
 
+KNOWN = frozenset((b"boot-recovery", b"boot-fastboot", b"bootloader",
+                   b"bootonce-bootloader", b"boot-rescue"))
+
 # PJD110 reference GPT: LUN 0, partition 3, one MiB. Never follow an unknown link.
 IDENTITY = r"""
 set -eu
@@ -45,7 +48,7 @@ def observe(run=adb):
 def classify_command(run=adb):
     shell = usb_shell(run)
     check_identity(shell)
-    modes = ("boot-recovery", "boot-fastboot", "bootloader")
+    modes = sorted(item.decode("ascii") for item in KNOWN)
     cases = ""
     for mode in modes:
         pattern = " ".join(map(str, mode.encode("ascii")))

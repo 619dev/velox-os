@@ -33,6 +33,7 @@ class RecoveryStateTests(unittest.TestCase):
 
     def test_command_categories(self):
         for value, expected in ((b"boot-recovery", "boot-recovery"), (b"bootloader", "bootloader"),
+                                (b"bootonce-bootloader", "bootonce-bootloader"), (b"boot-rescue", "boot-rescue"),
                                 (b"boot-fastboot", "boot-fastboot"), (b"bootloader!", "other"),
                                 (b"\0residual", "empty"), (b"other input", "other"),
                                 (b"\xff"*32, "other")):
