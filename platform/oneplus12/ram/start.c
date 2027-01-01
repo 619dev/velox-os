@@ -224,6 +224,13 @@ static const char *start(const char *entry) {
     if (board) {
         if (!supplier_fixture()) return "reject supplier model";
         if (!load_stage(early_files, ELEMENTS(early_files))) return "reject early modules";
+#ifdef VELOX_MEASURED_SUPPLIERS
+        if (!same_node(AT_FDCWD, "/sys/bus/platform/drivers/qcom,spmi-sdam/module",
+                       "/sys/module/nvmem_qcom_spmi_sdam") ||
+            !same_node(AT_FDCWD, "/sys/bus/platform/drivers/msm-eud/module", "/sys/module/eud"))
+            return "reject supplier registration";
+        dprintf(1, "PHY SDAM and EUD registered\n");
+#endif
         const char *stop = wait_suppliers();
         if (!strcmp(stop, "stopped before charger") && !prepare_acm_lab())
             return "reject unbound acm";

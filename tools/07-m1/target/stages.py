@@ -80,3 +80,16 @@ def header(early, controller, bindings, audit, pins):
         lines.append("    {" + ", ".join(map(json.dumps, fields)) + "},")
     lines.extend(["};", f"#define EARLY_LINKS {len(CHECKS)}"])
     return "\n".join(lines) + "\n"
+
+
+def measured_plan(early, report):
+    """Extend the virtual board experiment only with the two observed suppliers."""
+    outside = [(key, row["driver"], row["module"])
+               for key, rows in report["direct_suppliers"].items() for row in rows
+               if row["order"] == "outside-plan"]
+    require(report["system"] == "crDroid" and sorted(outside) == [
+        ("controller", "msm-eud", "eud"),
+        ("switch", "qcom,spmi-sdam", "nvmem_qcom_spmi_sdam")], "changed direct suppliers")
+    result = tuple(early) + ("nvmem_qcom-spmi-sdam", "eud")
+    require(len(set(result)) == len(result) == 65, "changed measured plan")
+    return result

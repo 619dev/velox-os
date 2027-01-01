@@ -1,0 +1,75 @@
+{
+  "cases": {
+    "board": {
+      "receipt_sent": false,
+      "loaded": 65,
+      "unbound": [
+        "pdc",
+        "tlmm",
+        "gcc",
+        "tcsr",
+        "smmu",
+        "gpi",
+        "qup",
+        "i2c",
+        "pmic",
+        "ucsi",
+        "repeater",
+        "hs",
+        "ss"
+      ],
+      "partial_cleanup": true,
+      "controller_absent_verified": true,
+      "unbound_acm_cycles": 2,
+      "additional_registered": [
+        "qcom,spmi-sdam",
+        "msm-eud"
+      ],
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "stopped before charger"
+    },
+    "wrong-slot": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "partial_cleanup": false,
+      "controller_absent_verified": false,
+      "unbound_acm_cycles": 0,
+      "additional_registered": [],
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "reject slot"
+    },
+    "storage": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "partial_cleanup": false,
+      "controller_absent_verified": false,
+      "unbound_acm_cycles": 0,
+      "additional_registered": [],
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "reject storage"
+    },
+    "wrong-model": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "partial_cleanup": false,
+      "controller_absent_verified": false,
+      "unbound_acm_cycles": 0,
+      "additional_registered": [],
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "reject supplier model"
+    }
+  },
+  "uart_overlay": true,
+  "external_host": true,
+  "physical_usb_verified": false,
+  "native_boot_verified": false,
+  "supplier_overlay": true,
+  "strict_suppliers": true
+}

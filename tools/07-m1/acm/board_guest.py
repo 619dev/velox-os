@@ -28,16 +28,20 @@ def record(name):
 
 
 def launch(mode, token, profile):
-    require(profile in ("uart", "suppliers", "strict-return"), "bad profile")
+    require(profile in ("uart", "suppliers", "strict-return", "strict-suppliers"), "bad profile")
     flags = []
-    if profile == "suppliers":
+    if profile in ("suppliers", "strict-suppliers"):
         from target.phy import MODULES, PROVIDERS, SUPPLIERS, CONTROLLER
         from target.stages import plan, header
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
         require(list(early) == record("phy")["early_order"], "changed supplier set")
+        if profile == "strict-suppliers":
+            from target.stages import measured_plan
+            early = measured_plan(early, record("usb-suppliers"))
+            flags.append("-DVELOX_MEASURED_SUPPLIERS")
         Path("stages.h").write_text(header(early, CONTROLLER, record("crdroid-bindings"),
                                           record("usb-resources"), record("crdroid-pins")))
-        flags = ["-DVELOX_BOARD_SUPPLIER_TEST", "-I/tmp"]
+        flags += ["-DVELOX_BOARD_SUPPLIER_TEST", "-I/tmp"]
     elif mode == "wrong-model":
         raise ValueError("supplier control only")
     strict = profile == "strict-return"
@@ -48,7 +52,7 @@ def launch(mode, token, profile):
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"]
             and digest(Path("/Image").read_bytes()) == record(
-                "strict-target" if strict else "target")["kernel_sha256"], "wrong images")
+                "strict-target" if strict or profile == "strict-suppliers" else "target")["kernel_sha256"], "wrong images")
     subprocess.run(["gcc", *flags, "-DVELOX_WAFFLE_PROBE", "-DVELOX_LIVE_UART_TEST", "-std=c11",
                     "-Wall", "-Wextra", "-Werror", "-Os", "-static", "-s", "-Wl,--build-id=none",
                     "/project/platform/oneplus12/ram/start.c", "-o", "probe"], check=True)
@@ -83,7 +87,7 @@ def launch(mode, token, profile):
     for name, addr in (("/Image", kernel), ("board.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""
         cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
-    if not strict:
+    if not strict and profile != "strict-suppliers":
         os.execvp(cmd[0], cmd)
 
     # Keep the monitor independent of the guest-controlled UART on stdio.
@@ -99,7 +103,7 @@ def launch(mode, token, profile):
             messages = stream.read(8192)
     with open("exceptions", "rb") as trace:
         trace.seek(max(0, trace.seek(0, 2) - 4096))
-        result = poweroff.check_exit(messages, trace.read().decode(errors="replace"), reset=mode == "board")
+        result = poweroff.check_exit(messages, trace.read().decode(errors="replace"), reset=strict and mode == "board")
     print("VXEXIT", result["qmp_reason"], flush=True)
 
 

@@ -14,15 +14,19 @@ else:
     from live import Stream, exchange
 
 
-def supplier_events(text, mode):
+def supplier_events(text, mode, measured=False):
     baseline = json.loads(Path("docs/07-m1/phy.json").read_text())
     order = baseline["early_order"]
     if (len(order) != 63 or len(set(order)) != 63
             or set(order).intersection(baseline["controller_modules"])):
         raise ValueError("invalid supplier baseline")
+    if measured:
+        order = order + ["nvmem_qcom-spmi-sdam", "eud"]
     modules = order if mode == "board" else []
     nodes = "pdc tlmm gcc tcsr smmu gpi qup i2c pmic ucsi repeater hs ss".split() if modules else []
     expected = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules] + ["WAIT " + k for k in nodes]
+    if measured and modules:
+        expected.insert(len(modules), "PHY SDAM and EUD registered")
     if modules:
         expected.extend(["ACM controller absent", "ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
     if ([line for line in text.splitlines() if "PHY /lib/modules/" in line or line.startswith(("PHY ", "WAIT ", "ACM "))] != expected
@@ -37,7 +41,7 @@ def supplier_events(text, mode):
 def run(target, images, proof, mode, suppliers=False, strict=False):
     bad_ack = mode in ("wrong-ack", "missing-ack")
     handshake = (bad_ack or mode in ("board", "wrong-return")) and not suppliers
-    reset = strict and mode == "board"
+    reset = strict and handshake and mode == "board"
     token = secrets.token_hex(16)
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -49,7 +53,7 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
         cmd += ["-v", f"{path.resolve()}:{dest}:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "timeout", "45",
             "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token,
-            "strict-return" if strict else "suppliers" if suppliers else "uart"]
+            ("strict-suppliers" if strict else "suppliers") if suppliers else ("strict-return" if strict else "uart")]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
         wire = Stream(child.stdout.fileno(), child.stdin.fileno())
         log = bytearray()
@@ -84,8 +88,10 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
                "wrong-model": "reject supplier model"}["board" if handshake else mode]
     steps = []
     if suppliers:
-        steps, counts = supplier_events(text, mode)
+        steps, counts = supplier_events(text, mode, strict)
         result.update(counts)
+        if strict:
+            result["additional_registered"] = ["qcom,spmi-sdam", "msm-eud"] if counts["loaded"] else []
     events = ["Linux version 6.1.174-velox-target ", "Run /velox-init as init process",
               *steps, f"VELOX07 waffle pid1 {outcome} run={token}"]
     if handshake:
@@ -114,18 +120,23 @@ if __name__ == "__main__":
     profiles = parser.add_mutually_exclusive_group()
     profiles.add_argument("--strict-return", action="store_true")
     profiles.add_argument("--suppliers", action="store_true")
+    profiles.add_argument("--strict-suppliers", action="store_true")
     args = parser.parse_args()
+    suppliers = args.suppliers or args.strict_suppliers
+    strict = args.strict_return or args.strict_suppliers
     modes = ["board", "wrong-slot", "storage"]
-    if args.suppliers:
+    if suppliers:
         modes.append("wrong-model")
     if args.strict_return:
         modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
-    cases = {mode: run(args.target, args.images, args.proof, mode, args.suppliers, args.strict_return)
+    cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict)
              for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,
                   native_boot_verified=False)
-    if args.suppliers:
+    if suppliers:
         report["supplier_overlay"] = True
     if args.strict_return:
         report["strict_return"] = True
+    if args.strict_suppliers:
+        report["strict_suppliers"] = True
     print(json.dumps(report, indent=2))

@@ -1,0 +1,213 @@
+{
+  "system": "crDroid",
+  "direct_suppliers": {
+    "controller": [
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "arm-smmu",
+        "module": "arm_smmu",
+        "order": "earlier"
+      },
+      {
+        "driver": "gcc-pineapple",
+        "module": "gcc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "gdsc",
+        "module": "gdsc_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "msm-eud",
+        "module": "eud",
+        "order": "outside-plan"
+      },
+      {
+        "driver": "pmic_glink",
+        "module": "pmic_glink",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom_pdc",
+        "module": "qcom_pdc",
+        "order": "earlier"
+      },
+      {
+        "driver": "qnoc-pineapple",
+        "module": "qnoc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "qnoc-pineapple",
+        "module": "qnoc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "qnoc-pineapple",
+        "module": "qnoc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "qnoc-pineapple",
+        "module": "qnoc_pineapple",
+        "order": "earlier"
+      }
+    ],
+    "core": [
+      {
+        "driver": "arm-smmu",
+        "module": "arm_smmu",
+        "order": "consumer-without-module"
+      },
+      {
+        "driver": "simple-pm-bus",
+        "module": "-",
+        "order": "no-module-link"
+      }
+    ],
+    "hs": [
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "clk-rpmh",
+        "module": "clk_rpmh",
+        "order": "earlier"
+      },
+      {
+        "driver": "eusb2-repeater",
+        "module": "repeater_qti_pmic_eusb2",
+        "order": "earlier"
+      },
+      {
+        "driver": "gcc-pineapple",
+        "module": "gcc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "tcsr_cc-pineapple",
+        "module": "tcsrcc_pineapple",
+        "order": "earlier"
+      }
+    ],
+    "ss": [
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "clk-rpmh",
+        "module": "clk_rpmh",
+        "order": "earlier"
+      },
+      {
+        "driver": "gcc-pineapple",
+        "module": "gcc_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "gdsc",
+        "module": "gdsc_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "pineapple-pinctrl",
+        "module": "pinctrl_pineapple",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "tcsr_cc-pineapple",
+        "module": "tcsrcc_pineapple",
+        "order": "earlier"
+      }
+    ],
+    "repeater": [
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      }
+    ],
+    "switch": [
+      {
+        "driver": "-",
+        "module": "-",
+        "order": "no-driver-link"
+      },
+      {
+        "driver": "qcom,rpmh-regulator",
+        "module": "rpmh_regulator",
+        "order": "earlier"
+      },
+      {
+        "driver": "qcom,spmi-sdam",
+        "module": "nvmem_qcom_spmi_sdam",
+        "order": "outside-plan"
+      },
+      {
+        "driver": "spmi_pmic_arb",
+        "module": "spmi_pmic_arb",
+        "order": "earlier"
+      }
+    ]
+  },
+  "native_boot_verified": false
+}

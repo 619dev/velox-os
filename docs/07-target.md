@@ -215,6 +215,18 @@ python3 -B tools/07-m1/acm/board_check.py "$TARGET" "$RUN/images" "$PROOF" --sup
 
 虚拟 USB 实验另行绑定 dummy_udc.0。复测时，Mac 偶尔在启动日志和 HELLO 之间收到一个 CRLF 空行。仅在这次虚拟串口交接时允许一个这样的空行，后续仍按原协议逐帧核对。
 
+### 从实机依赖补齐 SDAM 和 EUD 的注册测试
+
+[crDroid 直接依赖记录](07-m1/usb-suppliers.json)覆盖控制器、DWC3 核心、两组 PHY、中继器和 USB 开关。经机主授权后，运行 `python3 -B tools/07-m1/usb_suppliers.py`。检查程序通过现有 su 读取 sysfs，按设备树和驱动定位唯一设备，逐条核对 consumer 回链。记录保留同一驱动的多条链接，不保存设备实例路径。
+
+39 条链接中，26 条对应原方案中较早加载的模块，9 条未见驱动链接，1 条未见供应方模块链接，1 条因 DWC3 核心没有模块链接而无法按加载顺序比较。其余两条指向原 75 模块方案之外的驱动。USB 开关关联 qcom,spmi-sdam，控制器关联 msm-eud。运行时链接本身不能证明缺少其中任一模块就会阻断冷启动，也不能据此推断 EUD 在手机上的启用状态。
+
+[严格版虚拟机实验](07-m1/strict-suppliers.json)在原 63 个前置模块之后追加 OTA 的 nvmem_qcom-spmi-sdam.ko 和 eud.ko，核对两个平台驱动的 module 链接。65 个模块均成功加载。虚拟机未提供对应硬件，13 个前置节点未绑定，程序在加载后续 12 个模块之前停止。槽位错误、出现存储设备或虚拟机型号不匹配时均未加载模块。四组均由 QEMU 独立确认关机，未发送就绪回执。常规真机入口保持不变。
+
+```sh
+python3 -B tools/07-m1/acm/board_check.py "$STRICT" "$RUN/images" "$PROOF" --strict-suppliers
+```
+
 ## OTA 驱动加载对照
 
 [十八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)
