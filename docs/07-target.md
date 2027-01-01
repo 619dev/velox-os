@@ -197,6 +197,14 @@ python3 -B tools/07-m1/acm/board_check.py "$STRICT" "$RUN/images" "$PROOF" --str
 
 [真机只读记录](07-m1/udc-status.json) 来自 B 槽 crDroid。唯一的设备控制器 a600000.dwc3 处于 configured 状态，当前 high-speed，最高 super-speed。核心与父设备的驱动和设备树链接均匹配。一个 ConfigFS gadget 已绑定，配置中没有 ACM 链接，也没有 ttyGS0。[检查程序](../tools/07-m1/udc_status.py) 未打开串口或更改绑定。下一步仍需验证 Velox 独立加载控制器依赖、进入设备模式并在 Mac 上完成物理枚举。
 
+### 判断接线后的 USB 角色
+
+[实机记录](07-m1/usb-role.json)来自 B 槽 crDroid 与 Mac 已建立 USB 连接时的两次连续采样。DWC3 核心设备树的 dr_mode 为 otg，UDC 为 configured。两个 usb_role 开关分别指向 DWC3 核心和 msm-dwc3 父设备。核心开关没有 role 属性，父设备开关报告 device。UCSI 对应的 Type-C 端口报告 host [device] 和 source [sink]，方括号标明当前角色。经机主授权后，可用 `python3 -B tools/07-m1/usb_role.py` 通过现有 Shell 临时权限只读复核。
+
+[启动实验的角色检查](../platform/oneplus12/ram/board_role.h)按设备目录的设备号和 inode 匹配两个开关，按设备树节点识别 UCSI 端口。在判断 UDC 是否空闲或已由 Velox 配置的前后，各检查一次角色。重复开关、端口归属不符、主机模式或对外供电均不予通过。这一规则只覆盖本次实测的接线方式和双角色拓扑。若改用固定 peripheral 的设备树，需重新验证开关是否存在。
+
+两套虚拟主板用例在创建未绑定的 ACM 功能前和清理后，都核对 UDC、角色开关和 Type-C 端口为空。主机临时目录模拟了角色匹配和错误情况。测试程序不写角色属性。尚未验证 Velox 能在一加 12 上独立进入设备模式或枚举 USB。
+
 ### 在一加 12 主板检查之后加载前置模块
 
 [四次启动记录](07-m1/board-suppliers.json)使用上一节相同的目标内核、模拟设备身份和修改版 init_boot 的实测布局。运行以下命令可重新编译测试专用 PID 1 并启动无磁盘 QEMU。

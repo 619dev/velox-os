@@ -9,6 +9,7 @@ from target.bindings import NODES
 from target.phy import CONTROLLER, MODULES, PROVIDERS, SUPPLIERS
 from target.stages import header, plan
 from udc_links import analyze
+from usb_role import analyze as analyze_role
 
 
 class BoardPort(unittest.TestCase):
@@ -19,6 +20,20 @@ class BoardPort(unittest.TestCase):
             with self.assertRaises(ValueError):
                 analyze(raw)
 
+    def test_role_capture(self):
+        one = ("configured\notg\nswitch|core|absent\nswitch|parent|device\n"
+               "port|ucsi|host [device]|source [sink]\nend\n")
+        self.assertEqual(analyze_role(one * 2), record("usb-role"))
+        for original, replacement in (("otg", "peripheral"), ("configured", "default"),
+                                      ("parent", "core"), ("absent", "unreadable"),
+                                      ("|device", "|host"), ("ucsi", "other"),
+                                      ("host [device]", "[host] device"),
+                                      ("source [sink]", "[source] sink")):
+            changed = one.replace(original, replacement)
+            for raw in (changed * 2, one + changed):
+                with self.assertRaises(ValueError):
+                    analyze_role(raw)
+
     def test_controller_identity(self):
         include = Path(__file__).resolve().parents[2] / "platform/oneplus12/ram"
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
@@ -26,7 +41,8 @@ class BoardPort(unittest.TestCase):
         manifest = header(early, CONTROLLER, bindings, record("usb-resources"), record("crdroid-pins"))
         source = '#include "board_udc.h"\n' + manifest.replace('"/sys/', '"sys/') + """
 int main(void) {
-    return board_udc("sys/class/udc", &links[EARLY_LINKS+1], &links[EARLY_LINKS+2]);
+    return board_udc("sys/class/udc", "sys/class/usb_role", "sys/class/typec",
+                     links[UCSI_INDEX].node, &links[EARLY_LINKS+1], &links[EARLY_LINKS+2]);
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +57,15 @@ int main(void) {
             check(invalid)
             ports = root/"sys/class/udc"
             ports.mkdir(parents=True)
+            switches = root/"sys/class/usb_role"
+            typec = root/"sys/class/typec"
+            check(invalid)
+            switches.mkdir()
+            typec.mkdir()
             check(absent)
+            (switches/"orphan").mkdir()
+            check(invalid)
+            (switches/"orphan").rmdir()
             parent = root/"sys/devices/controller"
             core = parent/"core"
             port = core/"udc"/record("udc-status")["udc"]
@@ -64,6 +88,41 @@ int main(void) {
                 link.symlink_to(dest)
             (port/"maximum_speed").write_text(record("udc-status")["maximum_speed"]+"\n")
             (port/"function").write_text("")
+            check(invalid)
+            for key, dev in (("core", core), ("parent", parent)):
+                switch = switches/key
+                switch.mkdir()
+                (switch/"subsystem").symlink_to(switches)
+                (switch/"device").symlink_to(dev)
+            role = switches/"parent/role"
+            role.write_text("device\n")
+            check(invalid)
+            connector = typec/"port0"
+            connector.mkdir()
+            (typec/"port0-partner").mkdir()
+            (connector/"subsystem").symlink_to(typec)
+            (connector/"device").mkdir()
+            ucsi = root/"sys/firmware/devicetree/base"/NODES["ucsi"][2].lstrip("/")
+            ucsi.mkdir(parents=True)
+            (connector/"device/of_node").symlink_to(ucsi)
+            data = connector/"data_role"
+            power = connector/"power_role"
+            data.write_text("host [device]\n")
+            power.write_text("source [sink]\n")
+            check(idle)
+            for attr, wrong in ((data, "[host] device"), (power, "[source] sink"),
+                                (role, "host"), (role, "none")):
+                saved = attr.read_text()
+                attr.write_text(wrong + "\n")
+                check(invalid)
+                attr.write_text(saved)
+            for extra, target in ((switches/"duplicate", switches/"core"), (typec/"port1", connector),
+                                  (switches/"core/role", role)):
+                extra.symlink_to(target)
+                check(invalid)
+                extra.unlink()
+            targets.extend([(switches/"core/device", core), (switches/"parent/device", parent),
+                            (connector/"subsystem", typec), (connector/"device/of_node", ucsi)])
             check(idle)
             for link, dest in targets:
                 link.unlink()
@@ -87,5 +146,8 @@ int main(void) {
             check(invalid)
             (port/"function").write_text("velox\n")
             check(configured)
+            role.write_text("host\n")
+            check(invalid)
+            role.write_text("device\n")
             (driver/"duplicate").symlink_to(core)
             check(invalid)

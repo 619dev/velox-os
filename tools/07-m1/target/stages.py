@@ -78,7 +78,8 @@ def header(early, controller, bindings, audit, pins):
         fields = (key, f"/sys/bus/{bus}/drivers/{driver}", "/sys/firmware/devicetree/base" + path,
                   "/sys/module/" + owner if owner else "")
         lines.append("    {" + ", ".join(map(json.dumps, fields)) + "},")
-    lines.extend(["};", f"#define EARLY_LINKS {len(CHECKS)}"])
+    lines.extend(["};", f"#define EARLY_LINKS {len(CHECKS)}",
+                  f"#define UCSI_INDEX {CHECKS.index('ucsi')}"])
     return "\n".join(lines) + "\n"
 
 

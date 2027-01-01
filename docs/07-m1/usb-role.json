@@ -1,0 +1,12 @@
+{
+  "system": "crDroid",
+  "dr_mode": "otg",
+  "state": "configured",
+  "core_role_attribute": false,
+  "parent_role": "device",
+  "typec_owner": "ucsi",
+  "data_role": "device",
+  "power_role": "sink",
+  "native_boot_verified": false,
+  "velox_usb_verified": false
+}
