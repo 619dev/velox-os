@@ -197,6 +197,22 @@ python3 -B tools/07-m1/acm/board_check.py "$STRICT" "$RUN/images" "$PROOF" --str
 
 [真机只读记录](07-m1/udc-status.json) 来自 B 槽 crDroid。唯一的设备控制器 a600000.dwc3 处于 configured 状态，当前 high-speed，最高 super-speed。核心与父设备的驱动和设备树链接均匹配。一个 ConfigFS gadget 已绑定，配置中没有 ACM 链接，也没有 ttyGS0。[检查程序](../tools/07-m1/udc_status.py) 未打开串口或更改绑定。下一步仍需验证 Velox 独立加载控制器依赖、进入设备模式并在 Mac 上完成物理枚举。
 
+### 在严格版内核中通过虚拟 USB 回传启动结果
+
+[七组启动记录](07-m1/strict-usb.json)把主板检查、虚拟 USB 枚举、主机握手、控制器释放和退出原因放在同一次启动中核对。复现需要上文的严格版构建及其对应的本地内核源码卷。
+
+```sh
+tools/07-m1/acm/strict_usb "$STRICT" "$RUN/images" "$PROOF"
+```
+
+[编译脚本](../tools/07-m1/acm/strict_modules)先核对 Image、配置和符号版本表，在临时目录编译 cdc-acm 和 dummy_hcd。当前构建没有提供完整 vmlinux，两个外部测试模块未生成 BTF。测试检查模块摘要，使用修改版 init_boot 的实测布局和惰性 init，保持严格版 Image 不变。测试专用 PID 1 重新挂载临时内存目录，创建 ACM 功能并仅绑定 dummy_udc.0。虚拟机内的 ttyACM0 经虚拟串口中继至 Mac，ttyGS0 由 Velox 回答挑战。
+
+* 正常用例完成握手并释放控制器，QEMU 记录到客户机复位。
+* 错误确认、缺少确认和重启编号不匹配时，控制器均被释放，客户机关机。
+* 槽位错误、检测到存储或虚拟机型号不匹配时，程序在加载两个测试模块之前停止。
+
+本实验与厂商前置模块实验分开运行。未连接物理 USB，未启动一加 12 的 DWC3 控制器，也未验证复位后进入 crDroid。常规真机入口不包含虚拟 USB 模块。
+
 ### 判断接线后的 USB 角色
 
 [实机记录](07-m1/usb-role.json)来自 B 槽 crDroid 与 Mac 已建立 USB 连接时的两次连续采样。DWC3 核心设备树的 dr_mode 为 otg，UDC 为 configured。两个 usb_role 开关分别指向 DWC3 核心和 msm-dwc3 父设备。核心开关没有 role 属性，父设备开关报告 device。UCSI 对应的 Type-C 端口报告 host [device] 和 source [sink]，方括号标明当前角色。经机主授权后，可用 `python3 -B tools/07-m1/usb_role.py` 通过现有 Shell 临时权限只读复核。

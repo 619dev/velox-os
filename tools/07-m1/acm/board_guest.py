@@ -27,9 +27,19 @@ def record(name):
     return json.loads(Path(f"/record/{name}.json").read_text())
 
 
+def usb_modules():
+    files = {"cdc-acm.ko": "a59178abcbce93aa618aece0e78a6a33d2d98f247f3b66f59d8e8af258f8d545",
+             "dummy_hcd.ko": "d323ef782d2f61cb031ab04c98f340eda1421df820552a0a9be482ab78460b51"}
+    for name, expected in files.items():
+        src = Path("/modules") / name
+        require(not src.is_symlink() and digest(src.read_bytes()) == expected, "wrong USB module")
+    return subprocess.check_output(["bsdtar", "--format", "newc", "-cf", "-", *files], cwd="/modules")
+
+
 def launch(mode, token, profile):
-    require(profile in ("uart", "suppliers", "strict-return", "strict-suppliers"), "bad profile")
-    flags = []
+    require(profile in ("uart", "suppliers", "strict-return", "strict-suppliers", "strict-usb"), "bad profile")
+    usb = profile == "strict-usb"
+    flags = ["-DVELOX_BOARD_USB_TEST"] if usb else []
     if profile in ("suppliers", "strict-suppliers"):
         from target.phy import MODULES, PROVIDERS, SUPPLIERS, CONTROLLER
         from target.stages import plan, header
@@ -44,9 +54,9 @@ def launch(mode, token, profile):
         Path("stages.h").write_text(header(early, CONTROLLER, record("crdroid-bindings"),
                                           record("usb-resources"), record("crdroid-pins")))
         flags += ["-DVELOX_BOARD_SUPPLIER_TEST", "-I/tmp"]
-    elif mode == "wrong-model":
-        raise ValueError("supplier control only")
-    strict = profile == "strict-return"
+    elif mode == "wrong-model" and not usb:
+        raise ValueError("virtual module control only")
+    strict = usb or profile == "strict-return"
     modes = ("board", "wrong-slot", "storage", "wrong-model")
     if strict:
         modes += ("wrong-ack", "missing-ack", "wrong-return")
@@ -59,6 +69,8 @@ def launch(mode, token, profile):
                     "-Wall", "-Wextra", "-Werror", "-Os", "-static", "-s", "-Wl,--build-id=none",
                     "/project/platform/oneplus12/ram/start.c", "-o", "probe"], check=True)
     extra = compress(gzip.decompress(overlay(Path("probe").read_bytes(), overlay=True)))
+    if usb:
+        extra += compress(usb_modules())
     config = config_for("wrong-slot" if mode == "wrong-slot" else "board", bootconfig(vendor), record("boot-path"))
     size = int.from_bytes(vendor[24:28], "little")
     generic = compress(archive(record("modified-init")["init_bytes"]))

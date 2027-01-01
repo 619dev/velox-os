@@ -7,10 +7,10 @@ import subprocess
 import time
 
 if __package__:
-    from .host_check import negative
+    from .host_check import finish_console, negative
     from .live import Stream, exchange
 else:
-    from host_check import negative
+    from host_check import finish_console, negative
     from live import Stream, exchange
 
 
@@ -39,7 +39,25 @@ def supplier_events(text, mode, measured=False):
                           unbound_acm_cycles=2 if modules else 0)
 
 
-def run(target, images, proof, mode, suppliers=False, strict=False):
+def usb_events(text, handshake, bad_ack):
+    if not handshake:
+        if any(x in text for x in ("PHY ", "VXUSB ", "UDC ", "ttyACM", "dummy_hcd", "cdc_acm")):
+            raise ValueError("USB activity before board approval")
+        return []
+    start = "new high-speed USB device number 2 using dummy_hcd"
+    stop = "USB disconnect, device number 2"
+    busy = "UDC configured busy"
+    if (text.count(busy) != 1 or not text.find(start) < text.index(busy) < text.find(stop)
+            or text.count("VXUSB ") != 1 or text.count("PHY ") != 2
+            or "WARNING:" in text or "Unknown symbol" in text):
+        raise ValueError("unexpected virtual controller activity")
+    # The host driver may probe before or after the gadget sees SET_CONFIGURATION.
+    return ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0", start,
+            "ttyACM0: USB ACM device", stop, "UDC released",
+            "VXUSB reject live receipt" if bad_ack else "VXUSB live acm verified"]
+
+
+def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
     bad_ack = mode in ("wrong-ack", "missing-ack")
     handshake = (bad_ack or mode in ("board", "wrong-return")) and not suppliers
     reset = strict and handshake and mode == "board"
@@ -52,20 +70,28 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
                        (Path("platform/oneplus12"), "/project/platform/oneplus12"),
                        (Path("tools/07-m1"), "/project/tools/07-m1")):
         cmd += ["-v", f"{path.resolve()}:{dest}:ro"]
+    profile = "strict-return" if strict else "uart"
+    if suppliers:
+        profile = "strict-suppliers" if strict else "suppliers"
+    if usb:
+        profile = "strict-usb"
+        cmd += ["-v", f"{usb.resolve()}:/modules:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "timeout", "45",
-            "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token,
-            ("strict-suppliers" if strict else "suppliers") if suppliers else ("strict-return" if strict else "uart")]
+            "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token, profile]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
         wire = Stream(child.stdout.fileno(), child.stdin.fileno())
         log = bytearray()
         deadline = time.monotonic()+50
         try:
             if handshake:
-                while b"VELOX07 board checks complete" not in log:
+                while (b"VELOX07 board checks complete" not in log or
+                       (usb and (b"ttyACM0: USB ACM device" not in log or b"UDC configured busy" not in log))):
                     log.extend(wire.line(deadline, 4096))
                     if len(log) > 131072:
                         raise ValueError("excessive startup output")
                 end = min(deadline, time.monotonic()+5)
+                if usb:
+                    finish_console(wire, end)
                 if bad_ack:
                     result = negative(wire, token, end, mode.replace("-", "_"))
                     # Keep stdin open through the guest timeout so EOF cannot
@@ -86,7 +112,7 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
     text = log.decode(errors="replace")
     outcome = {"board": "stopped before charger" if suppliers else "root-ro worker-ready",
                "wrong-slot": "reject slot", "storage": "reject storage",
-               "wrong-model": "reject supplier model"}["board" if handshake else mode]
+               "wrong-model": "reject USB model" if usb else "reject supplier model"}["board" if handshake else mode]
     steps = []
     if suppliers:
         steps, counts = supplier_events(text, mode, strict)
@@ -98,9 +124,14 @@ def run(target, images, proof, mode, suppliers=False, strict=False):
     events = ["Linux version 6.1.174-velox-target ", "Run /velox-init as init process",
               *steps, f"VELOX07 waffle pid1 {outcome} run={token}"]
     if handshake:
-        events += ["VELOX07 board checks complete", "VXUART failed" if bad_ack else "VXUART complete"]
+        events.append("VELOX07 board checks complete")
     elif "VXUART" in text or "worker-ready" in text:
         raise ValueError("unexpected readiness")
+    if usb:
+        events.extend(usb_events(text, handshake, bad_ack))
+        result.update(virtual_usb_enumerated=handshake, udc_released=handshake)
+    if handshake:
+        events.append("VXUART failed" if bad_ack else "VXUART complete")
     events.append("reboot: Restarting system" if reset else "reboot: Power down")
     if strict:
         reason = "guest-reset" if reset else "guest-shutdown"
@@ -124,15 +155,16 @@ if __name__ == "__main__":
     profiles.add_argument("--strict-return", action="store_true")
     profiles.add_argument("--suppliers", action="store_true")
     profiles.add_argument("--strict-suppliers", action="store_true")
+    profiles.add_argument("--strict-usb", type=Path)
     args = parser.parse_args()
     suppliers = args.suppliers or args.strict_suppliers
-    strict = args.strict_return or args.strict_suppliers
+    strict = args.strict_return or args.strict_suppliers or bool(args.strict_usb)
     modes = ["board", "wrong-slot", "storage"]
-    if suppliers:
+    if suppliers or args.strict_usb:
         modes.append("wrong-model")
-    if args.strict_return:
+    if args.strict_return or args.strict_usb:
         modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
-    cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict)
+    cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict, args.strict_usb)
              for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,
                   native_boot_verified=False)
@@ -142,4 +174,6 @@ if __name__ == "__main__":
         report["strict_return"] = True
     if args.strict_suppliers:
         report["strict_suppliers"] = True
+    if args.strict_usb:
+        report["strict_usb"] = True
     print(json.dumps(report, indent=2))

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Only /proof receives newly built files. No host USB devices are passed through.
+set -euo pipefail
+target=$(cd "${1:?strict target build}" && pwd)
+mkdir -p out/07m1/acm
+proof=$(mktemp -d "$PWD/out/07m1/acm/strict.XXXXXX")
+echo "$proof" >&2
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -v velox-lab-f870a38a2536-690cda35:/work:ro -v "$target:/target:ro" \
+    -v "$PWD/tools/07-m1/acm/strict_modules:/build:ro" -v "$proof:/proof" \
+    "$(cat out/07m1/target/builder.id)" bash /build > "$proof/build.log" 2>&1
+python3 -B tools/07-m1/acm/board_check.py "$@" --strict-usb "$proof"

@@ -1,0 +1,21 @@
+#!/bin/bash
+# Build the two virtual endpoints in a disposable directory. Never install them.
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 LOCALVERSION=-velox-target KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+cd /tmp
+cmp /target/Image /work/target/arch/arm64/boot/Image
+cmp /target/derived.config /work/target/.config
+cmp /target/vmlinux.symvers /work/target/vmlinux.symvers
+mkdir obj modules
+cp /target/derived.config obj/.config
+cp /target/vmlinux.symvers obj/Module.symvers
+cp /work/linux/drivers/usb/gadget/udc/dummy_hcd.c modules/
+cp /work/linux/drivers/usb/class/cdc-acm.{c,h} modules/
+echo 'obj-m := dummy_hcd.o cdc-acm.o' > modules/Makefile
+make -s -C /work/linux O=/tmp/obj -j4 modules_prepare
+cmp /target/derived.config obj/.config
+make -s -C /work/linux O=/tmp/obj M=/tmp/modules -j4 modules
+llvm-strip-19 --strip-debug modules/*.ko
+sha256sum modules/*.ko
+cp modules/{dummy_hcd,cdc-acm}.ko /proof/

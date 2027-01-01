@@ -3,7 +3,7 @@
 #pragma once
 #ifdef VELOX_BOARD_SUPPLIER_TEST
 #define ACM_PATH "/run/usb_gadget/velox"
-#elif defined(VELOX_ACM_TEST)
+#elif defined(VELOX_ACM_TEST) || defined(VELOX_BOARD_USB_TEST)
 #define ACM_PATH "/run/cfg/usb_gadget/velox"
 #else
 #error Only virtual fixtures can create an ACM gadget

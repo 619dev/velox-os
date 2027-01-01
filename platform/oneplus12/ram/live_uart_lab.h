@@ -18,7 +18,7 @@ static bool virtual_model(void) {
     return n == sizeof model && !memcmp(data, model, sizeof model);
 }
 
-static bool live_uart_lab(const char *run) {
+static inline bool live_uart_lab(const char *run) {
     if (!virtual_model() || !isolated()) return false;
     struct termios tty;
     if (tcgetattr(0, &tty)) return false;

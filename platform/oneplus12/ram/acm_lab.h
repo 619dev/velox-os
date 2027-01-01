@@ -7,7 +7,12 @@
 #include <termios.h>
 #include <time.h>
 
-#ifdef VELOX_WAFFLE_PROBE
+#ifdef VELOX_BOARD_USB_TEST
+#if !defined(VELOX_LIVE_UART_TEST) || defined(VELOX_ACM_TEST) || defined(VELOX_BOARD_SUPPLIER_TEST)
+#error Only the dedicated virtual board USB overlay may load dummy modules
+#endif
+#include "insert_lab.h"
+#elif defined(VELOX_WAFFLE_PROBE)
 #error Dummy USB must never be built into the board probe
 #endif
 
@@ -130,7 +135,14 @@ static const char *live_lab(int host, int device) {
 
 static const char *acm_lab(const char *mode) {
     const char *root = "/sys/class/udc", *name = "dummy_udc.0";
-    if (!lab() || !udc_check(root, name, false)) return "reject dummy";
+#ifdef VELOX_BOARD_USB_TEST
+    if (!virtual_model() || !isolated() || insert_phy("/cdc-acm.ko") ||
+        !virtual_model() || !isolated() || insert_phy("/dummy_hcd.ko"))
+        return "reject virtual modules";
+#else
+    if (!lab()) return "reject dummy";
+#endif
+    if (!udc_check(root, name, false)) return "reject dummy";
     unsigned long flags = MS_NOSUID|MS_NOEXEC;
     if (mkdir("/run/ports", 0700) || mkdir("/run/cfg", 0700) ||
         mount("tmpfs", "/run/ports", "tmpfs", flags, "size=64k,mode=0700"))

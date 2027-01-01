@@ -33,7 +33,7 @@ static bool supplier_fixture(void) { return virtual_model(); }
 #ifdef VELOX_PHY_TEST
 #include "phy_lab.h"
 #endif
-#ifdef VELOX_ACM_TEST
+#if defined(VELOX_ACM_TEST) || defined(VELOX_BOARD_USB_TEST)
 #include "acm_lab.h"
 #endif
 #ifdef VELOX_WAFFLE_PROBE
@@ -237,6 +237,9 @@ static const char *start(const char *entry) {
         return stop;
     }
 #else
+#ifdef VELOX_BOARD_USB_TEST
+    if (board && !virtual_model()) return "reject USB model";
+#endif
     if (board) return "board checks complete";
 #endif
 #endif
@@ -260,7 +263,17 @@ int main(int argc, char **argv) {
 #ifdef VELOX_WAFFLE_PROBE
 #ifdef VELOX_LIVE_UART_TEST
     if (!strcmp(result, "board checks complete")) {
+#ifdef VELOX_BOARD_USB_TEST
+        // The worker's tmpfs was already detached before the board marker.
+        bool mounted = virtual_model() && isolated() &&
+                       !mount("tmpfs", "/run", "tmpfs", MS_NODEV|MS_NOSUID|MS_NOEXEC, "size=1m,mode=0700");
+        const char *usb = mounted ? acm_lab("live") : "reject USB runtime";
+        if (mounted && umount("/run")) usb = "reject USB cleanup";
+        dprintf(1, "VXUSB %s\n", usb);
+        bool confirmed = !strcmp(usb, "live acm verified");
+#else
         bool confirmed = live_uart_lab(getenv("VELOX_RUN"));
+#endif
         dprintf(1, "VXUART %s\n", confirmed ? "complete" : "failed");
         if (!confirmed) result = "reject live receipt";
     }
