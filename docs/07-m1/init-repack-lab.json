@@ -1,0 +1,15 @@
+{
+  "original_bytes": 3430657,
+  "repacked_bytes": 3430958,
+  "decompressed_bytes": 6621700,
+  "header_and_aligned_ramdisk": 3436544,
+  "archive_identical": true,
+  "metadata_identical": true,
+  "partition_contents_different": true,
+  "incomplete_writes_detected": 2,
+  "exact_full_readbacks": 2,
+  "outside_unchanged": true,
+  "reproducible": true,
+  "phone_contacted": false,
+  "physical_restore_verified": false
+}
