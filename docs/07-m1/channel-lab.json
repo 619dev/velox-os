@@ -1,0 +1,138 @@
+{
+  "cases": {
+    "port": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "events": [
+        "VXCH created",
+        "VXCH command 1",
+        "VXCH command 5",
+        "VXCH command 4",
+        "VXCH command 6",
+        "VXCH command 4",
+        "VXCH command 7",
+        "VXCH command 4",
+        "VXCH command 18",
+        "VXCH command 4",
+        "VXCH command 5",
+        "VXCH command 4",
+        "VXCH removed"
+      ],
+      "snapshots": [
+        "VXSN before 1 0 0 0 1",
+        "VXSN active 1 1 1 1 0",
+        "VXSN after 1 0 1 1 0"
+      ],
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "version": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "events": [
+        "VXCH created",
+        "VXCH version 288",
+        "VXCH version 288",
+        "VXCH write refused",
+        "VXCH removed"
+      ],
+      "snapshots": [
+        "VXSN before 1 0 0 0 1",
+        "VXSN active 1 1 1 0 1",
+        "VXSN after 1 0 1 0 1"
+      ],
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "refused": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "events": [
+        "VXCH created",
+        "VXCH read refused",
+        "VXCH removed"
+      ],
+      "snapshots": [
+        "VXSN before 1 0 0 0 1",
+        "VXSN active 1 1 0 0 1",
+        "VXSN after 1 0 0 0 1"
+      ],
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "zero": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "events": [
+        "VXCH created",
+        "VXCH version 0",
+        "VXCH removed"
+      ],
+      "snapshots": [
+        "VXSN before 1 0 0 0 1",
+        "VXSN active 1 1 0 0 1",
+        "VXSN after 1 0 0 0 1"
+      ],
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "absent": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "events": [],
+      "snapshots": [
+        "VXSN before 1 0 0 0 1",
+        "VXSN active 1 0 0 0 1",
+        "VXSN after 1 0 0 0 1"
+      ],
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    }
+  },
+  "virtual_hardware": true,
+  "adsp_started": false,
+  "physical_handshake_verified": false,
+  "native_boot_verified": false,
+  "vendor_modules": 81,
+  "usb_verified": false
+}

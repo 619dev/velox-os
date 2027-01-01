@@ -4,10 +4,11 @@
 #include "adsp_suppliers.h"
 #include "adsp_channel.h"
 #include "remote_session.h"
+#include "typec_port.h"
 
 enum adsp_usb_stage {
     ADSP_LOAD_FAILED, ADSP_SUPPLIERS_MISSING, ADSP_CHANNEL_MISSING,
-    ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY, ADSP_START_FAILED
+    ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY, ADSP_START_FAILED, ADSP_TYPEC_MISSING, ADSP_TYPEC_STALE
 };
 
 _Static_assert(ELEMENTS(files) == 34 && ELEMENTS(transport_files) == 47 &&
@@ -39,7 +40,9 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         session->matches = adsp_processor;
         if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
             return ADSP_SUPPLIERS_MISSING;
-        if (!verified() || remote_acquire_wait(session, attempts)) return ADSP_START_FAILED;
+        if (!verified()) return ADSP_START_FAILED;
+        if (!typec_port_expected(ADSP_SYS "/class/typec", NULL)) return ADSP_TYPEC_STALE;
+        if (remote_acquire_wait(session, attempts)) return ADSP_START_FAILED;
     }
     int expected = session ? session->fd : -1;
     // Allow asynchronous probing only on initial acquisition. Later loss stops immediately.
@@ -55,6 +58,13 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
             return ADSP_SUPPLIERS_MISSING;
         if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         if (!usb_wait_bound(root, required, attempts)) return ADSP_USB_MISSING;
+        if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
+        // Allow the initial asynchronous UCSI setup. A later loss is terminal.
+        for (unsigned i = 0; !typec_port_expected(ADSP_SYS "/class/typec", &links[UCSI_INDEX]); ++i) {
+            if (stage || i+1 == attempts) return ADSP_TYPEC_MISSING;
+            usleep(50000);
+            if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
+        }
         if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         if (stage+1 < ELEMENTS(start) &&
             !load(late_files+start[stage], start[stage+1]-start[stage])) return ADSP_LOAD_FAILED;

@@ -5,11 +5,17 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/remoteproc.h>
+#ifdef VELOX_CHANNEL
+#include "channel_fixture.h"
+#define INPUT_LIMIT 6
+#else
+#define INPUT_LIMIT 1
+#endif
 
 static int load(struct rproc *rp, const struct firmware *fw)
 {
     pr_info("VXRP load\n");
-    if (fw->size != 1 || fw->data[0] > 1)
+    if (fw->size != 1 || fw->data[0] > INPUT_LIMIT || fw->data[0] == 2)
         return -EBADMSG;
     *(u8 *)rp->priv = fw->data[0];
     return 0;
@@ -18,11 +24,22 @@ static int load(struct rproc *rp, const struct firmware *fw)
 static int start(struct rproc *rp)
 {
     pr_info("VXRP start\n");
+#ifdef VELOX_CHANNEL
+    if (*(u8 *)rp->priv >= 3)
+        return add_channel(rp);
+#endif
     return *(u8 *)rp->priv ? -ETIMEDOUT : 0;
 }
 
 static int stop(struct rproc *rp)
 {
+#ifdef VELOX_CHANNEL
+    if (*(u8 *)rp->priv >= 3) {
+        int err = rpmsg_unregister_device(&rp->dev, &address);
+        if (err)
+            return err;
+    }
+#endif
     pr_info("VXRP stop\n");
     return 0;
 }

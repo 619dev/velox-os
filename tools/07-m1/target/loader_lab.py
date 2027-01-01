@@ -20,7 +20,7 @@ def modules():
     return ["/lib/modules/"+k+".ko" for k in names]
 
 
-def stage():
+def stage(extend=None):
     from controller.tree import Tree, checked, lib
     import hashlib
     vendor = Path("/vendor_boot.img").read_bytes()
@@ -42,6 +42,8 @@ def stage():
         offset = checked(lib.fdt_add_subnode(tree.buf, 0, name.encode()))
         for key, value in props.items():
             checked(lib.fdt_setprop(tree.buf, offset, key.encode(), value, len(value)))
+    if extend:
+        extend(tree, board)
     checked(lib.fdt_pack(tree.buf))
     tree.validate()
     require(tree.resolve("/velox-loader", "qcom,rproc-handle", 1) == ["/velox-fixture"], "wrong fixture")

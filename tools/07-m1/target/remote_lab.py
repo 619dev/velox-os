@@ -41,7 +41,7 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run(validate=verify, dt_args=()):
+def run(validate=verify, dt_args=(), cases=CASES):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
@@ -50,7 +50,7 @@ def run(validate=verify, dt_args=()):
     results = {}
     fw = Path("lib/firmware/velox-fixture.bin")
     fw.parent.mkdir(parents=True)
-    for mode, (data, _) in CASES.items():
+    for mode, (data, _) in cases.items():
         paths = ["velox-init", "remote_fixture.ko"]
         if data is not None:
             fw.write_bytes(bytes([data]))

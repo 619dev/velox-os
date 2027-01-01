@@ -33,6 +33,23 @@ static int send_request(int fd, bool start) {
     return EINPROGRESS;
 }
 
+#ifdef VELOX_CHANNEL
+#include "typec_port.h"
+static void snapshot(const char *phase) {
+    static const struct link_check links[] = {
+        {"pmic", "/sys/bus/platform/drivers/pmic_glink",
+         "/sys/firmware/devicetree/base/velox-pmic", "/sys/module/pmic_glink"},
+        {"channel", "/sys/bus/rpmsg/drivers/pmic_glink_rpmsg",
+         "/sys/firmware/devicetree/base/velox-fixture/endpoint", "/sys/module/pmic_glink"},
+        {"ucsi", "/sys/bus/platform/drivers/ucsi_glink",
+         "/sys/firmware/devicetree/base/velox-pmic/ucsi", "/sys/module/ucsi_glink"}
+    };
+    dprintf(receipt, "<6>VXSN %s %d %d %d %d %d\n", phase, bound_link(links),
+            bound_link(links+1), bound_link(links+2), typec_port_expected("/sys/class/typec", links+2),
+            typec_port_expected("/sys/class/typec", NULL));
+}
+#endif
+
 static void exercise(void) {
     if (mount("sysfs", "/sys", "sysfs", MS_NODEV|MS_NOEXEC|MS_NOSUID, NULL)
         || !lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
@@ -40,12 +57,22 @@ static void exercise(void) {
     if (fd < 0 || !fixture(fd, "offline\n")) return;
     for (size_t i = 0; i < sizeof drivers/sizeof drivers[0]; i++)
         if (!isolated() || insert_phy(drivers[i])) return;
+#ifdef VELOX_CHANNEL
+    snapshot("before");
+#endif
     struct remote_session s = {REMOTE_NEW, fd, fixture, send_request};
     int result = remote_acquire_wait(&s, 21);
     if (remote_acquire(&s) != EALREADY) return;
     if (!result) {
         dprintf(receipt, "<6>VXLD running\n");
+#ifdef VELOX_CHANNEL
+        usleep(500000);
+        snapshot("active");
+#endif
         if (remote_release(&s)) return;
+#ifdef VELOX_CHANNEL
+        snapshot("after");
+#endif
         dprintf(receipt, "<6>VXLD released\n");
     } else {
         if (result != ETIMEDOUT || s.phase != REMOTE_PENDING || remote_release(&s) != EPERM) return;

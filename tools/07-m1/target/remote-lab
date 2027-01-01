@@ -5,8 +5,8 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --loader ]]; then
-    mode=loader
+if [[ ${2:-} == --loader || ${2:-} == --channel ]]; then
+    mode=${2#--}
     images=$(cd "${3:?local images}" && pwd)
     for name in vendor_boot dtbo; do
         test -f "$images/$name.img"
@@ -27,7 +27,11 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cmp /strict/derived.config /work/target/.config
         scripts=/project/tools/07-m1/target
         bash "$scripts/firmware_probe_build" remote_fixture
-        if [[ $mode == loader ]]; then python3 -B -m target.loader_lab stage; fi
-        gcc -I/tmp -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/${mode}_client.c" -o velox-init
+        client=$mode
+        if [[ $mode != remote ]]; then
+            python3 -B -m target."${mode}_lab" stage
+            client=loader
+        fi
+        gcc -I/tmp -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/${client}_client.c" -o velox-init
         python3 -B -m target."${mode}_lab" run'
 test -s "$d/report.json"

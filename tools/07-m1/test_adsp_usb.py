@@ -26,6 +26,8 @@ SOURCE = r"""
 static bool load(const char *const paths[], size_t count) {
     for (size_t i=0; i<count; i++) {
         puts(paths[i]);
+        if (!strcmp(paths[i],"/lib/modules/oplus_chg_v2.ko") && !access("unplug", F_OK))
+            if (unlink("sys/class/typec/port7/device")) return false;
         if (!strcmp(paths[i],"/lib/modules/oplus_chg_v2.ko") && !access("lost", F_OK))
             if (unlink("sys/class/remoteproc/remoteproc7/state")) return false;
         if (!strcmp(paths[i],"/lib/modules/wcd_usbss_i2c.ko") && !access("fail", F_OK)) return false;
@@ -43,6 +45,9 @@ static int request(int fd, bool start) {
     int state = openat(fd, "state", O_WRONLY|O_TRUNC|O_NOFOLLOW);
     if (state < 0) return errno;
     if (write(state, start ? "running\n" : "offline\n", 8) != 8 || close(state)) return EIO;
+    const char *port = "sys/class/typec/port7";
+    if (!access("appear", F_OK) && rename(start ? "detached" : port, start ? port : "detached"))
+        return EIO;
     if (!access("appear", F_OK) && rename(start ? "pending" : "channel/mock", start ? "channel/mock" : "pending"))
         return EIO;
     return 0;
@@ -155,7 +160,25 @@ class Integrated(unittest.TestCase):
             check(3, 81)
             for bus, driver, node, owner in targets().values():
                 device(bus, driver, node, owner)
+            check(7, 81)
+            port = root/"sys/class/typec/port7"
+            port.mkdir(parents=True)
+            (port/"subsystem").symlink_to(port.parent)
+            (port/"device").symlink_to(parent)
+            check(7, 81)
+            (port/"device").unlink()
+            ucsi = root/"devices"/CHANNEL["ucsi"][1][1:]
+            (port/"device").symlink_to(ucsi)
+            (port.parent/"port7-partner").mkdir()
             check(5, 91)
+            other = port.parent/"port1"
+            other.symlink_to(port)
+            check(7, 81)
+            other.unlink()
+            (root/"unplug").touch()
+            check(7, 89)
+            (root/"unplug").unlink()
+            (port/"device").symlink_to(ucsi)
             for attr, wrong in (("state", "offline\n"), ("firmware", "unknown\n")):
                 original = (proc/attr).read_text()
                 (proc/attr).write_text(wrong)
@@ -174,6 +197,8 @@ class Integrated(unittest.TestCase):
             # Move the device link out until the start callback.
             link = next(x for x in channel.iterdir() if x.name != "module")
             link.rename(root/"pending")
+            check(8, 81)  # stale Type-C device survived removal of the channel
+            port.rename(root/"detached")
             for flag, count, actions in (("bad", 0, ""), ("changed", 81, ""), ("timeout", 81, "start")):
                 (root/flag).touch()
                 check(6, count, actions)
@@ -183,6 +208,7 @@ class Integrated(unittest.TestCase):
             check(5, 91, "start stop")
             self.assertEqual((proc/"state").read_text(), "offline\n")
             session.unlink()
+            (root/"detached").rename(port)
             (root/"pending").rename(link)
             (proc/"state").write_text("running\n")
             for flag, stage, count in (("busy",4,91), ("fail",0,90), ("lost",2,89)):
