@@ -39,14 +39,23 @@ def exchange(args, response):
                     client.kill()
 
 
-def simulate(missing):
-    before = Endpoint("simulated", 12, 1, "transport_id:1")
-    now = 0
-    commands = []
+def getvar(request, missing):
     values = dict(record("recovery-entry"))
     values.update({"has-slot:init_boot_b": "no", "is-logical:init_boot_b": "no",
                    "partition-size:init_boot_b": hex(SIZE)})
 
+    require(len(request) == 2 and request[0] == "getvar" and request[1] in KEYS+QUERIES,
+            "unexpected simulated command")
+    key = request[1]
+    if values[key] is None or key.split(":")[0] in missing:
+        return exchange(request, b"FAILGetVar Variable Not found")
+    return exchange(request, b"OKAY"+values[key].encode("ascii"))
+
+
+def simulate(missing):
+    before = Endpoint("simulated", 12, 1, "transport_id:1")
+    now = 0
+    commands = []
     def command(*args):
         if args == ("devices",):
             return subprocess.CompletedProcess(args, 0, "simulated fastboot\n", "")
@@ -55,12 +64,7 @@ def simulate(missing):
         commands.append(request)
         if request == ("reboot",):
             return exchange(request, b"OKAY")
-        require(len(request) == 2 and request[0] == "getvar" and request[1] in KEYS+QUERIES,
-                "unexpected simulated command")
-        key = request[1]
-        if values[key] is None or key.split(":")[0] in missing:
-            return exchange(request, b"FAILGetVar Variable Not found")
-        return exchange(request, b"OKAY"+values[key].encode("ascii"))
+        return getvar(request, missing)
 
     def scan():
         return [] if now < 0.5 else [{"USB Serial Number": before.serial, "locationID": before.port,

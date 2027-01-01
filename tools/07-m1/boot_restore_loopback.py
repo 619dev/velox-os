@@ -76,7 +76,7 @@ def transfer(peer, name, size, expected, *, receiver=None, slot="b", missing=())
     raise ValueError("too many SDK commands")
 
 
-def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="b", missing=()):
+def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="b", missing=(), receipt=False):
     target = partition(name, slot)
     require(not expect_failure or receiver is not None, "missing simulated target")
     path = folder / (name + ".img")
@@ -90,15 +90,18 @@ def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="
         selector = "tcp:127.0.0.1:" + str(server.getsockname()[1])
         args = [CLIENT, "-s", selector, "flash", target, path]
         with subprocess.Popen(args, env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
             try:
                 peer, _ = server.accept()
                 with peer:
                     peer.settimeout(8)
                     trace = transfer(peer, name, size, entry["sha256"], receiver=receiver,
                                      slot=slot, missing=missing)
-                code = proc.wait(timeout=8)
+                stdout, stderr = proc.communicate(timeout=8)
+                code = proc.returncode
                 require(code > 0 if expect_failure else code == 0, "unexpected SDK exit")
+                if receipt:
+                    return trace, subprocess.CompletedProcess(args, code, stdout, stderr)
                 return trace
             finally:
                 if proc.poll() is None:

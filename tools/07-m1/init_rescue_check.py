@@ -66,23 +66,27 @@ def preflight(identity, command=run, scan=registry):
                 write_verified=False, restore_verified=False)
 
 
+def pinned_reader(device, read=adb):
+    def pinned(*args):
+        if args == ("devices", "-l"):
+            listing = read(*args)
+            rows = [row.split() for row in listing.splitlines() if "usb:" in row]
+            require(len(rows) == 1 and rows[0][:2] == [device.serial, "device"]
+                    and device.token in rows[0], "different Android transport")
+            return listing
+        require(args[:3] == ("-t", device.token.split(":")[1], "shell"), "unexpected Android target")
+        return read(*args)
+
+    return pinned
+
+
 def after_return(before, snapshots, manifest, read=adb, scan=registry):
     # A host-side OKAY does not participate in this decision.
     after = endpoint(read, scan)
     verify_return(before, read, scan)
     require(endpoint(read, scan) == after, "Android changed on return")
 
-    def pinned(*args):
-        if args == ("devices", "-l"):
-            listing = read(*args)
-            rows = [row.split() for row in listing.splitlines() if "usb:" in row]
-            require(len(rows) == 1 and rows[0][:2] == [after.serial, "device"]
-                    and after.token in rows[0], "different Android transport")
-            return listing
-        require(args[:3] == ("-t", after.token.split(":")[1], "shell"), "unexpected Android target")
-        return read(*args)
-
-    result = observe(snapshots, manifest, pinned)
+    result = observe(snapshots, manifest, pinned_reader(after, read))
     require(endpoint(read, scan) == after, "Android changed during readback")
     require(result["state"] == "baseline" and result["gpt_exact"] and result["b_checks_passed"],
             "B state differs from the original backup")

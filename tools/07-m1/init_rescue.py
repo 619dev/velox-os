@@ -47,8 +47,9 @@ def sdk(*args):
                           timeout=8, capture_output=True, text=True)
 
 
-def inspect(command=sdk, scan=registry):
+def inspect(command=sdk, scan=registry, *, expected=None):
     identity = identify(command, scan)
+    require(expected is None or identity == expected, "unexpected Bootloader connection")
     serial = identity[0]
     require(re.fullmatch(r"[a-zA-Z0-9._-]{1,128}", serial), "unexpected USB selector")
 

@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "missing": [],
+      "transfers": 3,
+      "rejected_retries": 3,
+      "staged_files_removed": 3,
+      "incomplete_readbacks": 2,
+      "exact_readbacks": 1
+    },
+    {
+      "missing": [
+        "has-slot"
+      ],
+      "transfers": 3,
+      "rejected_retries": 3,
+      "staged_files_removed": 3,
+      "incomplete_readbacks": 2,
+      "exact_readbacks": 1
+    },
+    {
+      "missing": [
+        "is-logical"
+      ],
+      "transfers": 3,
+      "rejected_retries": 3,
+      "staged_files_removed": 3,
+      "incomplete_readbacks": 2,
+      "exact_readbacks": 1
+    },
+    {
+      "missing": [
+        "has-slot",
+        "is-logical"
+      ],
+      "transfers": 3,
+      "rejected_retries": 3,
+      "staged_files_removed": 3,
+      "incomplete_readbacks": 2,
+      "exact_readbacks": 1
+    }
+  ],
+  "client": "fastboot version 36.0.0-13206524",
+  "android_simulated": true,
+  "usb_simulated": true,
+  "storage_simulated": true,
+  "phone_contacted": false,
+  "physical_restore_verified": false
+}
