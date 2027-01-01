@@ -1,0 +1,15 @@
+{
+  "system": "crDroid",
+  "bindings": {
+    "adsp": 1,
+    "loader": 1,
+    "channel": 1,
+    "pmic": 1,
+    "ucsi": 1
+  },
+  "processors": 1,
+  "running": 1,
+  "firmware_matches": 1,
+  "route_matches": true,
+  "native_boot_verified": false
+}

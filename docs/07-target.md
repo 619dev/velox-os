@@ -1137,3 +1137,9 @@ GPIO 键盘驱动内置，PM8941 按键与 QCOM PON 驱动均为模块。首进�
 无磁盘虚拟机先通过内核固件接口复核全部 56 个文件的长度和 CRC。完整组随后调用原厂 `mdt_loader.ko` 的 `qcom_mdt_load_no_init`，依次加载设备树与主固件到预填 0xa5 的临时缓冲区。返回基址与全区 CRC 均和独立计算一致，包括清零区和未覆盖间隙。CRC 仅用于回放比对。虚拟机报告模块 BTF 调试信息不匹配，四组均由客体关机。
 
 缺少 adsp.b54、截短 adsp_dtb.b01、修改 adsp.b41 末字节时，探针分别以 2、22、74 退出，均在调用加载函数前拒绝。厂商加载器的一些错误分支会请求 PAS 关闭，因此本实验没有直接向加载器注入错误，也不能据此保证真机错误恢复。真机驱动还需要认证、复位和远端握手。本实验未启动 ADSP，未接入手机镜像。
+
+### crDroid 下的 ADSP 通道对照
+
+[机主授权的只读记录](07-m1/adsp-links.json)由 `tools/07-m1/adsp_links.py` 生成。核对系统身份后，分别从模块查找平台总线和 RPMsg 总线的设备，核对设备树节点、驱动回链和模块归属。ADSP、加载器、PMIC 消息端点、PMIC GLINK 和 UCSI 各匹配一次。ADSP 父设备下只有一个与系统类别链接相符的远端处理器，状态为 running，固件名匹配 adsp.mdt。未读取消息和固件内容。名称匹配不能证明固件内容与 OTA 相同，也不能证明 Velox 建立了通道。
+
+配套 vendor_boot 的 adsp_loader_dlkm.ko 中，adsp_loader_probe 调用 rproc_get_by_phandle 和 sysfs_create_group。adsp_boot_store 可调用 queue_work_on，adsp_load_fw 才有两处 rproc_boot 调用。合并设备树中的 qcom,adsp-state 为 0。仅凭加载模块无法确认远端已启动。目标内核 qcom_q6v5_pas.c 的启动路径包含认证失败和启动超时触发 panic 的分支。未在手机上触发这些操作。下一步需要核对启动请求的前置条件、失败处理及独立于 ADSP 的启动观测方式。
