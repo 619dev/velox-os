@@ -47,6 +47,24 @@ class BufferTests(unittest.TestCase):
             self.assertEqual(result.returncode == 0, expected is not None)
             self.assertEqual(result.stdout.strip(), expected or b"")
 
+    def test_one_block_filter_discloses_only_flags(self):
+        for size in (512, 4096):
+            cmd = comparison("/dev/block/sda1", size, check_tail=True)
+            self.assertIn(f"bs={size} skip={UFS_BLOCK} count=1 ", cmd)
+            pipeline = cmd.split(" | ", 1)[1]
+            self.assertTrue(pipeline.startswith("od "))
+            block = PREFIX + bytes(size-26)
+            for data, flags in ((block, b"1 1"), (bytes(size), b"0 1"), (bytes([255])*size, b"0 0"),
+                                (block[:-1]+b"x", b"1 0"), (PREFIX+b"x"+bytes(size-27), b"1 0"),
+                                (block[:-1], None), (block+b"x", None)):
+                result = subprocess.run(["sh", "-c", pipeline], input=data, capture_output=True)
+                self.assertEqual(result.returncode == 0, flags is not None)
+                self.assertEqual(result.stdout.strip(), flags or b"")
+                if flags:
+                    self.assertEqual(data == replay(size, b""), flags == b"1 1")
+                    self.assertEqual(data == replay(size, data), flags.startswith(b"1"))
+        self.assertRaises(ValueError, comparison, "/dev/block/sda1", 512, check_tail="yes")
+
     def test_reject_other_nodes(self):
         for path in ("/dev/block/sda", "/dev/block/sda1; echo", "/dev/block/by-name/boot_b"):
             self.assertRaises(ValueError, comparison, path, 4096)
@@ -66,12 +84,18 @@ class BufferTests(unittest.TestCase):
             if cmd == comparison("/dev/block/sda1", 4096):
                 reads.append(cmd)
                 return "0"
+            if cmd == comparison("/dev/block/sda1", 4096, check_tail=True):
+                reads.append(cmd)
+                return "0 1"
             return {"id -u": "0", "readlink -f /dev/block/by-name/oplusreserve1": "/dev/block/sda1",
                     "readlink -f /sys/class/block/sda1": ROOT+"/host0/target0:0:0/0:0:0:0/block/sda/sda1",
                     "grep -x PARTNAME=oplusreserve1 /sys/class/block/sda1/uevent": "PARTNAME=oplusreserve1",
                     "blockdev --getss /dev/block/sda1": "4096",
                     "blockdev --getsize64 /dev/block/sda1": "8388608"}[cmd]
         self.assertTrue(observe(fake)["matches"])
+        self.assertEqual(len(reads), 1)
+        self.assertEqual(observe(fake, check_tail=True), dict(prefix_matches=False, tail_all_zero=True))
         props["ro.boot.slot_suffix"] = "_a"
         self.assertRaises(ValueError, observe, fake)
-        self.assertEqual(len(reads), 1)
+        self.assertRaises(ValueError, observe, fake, check_tail=True)
+        self.assertEqual(len(reads), 2)

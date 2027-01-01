@@ -132,5 +132,7 @@
   "persistent_write_ruled_out": false,
   "slot_metadata_update_possible": true,
   "vendor_partition_write_possible": true,
+  "vendor_write_status_returned": false,
+  "vendor_write_without_read_callback_possible": true,
   "within_download_limit": true
 }

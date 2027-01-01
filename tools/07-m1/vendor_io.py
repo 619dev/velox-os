@@ -11,6 +11,7 @@ from slot_origin import local
 from slot_tables import SITES, targets
 from target.handoff import address, word
 from vendor_buffer import evidence as buffer_evidence
+from vendor_faults import evidence as fault_evidence
 
 
 def review_io(pe):
@@ -90,9 +91,11 @@ def evidence(image):
         seen, _ = walk(pe, 0x25afc, choices, tables=tables, stops=() if stop is None else (stop,))
         require((stop is None or stop in seen) and (0x1b2cc in seen) == (stop is None)
                 and (stop is not None or 0x1ae98 in seen), "different temporary boot path")
+    calls = dispatch(pe)
     return dict(partition="oplusreserve1", requested_blocks=1, shared_handoff=True,
                 buffer_model=buffer_evidence(pe),
-                read_result=read_outcomes(pe), media_call_reachable=dispatch(pe),
+                read_result=read_outcomes(pe), media_call_reachable=calls,
+                paired_io=fault_evidence(pe, calls),
                 write_helper_before_argument_copy=True,
                 actual_write_verified=False, persistent_write_ruled_out=False,
                 native_boot_verified=False)
