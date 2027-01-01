@@ -1,0 +1,89 @@
+{
+  "transport": {
+    "payload_bytes": 63172608,
+    "runtime_bytes": 63832064,
+    "sdk_loopback": {
+      "accepted": 0,
+      "download_failed": 1,
+      "boot_failed": 1,
+      "boot_disconnected": 1
+    },
+    "kernel_margins": {
+      "dynamic": 181788672,
+      "fallback": 3006464
+    },
+    "external_copy_modeled": true,
+    "external_init_required": false,
+    "partition_flash_required": false,
+    "bootloader_writes_possible": true,
+    "real_boot_verified": false,
+    "installable": false
+  },
+  "complete": {
+    "guest": {
+      "loaded": 207,
+      "no_device": [
+        "gunyah_qcom"
+      ],
+      "recovery_process": false,
+      "virtual_hardware": true,
+      "virtual_module_adjustment": false,
+      "synthetic_external_init": true,
+      "external_archive_ignored": true,
+      "recovery_menu_verified": false,
+      "phone_contacted": false
+    },
+    "dynamic": {
+      "loaded": 207,
+      "no_device": [
+        "gunyah_qcom"
+      ],
+      "recovery_process": false,
+      "virtual_hardware": true,
+      "virtual_module_adjustment": false,
+      "synthetic_external_init": true,
+      "external_archive_ignored": true,
+      "recovery_menu_verified": false,
+      "phone_contacted": false
+    },
+    "fallback": {
+      "loaded": 207,
+      "no_device": [
+        "gunyah_qcom"
+      ],
+      "recovery_process": false,
+      "virtual_hardware": true,
+      "virtual_module_adjustment": false,
+      "synthetic_external_init": true,
+      "external_archive_ignored": true,
+      "recovery_menu_verified": false,
+      "phone_contacted": false
+    }
+  },
+  "simulation_only": {
+    "guest": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true,
+      "virtual_hardware": true,
+      "virtual_module_adjustment": true,
+      "synthetic_external_init": true,
+      "external_archive_ignored": true,
+      "recovery_menu_verified": false,
+      "phone_contacted": false
+    },
+    "fallback": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true,
+      "virtual_hardware": true,
+      "virtual_module_adjustment": true,
+      "synthetic_external_init": true,
+      "external_archive_ignored": true,
+      "recovery_menu_verified": false,
+      "phone_contacted": false
+    }
+  }
+}

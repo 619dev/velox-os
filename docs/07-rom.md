@@ -115,3 +115,34 @@ python3 -B tools/07-rom/first_boot.py "$PRIVATE_BOOT_BACKUP" "$AVBTOOL" "$PRIVAT
 `tools/07-rom/first-boot-lab "$REFERENCE_IMAGES"` 只接受已核验的 crDroid 12.11 原版内核、init_boot、vendor_boot、dtbo 和对照 Recovery。专用 Recovery 必须与本地工程包中回放的分区逐字节一致。脚本不传入手机备份，测试入口在虚拟机启动前核对原版摘要。容器断网、只读，工作目录和来宾日志均留在临时内存中。
 
 [首次引导对照结果](07-m1/ota-first-boot-lab.json)使用 B 槽、设备树 2 和叠加层 11，启动配置按已记录的长度合成。仅在虚拟环境补充模拟设备并略过 gunyah_qcom.ko。两份 Recovery 均加载 372 个模块，进入第二阶段并启动 Recovery 进程。测试在尝试访问缺失的 misc 分区时结束，未验证菜单、USB 或安装。这里的原版入口与手机当前入口不同。KernelSU Next 修改版仅参与静态检查，不在该实验中执行。
+
+## 保留 B 槽的内置 Recovery 实验
+
+这条首次引导路线将专用 Recovery 放在单独编译的内核中，目标是让 Fastboot 从内存启动它，无需提前替换 B 槽的 recovery、vbmeta 或 init_boot。现有完整 OTA 保持独立，内存启动镜像只用于验证首次入口。它尚未在手机上运行，不能据此保证引导器接受镜像、B 槽标志不变或 Recovery 不写入存储。
+
+### 本地构建和验收
+
+沿用已准备的 12.11 内核构建缓存与断网 ARM64 容器。按厂商、专用 Recovery、原版通用入口的顺序组合三个已核对的 CPIO 归档。使用 Zstandard 压缩后由 Kbuild 内置，启用 `CONFIG_INITRAMFS_FORCE`。外部内存盘仍占用引导器分配的空间，内核读取 bootconfig，跳过解包外部文件。原入口和厂商模块都来自参考固件。只使用先前记录的修改版长度构造模拟外部内存盘，不执行机主备份里的程序。
+
+```sh
+tools/07-rom/embedded-build "$REFERENCE_IMAGES"
+tools/07-rom/embedded-build "$REFERENCE_IMAGES" --virtual
+# 分别使用上述两次输出的目录作为 FULL 和 VIRTUAL。
+tools/07-rom/embedded-lab "$REFERENCE_IMAGES" "$FULL"
+tools/07-rom/embedded-lab "$REFERENCE_IMAGES" "$FULL" dynamic
+tools/07-rom/embedded-lab "$REFERENCE_IMAGES" "$FULL" fallback
+tools/07-rom/embedded-lab "$REFERENCE_IMAGES" "$VIRTUAL"
+tools/07-rom/embedded-lab "$REFERENCE_IMAGES" "$VIRTUAL" fallback
+python3 -B tools/07-rom/embedded_check.py "$REFERENCE_IMAGES" "$FULL" "$ABL_IMG"
+```
+
+[回放报告](07-m1/ota-embedded-recovery.json)中完整 v4 载荷长 63,172,608 字节。重建归档与内核内置内容逐字节相符。内核运行占用 63,832,064 字节，动态窗口和较小备用窗口分别剩余 181,788,672 和 3,006,464 字节的内核空间。SDK 只连接本机 IPv4 回环接收器，成功、下载失败、启动被拒和应答断开四种情形符合预期。未验证 USB 传输和真机内存位置。
+
+* 完整版在默认、动态、备用三种虚拟机布局中均忽略了刻意无效的外部入口，启动了内部 init。虚拟机缺少 gunyah_qcom 设备，第一阶段加载 207 个模块后请求重启到 Recovery，未进入菜单。
+* 仅用于模拟的版本从模块列表略过 gunyah_qcom.ko。默认与备用窗口都加载 372 个模块并启动 Recovery 服务。观察到缺少 misc 分区后停止。模拟版不能由打包工具输出为启动镜像。
+
+### 真机引导前的检查
+
+按 [AOSP bootloader_message 字段布局](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/bootloader_message/include/bootloader_message/bootloader_message.h)和 [Recovery 参数读取逻辑](https://android.googlesource.com/platform/bootable/recovery/+/refs/heads/main/recovery_main.cpp)检查待处理命令。项目中的 recovery_pending.py 只在单次授权后使用，先后核对同一 USB 传输、机型、固件和槽位，手机端核对 misc 映射与容量并返回固定分类。二次命令分类需要独立授权。未知值不能推断为清除数据请求，也不能当作空值。含义未确认时停止真机引导，不清除字段。现场分类不作为后续操作的授权或永久基线。
+
+尚需验证首次菜单、实际 USB、签名接受、恢复与回退。正常启动的 A 槽入口仍须完成物理动态分区映射、快照交接和桌面启动。
