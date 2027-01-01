@@ -109,8 +109,7 @@ def private_file(path):
     return info.st_size
 
 
-def rehearse(folder):
-    """Recreate each image in a fresh private directory, without ADB or block devices."""
+def read_manifest(folder):
     info = folder.lstat()
     require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and
             not info.st_mode & 0o077, "not a private directory")
@@ -119,6 +118,12 @@ def rehearse(folder):
     data = json.loads(manifest.read_text())
     require(data["slot"] == "b" and data["build"] == record("receipt")["build"]
             and set(data["images"]) == set(PARTS), "wrong backup set")
+    return data
+
+
+def rehearse(folder):
+    """Recreate each image in a fresh private directory, without ADB or block devices."""
+    data = read_manifest(folder)
     results = {}
     with tempfile.TemporaryDirectory(prefix="replay-", dir=folder) as tmp:
         for name in PARTS:

@@ -30,6 +30,24 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "wrong-init": {
+      "modules": 0,
+      "outcome": "reject split inputs",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "wrong-kmsg": {
+      "modules": 0,
+      "outcome": "reject log device",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "wrong-minor": {
+      "modules": 65,
+      "outcome": "reject USB suppliers",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
     "wrong-return": {
       "modules": 0,
       "outcome": "reject USB request",
@@ -56,6 +74,11 @@
   "kernel_sha256": "17a23ee454aa08a36aa0a0a16703211ba6bd76f329ee0a313a865a04c65c2d09",
   "native_boot_verified": false,
   "physical_usb_verified": false,
+  "synthetic_generic": {
+    "compressed_bytes": 3430657,
+    "device_nodes": 4,
+    "unpacked_bytes": 6621700
+  },
   "transport": {
     "bootloader_acceptance_verified": false,
     "gaps": {

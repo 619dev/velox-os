@@ -20,10 +20,11 @@ LIMIT = 32 << 20
 PART = "/dev/block/by-name/init_boot_b"
 
 
-def decode(data):
+def decode(data, *, limit=LIMIT):
+    require(0 < limit <= 64 << 20, "invalid archive limit")
     if data.startswith(b"\x1f\x8b"):
         stream = zlib.decompressobj(31)
-        raw = stream.decompress(data, LIMIT)
+        raw = stream.decompress(data, limit)
         require(stream.eof and not any(stream.unused_data), "invalid gzip stream")
         return "gzip", raw
     require(data.startswith(bytes.fromhex("02214c18")), "unsupported ramdisk format")
@@ -35,18 +36,19 @@ def decode(data):
         pos += 4
         require(0 < size <= len(data)-pos, "invalid block")
         n = lib.LZ4_decompress_safe(data[pos:pos+size], buf, size, len(buf))
-        require(0 < n <= LIMIT-len(raw), "bad LZ4 output")
+        require(0 < n <= limit-len(raw), "bad LZ4 output")
         raw.extend(buf.raw[:n])
         pos += size
     return "legacy-lz4", bytes(raw)
 
 
-def entries(raw):
+def entries(raw, *, metadata=None):
     files = {}
     i = 0
     while i < len(raw):
         require(raw[i:i+6] in (b"070701", b"070702") and i+110 <= len(raw), "invalid newc")
         mode, size, length = [int(raw[i+j:i+j+8], 16) for j in (14, 54, 94)]
+        i_header = i
         i += 110
         require(0 < length <= 4096 and i+length <= len(raw) and raw[i+length-1] == 0, "bad name")
         name = raw[i:i+length-1].lstrip(b"/")
@@ -61,6 +63,10 @@ def entries(raw):
         # which startup entry survives unpacking, so reject those.
         duplicate_dir = name in files and stat.S_ISDIR(mode) and stat.S_ISDIR(files[name][0])
         require((name not in files or duplicate_dir) and len(files) < 65536, "ambiguous archive")
+        if metadata is not None:
+            require(b"\0" not in name and all(x not in (b"", b".", b"..") for x in name.split(b"/")),
+                    "noncanonical archive path")
+            metadata[name] = tuple(int(raw[i_header+j:i_header+j+8], 16) for j in (22, 30, 38, 78, 86))
         files[name] = mode, size, hashlib.sha256(raw[i:i+size]).digest()
         i = (i+size+3) & ~3
     raise ValueError("missing archive trailer")

@@ -7,7 +7,7 @@ import secrets
 from boot_identity import properties
 from builtin.check import digest
 from layout import aligned
-from ram.start import bootconfig, compress
+from ram.start import bootconfig
 from ram.verify import require
 from ram.warm import reserve
 from target import poweroff, entry_payload
@@ -16,7 +16,7 @@ from target.cmdline import vendor_args
 from target.direct import addresses, boot_tree, STUB, trampoline
 from target.fixture import merged_board, config_for
 from target.measured_initrd import fixture
-from target.modified_replay import archive
+from target.entry_ram import inert_archive, legacy_block
 from target.placement_replay import expand_tree
 from target.usb_entry import record
 
@@ -25,10 +25,13 @@ def evidence(log, token, expected, modules):
     poweroff.check_start(log)
     loads = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules]
     status = "root-ro worker-ready" if expected == "board checks complete" else expected
-    markers = [f"VELOX07 waffle pid1 {status} run={token}", f"VELOX07 {expected}"]
+    markers = [f"VELOX07 {expected}"]
+    if expected != "reject log device":
+        markers.insert(0, f"VELOX07 waffle pid1 {status} run={token}")
     events = [line[line.index("VELOX07 "):] if "VELOX07 " in line else line
               for line in log.splitlines() if "PHY " in line or "VELOX07 " in line]
-    require(events == loads + markers and log.index(markers[-1]) < log.index("reboot: Power down"),
+    require(log.count(" as init process") == 1 and "Decoding failed" not in log
+            and events == loads + markers and log.index(markers[-1]) < log.index("reboot: Power down"),
             "unexpected USB entry sequence")
     require(not any(x in log for x in ("Kernel panic", "BUG:", "Oops:", "WARNING:", "VXUART ",
                                        "VXUSB ", "dummy_hcd", "oplus_chg_modules_init",
@@ -79,7 +82,7 @@ def exercise(mode, vendor, ram, expected, payload, builtin, transport):
     result = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + cmd)
     text = log.read_text(errors="replace")
     entry_payload.check_command(text, builtin, args)
-    modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"] if mode == "board" else []
+    modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"] if mode in ("board", "wrong-minor") else []
     evidence(text, token, expected, modules)
     return dict(result, modules=len(modules), outcome=expected)
 
@@ -100,17 +103,28 @@ def run():
                                            report, record("fastboot"), record("receipt")["partitions"]["boot"])
     poweroff.prepare(merged_board(record("boot-path")))
     size = int.from_bytes(vendor[24:28], "little")
-    generic = compress(archive(record("modified-init")["init_bytes"]))
-    capacity = aligned(record("modified-init")["header"]["ramdisk_bytes"])
-    require(len(generic) <= capacity, "init too large")
-    ram = vendor[4096:4096+size] + generic.ljust(capacity, b"\0")
+    overlay = record("boot-overlay")
+    sample = record("modified-init")
+    length = sample["header"]["ramdisk_bytes"]
+    require(overlay["generic_compressed_bytes"] == length and overlay["generic_blocks"] == 1,
+            "unexpected generic geometry")
+
+    def ramdisk(mode):
+        raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
+                            log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"))
+        generic = legacy_block(raw, length)
+        return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
+
     cases = {"silent": "reject USB suppliers", "board": "reject USB suppliers", "baseline": "board checks complete",
              "missing-usb": "reject USB request", "wrong-usb": "reject USB request",
-             "wrong-return": "reject USB request", "wrong-slot": "reject slot", "storage": "reject storage"}
+             "wrong-return": "reject USB request", "wrong-slot": "reject slot", "storage": "reject storage",
+             "wrong-minor": "reject USB suppliers", "wrong-kmsg": "reject log device", "wrong-init": "reject split inputs"}
     proof = {k: report[k] for k in ("kernel_sha256", "kernel_bytes", "init_sha256", "config_sha256")}
-    results = {k: exercise(k, vendor, ram, v, payload, builtin, transport) for k, v in cases.items()}
+    results = {k: exercise(k, vendor, ramdisk(k), v, payload, builtin, transport) for k, v in cases.items()}
     proof.update(native_boot_verified=False, physical_usb_verified=False,
-                 transport=transport, guest_commands_verified=True, cases=results)
+                 transport=transport, guest_commands_verified=True, cases=results,
+                 synthetic_generic=dict(compressed_bytes=length, unpacked_bytes=overlay["generic_unpacked_bytes"],
+                                        device_nodes=overlay["matched_devices"]))
     Path("usb-entry.json").write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n")
 
 

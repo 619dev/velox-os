@@ -1,0 +1,12 @@
+{
+  "external_init_executed": false,
+  "generic_blocks": 1,
+  "generic_compressed_bytes": 3430657,
+  "generic_entries": 39,
+  "generic_unpacked_bytes": 6621700,
+  "matched_devices": 4,
+  "native_boot_verified": false,
+  "shared_directories": 3,
+  "staged_modules": 77,
+  "vendor_entries": 410
+}
