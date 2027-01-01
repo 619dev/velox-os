@@ -250,6 +250,9 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
                 label = secrets.token_hex(16)
             frame.extend(["-DVELOX_GENERIC_INIT", '-DVELOX_GENERIC_PANEL_ID="'+label+'"'])
         frame.append("-DCHECK_STOCK_IRIS")
+    if os.environ.get("PANEL_RECOVERY_LAB") == "1":
+        require(stock and board and candidate and not os.environ.get("PANEL_REPLAY"), "invalid recovery lab")
+        source = Path(__file__).with_name("recovery_init.c")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     source, *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)

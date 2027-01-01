@@ -11,6 +11,10 @@ test -f "${2:?12.11 abl.img}"
 module=target.generic_entry
 if [[ $# == 3 && $3 == --usb ]]; then
     module=target.generic_usb
+elif [[ $# == 3 && $3 == --recovery-order ]]; then
+    test -f "$images/init_boot.img"
+    inputs+=(-v "$images/init_boot.img:/init_boot.img:ro")
+    module=target.recovery_order
 elif [[ $# == 3 ]]; then
     test -f "$3"
     inputs+=(-v "$(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/envelope.img:ro")

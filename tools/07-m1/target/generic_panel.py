@@ -61,7 +61,11 @@ def run(vendor, files, options, firmware, label):
     receipt = record("receipt")["partitions"]
     program = Path("velox-init").read_bytes()
     panel = Path("panel.ko").read_bytes()
-    check_program(program)
+    recovery = os.environ.get("PANEL_RECOVERY_LAB") == "1"
+    if recovery:
+        require(b"linux,dummy-virt" in program and b"VXRECOVERY" in program, "not a virt router")
+    else:
+        check_program(program)
     key_program(program, True)
     rebind_program(program, True)
     require(len(files) == 68 and files[-1] == "/panel.ko" and
@@ -79,7 +83,11 @@ def run(vendor, files, options, firmware, label):
     Path("keys.dtb").rename("smc.dtb")
     placement = record("boot-placement")
     fragment = vendor[4096:4096+word(vendor, 24)]
-    image, ram, sizes = build(program, panel, word(boot, 16), firmware)
+    if recovery:
+        from target.recovery_order import panel_route
+        image, ram, sizes = panel_route(program, panel, firmware)
+    else:
+        image, ram, sizes = build(program, panel, word(boot, 16), firmware)
     replay = os.environ.get("PANEL_REPLAY") == "1"
     if replay:
         from init_envelope import validate
@@ -90,7 +98,7 @@ def run(vendor, files, options, firmware, label):
         image = wrapped
         ram = image[4096:4096+word(image, 12)]
     results = {}
-    for mode in CASES:
+    for mode in (("project-match", "silent") if recovery else CASES):
         current, payload = image, ram
         if mode == "damaged":
             damaged = dict(firmware)
@@ -133,6 +141,9 @@ def run(vendor, files, options, firmware, label):
     report = dict(sizes, build_bound_checkpoints=True, entry="/init", kernel_source="12.11 boot", cases=results, virtual_hardware=True,
                   physical_binding_verified=False, display_verified=False, device_boot_verified=False,
                   signed=False, phone_contacted=False)
+    if recovery:
+        Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
+        return
     if replay:
         report.update(rebuilt_payload_matches=True, envelope_verified=True)
         Path("/proof/replay.json").write_text(json.dumps(dict(image_sha256=digest(image)))+"\n")

@@ -825,7 +825,7 @@ A 槽 boot 和 dtbo 声明的回滚索引均为 1751328000，B 槽对应值为 1
 
 [七项虚拟机测试](07-m1/generic-lab.json)使用 QEMU virt 和模拟的设备身份。正常路径和先解包 Recovery 入口链接的路径都观察到 Velox 工作进程就绪并关机。错误槽位、叠加层或芯片、缺少身份字段或厂商内存盘时均按预期拒绝。
 
-**Recovery 可能也受影响。** 12.11 引导器在一条分离内存盘路径上有条件地复制 Recovery，随后复制通用内存盘。Recovery 中的 `/init` 指向 `/system/bin/init`。模拟只复现该入口链接，后解包的通用内存盘覆盖了它。真机选择哪条分支尚未确认，不能把 Recovery 当作独立救援入口。
+**Recovery 可能也受影响。** 12.11 引导器在一条分离内存盘路径上有条件地复制 Recovery，随后复制通用内存盘。Recovery 中的 `/init` 指向 `/system/bin/init`。早期模拟只复现该入口链接，后解包的通用内存盘覆盖了它。[完整内存盘实验](#完整-recovery-内存盘与启动分流)已复现覆盖并验证另一种分流方式的第一阶段。真机选择哪条分支尚未确认，不能把 Recovery 当作独立救援入口。
 
 [本地恢复演练](07-m1/generic-replay.json)按备份 GPT 的位置在临时磁盘中放入修改过的原始 `init_boot_b`。SDK 只连接本机回环地址。替换和恢复各模拟一次遗漏最后 4096 字节的中断，均被完整读回检查识别。两次完整传输都校验通过，最终与 KernelSU Next 备份逐字节一致，目标范围外的模型内容未变。模型只包含分区表与目标分区，未模拟引导器的额外写入、验签和断电行为。
 
@@ -1009,3 +1009,30 @@ python3 -B tools/07-m1/panel_console.py "$BUILD" "$REPLAY" --live
 ```
 
 虚拟机对九种场景逐一检查当前编号并拒绝不同编号。无串口场景还分别截断到三个检查点，验证能识别最后到达的阶段。真机之前曾在重启后缺失控制台文件，关机、再次进入 Fastboot 或恢复原系统都可能丢失记录。缺失记录无法判定 Velox 是否启动。
+
+## 完整 Recovery 内存盘与启动分流
+
+[五组实验](07-m1/recovery-order.json)在无磁盘、无网络的 QEMU 中运行 12.11 原内核。按本机 ABL 已定位的条件复制顺序拼接厂商、可选 Recovery 和通用内存盘。Recovery 使用安装包中的完整 20193186 字节压缩内容，缺件测试除外。实验直接提供拼接结果，未运行真机引导器。
+
+| 输入 | 原内核实际启动的路径 |
+| --- | --- |
+| 完整 Recovery 和安装包原版通用内存盘 | Android 第一阶段加载模块，随后请求重启进入 Recovery |
+| 完整 Recovery 和仅含 Velox 的通用内存盘 | Recovery 的入口链接被覆盖，Velox 工作进程就绪 |
+| 完整 Recovery 和分流版 | 进入与原版相同的第一阶段，随后也请求重启进入 Recovery |
+| 不带 Recovery 的分流版 | Velox 工作进程就绪后关机 |
+| 隐去 Recovery 主程序但保留其 init | 分流版拒绝启动并关机 |
+
+[构建工具](../tools/07-m1/target/recovery_order.py)保留 12.11 安装包通用内存盘的 36 个条目，将原启动程序从 `/init` 改名为 `/orig`，核对条目模式、长度和摘要，再加入新的 `/init`。这里使用安装包原版，不包含机主的 KernelSU Next 修改。恢复 B 槽仍须使用机主私有备份。
+
+[分流程序](../tools/07-m1/target/recovery_init.c)只允许在模拟的一加设备树与 virt 模型同时匹配且未发现实际存储时运行。它在启动 Velox 工作进程之前检查 `/system/bin/recovery` 和 `/system/bin/init`。两者都不存在时进入 Velox。两者及原启动程序均符合实验文件条件时，由同一个 PID 1 执行 `/orig`。文件长度和权限只能区分本次固定输入，不能认证陌生来源，也无法识别所有残缺的 Recovery。
+
+[内屏组合实验](07-m1/recovery-panel.json)将同一分流程序、原通用内存盘、内屏驱动和六份 Iris 固件打包。13763072 字节归档分成两个 legacy LZ4 块，压缩后 7115207 字节。扣除 v4 头和对齐填充，8 MiB 中还剩 1265664 字节，尚未添加签名或尾部元数据。相同的通用内存盘在 Recovery 分支进入原系统第一阶段，在正常分支加载 67 个模块后因缺少显示硬件依赖停止。无串口复测得到同一停止分类。
+
+沿用内屏实验输入，另需 12.11 的 ABL、原版 init_boot 及 recovery。
+
+```sh
+tools/07-m1/target/generic-lab "$IMAGES" "$ABL" --recovery-order
+tools/07-m1/target/panel-lab "$STRICT" "$IMAGES" "$RETAINED_MODULE" --recovery-panel "$RETAINED_BIN" "$ABL"
+```
+
+**仍不能依赖这条路径救援真机。** 两次观察到的原系统第一阶段重启都未证明菜单可用。分流入口和 Recovery 仍共享通用内存盘，该分区损坏时可能同时失效。实验不输出可刷写的分流镜像，也未改动现有独立 Velox 实验镜像。

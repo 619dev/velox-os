@@ -1,0 +1,16 @@
+{
+  "cases": {
+    "stock": "stock first stage, requested recovery restart",
+    "routed": "stock first stage, requested recovery restart",
+    "normal": "Velox worker ready",
+    "shadowed": "Velox worker ready",
+    "incomplete": "incomplete Recovery rejected"
+  },
+  "stock_generic_files": 36,
+  "routed_ramdisk_bytes": 3877271,
+  "recovery_bytes": 20193186,
+  "recovery_ui_verified": false,
+  "physical_restore_verified": false,
+  "device_boot_verified": false,
+  "phone_contacted": false
+}

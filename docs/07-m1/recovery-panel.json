@@ -1,0 +1,31 @@
+{
+  "archive_bytes": 13763072,
+  "compressed_bytes": 7115207,
+  "free_bytes": 1265664,
+  "recovery_outcome": "stock first stage, requested recovery restart",
+  "recovery_ui_verified": false,
+  "lz4_blocks": 2,
+  "build_bound_checkpoints": true,
+  "entry": "/init",
+  "kernel_source": "12.11 boot",
+  "cases": {
+    "project-match": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": 67
+    },
+    "silent": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": null
+    }
+  },
+  "virtual_hardware": true,
+  "physical_binding_verified": false,
+  "display_verified": false,
+  "device_boot_verified": false,
+  "signed": false,
+  "phone_contacted": false
+}
