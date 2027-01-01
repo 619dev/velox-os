@@ -15,7 +15,7 @@ from target.cmdline import vendor_args
 from target.panel_candidate import NAME, REBIND_NAME
 
 
-def run(folder, backup, target, *, synthetic=False, rebind=False, memory=False):
+def run(folder, backup, target, *, synthetic=False, rebind=False, memory=False, local_init=False):
     require(not memory or rebind, "memory lab requires rebind")
     require(not (rebind and synthetic), "rebind requires measured positions")
     profile = "panel-rebind" if rebind else "panel-key"
@@ -30,10 +30,13 @@ def run(folder, backup, target, *, synthetic=False, rebind=False, memory=False):
     line = sdk_line(tagged)
     received, code = capture(path, len(tagged), line, "accepted")
     require(code == 0 and received == tagged, "different SDK capture")
-    result = simulate(token, received, target, backup, panel=True, synthetic=synthetic, rebind=rebind, memory=memory)
+    result = simulate(token, received, target, backup, panel=True, synthetic=synthetic, rebind=rebind, memory=memory, local_init=local_init)
     cases = {"full-command", "full-bad-sn"}
     if memory:
         cases.add("no-log-control")
+    if local_init:
+        cases.add("expanded-config")
+        require(result["synthetic_generic"] is False, "expected backup archive")
     require(set(result["cases"]) == cases, "unexpected capture cases")
     require(result["crdroid_position_used"] is (not synthetic) and
             result["kernel_sha256"] == report["kernel_sha256"] and result["transport"] == report["transport"], "unexpected capture replay")
@@ -42,7 +45,8 @@ def run(folder, backup, target, *, synthetic=False, rebind=False, memory=False):
 
 if __name__ == "__main__":
     synthetic = sys.argv[4:] == ["--synthetic"]
-    memory = sys.argv[4:] == ["--rebind-memory"]
+    local_init = sys.argv[4:] == ["--local-init-boot"]
+    memory = local_init or sys.argv[4:] == ["--rebind-memory"]
     rebind = memory or sys.argv[4:] == ["--rebind"]
     require(len(sys.argv) == 4 or synthetic or rebind, "expected candidate, B backup, strict build")
-    print(json.dumps(run(*map(Path, sys.argv[1:4]), synthetic=synthetic, rebind=rebind, memory=memory), indent=2, sort_keys=True))
+    print(json.dumps(run(*map(Path, sys.argv[1:4]), synthetic=synthetic, rebind=rebind, memory=memory, local_init=local_init), indent=2, sort_keys=True))

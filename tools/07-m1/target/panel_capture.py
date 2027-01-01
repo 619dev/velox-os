@@ -28,8 +28,9 @@ def unpack(token, captured, report, prefix):
 
 
 def run():
-    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"], ["--rebind-memory"]), "unknown replay mode")
-    memory = sys.argv[1:] == ["--rebind-memory"]
+    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"], ["--rebind-memory"], ["--local-init-boot"]), "unknown replay mode")
+    private = sys.argv[1:] == ["--local-init-boot"]
+    memory = private or sys.argv[1:] == ["--rebind-memory"]
     rebind = memory or sys.argv[1:] == ["--rebind"]
     report = record("panel-rebind-candidate" if rebind else "panel-key-candidate")
     key_check(report)
@@ -37,15 +38,21 @@ def run():
     require(digest(Path("/strict/derived.config").read_bytes()) == record("strict-target")["config_sha256"],
             "different kernel configuration")
     token = sys.stdin.buffer.read(32).decode("ascii")
-    captured = sys.stdin.buffer.read(report["transport"]["payload_bytes"]+1)
+    captured = sys.stdin.buffer.read(report["transport"]["payload_bytes"]+(0 if private else 1))
     vendor = Path("/vendor_boot.img").read_bytes()
     request = unpack(token, captured, report, vendor_args(vendor))
+    block = None
+    if private:
+        from target.generic_lab import receive
+        block = receive(sys.stdin.buffer, request[1], Path("/strict/derived.config").read_text(),
+                        record("boot-overlay")["generic_compressed_bytes"])
     primary, secondary = sample(record("panel-modes"), board=True)
     selectors = options(synthetic_primary(primary), secondary)
     position = record("panel-position") if sys.argv[1:] != ["--synthetic"] else None
-    result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position, memory=memory)
-    result["visual_rehearsal"] = rehearse(token, request[2])
-    result["synthetic_rebind"] = rehearse(token, request[2], rebind=True)
+    result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position, memory=memory, generic=block)
+    if not private:
+        result["visual_rehearsal"] = rehearse(token, request[2])
+        result["synthetic_rebind"] = rehearse(token, request[2], rebind=True)
     result["crdroid_position_used"] = position is not None
     require(result["transport"] == report["transport"] and result["external_bytes"] == report["external_bytes"],
             "different candidate transport or initrd")

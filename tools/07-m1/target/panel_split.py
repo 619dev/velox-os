@@ -124,7 +124,8 @@ QUIET = {"full-command": ("selected", "reject panel suppliers"),
          "full-unexpected-secondary": ("unexpected-secondary", "reject panel selection")}
 
 
-def replay(files, options, vendor, *, board=False, capture=None, position=None, memory=False):
+def replay(files, options, vendor, *, board=False, capture=None, position=None, memory=False, generic=None):
+    require(generic is None or memory, "unexpected external input")
     from target import memory_lab
     require(not memory or capture is not None, "memory lab needs capture")
     from boot_identity import properties
@@ -148,8 +149,12 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None, 
     payload, transport = entry_payload.pack(Path("/boot.img").read_bytes(), image, info,
                                             record("fastboot"), stock["boot"])
     config = config_for("board", bootconfig(vendor), record("boot-path"))
-    window, external, geometry = fixture(record("window"), record("initrd-range"),
-                                         ramdisk(vendor, "board"), config)
+    if generic is None:
+        ram = ramdisk(vendor, "board")
+    else:
+        size = record("layout")["vendor_boot"]["ramdisk_bytes"]
+        ram = vendor[4096:4096+size] + generic
+    window, external, geometry = fixture(record("window"), record("initrd-range"), ram, config)
     kernel, dtb, start, end = place_initrd(window, external)
     if capture is not None:
         dispatch.entry(image, kernel, dtb)
@@ -176,8 +181,10 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None, 
         cases = ("full-command", "full-bad-sn")
     if memory:
         cases = (*cases, "no-log-control")
+    if generic is not None:
+        cases = (*cases, "expanded-config")
     for variant in cases:
-        case = "full-command" if variant == "no-log-control" else variant
+        case = "full-command" if variant in ("no-log-control", "expanded-config") else variant
         if case == "gpio-wrong":
             gpio_lab.tree(115)
             Path("keys.dtb").replace("smc.dtb")
@@ -187,6 +194,9 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None, 
         matched = quiet or case in ("gpio-stop", "gpio-wrong")
         smem = matched or case in panel_smem.PROJECTS
         data = external
+        if variant == "expanded-config":
+            from target.generic_lab import expanded_config
+            data = ram + expanded_config(config, record("boot-identity"), len(external)-len(ram))
         if not quiet:
             mode = case
         fault = {"key-stop": "driver-stall", "gpio-stall": "clock-stall"}.get(case, case)
@@ -245,6 +255,14 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None, 
             budget["spare_bytes"] = 2047-budget["modeled_bytes"]
             results[variant] = dict(outcome, **budget, **shutdown)
             results[variant]["serial"] = True
+            if generic is not None:
+                length = 1326 if variant == "expanded-config" else 331
+                nodes = 82 if variant == "expanded-config" else 26
+                require(text.count(f"Load bootconfig: {length} bytes {nodes} nodes") == 1,
+                        "unexpected parsed bootconfig")
+                results[variant].update(bootconfig_bytes=length, bootconfig_nodes=nodes,
+                                        external_padding_bytes=len(data)-len(ram)-length-20,
+                                        initramfs_unpacked=True, sole_init="/velox-init")
             continue
         if quiet:
             console, shutdown = capture_console(cmd, smc=True)
@@ -267,7 +285,7 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None, 
         results[case] = dict(iris_result(text, files, case, config_bytes=config_bytes), **shutdown)
         results[case]["virtual_receipt"] = receipt(text, case, label, config_bytes)
     report = dict(info, transport=transport, cases=results, external_bytes=len(external),
-                  synthetic_generic=True, synthetic_zero_bytes=geometry["synthetic_zero_bytes"],
+                  synthetic_generic=generic is None, synthetic_zero_bytes=geometry["synthetic_zero_bytes"],
                   virtual_hardware=True, external_test_overlay=False, native_boot_verified=False,
                   display_verified=False)
     if key:

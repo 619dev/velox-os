@@ -87,6 +87,7 @@ def validate(text, geometry):
 
 
 def observe(load, geometry, expected):
+    from target.generic_lab import unpacked
     from target.quiet import unpack_console, CONSOLE_SIZE
     log = Path("memory.log")
     cmd = command()
@@ -97,6 +98,7 @@ def observe(load, geometry, expected):
                                         "-serial", "file:"+str(log)]+load)
         text = log.read_text(errors="replace")
         poweroff.check_start(text)
+        unpacked(text)
         start = validate(text, geometry)
         with backing.open("rb") as f:
             f.seek(start-0x40000000)

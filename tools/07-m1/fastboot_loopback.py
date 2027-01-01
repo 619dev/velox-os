@@ -89,7 +89,9 @@ def capture(path, length, line, outcome, *, explicit=False):
                     proc.kill()
 
 
-def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False, rebind=False, memory=False):
+def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False, rebind=False,
+             memory=False, local_init=False):
+    require(not local_init or memory, "private archive requires memory replay")
     require(not memory or rebind, "memory lab needs rebind")
     require(not rebind or (panel and not synthetic), "rebind requires measured panel capture")
     require(not synthetic or panel, "synthetic position requires panel capture")
@@ -105,16 +107,23 @@ def simulate(token, captured, target, images, *, strict=False, warm=False, panel
         cmd += ["-v", f"{source.resolve()}:{dest}:ro"]
     if strict or panel:
         cmd += ["-v", f"{(images/'boot.img').resolve()}:/boot.img:ro"]
+    extra = b""
+    if local_init:
+        import local_generic
+        local_generic.isolate(cmd)
+        extra = local_generic.read(images)
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
             "/project/tools/07-m1/target/" + ("panel_capture.py" if panel else "strict_capture.py" if strict else "received_boot.py")]
-    if rebind:
+    if local_init:
+        cmd.append("--local-init-boot")
+    elif rebind:
         cmd.append("--rebind-memory" if memory else "--rebind")
     if synthetic:
         cmd.append("--synthetic")
     if warm:
         require(strict, "warm capture requires the strict entry")
         cmd.append("--warm")
-    proc = subprocess.run(cmd, input=token.encode("ascii")+captured, stdout=subprocess.PIPE,
+    proc = subprocess.run(cmd, input=token.encode("ascii")+captured+extra, stdout=subprocess.PIPE,
                           check=True, timeout=220)
     return json.loads(proc.stdout)
 
