@@ -1,0 +1,55 @@
+{
+  "cases": {
+    "no-config": "reject split inputs",
+    "normal": "pid1 split bootconfig root-ro tmpfs worker-ready"
+  },
+  "config_sha256": "999883a401cad4e0be993fedd79d5e087c4627098cebbb68a56a9cd062d32fcb",
+  "driver_load_verified": false,
+  "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
+  "init_sha256": "efc1a25b698d4d551d1624331fdb3d320722d371daf1f8b5157a9ee1be789c26",
+  "kernel_bytes": 35969536,
+  "kernel_sha256": "f41f89e7a4a0b4d5416a0df605e5e63bacccb8091a8713123e45fc4ae307d5af",
+  "native_boot_verified": false,
+  "release": "6.1.174-velox-target",
+  "simulated_board": {
+    "board": "board checks complete",
+    "missing-identity": "reject missing key",
+    "wrong-overlay": "reject overlay",
+    "wrong-slot": "reject slot",
+    "wrong-soc": "reject platform"
+  },
+  "version_checks": {
+    "all": {
+      "affected_modules": 0,
+      "matching_references": {
+        "kernel": 16413,
+        "peer": 1960
+      },
+      "modules": 374
+    },
+    "normal": {
+      "affected_modules": 0,
+      "matching_references": {
+        "kernel": 4822,
+        "peer": 540
+      },
+      "modules": 124
+    },
+    "ufs": {
+      "affected_modules": 0,
+      "matching_references": {
+        "kernel": 1884,
+        "peer": 102
+      },
+      "modules": 33
+    },
+    "usb": {
+      "affected_modules": 0,
+      "matching_references": {
+        "kernel": 2596,
+        "peer": 187
+      },
+      "modules": 53
+    }
+  }
+}

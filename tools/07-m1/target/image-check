@@ -6,7 +6,9 @@ images=$(cd "${2:?verified OTA images}" && pwd)
 test -f "$target/Image"
 for part in boot init_boot vendor_boot dtbo; do test -f "$images/$part.img"; done
 mount_fw=()
-if (( $# == 3 )); then
+if (( $# == 3 )) && [[ "$3" == --strict-init ]]; then
+    mount_fw=(-e VELOX_STRICT_INIT=1)
+elif (( $# == 3 )); then
     test -f "$3"
     mount_fw=(-v "$(cd "$(dirname "$3")" && pwd)/$(basename "$3"):/abl.img:ro")
 elif (( $# == 4 )) && [[ "$3" == --ota ]]; then

@@ -1,0 +1,49 @@
+{
+  "cases": {
+    "baseline-broken": {
+      "canary_ran": true,
+      "worker_ready": false,
+      "fallback_refused": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "broken": {
+      "canary_ran": false,
+      "worker_ready": false,
+      "fallback_refused": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "override": {
+      "canary_ran": false,
+      "worker_ready": false,
+      "fallback_refused": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "normal": {
+      "canary_ran": false,
+      "worker_ready": true,
+      "fallback_refused": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "return": {
+      "canary_ran": false,
+      "worker_ready": true,
+      "fallback_refused": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-reset"
+    },
+    "stale-return": {
+      "canary_ran": false,
+      "worker_ready": true,
+      "fallback_refused": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    }
+  },
+  "kernel_sha256": "f41f89e7a4a0b4d5416a0df605e5e63bacccb8091a8713123e45fc4ae307d5af",
+  "native_boot_verified": false,
+  "synthetic_init": true
+}

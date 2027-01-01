@@ -136,7 +136,11 @@ def run():
     require(fast["product"] == "pineapple" and fast["current-slot"] == "b"
             and int(fast["partition-size:boot_b"], 0) == len(boot), "wrong device record")
     limit = min(len(boot), int(fast["max-download-size"], 0))
-    target = record("target")
+    import os
+    strict = os.getenv("VELOX_STRICT_INIT") == "1"
+    require(not strict or not (Path("/abl.img").exists() or Path("/ota.zip").exists()),
+            "strict entry needs a separate root failure test")
+    target = record("strict-target" if strict else "target")
     payload = encode(Path("/target/Image").read_bytes(), os_version)
     kernel = decode(payload, boot[:PAGE], target["kernel_sha256"], limit)
     require(len(kernel) == target["kernel_bytes"], "wrong Image length")

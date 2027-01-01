@@ -1,0 +1,46 @@
+{
+  "additional_memory_vs_ota": 327680,
+  "arm64_memory_bytes": 36634624,
+  "bootloader_acceptance_verified": false,
+  "cases": {
+    "board": {
+      "console_bytes": 1752,
+      "marker_count": 1,
+      "pid1_status": "root-ro worker-ready",
+      "shutdown": true
+    },
+    "missing-identity": {
+      "console_bytes": 1750,
+      "marker_count": 0,
+      "pid1_status": "reject missing key",
+      "shutdown": true
+    },
+    "wrong-overlay": {
+      "console_bytes": 1746,
+      "marker_count": 0,
+      "pid1_status": "reject overlay",
+      "shutdown": true
+    },
+    "wrong-slot": {
+      "marker_count": 0
+    },
+    "wrong-soc": {
+      "marker_count": 0
+    }
+  },
+  "efi_layout_checked": true,
+  "external_initrd_sha256": "f7abb1b455badc8f8f1750cc103fd36c54e5103293230e3c675441d88af1eb56",
+  "flashable_image_exported": false,
+  "kernel_bytes": 35969536,
+  "kernel_sha256": "f41f89e7a4a0b4d5416a0df605e5e63bacccb8091a8713123e45fc4ae307d5af",
+  "memory_over_file": 665088,
+  "native_boot_verified": false,
+  "original_arm64_memory_bytes": 36306944,
+  "original_payload_bytes": 35647488,
+  "ota_payload_roundtrip": true,
+  "payload_bytes": 35975168,
+  "payload_sha256": "c44e90d05b02581f217d2cb8ebd222ae5d39ecbaa3651531d8a98cd3a02eeb9b",
+  "physical_load_address_verified": false,
+  "quiet_boots": 3,
+  "serial_boots": 5
+}
