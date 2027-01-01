@@ -30,7 +30,7 @@ def comparison(path, size, *, check_tail=False):
             f"END {{if(bad || n!={length}) exit 1; {output}}}'")
 
 
-def observe(run=adb, *, check_tail=False):
+def session(run):
     shell = usb_shell(run)
 
     def root(cmd):
@@ -57,6 +57,11 @@ def observe(run=adb, *, check_tail=False):
                 "unexpected geometry")
         return path, target, size, capacity
 
+    return root, check
+
+
+def observe(run=adb, *, check_tail=False):
+    root, check = session(run)
     before = check()
     raw = root(comparison(before[0], before[2], check_tail=check_tail))
     if check_tail:
