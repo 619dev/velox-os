@@ -1,0 +1,11 @@
+{
+  "isolated_readonly": true,
+  "parent_mount_unchanged": true,
+  "psci_file": "readable",
+  "reboot_mode": "cold",
+  "slot": "b",
+  "system_reset2": "supported",
+  "temporary_mount_removed": true,
+  "version": "PSCIv1.1",
+  "warm_reset_verified": false
+}
