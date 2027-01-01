@@ -1,0 +1,30 @@
+{
+  "slot": "b",
+  "candidate": "strict-v4",
+  "payload_bytes": 35975168,
+  "attempts": 1,
+  "sdk_exit": 0,
+  "okay_count": 2,
+  "remote_rejection": false,
+  "host_return_command": false,
+  "usb_observations": ["fastboot_interface", "absent", "adb_interface"],
+  "seconds_to_adb_from_client_exit_floor": 15,
+  "crdroid_inventory_matched": true,
+  "owner_confirmed_desktop_and_data": true,
+  "boot_partition_matches_before": 6,
+  "boot_partition_matches_after": 6,
+  "gpt_units_matching_before": 6,
+  "gpt_units_matching_after": 6,
+  "return_properties": {
+    "ro.boot.bootreason": "bootloader",
+    "ro.boot.mode": "normal",
+    "ro.bootmode": "normal",
+    "sys.boot.reason": "bootloader"
+  },
+  "previous_console": "missing",
+  "previous_pmsg": "missing",
+  "kernel_entry_verified": false,
+  "native_boot_verified": false,
+  "writes_excluded": false,
+  "flash_ready": false
+}
