@@ -5,9 +5,9 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --drain || ${2:-} == --detach || ${2:-} == --exit-audit || ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
+if [[ ${2:-} == --observer || ${2:-} == --drain || ${2:-} == --detach || ${2:-} == --exit-audit || ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
     mode=${2#--}
-    if [[ $mode == receipt || $mode == drain || $mode == detach ]]; then
+    if [[ $mode == observer || $mode == receipt || $mode == drain || $mode == detach ]]; then
         modules=$(cd "${4:?strict dummy USB modules}" && pwd)
         mounts+=(-v "$modules:/modules:ro")
     fi
@@ -33,12 +33,20 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
             python3 -B -m target.exit_audit
             exit
         fi
-        if [[ $mode == detach || $mode == drain ]]; then
+        if [[ $mode == observer || $mode == detach || $mode == drain ]]; then
             export VELOX_DETACH_TEST="$mode"
             mode=receipt
         fi
         scripts=/project/tools/07-m1/target
         bash "$scripts/firmware_probe_build" remote_fixture
+        if [[ ${VELOX_DETACH_TEST:-} == observer ]]; then
+            python3 -B -m target.ucsi_status stage
+            make -C /work/linux O=/tmp/target M=/tmp/observer KBUILD_EXTRA_SYMBOLS=/tmp/peers.symvers modules
+            for name in velox_ucsi_status ucsi_glink; do
+                llvm-strip-19 --strip-debug -o "$name.ko" "observer/$name.ko"
+            done
+            python3 -B -m target.ucsi_status check
+        fi
         client=$mode
         extra=()
         if [[ $mode != remote ]]; then
@@ -47,5 +55,9 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
             extra=(-DVELOX_LOADER_TEST /project/platform/oneplus12/ram/start.c)
         fi
         gcc -I/tmp -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/${client}_client.c" "${extra[@]}" -o velox-init
+        if [[ ${VELOX_DETACH_TEST:-} == observer ]]; then
+            grep -aFq "/sys/module/velox_ucsi_status/parameters/result" velox-init
+            if grep -aFq "/sys/module/remote_fixture/parameters/notifications_off" velox-init; then exit 1; fi
+        fi
         python3 -B -m target."${mode}_lab" run'
 test -s "$d/report.json"

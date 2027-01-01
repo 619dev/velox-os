@@ -13,14 +13,18 @@ from target.fixture import merged_board
 from target.poweroff import check_start, command
 
 
-def modules():
+def modules(observer=False):
     names = record("adsp-usb")["order"][:81]
     require(len(set(names)) == len(names) == 81 and names[-1] == "adsp_loader_dlkm"
             and not any("ufs" in k for k in names), "unexpected loader sequence")
-    return ["/lib/modules/"+k+".ko" for k in names]
+    paths = ["/lib/modules/"+k+".ko" for k in names]
+    if observer:
+        index = paths.index("/lib/modules/ucsi_glink.ko")
+        paths[index:index+1] = ["/velox_ucsi_status.ko", "/ucsi_glink.ko"]
+    return paths
 
 
-def stage(extend=None):
+def stage(extend=None, *, observer=False):
     from controller.tree import Tree, checked, lib
     import hashlib
     vendor = Path("/vendor_boot.img").read_bytes()
@@ -49,7 +53,7 @@ def stage(extend=None):
     require(tree.resolve("/velox-loader", "qcom,rproc-handle", 1) == ["/velox-fixture"], "wrong fixture")
     Path("fixture.dtb").write_bytes(tree.buf.raw[:int.from_bytes(tree.buf.raw[4:8], "big")])
     Path("modules.h").write_text("static const char *const drivers[] = {"+
-                                 ", ".join(map(json.dumps, modules()))+"};\n")
+                                 ", ".join(map(json.dumps, modules(observer)))+"};\n")
 
 
 READY = "VELOX07 pid1 split bootconfig root-ro tmpfs worker-ready"
@@ -62,7 +66,7 @@ def check_worker(log):
             "loader before worker readiness")
 
 
-def verify(log, case):
+def verify(log, case, *, observer=False):
     check_worker(log)
     require(all(log.count(k) == 1 for k in ("Machine model: linux,dummy-virt", " as init process",
             "Load bootconfig: 232 bytes", "Run /velox-init", "reboot: Power down",
@@ -80,7 +84,7 @@ def verify(log, case):
             log.count("stopped remote processor velox-fixture") == int(not error) and
             (not error or log.count(failure[case]) == 1), "unexpected vendor loader result")
     loaded = [s for s in log.splitlines() if s.startswith("PHY ")]
-    require(loaded == ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *modules()]],
+    require(loaded == ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *modules(observer)]],
             "unexpected module insertion")
     events = [s[s.index("VXLD "):] for s in log.splitlines() if "VXLD " in s]
     callbacks = [s[s.index("VXRP "):] for s in log.splitlines() if "VXRP " in s]

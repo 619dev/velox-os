@@ -42,8 +42,8 @@ def extend(tree, board):
         checked(lib.fdt_setprop(tree.buf, ep, b"remote-endpoint", remote, 4))
 
 
-def verify(log, case, *, detached=False):
-    result = loader_lab.verify(log, "normal")
+def verify(log, case, *, detached=False, observer=False):
+    result = loader_lab.verify(log, "normal", observer=observer)
     return dict(result, **classify(log, case, detached=detached))
 
 

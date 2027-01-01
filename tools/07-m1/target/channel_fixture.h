@@ -99,7 +99,7 @@ static int control(struct test_channel *ch, u8 cmd)
             u32 flags = BIT(3) | 1; // connected, default current
 
             flags |= ch->scenario == 9 ? BIT(14) | BIT(4) : BIT(13);
-            if (ch->scenario != 8 && ch->scenario != 14)
+            if (ch->scenario != 8 && ch->scenario < 14)
                 flags |= BIT(5);
             ch->message[0] = flags << 16;
         }
@@ -132,6 +132,10 @@ static int reply(struct rpmsg_endpoint *ept, void *data, int len)
             bool disable = msg[5] == 5 && !msg[6];
             int ret;
 
+            if (disable && ch->scenario == 15 && current->pid == 1) {
+                pr_info("VXDET write accepted without ack\n");
+                return 0;
+            }
             if (disable && ch->scenario == 14 && current->pid == 1) {
                 pr_info("VXDET notifications refused\n");
                 return -ENOTCONN;
@@ -216,7 +220,7 @@ static int add_channel(struct rproc *rp)
             return err;
         }
     }
-    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12 || ch->scenario == 13 || ch->scenario == 14) {
+    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12 || ch->scenario == 13 || ch->scenario >= 14) {
         int err = add_switch();
 
         if (err) {

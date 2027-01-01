@@ -41,7 +41,7 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None):
+def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None, overlay_modules=()):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
@@ -51,7 +51,7 @@ def run(validate=verify, dt_args=(), cases=CASES, *, extra="", transport=None):
     fw = Path("lib/firmware/velox-fixture.bin")
     fw.parent.mkdir(parents=True, exist_ok=True)
     for mode, (data, _) in cases.items():
-        paths = ["velox-init", "remote_fixture.ko"]
+        paths = ["velox-init", "remote_fixture.ko", *overlay_modules]
         if transport:
             paths.extend(["cdc-acm.ko", "dummy_hcd.ko"])
         if data is not None:

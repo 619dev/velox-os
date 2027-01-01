@@ -185,9 +185,15 @@ static bool remove_test_module(int fd, const char *name) {
 
 static bool detach_ucsi(int fd) {
     // Only the dummy controller lab, with the software remote still running.
+#ifdef VELOX_UCSI_OBSERVER
+    const char *mask = "/sys/module/velox_ucsi_status/parameters/result";
+    const char *pending = "0\n", *confirmed = "1\n";
+#else
     const char *mask = "/sys/module/remote_fixture/parameters/notifications_off";
+    const char *pending = "N\n", *confirmed = "Y\n";
+#endif
     if (teardown.started != teardown.removed || !bound_link(links+2) ||
-        !adsp_value(AT_FDCWD, mask, "N\n")) return false;
+        !adsp_value(AT_FDCWD, mask, pending)) return false;
 #ifdef VELOX_DRAIN_TEST
     if (!remove_test_module(fd, "dwc3_msm") ||
         !remove_test_module(fd, "wcd_usbss_i2c") ||
@@ -196,10 +202,17 @@ static bool detach_ucsi(int fd) {
     if (!bound_link(links+2) || !remove_test_module(fd, "ucsi_glink") ||
         !acm_absent("/sys/bus/platform/drivers/ucsi_glink") ||
         !typec_empty() || !channel_valid(&fd) || !usb_quiet()) return false;
-    if (!adsp_value(AT_FDCWD, mask, "Y\n")) {
+    if (!adsp_value(AT_FDCWD, mask, confirmed)) {
+#ifdef VELOX_UCSI_OBSERVER
+        if (adsp_value(AT_FDCWD, mask, "-107\n")) dprintf(1, "VXOBS refused\n");
+        if (adsp_value(AT_FDCWD, mask, "-110\n")) dprintf(1, "VXOBS timeout\n");
+#endif
         dprintf(1, "VXDET stop withheld\n");
         return false;
     }
+#ifdef VELOX_UCSI_OBSERVER
+    dprintf(1, "VXOBS write acknowledged\n");
+#endif
     dprintf(1, "VXDET removed while running\n");
     return true;
 }

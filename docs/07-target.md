@@ -1564,3 +1564,15 @@ tools/07-m1/target/remote-lab "$STRICT" --drain "$OTA_IMAGES" "$USB_MODULES"
 首次联调在加载 dwc3_msm 后创建 dummy_hcd，虚拟机在 entry_usb_ep_set_maxpacket_limit 调用 strcmp 时崩溃。配套源码 drivers/usb/dwc3/dwc3-msm-ops.c 的全局探针先把 usb_ep 转为 dwc3_ep，再检查驱动名。dummy_hcd 的端点布局不同。现在仅在虚拟机需要串口时先创建空闲模拟控制器，随后加载厂商模块，最后绑定串口。厂商二进制未改动。真机入口不含 dummy_hcd，不能将这个崩溃归因于手机。
 
 91 模块组每次均记录三次充电状态主题为空和一次反馈指针为空。配套 charger/v2/oplus_configfs.c 退出时注销三项状态，recovery/state_keep/state_keep.c 在主题为空时记录错误并返回。虚拟机只验证了这些模块的注册和移除，未验证实际充电设备、开关和 DWC3 的硬件解绑。虚拟 UCSI 的成功应答也不能证明真实 ADSP 已停止所有回调。
+
+### 从 UCSI 驱动读取关闭结果
+
+执行 `tools/07-m1/target/remote-lab "$STRICT" --observer "$OTA_IMAGES" "$USB_MODULES"`。在离线构建容器内，使用配套内核源代码和已验证的 vendor_boot 导出符号编译[诊断驱动](../tools/07-m1/target/ucsi_status.py)与[状态模块](../tools/07-m1/target/velox_ucsi_status.c)。检查源文件摘要、目标内核版本、原驱动导出符号及各阶段的导入版本。实验加载 90 个原厂模块，替换内存里的 ucsi_glink 加载路径，先加载状态模块再加载诊断驱动。未改动原厂镜像。
+
+目标内核的 ucsi_unregister 调用 async_write 关闭通知，忽略返回值。配套驱动的 ucsi_qti_glink_write 即使在异步模式下也会等待写入应答，但通道已关闭时会跳过发送并返回零。所以只检查返回值会误判。
+
+诊断驱动仅记录首进程同步移除期间的一次关闭指令，检查控制寄存器偏移、长度、通知掩码、实际写入应答、通道状态变化及客户端注销结果。在只读的 `/sys/module/velox_ucsi_status/parameters/result` 中，0 表示尚未发布结果，1 表示满足检查条件，负数表示失败。状态模块独立于 UCSI 驱动，卸载驱动后仍能读取。多次发布会使结果失效。测试构建还检查首进程不含模拟端点的通知状态路径。
+
+[十次虚拟启动](07-m1/ucsi-observer.json)沿用上一组退出条件。八次取得写入应答并停止软件处理器。拒绝发送时返回 -107。另一次模拟端点接收请求后不回复，约五秒后驱动返回 -110。两次失败都没有发送处理器停止请求。完整组仍有充电状态主题和反馈指针为空的记录。
+
+写入应答只说明驱动等到了该接口的写入完成信号。该协议没有为每次应答提供独立编号，也未证明真实 ADSP 已完成所有任务。配套 pmic_glink.c 中接收工作在释放客户端列表锁后调用消息回调。客户端注销结果无法单独证明先前的回调已退出。手机入口尚未加载这两个诊断模块。

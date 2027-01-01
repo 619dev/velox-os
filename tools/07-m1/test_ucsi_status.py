@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+import unittest
+
+from rehearse import record
+from target import loader_lab, receipt_lab, ucsi_status
+
+
+class UcsiStatus(unittest.TestCase):
+    def test_profile(self):
+        original = loader_lab.modules()
+        drivers = loader_lab.modules(True)
+        i = original.index("/lib/modules/ucsi_glink.ko")
+        self.assertEqual(drivers[:i], original[:i])
+        self.assertEqual(drivers[i:i+2], ["/velox_ucsi_status.ko", "/ucsi_glink.ko"])
+        self.assertEqual(drivers[i+2:], original[i+1:])
+        self.assertRaises(ValueError, ucsi_status.patch, b"unknown source")
+
+    def test_confirmations(self):
+        for case, outcome in (("refused", "refused"), ("device", "write acknowledged")):
+            marker = "VXOBS "+outcome+"\n"
+            self.assertEqual(receipt_lab.observer_result(marker, case), outcome)
+            for bad in (marker*2, marker.rstrip(), "VXOBS timeout\n", "VXDET notifications disabled\n"):
+                self.assertRaises(ValueError, receipt_lab.observer_result, bad, case)
+
+    def test_timeout(self):
+        log = ("[    4.123456][    T1] VXDET write accepted without ack\n"
+               "[    9.123456][    T1] UCSI: ucsi_qti_glink_write: timed out\nVXOBS timeout\n")
+        self.assertEqual(receipt_lab.observer_result(log, "no_ack"), "timeout")
+        for bad in (log.replace("9.123456", "4.123457"), log.replace("T1", "T2"),
+                    log.replace("9.123456", "11.123456"), log.replace("VXOBS timeout", "VXOBS refused")):
+            self.assertRaises(ValueError, receipt_lab.observer_result, bad, "no_ack")
+
+    def test_report(self):
+        proof = record("ucsi-observer")
+        self.assertEqual(proof["vendor_modules"], 90)
+        self.assertEqual(proof["diagnostic_modules"], ["velox_ucsi_status.ko", "ucsi_glink.ko"])
+        self.assertTrue(proof["virtual_hardware"] and proof["independent_driver_result"])
+        for flag in ("physical_ack_verified", "physical_unbind_verified", "adsp_started",
+                     "native_boot_verified", "physical_handshake_verified", "usb_verified"):
+            self.assertIs(proof[flag], False)
+        baseline = record("drain-lab")
+        self.assertEqual(proof["removal_order"], baseline["removal_order"])
+        self.assertEqual(set(proof["cases"]), set(baseline["cases"]) | {"no_ack"})
+        for case, result in proof["cases"].items():
+            expected = baseline["cases"]["refused" if case == "no_ack" else case]
+            status = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
+            self.assertEqual(result, dict(expected, driver_result=status))

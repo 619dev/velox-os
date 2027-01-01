@@ -109,15 +109,32 @@ def verify_detach(log, drain=False):
             "unsafe UCSI teardown")
 
 
-def verify_refusal(log, drain):
+def observer_result(log, case):
+    result = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
+    require(log.count("VXOBS ") == 1 and "VXOBS "+result+"\n" in log, "wrong driver outcome")
+    if case == "no_ack":
+        def stamp(event):
+            matches = re.findall(r"\[\s*(\d+)\.(\d{6})\]\[\s*T1\] " + re.escape(event), log)
+            require(len(matches) == 1, "missing or duplicate UCSI timestamp")
+            return int(matches[0][0])*1000000 + int(matches[0][1])
+        wait = stamp("UCSI: ucsi_qti_glink_write: timed out") - stamp("VXDET write accepted without ack")
+        require(4900000 <= wait < 7000000, "unexpected UCSI wait")
+    return result
+
+
+def verify_refusal(log, drain, *, observer=False, timeout=False):
     loader_lab.check_worker(log)
-    expected = ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *loader_lab.modules()]]
+    expected = ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *loader_lab.modules(observer)]]
     require([s for s in log.splitlines() if s.startswith("PHY ")] == expected, "wrong refusal modules")
+    failure = (["VXDET write accepted without ack", "UCSI: ucsi_qti_glink_write: timed out"] if timeout else
+               ["VXDET notifications refused", "for client ucsi, rc=-107",
+                "UCSI: ucsi_qti_glink_write: Error in sending message rc=-107"])
+    if observer:
+        failure.append("VXOBS timeout" if timeout else "VXOBS refused")
     events = ["VXLD scoped 1", "VXRP load", "VXRP start", "VXCH created",
               "VXSN active 1 1 1 1 0", "VXROLE 0 1 1 1", "VXUSB role unavailable",
               *["VXDET removing "+k for k in (DRAIN_ORDER if drain else [])],
-              "VXDET removing ucsi_glink", "VXDET notifications refused", "for client ucsi, rc=-107",
-              "UCSI: ucsi_qti_glink_write: Error in sending message rc=-107", "VXDET stop withheld",
+              "VXDET removing ucsi_glink", *failure, "VXDET stop withheld",
               "reboot: Power down"]
     require(log.count("VXDET ") == 3 + (len(DRAIN_ORDER) if drain else 0)
             and all(log.count(e) == 1 for e in events) and
@@ -131,7 +148,9 @@ def verify_refusal(log, drain):
                 final_state="running at last check", usb_closed=False)
 
 
-def verify(log, case, *, detached=False, drain=False):
+def verify(log, case, *, detached=False, drain=False, observer=False):
+    require(log.count("VXOBS ") == int(observer) and (not observer or (detached and drain)),
+            "unexpected UCSI observation")
     if drain:
         loads = ["PHY "+path+" errno=0" for path in late_modules()]
         first = log.index("VXROLE ")
@@ -141,8 +160,8 @@ def verify(log, case, *, detached=False, drain=False):
                 "wrong final vendor module order")
         for line in loads:
             log = log.replace(line+"\n", "", 1)
-    if detached and case == "refused":
-        return verify_refusal(log, drain)
+    if detached and case in ("refused", "no_ack"):
+        return verify_refusal(log, drain, observer=observer, timeout=case == "no_ack")
     role = "device" if case in REJECTED or case == "delayed_status" else case
     start = log.index("VXROLE ")
     stop = log.index("VXQUIET consumers gone")
@@ -182,7 +201,10 @@ def verify(log, case, *, detached=False, drain=False):
         verify_detach(log, drain)
     else:
         require("VXDET " not in log, "unexpected removal")
-    evidence = role_lab.verify(log, role, detached=True) if detached else role_lab.verify(log, role)
+    if observer:
+        require(log.index("VXDET notifications disabled") < log.index("VXOBS write acknowledged")
+                < log.index("VXDET removed while running"), "missing driver confirmation")
+    evidence = role_lab.verify(log, role, detached=True, observer=observer) if detached else role_lab.verify(log, role)
     result = dict(evidence, usb_closed=case in ("device", "late", "delayed_status"))
     result["consumers_quiescent"] = True
     if detached:
@@ -196,12 +218,15 @@ def verify(log, case, *, detached=False, drain=False):
 
 if __name__ == "__main__":
     mode = os.environ.get("VELOX_DETACH_TEST")
-    detach = mode in ("detach", "drain")
-    drain = mode == "drain"
+    observer = mode == "observer"
+    drain = observer or mode == "drain"
+    detach = drain or mode == "detach"
     if sys.argv[1] == "stage":
-        loader_lab.stage(role_lab.extend)
+        loader_lab.stage(role_lab.extend, observer=observer)
         with Path("modules.h").open("a") as f:
             f.write("#define VELOX_CHANNEL 1\n#define VELOX_ROLE 1\n#define VELOX_ROLE_RECEIPT 1\n")
+            if observer:
+                f.write("#define VELOX_UCSI_OBSERVER 1\n")
             if detach:
                 f.write("#define VELOX_DETACH_TEST 1\n")
             if drain:
@@ -209,17 +234,28 @@ if __name__ == "__main__":
                 f.write("static const char *const late[] = {" + ", ".join(map(json.dumps, late_modules())) + "};\n")
     else:
         subprocess.run(["bsdtar", "-xf", "-"], input=usb_modules(), check=True)
+
         def validate(log, case):
-            result = verify(log, case, detached=detach, drain=drain)
+            result = verify(log, case, detached=detach, drain=drain, observer=observer)
+            if observer:
+                result["driver_result"] = observer_result(log, case)
             if drain:
                 result.update(missing_charger_topics=log.count("topic is NULL"),
                               feedback_null="feedback: cmd pointer is null" in log)
             return result
 
-        report = remote_lab.run(validate, ("-dtb", "fixture.dtb"),
-                                DETACH_CASES if detach else CASES, transport=transport)
+        cases = DETACH_CASES if detach else CASES
+        extra = ()
+        if observer:
+            cases = {"no_ack": (15, 0), **cases}
+            extra = ("velox_ucsi_status.ko", "ucsi_glink.ko")
+        report = remote_lab.run(validate, ("-dtb", "fixture.dtb"), cases,
+                                transport=transport, overlay_modules=extra)
+        if observer:
+            report.update(diagnostic_modules=list(extra), independent_driver_result=True,
+                          physical_ack_verified=False)
         if detach:
             report.update(physical_unbind_verified=False, removal_order=[*(DRAIN_ORDER if drain else []), "ucsi_glink"])
-        report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0),
+        report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0) - int(observer),
                       virtual_uart_relay=True, usb_verified=False)
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
