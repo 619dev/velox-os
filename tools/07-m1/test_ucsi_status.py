@@ -2,7 +2,7 @@
 import unittest
 
 from rehearse import record
-from target import loader_lab, receipt_lab, ucsi_status
+from target import loader_lab, pmic_drain, receipt_lab, ucsi_status
 
 
 class UcsiStatus(unittest.TestCase):
@@ -10,10 +10,36 @@ class UcsiStatus(unittest.TestCase):
         original = loader_lab.modules()
         drivers = loader_lab.modules(True)
         i = original.index("/lib/modules/ucsi_glink.ko")
+        j = original.index("/lib/modules/pmic_glink.ko")
+        self.assertLess(j, i)
+        original[j] = "/pmic_glink.ko"
+        self.assertRaises(ValueError, pmic_drain.patch, b"unknown source")
         self.assertEqual(drivers[:i], original[:i])
         self.assertEqual(drivers[i:i+2], ["/velox_ucsi_status.ko", "/ucsi_glink.ko"])
         self.assertEqual(drivers[i+2:], original[i+1:])
         self.assertRaises(ValueError, ucsi_status.patch, b"unknown source")
+
+    def test_interrupted_console_line(self):
+        module = "PHY /lib/modules/oplus_chg_v2.ko errno=0"
+        kernel = "[    3.882300][   T54] VXCH command 4"
+        log = module+kernel+"\n\n"
+        self.assertEqual(receipt_lab.split_console(log), module+"\n"+kernel+"\n")
+        for bad in (log[:-1], log.replace("errno=0", "errno=1"), log.replace("VXCH", "VXRX")):
+            self.assertEqual(receipt_lab.split_console(bad), bad)
+
+    def test_rx_barrier(self):
+        start = "VXDET removing ucsi_glink\n"
+        end = "VXOBS write acknowledged\n"
+        events = ["VXRX "+k+"\n" for k in ("callback begin", "draining", "callback end", "drained")]
+        log = start + "".join(events) + end
+        self.assertTrue(receipt_lab.rx_overlap(log, "device"))
+        for event in events:
+            for bad in (log.replace(event, ""), log.replace(event, event*2),
+                        log.replace(event, "")+event):
+                self.assertRaises(ValueError, receipt_lab.rx_overlap, bad, "device")
+        for case in ("no_ack", "refused"):
+            self.assertRaises(ValueError, receipt_lab.rx_overlap, log, case)
+            self.assertFalse(receipt_lab.rx_overlap(start+events[1]+events[3]+"VXOBS timeout\n", case))
 
     def test_confirmations(self):
         for case, outcome in (("refused", "refused"), ("device", "write acknowledged")):
@@ -32,8 +58,8 @@ class UcsiStatus(unittest.TestCase):
 
     def test_report(self):
         proof = record("ucsi-observer")
-        self.assertEqual(proof["vendor_modules"], 90)
-        self.assertEqual(proof["diagnostic_modules"], ["velox_ucsi_status.ko", "ucsi_glink.ko"])
+        self.assertEqual(proof["vendor_modules"], 89)
+        self.assertEqual(proof["diagnostic_modules"], ["pmic_glink.ko", "velox_ucsi_status.ko", "ucsi_glink.ko"])
         self.assertTrue(proof["virtual_hardware"] and proof["independent_driver_result"])
         for flag in ("physical_ack_verified", "physical_unbind_verified", "adsp_started",
                      "native_boot_verified", "physical_handshake_verified", "usb_verified"):
@@ -44,4 +70,5 @@ class UcsiStatus(unittest.TestCase):
         for case, result in proof["cases"].items():
             expected = baseline["cases"]["refused" if case == "no_ack" else case]
             status = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
-            self.assertEqual(result, dict(expected, driver_result=status))
+            self.assertEqual(result, dict(expected, driver_result=status, rx_drained=True,
+                                          callback_overlap=status == "write acknowledged"))

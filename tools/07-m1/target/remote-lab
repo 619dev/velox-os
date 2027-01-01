@@ -42,7 +42,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         if [[ ${VELOX_DETACH_TEST:-} == observer ]]; then
             python3 -B -m target.ucsi_status stage
             make -C /work/linux O=/tmp/target M=/tmp/observer KBUILD_EXTRA_SYMBOLS=/tmp/peers.symvers modules
-            for name in velox_ucsi_status ucsi_glink; do
+            for name in pmic_glink velox_ucsi_status ucsi_glink; do
                 llvm-strip-19 --strip-debug -o "$name.ko" "observer/$name.ko"
             done
             python3 -B -m target.ucsi_status check

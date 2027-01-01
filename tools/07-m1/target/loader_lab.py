@@ -19,6 +19,7 @@ def modules(observer=False):
             and not any("ufs" in k for k in names), "unexpected loader sequence")
     paths = ["/lib/modules/"+k+".ko" for k in names]
     if observer:
+        paths[paths.index("/lib/modules/pmic_glink.ko")] = "/pmic_glink.ko"
         index = paths.index("/lib/modules/ucsi_glink.ko")
         paths[index:index+1] = ["/velox_ucsi_status.ko", "/ucsi_glink.ko"]
     return paths

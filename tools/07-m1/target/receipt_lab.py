@@ -109,6 +109,16 @@ def verify_detach(log, drain=False):
             "unsafe UCSI teardown")
 
 
+def rx_overlap(log, case):
+    overlap = case not in ("no_ack", "refused")
+    events = ["callback begin", "draining", "callback end", "drained"] if overlap else ["draining", "drained"]
+    require(re.findall(r"VXRX ([^\n]*)\n", log) == events and log.count("VXRX ") == len(events),
+            "missing or out-of-order PMIC callback barrier")
+    require(log.index("VXDET removing ucsi_glink") < log.index("VXRX ") and
+            log.index("VXRX drained") < log.index("VXOBS "), "result outside removal")
+    return overlap
+
+
 def observer_result(log, case):
     result = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
     require(log.count("VXOBS ") == 1 and "VXOBS "+result+"\n" in log, "wrong driver outcome")
@@ -148,10 +158,18 @@ def verify_refusal(log, drain, *, observer=False, timeout=False):
                 final_state="running at last check", usb_closed=False)
 
 
+def split_console(log):
+    # printk can interrupt the guest console between a complete load result
+    # and its newline. Preserve both records, including the kernel timestamp.
+    return re.sub(r"^(PHY /lib/modules/[\w.-]+\.ko errno=0)(\[ +\d+\.\d{6}\]\[ +T\d+\] VXCH command \d+)\n\n",
+                  r"\1\n\2\n", log, flags=re.M)
+
+
 def verify(log, case, *, detached=False, drain=False, observer=False):
     require(log.count("VXOBS ") == int(observer) and (not observer or (detached and drain)),
             "unexpected UCSI observation")
     if drain:
+        log = split_console(log)
         loads = ["PHY "+path+" errno=0" for path in late_modules()]
         first = log.index("VXROLE ")
         last = log.index("UDC configured busy") if case in ACTIVE else log.index("VXUSB ")
@@ -239,6 +257,7 @@ if __name__ == "__main__":
             result = verify(log, case, detached=detach, drain=drain, observer=observer)
             if observer:
                 result["driver_result"] = observer_result(log, case)
+                result.update(callback_overlap=rx_overlap(log, case), rx_drained=True)
             if drain:
                 result.update(missing_charger_topics=log.count("topic is NULL"),
                               feedback_null="feedback: cmd pointer is null" in log)
@@ -248,7 +267,7 @@ if __name__ == "__main__":
         extra = ()
         if observer:
             cases = {"no_ack": (15, 0), **cases}
-            extra = ("velox_ucsi_status.ko", "ucsi_glink.ko")
+            extra = ("pmic_glink.ko", "velox_ucsi_status.ko", "ucsi_glink.ko")
         report = remote_lab.run(validate, ("-dtb", "fixture.dtb"), cases,
                                 transport=transport, overlay_modules=extra)
         if observer:
@@ -256,6 +275,6 @@ if __name__ == "__main__":
                           physical_ack_verified=False)
         if detach:
             report.update(physical_unbind_verified=False, removal_order=[*(DRAIN_ORDER if drain else []), "ucsi_glink"])
-        report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0) - int(observer),
+        report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0) - 2 * int(observer),
                       virtual_uart_relay=True, usb_verified=False)
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
