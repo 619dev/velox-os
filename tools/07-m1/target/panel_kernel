@@ -1,0 +1,15 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Temporary copy of the pinned build. Do not export or install the resulting Image.
+set -euo pipefail
+export LOCALVERSION=-velox-target KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
+touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init panel.ko iris_probe.ko lib/firmware/*.fw
+cd /work
+overlay=$(python3 -B -m target.pmsg_cache)
+guard=$(python3 -B -m target.strict_init)
+make -C linux O=/work/target "CFLAGS_main.o=-ivfsoverlay $guard" "CFLAGS_ram.o=-ivfsoverlay $overlay" \
+    -j"$(nproc)" Image >/proof/kernel.log 2>&1 || { tail -15 /proof/kernel.log; exit 1; }
+cmp target/.config /strict/derived.config
+cmp target/vmlinux.symvers /strict/vmlinux.symvers
+grep -aFq 'Velox PID 1 unavailable, refusing fallback' target/arch/arm64/boot/Image
+grep -aFq 'Velox pmsg cache clean complete' target/arch/arm64/boot/Image

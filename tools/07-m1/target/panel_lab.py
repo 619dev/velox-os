@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Insert only the internal display module closure on a diskless ARM64 virt guest."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -60,8 +61,8 @@ def options(primary, secondary):
             "secondary-alias": pair + " msm_drm.dsi-display1=" + secondary}
 
 
-def validate(log, files, case):
-    require(case in ("unbound", "selected", "missing-provider", "no-config", *REJECT), "unknown panel test")
+def validate(log, files, case, *, config_bytes=232):
+    require(case in ("unbound", "selected", "missing-provider", "no-config", "wrong-init", *REJECT), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
             "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
@@ -71,6 +72,8 @@ def validate(log, files, case):
             "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
             "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
             "VXPANEL matched port 0", "VXPANEL matched port 1", "VXPANEL no device"]
+    elif case == "wrong-init":
+        expected = ["VXPANEL invalid external init", "VXPANEL rejected"]
     elif case == "no-config":
         expected = ["VXPANEL load " + name + " 0" for name in files[:-2]] + [
             "VXPANEL load /iris_probe.ko 2", "VXPANEL rejected"]
@@ -86,7 +89,7 @@ def validate(log, files, case):
     require(lines == expected and ("Unknown symbol" in log) == (case == "missing-provider"),
             "wrong display sequence")
     sequence = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
-                "Load bootconfig: 232 bytes", "Run /velox-init as init process",
+                f"Load bootconfig: {config_bytes} bytes", "Run /velox-init as init process",
                 *expected, "reboot: Power down"]
     require(log.count(" as init process") == 1 and all(log.count(s) == 1 for s in sequence)
             and [log.index(s) for s in sequence] == sorted(log.index(s) for s in sequence),
@@ -100,16 +103,16 @@ def validate(log, files, case):
                 powered_down=True)
 
 
-def iris_result(log, files, case):
+def iris_result(log, files, case, *, config_bytes=232):
     require(files[-2:] == ["/iris_probe.ko", "/panel.ko"], "probe must precede display")
     matched = [line[line.index("VXIRIS "):] for line in log.splitlines() if "VXIRIS " in line]
-    if case == "no-config":
+    if case in ("no-config", "wrong-init", *REJECT):
         require(not matched, "unexpected firmware match")
     else:
         require(matched == [f"VXIRIS matched {i}" for i in range(6)], "incomplete firmware")
         require(log.index("VXPANEL load "+files[-3]+" 0") < log.index(matched[0]) and
                 log.index(matched[-1]) < log.index("VXPANEL load /iris_probe.ko 0"), "wrong probe order")
-    return dict(validate(log, files, case), firmware_matched=len(matched))
+    return dict(validate(log, files, case, config_bytes=config_bytes), firmware_matched=len(matched))
 
 
 def run(*, suppliers=False, iris=False):
@@ -142,6 +145,10 @@ def run(*, suppliers=False, iris=False):
         from target.iris import FILES, PANEL
         require(suppliers, "need display suppliers")
         files.insert(-1, "/iris_probe.ko")
+    embedded = iris and os.environ.get("EMBED_PANEL") == "1"
+    if embedded:
+        size = record("modified-init")["init_bytes"]
+        bindings += f"#define SPLIT_INIT_BYTES {size}\n"
     primary, secondary = sample(record("panel-modes"))
     Path("panel_order.h").write_text(bindings + '#define PRIMARY_VALUE ' + json.dumps(primary) + '\n'
             '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
@@ -151,6 +158,12 @@ def run(*, suppliers=False, iris=False):
                     "/project/platform/oneplus12/ram/panel_lab.c", "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
     require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
+
+    if embedded:
+        from target.panel_embedded import build
+        build(files, options(primary, secondary), vendor)
+        return
+
     def pack(missing=False):
         entries = ["velox-init", "panel.ko"]
         if iris:

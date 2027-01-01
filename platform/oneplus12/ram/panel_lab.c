@@ -30,6 +30,15 @@ static bool selection(void) {
 
 static bool load(void) {
     if (!lab() || !isolated()) return false;
+#ifdef SPLIT_INIT_BYTES
+    struct stat external;
+    if (lstat("/init", &external) || external.st_mode != (S_IFREG | 0755) ||
+        external.st_uid || external.st_gid || external.st_nlink != 1 ||
+        external.st_size != SPLIT_INIT_BYTES) {
+        dprintf(1, "VXPANEL invalid external init\n");
+        return false;
+    }
+#endif
     const char *mode = getenv("CASE");
     if (!mode) return false;
     if (!selection()) {

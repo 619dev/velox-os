@@ -5,18 +5,26 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 ota=${3:?absolute OTA path}
 test -f "$ota"
+cache=/work
 extra=()
+if [[ $# == 5 && $5 == --embedded ]]; then
+    python3 -B tools/07-m1/boot_overlay.py "$images" --panel
+    cache=/cache
+    test -f "$images/boot.img"
+    extra=(-v "$images/boot.img:/boot.img:ro" -e EMBED_PANEL=1)
+    set -- "$1" "$2" "$3" "$4"
+fi
 if [[ $# == 4 ]]; then
     panel=$(cd "$4" && pwd)
     test -f "$panel/msm_drm.ko"
-    extra=(-v "$panel:/panel:ro")
+    extra+=(-v "$panel:/panel:ro")
 elif [[ $# != 3 ]]; then
     exit 2
 fi
 proof=$(mktemp -d "$PWD/out/07m1/target/iris.XXXXXX")
 echo "$proof"
 docker run --rm ${extra[@]+"${extra[@]}"} --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
-    -v velox-lab-f870a38a2536-690cda35:/work:ro -v "$ota:/rom.zip:ro" \
+    -v velox-lab-f870a38a2536-690cda35:"$cache":ro -v "$ota:/rom.zip:ro" \
     -v "$PWD/out/07m1/erofs:/pkg:ro" -v "$images/vendor_boot.img:/vendor_boot.img:ro" \
     -v "$images/dtbo.img:/dtbo.img:ro" -v "$PWD/docs/07-m1:/record:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \

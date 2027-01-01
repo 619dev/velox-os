@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Replay the embedded display entry with measured external archive geometry on virt."""
+import json
+from pathlib import Path
+import secrets
+import subprocess
+
+from builtin.check import digest
+from device import require
+from ram.start import bootconfig
+from target import entry_payload, poweroff
+from target.cmdline import vendor_args
+from target.direct import STUB, addresses, boot_tree, trampoline
+from target.entry_check import ramdisk
+from target.fixture import config_for
+from target.measured_initrd import fixture
+from target.panel_lab import iris_result
+from target.placement_replay import expand_tree
+from target.usb_entry import record
+
+
+def replay(files, options, vendor):
+    image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
+    info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
+    stock = record("receipt")["partitions"]
+    require(digest(vendor) == stock["vendor_boot"]["sha256"], "wrong vendor")
+    payload, transport = entry_payload.pack(Path("/boot.img").read_bytes(), image, info,
+                                            record("fastboot"), stock["boot"])
+    config = config_for("board", bootconfig(vendor), record("boot-path"))
+    window, external, geometry = fixture(record("window"), record("initrd-range"),
+                                         ramdisk(vendor, "board"), config)
+    Path("test.initrd").write_bytes(external)
+    kernel, dtb, start, end = addresses(window)
+    Path("entry.bin").write_bytes(trampoline(kernel, dtb))
+    subprocess.run(poweroff.command() + ["-machine", "dumpdtb=smc.dtb"], check=True, timeout=30)
+    builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
+                if s.startswith("CONFIG_CMDLINE=")]
+    results = {}
+    for case in ("selected", "unbound", "missing-secondary", "wrong-init"):
+        if case == "wrong-init":
+            _, wrong, _ = fixture(record("window"), record("initrd-range"),
+                                  ramdisk(vendor, case), config)
+            require(wrong != external and len(wrong) == len(external), "invalid negative fixture")
+            Path("test.initrd").write_bytes(wrong)
+        mode = "selected" if case == "wrong-init" else case
+        suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
+        extracted, args = entry_payload.extract(payload, secrets.token_hex(16), vendor_args(vendor),
+                                                suffix, None, None)
+        require(extracted == image, "changed embedded image")
+        Path("entry.Image").write_bytes(extracted)
+        tree = expand_tree(boot_tree(args, start, end), record("boot-placement")["fdt_bytes"])
+        gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
+        require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
+        Path("board.dtb").write_bytes(tree)
+        log = Path("/proof", case+".log")
+        cmd = poweroff.command() + ["-serial", "file:"+str(log)]
+        for name, addr in (("entry.Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
+            cpu = ",cpu-num=0" if addr == STUB else ""
+            cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+        shutdown = poweroff.observe(cmd)
+        text = log.read_text(errors="replace")
+        poweroff.check_start(text)
+        entry_payload.check_command(text, builtin, args)
+        results[case] = dict(iris_result(text, files, case, config_bytes=len(config)-20), **shutdown)
+    report = dict(info, transport=transport, cases=results, external_bytes=len(external),
+                  synthetic_generic=True, synthetic_zero_bytes=geometry["synthetic_zero_bytes"],
+                  virtual_hardware=True, external_test_overlay=False, native_boot_verified=False,
+                  display_verified=False)
+    Path("/proof/report.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")

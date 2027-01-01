@@ -58,3 +58,22 @@ reboot: Power down
         self.assertEqual(iris_result(log, files, "no-config")["loaded"], 1)
         for bad in ("VXIRIS matched 0", "VXPANEL load /panel.ko 0"):
             self.assertRaises(ValueError, iris_result, log+bad, files, "no-config")
+
+    def test_embedded_entry(self):
+        proof = record("panel-embedded")
+        self.assertTrue(proof["virtual_hardware"] and proof["synthetic_generic"])
+        self.assertFalse(proof["external_test_overlay"] or proof["native_boot_verified"] or proof["display_verified"])
+        self.assertEqual(proof["external_bytes"], record("initrd-range")["initrd_bytes"])
+        self.assertGreater(proof["kernel_bytes"], record("strict-target")["kernel_bytes"])
+        transport = proof["transport"]
+        self.assertEqual(transport["payload_bytes"], 4096 + ((proof["kernel_bytes"] + 4095)//4096)*4096)
+        self.assertLess(transport["payload_bytes"], transport["limit_bytes"])
+        self.assertGreater(min(transport["gaps"].values()), 0)
+        self.assertFalse(transport["bootloader_acceptance_verified"] or transport["physical_forwarding_verified"])
+        for name, count in (("selected", 66), ("unbound", 65), ("missing-secondary", 0), ("wrong-init", 0)):
+            case = proof["cases"][name]
+            self.assertEqual(case["loaded"], count)
+            self.assertEqual(case["firmware_matched"], 6 if count else 0)
+            self.assertTrue(case["terminal_psci_smc"] and case["powered_down"])
+            self.assertEqual(case["qmp_reason"], "guest-shutdown")
+            self.assertEqual(case["registered"], 2 if count == 66 else 0)

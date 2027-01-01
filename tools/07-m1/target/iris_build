@@ -5,6 +5,9 @@ set -euo pipefail
 while read -r digest package; do dpkg-deb -x "/pkg/$package" /tmp/erofs; done < /project/tools/07-m1/target/erofs.sha256
 export LD_LIBRARY_PATH=/tmp/erofs/usr/lib/aarch64-linux-gnu
 python3 -B -m target.iris stage
+if [[ ${EMBED_PANEL:-} == 1 ]]; then
+    cp -a /cache/{linux,sm8650-modules,target} /work/
+fi
 export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
 mkdir -p /tmp/target/arch/arm64
 cp -a /work/target/{.config,include,scripts,Makefile} /tmp/target/

@@ -16,6 +16,7 @@ def vendor(extra=()):
         fields = (1, mode, 0, 0, 1, 0, size, 0, 0, 0, 0, len(name)+1, 0)
         out.extend(b"070701" + b"".join(b"%08x" % n for n in fields) + name + b"\0")
         out.extend(bytes(-len(out) % 4 + size))
+        out.extend(bytes(-len(out) % 4))
     return bytes(out)
 
 
@@ -51,3 +52,17 @@ class BootOverlay(unittest.TestCase):
             with self.subTest(node=node), self.assertRaises(ValueError):
                 audit(inert_archive(8192, 32, log_node=node), vendor(), sample, ["test"])
         self.assertRaises(ValueError, audit, raw, vendor(), {"init_bytes": 33}, ["test"])
+
+    def test_display_collisions(self):
+        raw = inert_archive(8192, 32)
+        modules = [(b"lib/modules/"+key.encode()+b".ko", 0o100644, 1)
+                   for key in record("panel-suppliers")["load_order"][:-1]]
+
+        def check(extra):
+            return audit(raw, vendor(modules + extra), {"init_bytes": 32}, ["test"], panel=True)
+
+        self.assertEqual(check([])["generic_entries"], len(entries(raw)))
+        for path in (b"panel.ko", b"iris_probe.ko", b"lib/firmware", b"lib/firmware/iris7.fw",
+                     b"lib/firmware/iris7_ccf1.fw/sub", b"lib/modules/qcom-pdc.ko"):
+            with self.subTest(path=path):
+                self.assertRaises(ValueError, check, [(path, 0o100644, 4)])
