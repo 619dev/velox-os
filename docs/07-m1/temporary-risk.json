@@ -128,9 +128,11 @@
     },
     "successful_b_skips_retry_decrement": true
   },
+  "ota_vendor_partition_target": false,
   "payload_sha256": "775af2e3afb5999f10af754a3177aa3b1cb1d111256fc66d515470ec8dacd6b8",
   "persistent_write_ruled_out": false,
   "slot_metadata_update_possible": true,
+  "vendor_device_restore_verified": false,
   "vendor_partition_write_possible": true,
   "vendor_write_status_returned": false,
   "vendor_write_without_read_callback_possible": true,

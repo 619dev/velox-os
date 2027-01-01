@@ -9,9 +9,9 @@ from device import require
 DIGEST = '632f984e7e0d03afd9ebae49a23b5258a87b3d6f186f99b8c6489d7fc81d6230'
 
 
-def av_rules(data, pos, count):
+def av_rules(data, pos, count, *, limit=98576):
     """Version 30 stores ordinary data in four bytes and extended permissions in 34."""
-    require(0 <= count <= 98576, 'AV count')
+    require(0 <= count <= limit, 'AV count')
     for _ in range(count):
         require(pos+12 <= len(data), 'short AV record')
         source, target, kind, spec, value = struct.unpack_from('<HHHHI', data, pos)

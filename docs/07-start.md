@@ -575,6 +575,26 @@ python3 -B tools/07-m1/vendor_backup.py --rehearse "$PRIVATE_DIR"
 
 演练只写本机临时文件，在候选块偏移处模拟未读入、只读入前半块和完整读入三种缓冲区，再用备份恢复该位置，逐字节核对目标和两侧合成块。结果中的 modeled_change 仅表示各情形下写回内容是否不同。半块对照无法覆盖任意短读。没有向手机写回的功能。该备份不覆盖分区其他内容或备用块号，也不能证明设备端恢复可用。临时引导仍需单独核实实际块选择和恢复通道。
 
+### Recovery 能恢复哪些备份
+
+[离线检查器](../tools/07-m1/recovery_access.py)使用与已保存 B 槽结果和 OTA 摘要相符的 Recovery 镜像，核对 ramdisk 中的文件标签与 SELinux 策略，再检查整个 OTA 文件的摘要及 payload 清单。[结果](07-m1/recovery-access.json)已纳入[临时启动风险报告](07-m1/temporary-risk.json)。两份输入均在本地处理，不需要 USB。
+
+```sh
+python3 -B tools/07-m1/recovery_access.py "$RECOVERY_IMG" "$OTA"
+```
+
+下表只列打包策略中针对 blk_file 的 open、read、write 三项无条件允许规则。检查器在策略版本 30 的 100,014 条记录中区分普通允许、审计和扩展权限，并展开源和目标的类型属性。条件规则表为空。实际运行时的进程域和设备标签仍未核实。
+
+| Recovery 中的进程域 | 六个 B 槽启动分区 | oplusreserve1 |
+| --- | --- | --- |
+| shell | 三项均未找到 | 三项均未找到 |
+| fastbootd | 三项均有 | 三项均未找到 |
+| recovery | 三项均有 | 三项均有 |
+
+[此前真机访问](07-m1/recovery-visit.json)记录了 UID 2000 和 SELinux Enforcing。UID 无法单独确定进程域。系统包含有 dd，也不能据此认定调试 Shell 能直接恢复备份。fastbootd 指 Recovery 内的用户空间服务，表格不适用于 Bootloader Fastboot。Recovery 主程序即使有允许规则，仍需要可用的恢复接口、正确的目标映射以及实际权限。尚未验证它能接受本地单块备份。
+
+配套完整 OTA 的 40 个目标中包含六个启动分区，但没有 oplusreserve1 或其 A/B 名称。OTA 的 init_boot 与[已保存的修改版](07-m1/boot-backup.json)不同。不能把安装 OTA 视为恢复这台手机的原始状态。清单检查也不排除其他固件代码写入。
+
 ## 实机前还缺什么
 
 优先确认独立救援和备份恢复，再核实引导器是否支持临时启动、如何选取 init_boot 和厂商片段，以及如何在手机上取得启动日志。虚拟板没有验证实际设备树、bootconfig、UFS、USB、屏幕或供电。不得据此认定 M2 通过。

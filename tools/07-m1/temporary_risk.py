@@ -163,7 +163,14 @@ def review():
     require(paired["write_status_returned"] is False and paired["runtime_io_verified"] is False
             and all(paired["synthetic_matching_prefix"][str(size)]["no_read_then_write"] == 2
                     for size in (512, 4096)), "review paired vendor lookup failures")
-    return dict(vendor_partition_write_possible=True, vendor_write_without_read_callback_possible=True,
+    rescue = record("recovery-access")
+    label = rescue["packaged_labels"]["oplusreserve1"]
+    matrix = rescue["unconditional_block_allows"]
+    require(not matrix["shell"][label] and not matrix["fastbootd"][label]
+            and rescue["ota"]["vendor_partition_target"] is False
+            and rescue["device_restore_verified"] is False, "review Recovery coverage")
+    return dict(vendor_device_restore_verified=False, ota_vendor_partition_target=False,
+                vendor_partition_write_possible=True, vendor_write_without_read_callback_possible=True,
                 vendor_write_status_returned=paired["write_status_returned"],
                 measured_state=measured, fastboot_bounds=bounds, cold_queries=cold,
                 earlier_queries=full, cold_with_uefi_b=expanded,

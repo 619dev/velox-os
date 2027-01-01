@@ -1,0 +1,71 @@
+{
+  "device_restore_verified": false,
+  "independent_recovery_verified": false,
+  "live_domain_and_labels_verified": false,
+  "ota": {
+    "all_six_boot_targets": true,
+    "installed_init_boot_matches_ota": false,
+    "targets": 40,
+    "vendor_partition_target": false
+  },
+  "packaged_labels": {
+    "boot_b": "boot_block_device",
+    "dtbo_b": "vendor_custom_ab_block_device",
+    "init_boot_b": "boot_block_device",
+    "oplusreserve1": "vendor_reserve_partition",
+    "recovery_b": "recovery_block_device",
+    "vbmeta_b": "vendor_custom_ab_block_device",
+    "vendor_boot_b": "boot_block_device"
+  },
+  "prior_selinux": "Enforcing",
+  "prior_shell_uid": 2000,
+  "temporary_boot_verified": false,
+  "unconditional_block_allows": {
+    "fastbootd": {
+      "boot_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "recovery_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "vendor_custom_ab_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "vendor_reserve_partition": []
+    },
+    "recovery": {
+      "boot_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "recovery_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "vendor_custom_ab_block_device": [
+        "open",
+        "read",
+        "write"
+      ],
+      "vendor_reserve_partition": [
+        "open",
+        "read",
+        "write"
+      ]
+    },
+    "shell": {
+      "boot_block_device": [],
+      "recovery_block_device": [],
+      "vendor_custom_ab_block_device": [],
+      "vendor_reserve_partition": []
+    }
+  }
+}
