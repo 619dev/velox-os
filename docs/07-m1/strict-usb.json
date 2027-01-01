@@ -4,8 +4,10 @@
       "run_matched": true,
       "challenge_matched": true,
       "ack_confirmed": true,
+      "close_sent": true,
       "virtual_usb_enumerated": true,
       "udc_released": true,
+      "close_confirmed": true,
       "qmp_reason": "guest-reset",
       "terminal_psci_smc": true,
       "outcome": "root-ro worker-ready"
@@ -14,6 +16,7 @@
       "receipt_sent": false,
       "virtual_usb_enumerated": false,
       "udc_released": false,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "reject slot"
@@ -22,6 +25,7 @@
       "receipt_sent": false,
       "virtual_usb_enumerated": false,
       "udc_released": false,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "reject storage"
@@ -30,6 +34,7 @@
       "receipt_sent": false,
       "virtual_usb_enumerated": false,
       "udc_released": false,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "reject USB model"
@@ -39,6 +44,7 @@
       "ack_confirmed": false,
       "virtual_usb_enumerated": true,
       "udc_released": true,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "root-ro worker-ready"
@@ -48,6 +54,7 @@
       "ack_confirmed": false,
       "virtual_usb_enumerated": true,
       "udc_released": true,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "root-ro worker-ready"
@@ -56,8 +63,32 @@
       "run_matched": true,
       "challenge_matched": true,
       "ack_confirmed": true,
+      "close_sent": true,
       "virtual_usb_enumerated": true,
       "udc_released": true,
+      "close_confirmed": true,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    },
+    "wrong-close": {
+      "rejected": true,
+      "ack_confirmed": true,
+      "close_sent": true,
+      "virtual_usb_enumerated": true,
+      "udc_released": true,
+      "close_confirmed": false,
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true,
+      "outcome": "root-ro worker-ready"
+    },
+    "missing-close": {
+      "rejected": true,
+      "ack_confirmed": true,
+      "close_sent": false,
+      "virtual_usb_enumerated": true,
+      "udc_released": true,
+      "close_confirmed": false,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true,
       "outcome": "root-ro worker-ready"

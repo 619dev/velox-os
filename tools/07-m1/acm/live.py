@@ -48,7 +48,7 @@ class Stream:
             data = data[n:]
 
 
-def exchange(stream, run, deadline):
+def exchange(stream, run, deadline, *, confirm_close=False):
     token = label(run)
     if stream.line(deadline) != b"VX1 HELLO " + token + b"\n" or stream.pending:
         raise ValueError("unexpected serial greeting")
@@ -62,4 +62,10 @@ def exchange(stream, run, deadline):
     stream.send(b"VX1 ACK " + challenge + b"\n", deadline)
     if stream.line(deadline) != b"VX1 DONE " + challenge + b"\n":
         raise ValueError("acknowledgment not confirmed")
-    return dict(run_matched=True, challenge_matched=True, ack_confirmed=True)
+    result = dict(run_matched=True, challenge_matched=True, ack_confirmed=True)
+    if confirm_close:
+        if stream.pending:
+            raise ValueError("unexpected bytes after USB completion")
+        stream.send(b"VX1 CLOSE " + token + b" " + challenge + b"\n", deadline)
+        result["close_sent"] = True
+    return result

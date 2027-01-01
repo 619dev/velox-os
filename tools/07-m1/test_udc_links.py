@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 from pathlib import Path
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
+
+from acm.live import Stream, exchange
 
 from rehearse import record
 from target.bindings import NODES
@@ -40,9 +44,11 @@ class BoardPort(unittest.TestCase):
         bindings = record("crdroid-bindings")
         manifest = header(early, CONTROLLER, bindings, record("usb-resources"), record("crdroid-pins"))
         source = '#include "board_udc.h"\n' + manifest.replace('"/sys/', '"sys/') + """
-int main(void) {
-    return board_udc("sys/class/udc", "sys/class/usb_role", "sys/class/typec",
-                     links[UCSI_INDEX].node, &links[EARLY_LINKS+1], &links[EARLY_LINKS+2]);
+#define VELOX_CLASS_ROOT "sys/class"
+#include "board_receipt.h"
+int main(int argc, char **argv) {
+    if (argc == 1) return waffle_port();
+    return board_receipt(0, argv[1], live_clock() + 2500) ? 0 : 1;
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,8 +152,45 @@ int main(void) {
             check(invalid)
             (port/"function").write_text("velox\n")
             check(configured)
+            self.check_receipt(root, role, power)
             role.write_text("host\n")
             check(invalid)
             role.write_text("device\n")
             (driver/"duplicate").symlink_to(core)
             check(invalid)
+
+    def check_receipt(self, root, role, power):
+        # Real device-side C code with the measured sysfs topology, no guest relay.
+        token = "a" * 32
+        for fault in ("none", "role-before-done", "power-before-close", "stale-run", "stale-challenge"):
+            host, device = socket.socketpair()
+            with self.subTest(fault=fault), host, device:
+                device.setblocking(False)
+                with subprocess.Popen(["./probe", token], cwd=root, stdin=device) as proc:
+                    device.close()
+                    wire = Stream(host.fileno(), host.fileno())
+                    end = time.monotonic() + 3
+                    if fault == "none":
+                        self.assertTrue(exchange(wire, token, end, confirm_close=True)["close_sent"])
+                    else:
+                        run, challenge = token.encode(), b"b" * 32
+                        self.assertEqual(wire.line(end), b"VX1 HELLO " + run + b"\n")
+                        wire.send(b"VX1 PING " + challenge + b"\n", end)
+                        self.assertEqual(wire.line(end), b"VX1 READY " + run + b" " + challenge + b"\n")
+                        if fault == "role-before-done":
+                            role.write_text("host\n")
+                        wire.send(b"VX1 ACK " + challenge + b"\n", end)
+                        if fault != "role-before-done":
+                            self.assertEqual(wire.line(end), b"VX1 DONE " + challenge + b"\n")
+                            if fault == "power-before-close":
+                                power.write_text("[source] sink\n")
+                            if fault == "stale-run":
+                                run = b"c" * 32
+                            if fault == "stale-challenge":
+                                challenge = b"c" * 32
+                            wire.send(b"VX1 CLOSE " + run + b" " + challenge + b"\n", end)
+                    self.assertEqual(proc.wait(timeout=3), int(fault != "none"))
+                    self.assertFalse(wire.pending)
+                    self.assertEqual(host.recv(1), b"")
+            role.write_text("device\n")
+            power.write_text("source [sink]\n")

@@ -39,7 +39,9 @@ def supplier_events(text, mode, measured=False):
                           unbound_acm_cycles=2 if modules else 0)
 
 
-def usb_events(text, handshake, bad_ack):
+def usb_events(text, handshake, rejected):
+    if text.count("USB close confirmed") != int(handshake and not rejected):
+        raise ValueError("unexpected USB close status")
     if not handshake:
         if any(x in text for x in ("PHY ", "VXUSB ", "UDC ", "ttyACM", "dummy_hcd", "cdc_acm")):
             raise ValueError("USB activity before board approval")
@@ -53,13 +55,14 @@ def usb_events(text, handshake, bad_ack):
         raise ValueError("unexpected virtual controller activity")
     # The host driver may probe before or after the gadget sees SET_CONFIGURATION.
     return ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0", start,
-            "ttyACM0: USB ACM device", stop, "UDC released",
-            "VXUSB reject live receipt" if bad_ack else "VXUSB live acm verified"]
+            "ttyACM0: USB ACM device", *([] if rejected else ["USB close confirmed"]),
+            stop, "UDC released",
+            "VXUSB reject live receipt" if rejected else "VXUSB live acm verified"]
 
 
 def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
-    bad_ack = mode in ("wrong-ack", "missing-ack")
-    handshake = (bad_ack or mode in ("board", "wrong-return")) and not suppliers
+    rejected = mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close")
+    handshake = (rejected or mode in ("board", "wrong-return")) and not suppliers
     reset = strict and handshake and mode == "board"
     token = secrets.token_hex(16)
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
@@ -92,14 +95,14 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
                 end = min(deadline, time.monotonic()+5)
                 if usb:
                     finish_console(wire, end)
-                if bad_ack:
+                if rejected:
                     result = negative(wire, token, end, mode.replace("-", "_"))
                     # Keep stdin open through the guest timeout so EOF cannot
                     # substitute for an absent ACK.
                     log.extend(wire.line(deadline, 4096))
-                    result["ack_confirmed"] = False
+                    result.setdefault("ack_confirmed", False)
                 else:
-                    result = exchange(wire, token, end)
+                    result = exchange(wire, token, end, confirm_close=bool(usb))
                 log.extend(wire.pending)
             else:
                 result = dict(receipt_sent=False)
@@ -128,10 +131,11 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
     elif "VXUART" in text or "worker-ready" in text:
         raise ValueError("unexpected readiness")
     if usb:
-        events.extend(usb_events(text, handshake, bad_ack))
-        result.update(virtual_usb_enumerated=handshake, udc_released=handshake)
+        events.extend(usb_events(text, handshake, rejected))
+        result.update(virtual_usb_enumerated=handshake, udc_released=handshake,
+                      close_confirmed=handshake and not rejected)
     if handshake:
-        events.append("VXUART failed" if bad_ack else "VXUART complete")
+        events.append("VXUART failed" if rejected else "VXUART complete")
     events.append("reboot: Restarting system" if reset else "reboot: Power down")
     if strict:
         reason = "guest-reset" if reset else "guest-shutdown"
@@ -164,6 +168,8 @@ if __name__ == "__main__":
         modes.append("wrong-model")
     if args.strict_return or args.strict_usb:
         modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
+    if args.strict_usb:
+        modes.extend(["wrong-close", "missing-close"])
     cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict, args.strict_usb)
              for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,

@@ -28,6 +28,19 @@ class LiveReceiptTest(unittest.TestCase):
         self.assertEqual([call.args[0] for call in self.wire.send.call_args_list],
                          [b"VX1 PING " + NONCE + b"\n", b"VX1 ACK " + NONCE + b"\n"])
 
+    def test_usb_close_only_after_matching_done(self):
+        for final in (DONE, DONE.replace(NONCE, RUN)):
+            wire = Mock(pending=b"")
+            wire.line.side_effect = [HELLO, READY, final]
+            with patch("acm.live.secrets.token_hex", return_value=NONCE.decode()):
+                if final == DONE:
+                    exchange(wire, RUN.decode(), 10, confirm_close=True)
+                    wire.send.assert_called_with(b"VX1 CLOSE " + RUN + b" " + NONCE + b"\n", 10)
+                else:
+                    with self.assertRaises(ValueError):
+                        exchange(wire, RUN.decode(), 10, confirm_close=True)
+                    self.assertEqual(wire.send.call_count, 2)
+
     def test_stale_and_out_of_order(self):
         for frames, sent in (([HELLO.replace(RUN, NONCE)], 0),
                              ([HELLO, READY.replace(NONCE, RUN)], 1),

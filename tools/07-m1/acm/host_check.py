@@ -31,13 +31,20 @@ def negative(wire, token, deadline, case):
         wire.send(b"VX1 PI", deadline)
     elif case == "echo_run":
         wire.send(b"VX1 PING " + run_id + b"\n", deadline)
-    elif case in ("wrong_ack", "missing_ack"):
+    elif case in ("wrong_ack", "missing_ack", "wrong_close", "missing_close"):
         challenge = secrets.token_hex(16).encode()
         wire.send(b"VX1 PING " + challenge + b"\n", deadline)
         if wire.line(deadline) != b"VX1 READY " + run_id + b" " + challenge + b"\n":
             raise ValueError("missing test response")
         if case == "wrong_ack":
             wire.send(b"VX1 ACK " + run_id + b"\n", deadline)
+        elif case.endswith("_close"):
+            wire.send(b"VX1 ACK " + challenge + b"\n", deadline)
+            if wire.line(deadline) != b"VX1 DONE " + challenge + b"\n" or wire.pending:
+                raise ValueError("missing USB completion")
+            if case == "wrong_close":
+                wire.send(b"VX1 CLOSE " + challenge + b" " + run_id + b"\n", deadline)
+            return dict(rejected=True, ack_confirmed=True, close_sent=case == "wrong_close")
     else:
         raise ValueError("unknown test case")
     return dict(rejected=True)

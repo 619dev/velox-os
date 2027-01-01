@@ -101,7 +101,11 @@ static const char *exchange(int host, int device, const char *mode) {
 // Only this virtual fixture bridges the guest's USB host port to the Mac.
 // The relay knows the frame lengths but cannot manufacture an answer.
 static bool relay_frames(int host, int uart, long long end) {
+#ifdef VELOX_BOARD_USB_TEST
+    const size_t lengths[] = {43, 42, 76, 41, 42, 76};
+#else
     const size_t lengths[] = {43, 42, 76, 41, 42};
+#endif
     char buf[76];
     for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
         int from = i % 2 ? uart : host;
@@ -111,6 +115,12 @@ static bool relay_frames(int host, int uart, long long end) {
     }
     return true;
 }
+
+#ifdef VELOX_BOARD_USB_TEST
+static bool virtual_connected(void) {
+    return virtual_model() && isolated() && udc_check("/sys/class/udc", "dummy_udc.0", true);
+}
+#endif
 
 static const char *live_lab(int host, int device) {
     const char *run = getenv("VELOX_RUN");
@@ -125,7 +135,12 @@ static const char *live_lab(int host, int device) {
     }
     close(uart);
     if (child < 0) return "reject live fork";
+#ifdef VELOX_BOARD_USB_TEST
+    bool ok = live_session(device, run, start + 5500, virtual_connected);
+    if (ok) dprintf(1, "USB close confirmed\n");
+#else
     bool ok = live_receipt(device, run, start + 5500);
+#endif
     if (!ok) kill(child, SIGKILL);
     int status;
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) ||

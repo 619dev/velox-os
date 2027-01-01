@@ -31,8 +31,10 @@ static bool live_io(int fd, char *p, size_t left, bool sending, long long deadli
 }
 
 // Both labels are public freshness checks, not authentication.
-static bool live_receipt(int fd, const char *run, long long end) {
-    if (!live_label(run)) return false;
+// On USB the device must not tear down the link just because write(DONE)
+// succeeded. Require a peer response and recheck the same active controller.
+static bool live_session(int fd, const char *run, long long end, bool (*connected)(void)) {
+    if (!live_label(run) || (connected && !connected())) return false;
     char line[112], challenge[33];
     int n = snprintf(line, sizeof line, "VX1 HELLO %s\n", run);
     if (n != 43 || !live_io(fd, line, n, true, end) ||
@@ -45,6 +47,17 @@ static bool live_receipt(int fd, const char *run, long long end) {
     if (n != 76 || !live_io(fd, line, n, true, end) ||
         !live_io(fd, line, 41, false, end) || memcmp(line, "VX1 ACK ", 8) ||
         memcmp(line + 8, challenge, 32) || line[40] != '\n') return false;
+    if (connected && !connected()) return false;
     n = snprintf(line, sizeof line, "VX1 DONE %s\n", challenge);
-    return n == 42 && live_io(fd, line, n, true, end);
+    if (n != 42 || !live_io(fd, line, n, true, end)) return false;
+    if (!connected) return true;
+    if (!live_io(fd, line, 76, false, end) || memcmp(line, "VX1 CLOSE ", 10) ||
+        memcmp(line + 10, run, 32) || line[42] != ' ' ||
+        memcmp(line + 43, challenge, 32) || line[75] != '\n' || !connected()) return false;
+    long long now = live_clock();
+    return now >= 0 && now < end;
+}
+
+static inline bool live_receipt(int fd, const char *run, long long end) {
+    return live_session(fd, run, end, NULL);
 }
