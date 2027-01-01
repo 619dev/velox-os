@@ -15,23 +15,28 @@ def branch_target(pc, op, width, shift):
 
 
 def walk(pe, root, decisions, *, tables=None, stops=()):
-    """Follow direct branches, both BL edges and BLR fallthrough, and explicitly reviewed switches."""
+    # End at the ABL UFS interface and stack-check failure (spin at 0x14d0).
+    return walk_text(pe, root, decisions, end=0x9a000, tables=tables,
+                     stops=set(stops) | {0xd6c4, 0x147c}, nonreturn={0x147c})
+
+
+def walk_text(pe, root, decisions, *, end, tables=None, stops=(), nonreturn=()):
+    """Direct branches in a single PE with image-specific text and call boundaries."""
     todo = [root]
     seen, indirect = set(), set()
     while todo:
         pc = todo.pop()
         if pc in seen:
             continue
-        require(0x1000 <= pc < 0x9a000 and not pc % 4, "outside reviewed text")
+        require(0x1000 <= pc < end and not pc % 4, "outside reviewed text")
         seen.add(pc)
-        # End at the UFS interface. Exclude stack-check failure (spin at 0x14d0).
-        if pc in stops or pc in (0xd6c4, 0x147c):
+        if pc in stops:
             continue
         op, = struct.unpack_from("<I", pe, pc)
         if op & 0x7c000000 == 0x14000000:  # B, BL
             target = branch_target(pc, op, 26, 0)
             todo.append(target)
-            if not op >> 31 or target == 0x147c:
+            if not op >> 31 or target in nonreturn:
                 continue
         elif op & 0xff000010 == 0x54000000 or op & 0x7e000000 in (0x34000000, 0x36000000):
             width = 14 if op & 0x7e000000 == 0x36000000 else 19

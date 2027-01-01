@@ -53,6 +53,54 @@
     ],
     "send_error": true
   },
+  "submission": {
+    "actual_hardware_order_verified": false,
+    "busy_control": {
+      "final_active": true,
+      "poll_reads": 1001,
+      "poll_saw_clear": false,
+      "status_passed": true
+    },
+    "completion_head_offset": 2024,
+    "first_clear": {
+      "final_active": false,
+      "poll_reads": 1,
+      "poll_saw_clear": true,
+      "status_passed": true
+    },
+    "routes": {
+      "release": {
+        "command_poll": false,
+        "completion_builder": false,
+        "indirect_sites": 0,
+        "request_enqueue": false
+      },
+      "start_no_poll": {
+        "command_poll": false,
+        "completion_builder": false,
+        "indirect_sites": 0,
+        "request_enqueue": true
+      },
+      "start_poll": {
+        "command_poll": true,
+        "completion_builder": false,
+        "indirect_sites": 1,
+        "request_enqueue": true
+      },
+      "update": {
+        "command_poll": false,
+        "completion_builder": false,
+        "indirect_sites": 0,
+        "request_enqueue": true
+      }
+    },
+    "status_error": {
+      "final_active": false,
+      "poll_reads": 1,
+      "poll_saw_clear": true,
+      "status_passed": false
+    }
+  },
   "success": {
     "boot_linux_call": true,
     "cleanup_error": false,

@@ -11,6 +11,7 @@ from device import require
 from target.boot_transport import audit as transport, release_case
 from target.handoff import address, word
 from target.usb_completion import review as completion_review
+from target.usb_submit import review as submit_review
 
 
 def drivers(raw):
@@ -112,7 +113,8 @@ def audit(uefi, abl):
     interfaces(pe, dev, fn)
     completion = completion_review(pe, dev, fn, blocks)
     error = 1 << 63
-    return dict(completion=completion, protocol_ids_matched=True, reply_endpoint=0x81, reply_bytes=4,
+    return dict(completion=completion, submission=submit_review(fn, blocks),
+                protocol_ids_matched=True, reply_endpoint=0x81, reply_bytes=4,
                 success=handoff(0, 0, 0), send_failure=handoff(error, 0, 0),
                 tx_failure=handoff(0, error, None), rx_failure=handoff(0, 0, error),
                 release_success_proves_list_match=False, runtime_binding_verified=False,
