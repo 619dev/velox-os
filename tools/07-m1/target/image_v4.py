@@ -177,6 +177,9 @@ def run():
         Path("download.json").write_text(json.dumps(download, indent=2, sort_keys=True) + "\n")
         placement = compare(images["abl"], *inputs)
         if "xbl_config" in images:
+            from target.usb_protocol import audit as usb_protocol
+            usb = usb_protocol(images["uefi"], images["abl"])
+            Path("usb-protocol.json").write_text(json.dumps(usb, indent=2, sort_keys=True) + "\n")
             from target.fastboot_menu import review as menu_review
             from target.handoff import review
             from target.button_mode import review as button_review

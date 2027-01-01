@@ -1,0 +1,44 @@
+{
+  "native_boot_verified": false,
+  "protocol_ids_matched": true,
+  "release_success_proves_list_match": false,
+  "reply_bytes": 4,
+  "reply_endpoint": 129,
+  "runtime_binding_verified": false,
+  "rx_failure": {
+    "boot_linux_call": true,
+    "cleanup_error": true,
+    "release_calls": [
+      "tx",
+      "rx"
+    ],
+    "send_error": false
+  },
+  "send_failure": {
+    "boot_linux_call": true,
+    "cleanup_error": false,
+    "release_calls": [
+      "tx",
+      "rx"
+    ],
+    "send_error": true
+  },
+  "success": {
+    "boot_linux_call": true,
+    "cleanup_error": false,
+    "release_calls": [
+      "tx",
+      "rx"
+    ],
+    "send_error": false
+  },
+  "transfer_complete_before_release_verified": false,
+  "tx_failure": {
+    "boot_linux_call": true,
+    "cleanup_error": true,
+    "release_calls": [
+      "tx"
+    ],
+    "send_error": false
+  }
+}
