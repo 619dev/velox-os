@@ -1,0 +1,37 @@
+{
+  "kernel_bytes": 64150016,
+  "memory_bytes": 64815104,
+  "extra_kernel_bytes": 28180480,
+  "headroom_bytes": {
+    "fallback": 2023424,
+    "dynamic_256m": 180805632
+  },
+  "archive": {
+    "files": 56,
+    "compressed_bytes": 28452776,
+    "archive_bytes": 43984896
+  },
+  "external_archive_unchanged_in_full": true,
+  "full": {
+    "errno": 0,
+    "matched_regions": 2,
+    "rejected_file": null,
+    "btf_warning": true,
+    "terminal_psci_smc": true,
+    "qmp_reason": "guest-shutdown"
+  },
+  "damaged_overlay": {
+    "errno": 74,
+    "matched_regions": 0,
+    "rejected_file": "adsp.b41",
+    "btf_warning": true,
+    "terminal_psci_smc": true,
+    "qmp_reason": "guest-shutdown"
+  },
+  "virtual_hardware": true,
+  "physical_placement_verified": false,
+  "firmware_authentication_verified": false,
+  "adsp_started": false,
+  "native_boot_verified": false,
+  "image_exported": false
+}

@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+umask 077
+target=$(cd "${1:?strict build}" && pwd)
+ota=${2:?absolute OTA zip}
+test -f "$ota"
+d=$(mktemp -d "$PWD/out/07m1/target/adsp-embedded.XXXXXX")
+echo "$d"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -v velox-lab-f870a38a2536-690cda35:/cache:ro -v "$ota:/rom.zip:ro" \
+    -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
+    -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
+    -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    bash -euc '
+        export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+        mkdir -p /work
+        cp -a /cache/{linux,sm8650-modules,target,velox.list,velox-init} /work/
+        cmp /work/target/arch/arm64/boot/Image /strict/Image
+        cmp /strict/vmlinux.symvers /work/target/vmlinux.symvers
+        cmp /strict/derived.config /work/target/.config
+        python3 -B -m target.adsp_lab stage
+        bash /project/tools/07-m1/target/firmware_probe_build adsp_probe
+        gcc -Os -static -s -Wall -Wextra -Werror /project/platform/oneplus12/ram/adsp_lab.c -o velox-init
+        export LOCALVERSION=-velox-target KBUILD_BUILD_VERSION=1
+        export KBUILD_BUILD_TIMESTAMP="2026-07-03 00:00:00 UTC"
+        touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init adsp_probe.ko lib/firmware/*
+        cp -p velox-init /work/
+        {
+            echo "dir /lib 0755 0 0"
+            echo "dir /lib/firmware 0755 0 0"
+            for f in adsp_probe.ko lib/firmware/*; do
+                echo "file /$f /tmp/$f 0400 0 0"
+            done
+        } >> /work/velox.list
+        cd /work
+        guard=$(python3 -B -m target.strict_init)
+        overlay=$(python3 -B -m target.pmsg_cache)
+        make -C linux O=/work/target "CFLAGS_main.o=-ivfsoverlay $guard" "CFLAGS_ram.o=-ivfsoverlay $overlay" \
+            -j"$(nproc)" Image >/proof/kernel.log 2>&1 || { tail -15 /proof/kernel.log; exit 1; }
+        cmp target/.config /strict/derived.config
+        cmp target/vmlinux.symvers /strict/vmlinux.symvers
+        cd /tmp
+        python3 -B -m target.adsp_embedded'
+test -s "$d/report.json"
