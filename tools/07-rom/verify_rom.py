@@ -21,7 +21,7 @@ def verify_sig(raw, value, pub, work):
     path = work / "check.sig"
     path.write_bytes(info[2])
     subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", pub,
-                    "-pkeyopt", "digest:sha256", "-sigfile", path], input=value, check=True)
+                    "-pkeyopt", "digest:sha256", "-sigfile", path], input=value, check=True, capture_output=True)
 
 
 def ranges(z, length):

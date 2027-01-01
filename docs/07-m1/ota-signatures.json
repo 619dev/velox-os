@@ -1,0 +1,19 @@
+{
+  "stock_with_recovery": {
+    "whole_zip": true,
+    "metadata": true,
+    "payload": true
+  },
+  "engineering_with_local": {
+    "whole_zip": true,
+    "metadata": true,
+    "payload": true
+  },
+  "engineering_with_recovery": {
+    "whole_zip": false,
+    "metadata": false,
+    "payload": false
+  },
+  "phone_contacted": false,
+  "install_verified": false
+}

@@ -29,14 +29,19 @@ def public(cert):
     return subprocess.check_output(["openssl", "x509", "-noout", "-pubkey"], input=cert)
 
 
-def audit(recovery):
+def recovery_certs(recovery):
     require(digest(recovery) == record("receipt")["partitions"]["recovery"]["sha256"], "recovery")
     data = recovery.read_bytes()
     raw = decode(data[4096:4096 + word(data, 12)], limit=64 << 20)[1]
     bundle = dict(entries(raw))[b"system/etc/security/otacerts.zip"]
     with zipfile.ZipFile(io.BytesIO(bundle)) as certs:
-        trusted = [public(certs.read(i)) for i in certs.infolist() if not i.is_dir()]
+        trusted = [certs.read(i) for i in certs.infolist() if not i.is_dir()]
     require(trusted, "no Recovery signer")
+    return trusted
+
+
+def audit(recovery):
+    trusted = [public(c) for c in recovery_certs(recovery)]
     with zipfile.ZipFile(OUT / NAME) as z:
         local = (OUT / "keys/ota.crt").read_bytes()
         require(z.read(CERT) == local, "other signer")

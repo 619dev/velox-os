@@ -37,3 +37,11 @@ python3 -B tools/07-rom/audit.py "$RECOVERY_IMG"
 ```
 
 构建只在已忽略的 `out/07rom/` 下保留本机工程包、密钥和中间产物。不得提交密钥、厂商镜像或原始备份。
+
+## Recovery 签名对照
+
+运行 `python3 -B tools/07-rom/trust.py "$OTA_12_11" "$RECOVERY_IMG"`。工具固定原包和 Recovery 摘要，直接使用 Recovery 证书包中的证书验证三个签名。外层使用外部证书验证分离的 CMS，内层分别验证清单和载荷。ZIP 自带的证书不能充当信任来源。
+
+[本次对照](07-m1/ota-signatures.json)中，原包对 Recovery 证书三项通过，工程包对本地证书三项通过，工程包对 Recovery 证书三项失败。这是离线签名验证，未运行手机上的安装程序。单独重签外层 ZIP 仍会留下两个不匹配的载荷签名。
+
+保持现有 Recovery 信任配置时，需要由它已信任的签名方授权并签署这三个区域。不要向项目发送私钥。若无法获得签名服务，另一条路线是独立构建信任 Velox 发布证书的 Recovery，需要单独评估和授权，当前未更换手机 Recovery。即使签名匹配，也仍需进行安装与启动验收。
