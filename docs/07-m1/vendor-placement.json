@@ -18,5 +18,17 @@
   "ordinary_first_block": 0,
   "other_writes_excluded": false,
   "partition_accepted_verified": false,
-  "skip_reaches_block_writer": false
+  "skip_reaches_block_writer": false,
+  "sparse_lookup": {
+    "blocked_before_chunks": [
+      "lookup_error",
+      "null_block_io",
+      "null_handle",
+      "oversized_image",
+      "zero_capacity"
+    ],
+    "direct_erase_handler_before_chunks": false,
+    "live_handle_verified": false,
+    "name_comparison": "exact_utf16"
+  }
 }

@@ -12,6 +12,7 @@ from slot_origin import local
 from slot_tables import ordered_targets
 from target.handoff import address, word
 from vendor_buffer import UFS_BLOCK
+from vendor_lookup import review_lookup
 
 
 def placement(media, chunk, skipped, capacity):
@@ -83,17 +84,19 @@ def review_paths(pe):
         full = local(pe, start, end, {}, {})
         cut = local(pe, start, end, {}, {}, {setup})
         require(call in full and setup in cut and call not in cut, "unexpected writer argument path")
+    partition = review_lookup(pe, entries)
     cases = ordered_targets(pe, 0x20e88, 0x20e6c, 0x20e70, 0x20e74, 4)
     require(cases == [0x20e8c, 0x20ee8, 0x20f50, 0x20f6c], "different chunk dispatch")
     for case, writes in ((cases[2], set()), (cases[0], {0x20ec4}), (cases[1], {0x2107c})):
         seen = local(pe, 0x20698, 0x21734, {}, {0x20e88: {case}})
         require({case, 0x2116c, 0x211d4} <= seen and seen & {0x20ec4, 0x2107c} == writes,
                 "different write or flush path")
+    return partition
 
 
 def evidence(image):
     pe = application(image)
-    review_paths(pe)
+    partition = review_paths(pe)
     checks = {
         # Both name checks use sp+0xc0. A nonzero result selects a refusal.
         0x23f78: (0x54000380,), 0x23f8c: (0x910303e0, 0x94000e3d, 0x72001c1f, 0x54000080),
@@ -143,7 +146,7 @@ def evidence(image):
             "unexpected block placement")
     offsets = {str(size): placement(size, size, UFS_BLOCK, (UFS_BLOCK+1)*size)
                for size in (512, 4096)}
-    return dict(conditional_prefix_checks=name_checks(pe), independent_lock_check=True,
+    return dict(sparse_lookup=partition, conditional_prefix_checks=name_checks(pe), independent_lock_check=True,
                 ordinary_first_block=0, modeled_sparse_byte_offsets=offsets,
                 skip_reaches_block_writer=False, partition_accepted_verified=False,
                 other_writes_excluded=False, device_restore_verified=False)
