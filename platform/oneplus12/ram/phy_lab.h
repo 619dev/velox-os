@@ -1,19 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Test original OTA modules in a diskless virt guest, never on a phone.
 #pragma once
-#include <sys/syscall.h>
 #if defined(VELOX_WAFFLE_PROBE) || defined(VELOX_ACM_TEST)
 #error PHY load tests require a dedicated virtual machine
 #endif
 
-static int insert_phy(const char *file) {
-    int fd = open(file, O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
-    if (fd < 0) return -1;
-    int error = syscall(SYS_finit_module, fd, "", 0) ? errno : 0;
-    close(fd);
-    dprintf(1, "PHY %s errno=%d\n", file, error);
-    return error;
-}
+#include "insert_lab.h"
 
 static bool registered(const char *name) {
     char path[128];
@@ -50,6 +42,7 @@ static bool no_device(const char *path) {
     return ok;
 }
 
+static bool supplier_fixture(void) { return lab(); }
 #include "stages_lab.h"
 
 static const char *phy_lab(const char *mode) {

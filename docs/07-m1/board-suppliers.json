@@ -1,0 +1,47 @@
+{
+  "cases": {
+    "board": {
+      "receipt_sent": false,
+      "loaded": 63,
+      "unbound": [
+        "pdc",
+        "tlmm",
+        "gcc",
+        "tcsr",
+        "smmu",
+        "gpi",
+        "qup",
+        "i2c",
+        "pmic",
+        "ucsi",
+        "repeater",
+        "hs",
+        "ss"
+      ],
+      "outcome": "stopped before charger"
+    },
+    "wrong-slot": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "outcome": "reject slot"
+    },
+    "storage": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "outcome": "reject storage"
+    },
+    "wrong-model": {
+      "receipt_sent": false,
+      "loaded": 0,
+      "unbound": [],
+      "outcome": "reject supplier model"
+    }
+  },
+  "uart_overlay": true,
+  "external_host": true,
+  "physical_usb_verified": false,
+  "native_boot_verified": false,
+  "supplier_overlay": true
+}

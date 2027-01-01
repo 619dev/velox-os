@@ -26,12 +26,24 @@ def record(name):
     return json.loads(Path(f"/record/{name}.json").read_text())
 
 
-def launch(mode, token):
-    require(mode in ("board", "wrong-slot", "storage") and run_suffix(token), "bad case")
+def launch(mode, token, profile):
+    require(profile in ("uart", "suppliers"), "bad profile")
+    flags = []
+    if profile == "suppliers":
+        from target.phy import MODULES, PROVIDERS, SUPPLIERS, CONTROLLER
+        from target.stages import plan, header
+        early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
+        require(list(early) == record("phy")["early_order"], "changed supplier set")
+        Path("stages.h").write_text(header(early, CONTROLLER, record("crdroid-bindings"),
+                                          record("usb-resources"), record("crdroid-pins")))
+        flags = ["-DVELOX_BOARD_SUPPLIER_TEST", "-I/tmp"]
+    elif mode == "wrong-model":
+        raise ValueError("supplier control only")
+    require(mode in ("board", "wrong-slot", "storage", "wrong-model") and run_suffix(token), "bad case")
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"]
             and digest(Path("/Image").read_bytes()) == record("target")["kernel_sha256"], "wrong images")
-    subprocess.run(["gcc", "-DVELOX_WAFFLE_PROBE", "-DVELOX_LIVE_UART_TEST", "-std=c11",
+    subprocess.run(["gcc", *flags, "-DVELOX_WAFFLE_PROBE", "-DVELOX_LIVE_UART_TEST", "-std=c11",
                     "-Wall", "-Wextra", "-Werror", "-Os", "-static", "-s", "-Wl,--build-id=none",
                     "/project/platform/oneplus12/ram/start.c", "-o", "probe"], check=True)
     extra = compress(gzip.decompress(overlay(Path("probe").read_bytes(), overlay=True)))
@@ -48,6 +60,9 @@ def launch(mode, token):
     args = vendor_args(vendor) + f" VELOX_RUN={token} loglevel=7 init=/init ro panic=0 console=ttyAMA0"
     tree = expand_tree(boot_tree(args, ram, end, properties()), record("boot-placement")["fdt_bytes"])
     require(dtb + len(tree) <= ram, "overlapping tree")
+    if mode == "wrong-model":
+        require(tree.count(b"linux,dummy-virt\0") == 1, "missing virtual model")
+        tree = tree.replace(b"linux,dummy-virt\0", b"linux,other-virt\0")
     Path("board.dtb").write_bytes(tree)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     cmd = poweroff.command() + ["-serial", "stdio"]

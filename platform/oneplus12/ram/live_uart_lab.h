@@ -8,14 +8,18 @@
 #error This fixture needs the board checks
 #endif
 
-static bool live_uart_lab(const char *run) {
+static bool virtual_model(void) {
     const char model[] = "linux,dummy-virt";
     char data[sizeof model + 1];
     int fd = open("/sys/firmware/devicetree/base/model", O_RDONLY|O_CLOEXEC);
     if (fd < 0) return false;
     ssize_t n = read(fd, data, sizeof data);
     close(fd);
-    if (n != sizeof model || memcmp(data, model, sizeof model) || !isolated()) return false;
+    return n == sizeof model && !memcmp(data, model, sizeof model);
+}
+
+static bool live_uart_lab(const char *run) {
+    if (!virtual_model() || !isolated()) return false;
     struct termios tty;
     if (tcgetattr(0, &tty)) return false;
     cfmakeraw(&tty);

@@ -128,6 +128,20 @@ python3 -B tools/07-m1/acm/board_check.py "$TARGET" "$RUN/images" "$PROOF"
 
 [真机只读记录](07-m1/udc-status.json) 来自 B 槽 crDroid。唯一的设备控制器 a600000.dwc3 处于 configured 状态，当前 high-speed，最高 super-speed。核心与父设备的驱动和设备树链接均匹配。一个 ConfigFS gadget 已绑定，配置中没有 ACM 链接，也没有 ttyGS0。[检查程序](../tools/07-m1/udc_status.py) 未打开串口或更改绑定。下一步仍需验证 Velox 独立加载控制器依赖、进入设备模式并在 Mac 上完成物理枚举。
 
+### 在一加 12 主板检查之后加载前置模块
+
+[四次启动记录](07-m1/board-suppliers.json)使用上一节相同的目标内核、模拟设备身份和修改版 init_boot 的实测布局。运行以下命令可重新编译测试专用 PID 1 并启动无磁盘 QEMU。
+
+```sh
+python3 -B tools/07-m1/acm/board_check.py "$TARGET" "$RUN/images" "$PROOF" --suppliers
+```
+
+启用 VELOX_BOARD_SUPPLIER_TEST 时，PID 1 在主板、只读根目录、存储隔离和工作进程检查通过后，进入与下文 wait-board 共用的加载流程。每次插入模块前都要求设备树 model 为 linux,dummy-virt，并重新核对存储隔离。主机逐项核对实际模块顺序、返回码、未绑定节点、当轮标记和关机事件。
+
+* B 槽用例从 vendor_boot 加载了 63 个前置模块。13 个节点均未绑定，等待超时后关机。
+* 错误槽位、只读 NVMe 和替换虚拟机型号三组均在加载前停止。
+* 四组都未发送就绪回执。此实验没有加载后续 12 个模块，即使所有节点意外绑定也会停止。常规真机入口没有启用这条实验路径。
+
 ## OTA 驱动加载对照
 
 [十八次启动记录](07-m1/phy.json) · [测试入口](../tools/07-m1/target/phy.py) · [虚拟机模块清单](../platform/oneplus12/ram/phy_lab.h)

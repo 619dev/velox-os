@@ -22,6 +22,13 @@
 #ifdef VELOX_LIVE_UART_TEST
 #include "live_uart_lab.h"
 #endif
+#ifdef VELOX_BOARD_SUPPLIER_TEST
+#ifndef VELOX_LIVE_UART_TEST
+#error Only the virtual board overlay may exercise supplier loading
+#endif
+static bool supplier_fixture(void) { return virtual_model(); }
+#include "suppliers_lab.h"
+#endif
 #ifdef VELOX_PHY_TEST
 #include "phy_lab.h"
 #endif
@@ -212,7 +219,15 @@ static const char *start(const char *entry) {
     return phy_lab(mode);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
+#ifdef VELOX_BOARD_SUPPLIER_TEST
+    if (board) {
+        if (!supplier_fixture()) return "reject supplier model";
+        if (!load_stage(early_files, ELEMENTS(early_files))) return "reject early modules";
+        return wait_suppliers();
+    }
+#else
     if (board) return "board checks complete";
+#endif
 #endif
     if (split) return "pid1 split bootconfig root-ro tmpfs worker-ready";
     if (mode && !strcmp(mode, "vendor")) return "pid1 vendor-present root-ro tmpfs worker-ready";

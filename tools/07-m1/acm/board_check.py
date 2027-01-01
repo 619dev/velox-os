@@ -12,7 +12,23 @@ else:
     from live import Stream, exchange
 
 
-def run(target, images, proof, mode):
+def supplier_events(text, mode):
+    baseline = json.loads(Path("docs/07-m1/phy.json").read_text())
+    order = baseline["early_order"]
+    if (len(order) != 63 or len(set(order)) != 63
+            or set(order).intersection(baseline["controller_modules"])):
+        raise ValueError("invalid supplier baseline")
+    modules = order if mode == "board" else []
+    nodes = "pdc tlmm gcc tcsr smmu gpi qup i2c pmic ucsi repeater hs ss".split() if modules else []
+    expected = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules] + ["WAIT " + k for k in nodes]
+    if ([line for line in text.splitlines() if "PHY /lib/modules/" in line or line.startswith(("PHY ", "WAIT "))] != expected
+            or any(x in text for x in ("Unknown symbol", "oplus_chg_modules_init", "kernel_fw_update_init",
+                                       "board checks complete", "WARNING:", "Restarting system"))):
+        raise ValueError("unexpected supplier activity")
+    return expected, dict(loaded=len(modules), unbound=nodes)
+
+
+def run(target, images, proof, mode, suppliers=False):
     token = secrets.token_hex(16)
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -23,13 +39,14 @@ def run(target, images, proof, mode):
                        (Path("tools/07-m1"), "/project/tools/07-m1")):
         cmd += ["-v", f"{path.resolve()}:{dest}:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "timeout", "45",
-            "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token]
+            "python3", "-B", "/project/tools/07-m1/acm/board_guest.py", mode, token,
+            "suppliers" if suppliers else "uart"]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as child:
         wire = Stream(child.stdout.fileno(), child.stdin.fileno())
         log = bytearray()
         deadline = time.monotonic()+50
         try:
-            if mode == "board":
+            if mode == "board" and not suppliers:
                 while b"VELOX07 board checks complete" not in log:
                     log.extend(wire.line(deadline, 4096))
                     if len(log) > 131072:
@@ -45,10 +62,16 @@ def run(target, images, proof, mode):
             child.kill()
             raise
     text = log.decode(errors="replace")
-    outcome = {"board": "root-ro worker-ready", "wrong-slot": "reject slot", "storage": "reject storage"}[mode]
+    outcome = {"board": "stopped before charger" if suppliers else "root-ro worker-ready",
+               "wrong-slot": "reject slot", "storage": "reject storage",
+               "wrong-model": "reject supplier model"}[mode]
+    steps = []
+    if suppliers:
+        steps, counts = supplier_events(text, mode)
+        result.update(counts)
     events = ["Linux version 6.1.174-velox-target ", "Run /velox-init as init process",
-              f"VELOX07 waffle pid1 {outcome} run={token}"]
-    if mode == "board":
+              *steps, f"VELOX07 waffle pid1 {outcome} run={token}"]
+    if mode == "board" and not suppliers:
         events += ["VELOX07 board checks complete", "VXUART complete"]
     elif "VXUART" in text or "worker-ready" in text:
         raise ValueError("unexpected readiness")
@@ -64,7 +87,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("target", "images", "proof"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("--suppliers", action="store_true")
     args = parser.parse_args()
-    cases = {mode: run(args.target, args.images, args.proof, mode) for mode in ("board", "wrong-slot", "storage")}
-    print(json.dumps(dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,
-                          native_boot_verified=False), indent=2))
+    modes = ["board", "wrong-slot", "storage"]
+    if args.suppliers:
+        modes.append("wrong-model")
+    cases = {mode: run(args.target, args.images, args.proof, mode, args.suppliers) for mode in modes}
+    report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,
+                  native_boot_verified=False)
+    if args.suppliers:
+        report["supplier_overlay"] = True
+    print(json.dumps(report, indent=2))
