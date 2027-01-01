@@ -1,0 +1,16 @@
+{
+  "actual_event_order_verified": false,
+  "busy_again": "timer_eligible",
+  "checked_routes": 10,
+  "cleared": "lookup",
+  "mode_changed": "timer_eligible",
+  "native_boot_verified": false,
+  "persistent_write_ruled_out": false,
+  "rearm_failure": "stop",
+  "reconnect_policy": "stop",
+  "stable_byte_pairs": {
+    "lookup": 65281,
+    "wait": 255
+  },
+  "timer_cancellation_verified": false
+}
