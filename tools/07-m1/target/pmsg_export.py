@@ -103,7 +103,10 @@ def run(window, tagged, identity, size, record, board, *, captured=False):
             shared = key == "shared" or trace_mode is not None
             cleared = key == "cleared"
             line, label = tagged("ota-" + key, request="match", receipt="match")
-            require(line.endswith(" panic=1") and "console=ttyAMA0" not in line, "unexpected first command")
+            require("console=ttyAMA0" not in line, "unexpected serial console")
+            panic = [arg for arg in line.split() if arg.startswith("panic=")]
+            require((not panic if captured else panic == ["panic=1"] and line.endswith(" panic=1")),
+                    "unexpected first command")
             if not captured:
                 line = line.removesuffix(" panic=1") + " panic=0"
             if trace_mode:

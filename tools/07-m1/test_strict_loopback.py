@@ -4,7 +4,7 @@ import unittest
 from builtin.check import digest
 from rehearse import record
 from target.image_v4 import encode, trial_payload
-from target.strict_capture import unpack
+from target.strict_capture import command_budget, unpack
 from test_image_v4 import image, flip
 
 
@@ -22,12 +22,24 @@ class StrictCaptureTests(unittest.TestCase):
                     trial_payload(plain, token, return_id=token, pmsg_id="b"*32)):
             self.assertRaises(ValueError, unpack, token, bad, target, reference)
 
+    def test_arm64_budget_includes_separator_and_terminator(self):
+        config = ('CONFIG_CMDLINE="console=ttynull rdinit=/velox-init"\n'
+                  'CONFIG_CMDLINE_EXTEND=y\nCONFIG_PANIC_TIMEOUT=-1')
+        line = "init=/init ro "
+        room = command_budget(config, line)["spare_bytes"]
+        self.assertEqual(command_budget(config, line + "x"*room)["modeled_bytes"], 2047)
+        for bad in ("x"*(room+1), "panic=1", "rdinit=/init", "console=ttyAMA0"):
+            self.assertRaises(ValueError, command_budget, config, line + bad)
+        self.assertRaises(ValueError, command_budget, config.replace("EXTEND=y", "FORCE=y"), line)
+
     def test_offline_only(self):
         proof = record("strict-loopback")
         self.assertEqual(proof["payload_bytes"], record("strict-v4")["payload_bytes"])
         self.assertTrue(proof["slot_metadata_update_possible"])
         self.assertFalse(proof["persistent_write_ruled_out"] or proof["device_restore_verified"])
         result = proof["virtual_boot"]
+        self.assertEqual(result["ota_command"], dict(board_bytes=783, modeled_bytes=1172,
+                         spare_bytes=875, physical_order_verified=False))
         self.assertEqual(result["events"], dict(prior_reset="guest-reset",
                          qmp_reason="guest-shutdown", terminal_psci_smc=True))
         self.assertEqual(result["first_receipt_bytes"], 63)

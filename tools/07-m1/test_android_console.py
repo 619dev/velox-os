@@ -92,6 +92,14 @@ class AndroidConsole(unittest.TestCase):
 
         self.assertTrue(check(args))
         self.assertFalse(check(args, False))
+        wrap = " " + chr(92) + "\n[    0.000000] Kernel command line: "
+        self.assertTrue(check(wrap.join(args.split())))
+        self.assertTrue(check(args + wrap + "loglevel=6"))
+        for bad in (args + wrap + "VELOX_RUN=" + LABEL, args + wrap + "--",
+                    args + wrap.replace(chr(92), "") + "ro",
+                    args + wrap.replace("[", "unrelated\n[") + "ro",
+                    args + " " + chr(92) + "\n"):
+            self.assertFalse(check(bad))
         for bad in (args.split(" VELOX_PMSG")[0], args[:-2]+"ff", args+" VELOX_USB="+LABEL,
                     args+" VELOX_PMSG="+LABEL, args.replace("PMSG", "USB")):
             self.assertFalse(check(bad))

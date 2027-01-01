@@ -32,6 +32,19 @@ def unpack(token, captured, target, reference):
     return plain, image
 
 
+def command_budget(config, line):
+    # Pinned arm64 drivers/of/fdt.c prepends CONFIG_CMDLINE under EXTEND.
+    fields = config.splitlines()
+    builtin = [json.loads(f.split("=", 1)[1]) for f in fields if f.startswith("CONFIG_CMDLINE=")]
+    require(len(builtin) == 1 and "CONFIG_CMDLINE_EXTEND=y" in fields and
+            "CONFIG_PANIC_TIMEOUT=-1" in fields, "different kernel command policy")
+    full = builtin[0] + " " + line
+    require(full.isascii() and full.isprintable() and len(full) < 2048, "arm64 command truncation")
+    require([a for a in full.split() if a.startswith(("rdinit=", "init=", "panic=", "console="))]
+            == ["console=ttynull", "rdinit=/velox-init", "init=/init"], "changed strict entry")
+    return dict(modeled_bytes=len(full), spare_bytes=2047-len(full), physical_order_verified=False)
+
+
 def run():
     target = record("strict-target")
     reference = record("strict-v4")
@@ -50,6 +63,12 @@ def run():
     prefix = cmdline.vendor_args(vendor)
     suffix = "loglevel=6 init=/init ro panic=1"
     first = trial_args(payload, plain, token, prefix, suffix, return_id=token, pmsg_id=token)
+    args = board.strings(board.node("/chosen"), "bootargs")
+    require(len(args) == 1 and args[0].startswith("loglevel=6 "), "unexpected board command")
+    modeled = trial_args(payload, plain, token, prefix, args[0] + " init=/init ro",
+                         return_id=token, pmsg_id=token)
+    budget = command_budget(Path("/derived.config").read_text(), modeled)
+    budget["board_bytes"] = len(args[0])
     following = secrets.token_hex(16)
     require(following != token, "reused label")
     second = trial_args(trial_payload(plain, following), plain, following, prefix, suffix)
@@ -61,13 +80,13 @@ def run():
     def tagged(case, *, request, receipt):
         require(case in ("ota-shared", "ota-relocated", "ota-cleared") and request == receipt == "match",
                 "unexpected replay mode")
-        return first, token
+        return modeled, token
 
     result = export(window, tagged, properties(), record("boot-placement")["fdt_bytes"],
                     record, board, captured=True)
     recovery = {case: result[case]["current"] for case in ("shared", "relocated", "cleared")}
     return dict(first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
-                ota_kernel_receipt=recovery,
+                ota_kernel_receipt=recovery, ota_command=budget,
                 second_shutdown=after["shutdown"], external_init_executed=False,
                 usb_drivers_requested=False, android_return_verified=False, native_boot_verified=False)
 

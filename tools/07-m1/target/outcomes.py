@@ -139,6 +139,7 @@ def restart_filter(run_id, *, pmsg=False):
     require(suffix, "restart inspection requires a trial ID")
     return f"""result=absent
 stage=start
+seen=
 set -f
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
@@ -147,9 +148,9 @@ while IFS= read -r line || [ -n "$line" ]; do
         *'Kernel command line: '*'Kernel command line: '*|*'{PREFIX}'*'{PREFIX}'*|*'reboot:'*'reboot:'*)
             result=ambiguous; break ;;
         *'Kernel command line: '*)
-            [ "$stage" = start ] || {{ result=ambiguous; break; }}
+            case "$stage" in start|wrapped) ;; *) result=ambiguous; break ;; esac
             args=${{line#*Kernel command line: }}
-            seen=
+            [ -n "$args" ] || {{ result=ambiguous; break; }}
             for arg in $args; do
                 case "$arg" in
                     VELOX_RUN={run_id}) seen=${{seen}}R ;;
@@ -158,6 +159,9 @@ while IFS= read -r line || [ -n "$line" ]; do
                     VELOX_*|--) seen=bad ;;
                 esac
             done
+            case "$args" in
+                *' \\') stage=wrapped; continue ;;
+            esac
             [ "$seen" = {"RTP" if pmsg else "RT"} ] || {{ result=ambiguous; break; }}
             stage=command ;;
         *'{PREFIX}'*)
@@ -170,7 +174,8 @@ while IFS= read -r line || [ -n "$line" ]; do
             [ "$stage" = ready ] || {{ result=ambiguous; break; }}
             stage=done; result=board ;;
         *'reboot:'*) result=ambiguous; break ;;
+        *) if [ "$stage" = wrapped ]; then result=ambiguous; break; fi ;;
     esac
 done
-if [ "$stage" = command ] || [ "$stage" = ready ]; then result=ambiguous; fi
+if [ "$stage" = wrapped ] || [ "$stage" = command ] || [ "$stage" = ready ]; then result=ambiguous; fi
 printf '%s\\n' "$result" """
