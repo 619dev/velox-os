@@ -8,16 +8,37 @@ import zlib
 
 from device import require
 from gpt_backup import load, replay_unit, UNITS
-from installed_firmware import header, LUNS
+from installed_firmware import header, inspect, LUNS
 
 
 def without_checksums(raw):
     return raw[:16] + bytes(4) + raw[20:88] + bytes(4) + raw[92:]
 
 
+def memory_table(snapshot):
+    # A live sample must never pass through the temporary disk replay.
+    chunks = snapshot["chunks"].copy()
+    sector = snapshot["sector"]
+    last = snapshot["last"]
+    require(type(sector) is int and sector in (512, 4096) and type(last) is int
+            and 4 < last < 2**50//sector and len(chunks) == 4, "invalid memory snapshot")
+    require(all(type(lba) is int and 1 <= lba <= last and type(raw) is bytes and
+                0 < len(raw) <= 32768 and len(raw) % sector == 0 for lba, raw in chunks.items()),
+            "invalid memory extent")
+
+    def read(lba, count):
+        raw = chunks.pop(lba, None)
+        require(type(raw) is bytes and len(raw) == count*sector, "missing or truncated metadata")
+        return raw
+
+    table = inspect(read, sector, snapshot["last"])
+    require(not chunks, "unconsumed metadata")
+    return table
+
+
 def compare_unit(unit, old, new):
-    left = replay_unit(**old)
-    right = replay_unit(**new)
+    left = memory_table(old)
+    right = memory_table(new)
     require((old["sector"], old["last"]) == (new["sector"], new["last"]),
             "different unit geometry")
     last = old["last"]

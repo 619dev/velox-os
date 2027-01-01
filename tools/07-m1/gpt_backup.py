@@ -20,13 +20,18 @@ from ufs_snapshot import collect
 UNITS = tuple(range(6))
 
 
-def mapping(root):
+def verified_mapping(root):
     disks = {}
     status = collect(root, disk_map=disks)
     require(status == dict(record("ufs-snapshot"), extra_units={}) and set(disks) == set(UNITS),
             "unexpected UFS configuration")
     nodes, selected = links(root, LUNS)
     require(all(disks[k] == disk for k, disk in selected.items()), "different boot disks")
+    return disks, nodes, status['boot_lun_enabled']
+
+
+def mapping(root):
+    disks, nodes, _ = verified_mapping(root)
     return disks, nodes
 
 
