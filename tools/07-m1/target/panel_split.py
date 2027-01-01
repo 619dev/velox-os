@@ -9,7 +9,7 @@ import subprocess
 from builtin.check import digest
 from device import require
 from ram.start import bootconfig
-from target import gpio_lab, entry_payload, panel_smem, poweroff, vkms
+from target import dispatch, gpio_lab, entry_payload, panel_smem, poweroff, vkms
 from target.cmdline import vendor_args
 from target.direct import STUB, addresses, boot_tree, trampoline
 from target.entry_check import ramdisk
@@ -149,7 +149,13 @@ def replay(files, options, vendor, *, board=False, capture=None, position=None):
     window, external, geometry = fixture(record("window"), record("initrd-range"),
                                          ramdisk(vendor, "board"), config)
     kernel, dtb, start, end = place_initrd(window, external)
-    Path("entry.bin").write_bytes(trampoline(kernel, dtb))
+    if capture is not None:
+        dispatch.entry(image, kernel, dtb)
+        code = dispatch.stub(kernel, dtb)
+        require(STUB + len(code) <= kernel, "dispatch overlaps kernel")
+    else:
+        code = trampoline(kernel, dtb)
+    Path("entry.bin").write_bytes(code)
     subprocess.run(poweroff.command() + ["-machine", "dumpdtb=smc.dtb"], check=True, timeout=30)
     builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
                 if s.startswith("CONFIG_CMDLINE=")]

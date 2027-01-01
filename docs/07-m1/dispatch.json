@@ -1,0 +1,34 @@
+{
+  "checked_words": 29,
+  "conditional_on_raw_image_path": true,
+  "dtb_register": "x0",
+  "flash_ready": false,
+  "images": {
+    "panel": {
+      "branch_offset": 29402108,
+      "file_bytes": 37935616,
+      "headroom_bytes": 207020032,
+      "runtime_bytes": 38600704
+    },
+    "stock": {
+      "branch_offset": 29467544,
+      "file_bytes": 35641856,
+      "headroom_bytes": 209313792,
+      "runtime_bytes": 36306944
+    },
+    "strict": {
+      "branch_offset": 29402108,
+      "file_bytes": 35969536,
+      "headroom_bytes": 208986112,
+      "runtime_bytes": 36634624
+    }
+  },
+  "kernel_register": "x20",
+  "native_boot_verified": false,
+  "physical_placement_verified": false,
+  "zeroed": [
+    "x1",
+    "x2",
+    "x3"
+  ]
+}
