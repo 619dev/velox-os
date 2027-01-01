@@ -52,7 +52,7 @@ def merge(prefix, header, suffix):
     for fragment in (prefix, suffix):
         require(fragment.isascii() and fragment.isprintable() and "VELOX_RUN=" not in fragment
                 and "VELOX_RETURN=" not in fragment and "VELOX_PMSG=" not in fragment
-                and "--" not in fragment.split(), "ambiguous trial command")
+                and "VELOX_USB=" not in fragment and "--" not in fragment.split(), "ambiguous trial command")
     initial = prefix + " " + token
     require(len(initial) < CAPACITY, "initial ABL command too long")
     return initial + (" " + suffix if suffix else "")
@@ -73,7 +73,7 @@ def verify_guest(console, run_id, *, stale_receipt=False):
         extra = [b"VELOX_RETURN=" + run_id.encode("ascii"), b"VELOX_PMSG=" + other.encode("ascii")]
     else:
         extra = []
-    require([a for a in args if a.startswith((b"VELOX_RETURN=", b"VELOX_PMSG="))] == extra,
+    require([a for a in args if a.startswith((b"VELOX_RETURN=", b"VELOX_PMSG=", b"VELOX_USB="))] == extra,
             "unexpected diagnostic arguments")
     if run_id is None:
         require(not labels, "unexpected trial ID")

@@ -36,7 +36,8 @@ def quiet(payload, args, mode, *, kernel="/target/Image", tree="/target/board.dt
                    mode)
 
 
-def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, stale_receipt=False):
+def capture_console(load, *, smc, reset=False, stale_receipt=False):
+    shutdown = None
     require("-serial" not in load, "serial device in quiet run")
     from target import poweroff
     cmd = poweroff.command() if smc else COMMAND.copy()
@@ -46,7 +47,7 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, 
         cmd += ["-object", f"memory-backend-file,id=ram,size=2G,mem-path={backing},share=on",
                 "-serial", "none"] + load
         if smc:
-            shutdown = poweroff.observe(cmd, reset=mode == "root-fault")
+            shutdown = poweroff.observe(cmd, reset=reset)
         else:
             subprocess.run(cmd, timeout=90, check=True)
         with backing.open("rb") as f:
@@ -55,6 +56,11 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, 
             if stale_receipt:
                 require(f.read(12) == struct.pack("<4sII", b"DBGC", 0, 0),
                         "unexpected write on stale request")
+    return console, shutdown
+
+
+def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, stale_receipt=False):
+    console, shutdown = capture_console(load, smc=smc, reset=mode == "root-fault", stale_receipt=stale_receipt)
     from target.console_replay import validate
     if mode == "strict-stop" and smc:
         return strict_stop(console, shutdown, timed=timed)

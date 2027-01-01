@@ -72,13 +72,16 @@ def decode(payload, original_header, expected, limit):
     return kernel
 
 
-def trial_payload(payload, run_id, *, return_id=None, pmsg_id=None):
+def trial_payload(payload, run_id, *, return_id=None, pmsg_id=None, usb_id=None):
     # v4 cmdline occupies bytes [44, 1580). Keep the reference payload
     # unchanged and never write the tagged boot image to disk.
     require(run_suffix(run_id) and len(payload) >= PAGE and
             struct.unpack_from("<I", payload, 40)[0] == 4 and not any(payload[44:1580]),
             "expected an empty v4 command line")
     command = ("VELOX_RUN=" + run_id).encode("ascii")
+    if usb_id is not None:
+        require(run_suffix(usb_id) and pmsg_id is None, "invalid USB diagnostic request")
+        command += (" VELOX_USB=" + usb_id).encode("ascii")
     if return_id is not None:
         run_suffix(return_id)
         command += (" VELOX_RETURN=" + return_id).encode("ascii")
@@ -88,8 +91,8 @@ def trial_payload(payload, run_id, *, return_id=None, pmsg_id=None):
     return payload[:44] + command + payload[44+len(command):]
 
 
-def trial_args(tagged, payload, run_id, prefix, suffix="", *, return_id=None, pmsg_id=None):
-    require(tagged == trial_payload(payload, run_id, return_id=return_id, pmsg_id=pmsg_id),
+def trial_args(tagged, payload, run_id, prefix, suffix="", *, return_id=None, pmsg_id=None, usb_id=None):
+    require(tagged == trial_payload(payload, run_id, return_id=return_id, pmsg_id=pmsg_id, usb_id=usb_id),
             "unexpected trial payload changes")
     return cmdline.merge(prefix, tagged[cmdline.BOOT_OFFSET:1580], suffix)
 

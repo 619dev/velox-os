@@ -9,7 +9,9 @@ from builtin.check import digest
 from layout import aligned
 from ram.start import bootconfig, compress
 from ram.verify import require
-from target import poweroff
+from ram.warm import reserve
+from target import poweroff, entry_payload
+from target.quiet import capture_console
 from target.cmdline import vendor_args
 from target.direct import addresses, boot_tree, STUB, trampoline
 from target.fixture import merged_board, config_for
@@ -33,34 +35,52 @@ def evidence(log, token, expected, modules):
                                        "kernel_fw_update_init")), "fault or unexpected late driver")
 
 
-def exercise(mode, vendor, ram, expected):
+def exercise(mode, vendor, ram, expected, payload, builtin, transport):
     token = secrets.token_hex(16)
     other = ("1" if token[0] == "0" else "0") + token[1:]
-    args = vendor_args(vendor) + f" VELOX_RUN={token} loglevel=7 init=/init ro panic=0 console=ttyAMA0"
-    if mode not in ("baseline", "missing-usb"):
-        args += " VELOX_USB=" + (other if mode == "wrong-usb" else token)
-    if mode != "baseline":
-        args += " VELOX_RETURN=" + (other if mode == "wrong-return" else token)
+    silent = mode == "silent"
+    usb = None if mode in ("baseline", "missing-usb") else other if mode == "wrong-usb" else token
+    request = None if mode == "baseline" else other if mode == "wrong-return" else token
+    suffix = "loglevel=6 init=/init ro panic=1" if silent else "loglevel=7 init=/init ro panic=1 console=ttyAMA0"
+    image, args = entry_payload.extract(payload, token, vendor_args(vendor), suffix, usb, request)
+    Path("entry.Image").write_bytes(image)
     config = config_for("wrong-slot" if mode == "wrong-slot" else "board",
                         bootconfig(vendor), record("boot-path"))
     window, data, _ = fixture(record("window"), record("initrd-range"), ram, config)
     Path("test.initrd").write_bytes(data)
     kernel, dtb, start, end = addresses(window)
-    tree = expand_tree(boot_tree(args, start, end, properties()), record("boot-placement")["fdt_bytes"])
-    require(kernel + Path("Image").stat().st_size <= dtb and dtb + len(tree) <= start, "overlap")
+    raw = boot_tree(args, start, end, properties())
+    tree = expand_tree(reserve(raw) if silent else raw, record("boot-placement")["fdt_bytes"])
+    gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
+    require(transport.setdefault("gaps", gaps) == gaps, "placement changed between cases")
     Path("board.dtb").write_bytes(tree)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     log = Path(f"entry-{mode}.log")
-    cmd = poweroff.command() + ["-serial", "file:" + str(log)]
+    cmd = []
     if mode == "storage":
         cmd += ["-blockdev", "driver=null-co,node-name=sentinel,size=16777216,read-only=on",
                 "-device", "nvme,drive=sentinel,serial=velox-test"]
-    for name, addr in (("Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
+    for name, addr in (("entry.Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
         cpu = ",cpu-num=0" if addr == STUB else ""
         cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
-    result = poweroff.observe(cmd)
+    if silent:
+        console, result = capture_console(cmd, smc=True)
+        text = console.decode(errors="replace")
+        # At loglevel 6 the RAM console lacks the informational EL2 and
+        # module traces. Only claim the command, PID 1 decision and shutdown.
+        require(text.count("reboot: Power down") == 1 and not any(x in text for x in
+                ("Kernel panic", "Oops:", "BUG:", "WARNING:", "Decoding failed")), "silent boot fault")
+        marker = f"VELOX07 waffle pid1 {expected} run={token}"
+        entry_payload.check_command(text, builtin, args)
+        messages = [line[line.index("VELOX07 "):] for line in text.splitlines() if "VELOX07 " in line]
+        require(messages == [marker] and text.index("Kernel command line: ") < text.index(marker)
+                < text.index("reboot: Power down"), "lost or ambiguous silent marker")
+        return dict(result, outcome=expected, serial=False)
+    result = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + cmd)
+    text = log.read_text(errors="replace")
+    entry_payload.check_command(text, builtin, args)
     modules = record("phy")["early_order"] + ["nvmem_qcom-spmi-sdam", "eud"] if mode == "board" else []
-    evidence(log.read_text(errors="replace"), token, expected, modules)
+    evidence(text, token, expected, modules)
     return dict(result, modules=len(modules), outcome=expected)
 
 
@@ -72,18 +92,25 @@ def run():
             and digest(Path("Image").read_bytes()) == report["kernel_sha256"]
             and digest(binary) == report["init_sha256"] and b"reject USB suppliers" in binary
             and b"dummy_udc.0" not in binary and b"VXUART" not in binary, "wrong entry inputs")
+    config = Path("derived.config").read_bytes()
+    require(digest(config) == report["config_sha256"], "unexpected kernel configuration")
+    builtin, = [json.loads(line.split("=", 1)[1]) for line in config.decode().splitlines()
+                if line.startswith("CONFIG_CMDLINE=")]
+    payload, transport = entry_payload.pack(Path("/boot.img").read_bytes(), Path("Image").read_bytes(),
+                                           report, record("fastboot"), record("receipt")["partitions"]["boot"])
     poweroff.prepare(merged_board(record("boot-path")))
     size = int.from_bytes(vendor[24:28], "little")
     generic = compress(archive(record("modified-init")["init_bytes"]))
     capacity = aligned(record("modified-init")["header"]["ramdisk_bytes"])
     require(len(generic) <= capacity, "init too large")
     ram = vendor[4096:4096+size] + generic.ljust(capacity, b"\0")
-    cases = {"board": "reject USB suppliers", "baseline": "board checks complete",
+    cases = {"silent": "reject USB suppliers", "board": "reject USB suppliers", "baseline": "board checks complete",
              "missing-usb": "reject USB request", "wrong-usb": "reject USB request",
              "wrong-return": "reject USB request", "wrong-slot": "reject slot", "storage": "reject storage"}
     proof = {k: report[k] for k in ("kernel_sha256", "kernel_bytes", "init_sha256", "config_sha256")}
+    results = {k: exercise(k, vendor, ram, v, payload, builtin, transport) for k, v in cases.items()}
     proof.update(native_boot_verified=False, physical_usb_verified=False,
-                 cases={k: exercise(k, vendor, ram, v) for k, v in cases.items()})
+                 transport=transport, guest_commands_verified=True, cases=results)
     Path("usb-entry.json").write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n")
 
 
