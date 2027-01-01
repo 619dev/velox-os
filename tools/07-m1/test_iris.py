@@ -29,3 +29,32 @@ class IrisFirmware(unittest.TestCase):
             for bad in (log+"\nKernel panic", log.replace("VXIRIS result", "VXIRIS other"),
                         log+"\nVXIRIS matched 0", log.replace("Power down", "restart")):
                 self.assertRaises(ValueError, validate, bad, case)
+
+    def test_combined(self):
+        result = record("panel-iris")
+        self.assertEqual(result["load_order"], record("panel-suppliers")["load_order"])
+        self.assertTrue(result["probe_before_display"])
+        self.assertFalse(result["display_verified"] or result["physical_binding_verified"]
+                         or result["native_boot_verified"])
+        for name, loaded, matched in (("selected", 66, 6), ("unbound", 65, 6), ("no-config", 64, 0)):
+            case = result["cases"][name]
+            self.assertEqual(case["loaded"], loaded)
+            self.assertEqual(case["firmware_matched"], matched)
+            self.assertEqual(case["registered"], 2 if name == "selected" else 0)
+            self.assertTrue(case["powered_down"])
+
+    def test_missing_stops_before_display(self):
+        from target.panel_lab import iris_result
+        files = ["/provider.ko", "/iris_probe.ko", "/panel.ko"]
+        log = """Linux version 6.1.174-velox-target test
+Machine model: linux,dummy-virt
+Load bootconfig: 232 bytes
+Run /velox-init as init process
+VXPANEL load /provider.ko 0
+VXPANEL load /iris_probe.ko 2
+VXPANEL rejected
+reboot: Power down
+"""
+        self.assertEqual(iris_result(log, files, "no-config")["loaded"], 1)
+        for bad in ("VXIRIS matched 0", "VXPANEL load /panel.ko 0"):
+            self.assertRaises(ValueError, iris_result, log+bad, files, "no-config")

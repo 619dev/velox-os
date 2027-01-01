@@ -21,5 +21,8 @@ cp /project/tools/07-m1/target/iris_probe.c expected.h probe/
 echo 'obj-m := iris_probe.o' > probe/Makefile
 make -C /work/linux O=/tmp/target M=/tmp/probe modules
 llvm-strip-19 --strip-debug -o iris_probe.ko probe/iris_probe.ko
+if [[ -f /panel/msm_drm.ko ]]; then
+    exec python3 -B -m target.panel_lab --iris
+fi
 gcc -Os -static -s -Wall -Wextra -Werror /project/platform/oneplus12/ram/iris_lab.c -o velox-init
 python3 -B -m target.iris run

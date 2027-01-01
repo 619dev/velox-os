@@ -61,7 +61,7 @@ def options(primary, secondary):
 
 
 def validate(log, files, case):
-    require(case in ("unbound", "selected", "missing-provider", *REJECT), "unknown panel test")
+    require(case in ("unbound", "selected", "missing-provider", "no-config", *REJECT), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
             "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
@@ -71,6 +71,9 @@ def validate(log, files, case):
             "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
             "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
             "VXPANEL matched port 0", "VXPANEL matched port 1", "VXPANEL no device"]
+    elif case == "no-config":
+        expected = ["VXPANEL load " + name + " 0" for name in files[:-2]] + [
+            "VXPANEL load /iris_probe.ko 2", "VXPANEL rejected"]
     elif case == "unbound":
         require(files and files[-1] == "/panel.ko", "missing panel")
         expected = ["VXPANEL load " + name + " 0" for name in files[:-1]] + [
@@ -97,7 +100,19 @@ def validate(log, files, case):
                 powered_down=True)
 
 
-def run(*, suppliers=False):
+def iris_result(log, files, case):
+    require(files[-2:] == ["/iris_probe.ko", "/panel.ko"], "probe must precede display")
+    matched = [line[line.index("VXIRIS "):] for line in log.splitlines() if "VXIRIS " in line]
+    if case == "no-config":
+        require(not matched, "unexpected firmware match")
+    else:
+        require(matched == [f"VXIRIS matched {i}" for i in range(6)], "incomplete firmware")
+        require(log.index("VXPANEL load "+files[-3]+" 0") < log.index(matched[0]) and
+                log.index(matched[-1]) < log.index("VXPANEL load /iris_probe.ko 0"), "wrong probe order")
+    return dict(validate(log, files, case), firmware_matched=len(matched))
+
+
+def run(*, suppliers=False, iris=False):
     prepare()
     panel = Path("/panel/msm_drm.ko")
     report = verify(panel)
@@ -123,6 +138,10 @@ def run(*, suppliers=False):
     listing = subprocess.check_output(["bsdtar", "-tf", "-"], input=archive).decode().splitlines()
     paths = {module(name): "/"+name for name in listing if name.startswith("lib/modules/") and name.endswith(".ko")}
     files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
+    if iris:
+        from target.iris import FILES, PANEL
+        require(suppliers, "need display suppliers")
+        files.insert(-1, "/iris_probe.ko")
     primary, secondary = sample(record("panel-modes"))
     Path("panel_order.h").write_text(bindings + '#define PRIMARY_VALUE ' + json.dumps(primary) + '\n'
             '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
@@ -132,23 +151,39 @@ def run(*, suppliers=False):
                     "/project/platform/oneplus12/ram/panel_lab.c", "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
     require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
-    extra = subprocess.check_output(["bsdtar", "--format", "newc", "-cf", "-", "velox-init", "panel.ko"])
-    Path("test.initrd").write_bytes(extra + ram)
+    def pack(missing=False):
+        entries = ["velox-init", "panel.ko"]
+        if iris:
+            entries.extend(["iris_probe.ko", "lib", "lib/firmware"])
+            entries.extend("lib/firmware/"+name for name in FILES if not missing or name != PANEL)
+        extra = subprocess.check_output(["bsdtar", "--format", "newc", "-cnf", "-", *entries])
+        Path("test.initrd").write_bytes(extra + ram)
+
+    pack()
     cases = {}
-    for case, option in options(primary, secondary).items():
+    inputs = options(primary, secondary)
+    if iris:
+        inputs = {key: inputs["selected"] for key in ("selected", "unbound", "no-config")}
+    for case, option in inputs.items():
+        mode = case
+        if case == "no-config":
+            pack(missing=True)
+            mode = "selected"
         if case == "unbound" and not suppliers:
             continue
         log = Path("/proof") / (case + ".log")
         subprocess.run(COMMAND + ["-kernel", "/strict/Image", "-initrd", "test.initrd",
-                       "-serial", "file:" + str(log), "-append", f"console=ttyAMA0 ro panic=1 CASE={case} {option}"],
+                       "-serial", "file:" + str(log), "-append", f"console=ttyAMA0 ro panic=1 CASE={mode} {option}"],
                        check=True, timeout=90)
-        cases[case] = validate(log.read_text(errors="replace"), files, case)
+        cases[case] = (iris_result if iris else validate)(log.read_text(errors="replace"), files, case)
     result = dict(cases=cases, synthetic_selectors=[primary, secondary], stripped_bytes=Path("panel.ko").stat().st_size, load_order=sequence,
                   virtual_hardware=True, physical_binding_verified=False, display_verified=False,
                   native_boot_verified=False)
+    if iris:
+        result["probe_before_display"] = True
     Path("/proof/report.json").write_text(json.dumps(result, indent=2, sort_keys=True)+"\n")
 
 
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--suppliers"]), "unknown display test")
-    run(suppliers=bool(sys.argv[1:]))
+    require(sys.argv[1:] in ([], ["--suppliers"], ["--iris"]), "unknown display test")
+    run(suppliers=bool(sys.argv[1:]), iris=sys.argv[1:] == ["--iris"])

@@ -950,3 +950,5 @@ tools/07-m1/target/panel-lab "$STRICT_BUILD" "$BACKUP" "$PANEL_BUILD"
 在本地构建器中准备 [Debian 13 arm64 软件包](../tools/07-m1/target/erofs.sha256)，将两个 deb 放在 `out/07m1/erofs/`，运行 `tools/07-m1/target/iris-lab "$STRICT_BUILD" "$BACKUP" "$OTA_ABSOLUTE_PATH"`。构建器校验工具和[六份文件](../tools/07-m1/target/iris.sha256)的摘要。实验不挂载 ODM，不连接手机。
 
 [虚拟机内核探针](../tools/07-m1/target/iris_probe.c)通过 request_firmware 逐个读取 /lib/firmware 下的文件，核对长度和 CRC32。[三次回放](07-m1/iris.json)中完整样本六项通过，缺面板配置时返回 2，最后一份查找表改动一个字节后返回 74，三次均正常关机。此处只验证文件交付，尚未在面板上应用命令或查找表。
+
+在上面的命令末尾加第四个参数 `"$PANEL_BUILD"`，可将同一批文件与内屏驱动放进同一个虚拟机内存盘。[联合回放](07-m1/panel-iris.json)先加载 64 个前置模块，再通过独立探针核验六个文件，最后加载内屏模块并回读两路合成参数。记录中的 load_order 列出原来的 65 个显示相关模块，loaded 另计实验探针。完整样本共加载 66 个模块，仍无物理显示设备。缺少面板配置时探针失败，停在 64 个模块。启用硬件绑定检查时固件核验成功，随后因缺少 PDC 绑定而停在 65 个模块。两条失败路径均未加载显示模块。仅实验探针调用了固件接口，未验证 Iris 硬件初始化。
