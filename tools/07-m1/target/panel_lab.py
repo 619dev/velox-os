@@ -251,7 +251,9 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
             frame.extend(["-DVELOX_GENERIC_INIT", '-DVELOX_GENERIC_PANEL_ID="'+label+'"'])
         frame.append("-DCHECK_STOCK_IRIS")
     if os.environ.get("PANEL_RECOVERY_LAB") == "1":
-        require(stock and board and candidate and not os.environ.get("PANEL_REPLAY"), "invalid recovery lab")
+        require(stock and board and candidate and
+                (not os.environ.get("PANEL_REPLAY") or os.environ.get("PANEL_ROUTE_CANDIDATE") == "1"),
+                "invalid recovery lab")
         if os.environ.get("PANEL_ROUTE_CANDIDATE") == "1":
             from target.route_candidate import generate
             generate(record("receipt")["partitions"])

@@ -56,6 +56,17 @@ def verify(text, mode, files, label=None):
     return len(loaded)
 
 
+def wrapped_payload(image, label):
+    from init_envelope import validate
+    session = json.loads(Path("/session.json").read_text())
+    require(session == dict(label=label, image_sha256=digest(image)), "different rebuilt image")
+    wrapped = Path("/wrapped.img").read_bytes()
+    validate(wrapped, image)
+    image = wrapped
+    ram = image[4096:4096+word(image, 12)]
+    return image, ram
+
+
 def run(vendor, files, options, firmware, label):
     boot = Path("/boot.img").read_bytes()
     receipt = record("receipt")["partitions"]
@@ -89,18 +100,12 @@ def run(vendor, files, options, firmware, label):
     fragment = vendor[4096:4096+word(vendor, 24)]
     if recovery:
         from target.recovery_order import panel_route
-        image, ram, sizes = panel_route(program, panel, firmware)
+        image, ram, sizes = panel_route(program, panel, firmware, label=label)
     else:
         image, ram, sizes = build(program, panel, word(boot, 16), firmware)
     replay = os.environ.get("PANEL_REPLAY") == "1"
-    if replay:
-        from init_envelope import validate
-        session = json.loads(Path("/session.json").read_text())
-        require(session == dict(label=label, image_sha256=digest(image)), "different rebuilt image")
-        wrapped = Path("/wrapped.img").read_bytes()
-        validate(wrapped, image)
-        image = wrapped
-        ram = image[4096:4096+word(image, 12)]
+    if replay and not recovery:
+        image, ram = wrapped_payload(image, label)
     results = {}
     for mode in (("project-match", "silent") if recovery else CASES):
         current, payload = image, ram
@@ -147,11 +152,12 @@ def run(vendor, files, options, firmware, label):
                   signed=False, phone_contacted=False)
     if routed:
         report.update(recovery_pins=10, ota_first_stage=True, virtual_model_required=False)
+    if routed and not replay:
         for name, content in (("init_boot.route.lab.img", image),
                               ("session.json", (json.dumps(dict(label=label, image_sha256=digest(image)))+"\n").encode())):
             with os.fdopen(os.open("/proof/"+name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
                 f.write(content)
-    if recovery:
+    if recovery and not replay:
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
         return
     if replay:

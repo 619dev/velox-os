@@ -1,0 +1,12 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "target": "init_boot_b",
+  "partition_bytes": 8388608,
+  "profile": "route-envelope-lab",
+  "interrupted_writes_rejected": 2,
+  "full_writes_verified": 2,
+  "original_restored": true,
+  "model_outside_target_unchanged": true,
+  "phone_contacted": false,
+  "device_restore_verified": false
+}

@@ -5,6 +5,12 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
 extra=()
+if [[ ${4:-} == --replay-route ]]; then
+    [[ $# == 7 && -f $7/session.json && -f $7/route.envelope.img ]]
+    folder=$(cd "$7" && pwd)
+    extra+=(-v "$folder/session.json:/session.json:ro" -v "$folder/route.envelope.img:/wrapped.img:ro" -e PANEL_REPLAY=1)
+    set -- "$1" "$2" "$3" --candidate-route "$5" "$6"
+fi
 if [[ ${4:-} == --candidate-route ]]; then
     [[ $# == 6 ]]
     extra+=(-e PANEL_ROUTE_CANDIDATE=1)

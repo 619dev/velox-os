@@ -25,6 +25,15 @@ class Witness:
         else:
             from panel_envelope import verified
             token = verified((folder/"panel.envelope.img").read_bytes(), folder, replay)
+        return cls._embedded(token)
+
+    @classmethod
+    def from_route(cls, folder, replay, stock):
+        from route_envelope import verified
+        return cls._embedded(verified((folder/"route.envelope.img").read_bytes(), folder, replay, stock))
+
+    @classmethod
+    def _embedded(cls, token):
         require(run_suffix(token), "missing embedded request")
         witness = cls.__new__(cls)
         witness._expected = token[-4:]

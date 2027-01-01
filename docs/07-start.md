@@ -1102,3 +1102,19 @@ tools/07-m1/target/route-replay "$IMAGES" "$ABL" "$CANDIDATE_DIR"
 将上一步输出目录作为第三个参数。[复测记录](07-m1/route-replay.json)来自独立容器，未重新编译。复测检查了镜像头、空白区、会话摘要和内嵌编号，并用原安装包通用内存盘与候选文件重新组装出相同的归档。会话清单只检查本地文件的一致性，不能用于认证外部镜像。
 
 在 256 MiB 窗口中，原候选的 7,123,159 字节压缩流进入原首阶段，加载 207 个模块后遇到缺失的 gunyah_qcom 设备。仅在虚拟机内追加测试清单后压缩流增长 3,500 字节，页数相同。此对照通过 372 个模块的核对，Recovery 进程尝试访问缺失的 misc。两种布局的内存盘连同启动配置均为 44,597,442 字节。备用窗口仅完成容量计算。对照清单不写入候选镜像。
+
+#### 双入口封装与写回演练
+
+在本机私有目录执行。以下命令只使用离线镜像、虚拟机及回环网络。这里的 `STOCK_INIT` 指向 12.11 安装包的 init_boot.img，`BOOT_BACKUP` 指向含 KernelSU Next 修改版的 B 槽备份目录。最后一步使用第二条命令新输出的目录作为 `REPLAY`。
+
+```sh
+python3 -B tools/07-m1/route_envelope.py "$AVBTOOL_PY" "$STOCK_INIT" "$BOOT_BACKUP" "$CANDIDATE_DIR" "$CANDIDATE_DIR/route.envelope.img"
+tools/07-m1/target/panel-lab "$STRICT" "$IMAGES" "$RETAINED_MODULE" --replay-route "$RETAINED_BIN" "$ABL" "$CANDIDATE_DIR"
+python3 -B tools/07-m1/generic_replay.py "$BOOT_BACKUP" "$GPT_BACKUP" "$CANDIDATE_DIR/route.envelope.img" --route "$CANDIDATE_DIR" "$REPLAY" "$STOCK_INIT"
+```
+
+[封装检查](07-m1/route-envelope.json)核对六份 Iris 固件和显示模块，重新组装完整通用内存盘。AVB 尾部覆盖 7,131,136 字节的头部与对齐内容，能检出内存盘的一位变化。镜像未签名，仍不匹配原顶层描述符。原有修改版可以启动，并不能证明引导器会接受新封装件。
+
+[重编译与复测](07-m1/route-envelope-lab.json)使用相同的本机构建编号，要求重新构建的完整裸镜像摘要与原会话一致，核对封装件后从中提取两条路径共用的压缩流。普通和静默启动、原始 Recovery 交接及四个异常场景的结果均与封装前一致。可用 `Witness.from_route(CANDIDATE_DIR, REPLAY, STOCK_INIT)` 核对一次屏幕编号。编号相符只作为辅助证据。
+
+[SDK 回环演练](07-m1/route-envelope-replay.json)要求复测记录与完整封装件匹配。使用备份 GPT 的位置模拟替换 init_boot_b 和写回原修改版，两次故意漏写最后一块均被检出。完整传输后读回校验，还原后额外逐字节比较 8 MiB，目标范围外的模拟磁盘内容未变。未在手机上写入、切槽或验证救援。

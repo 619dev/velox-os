@@ -80,7 +80,7 @@ def verify(log, mode):
     return "Velox worker ready"
 
 
-def panel_route(program, panel, firmware):
+def panel_route(program, panel, firmware, *, label=None):
     # Run both branches with the exact same multiblock stream.
     from ram.start import compress
     from layout import aligned
@@ -101,6 +101,10 @@ def panel_route(program, panel, firmware):
     require(free >= 2*PAGE, "insufficient room for metadata")
     header = struct.pack("<8s9I", b"ANDROID!", 0, len(ram), version, 1584, 0, 0, 0, 0, 4)
     image = (header.ljust(PAGE, b"\0")+ram).ljust(SIZE, b"\0")
+    if os.environ.get("PANEL_REPLAY") == "1":
+        from target.generic_panel import wrapped_payload
+        require(os.environ.get("PANEL_ROUTE_CANDIDATE") == "1" and label, "invalid route replay")
+        image, ram = wrapped_payload(image, label)
     recovery = Path("/recovery.img").read_bytes()
     prefix = recovery[PAGE:PAGE+word(recovery, 12)]
     config = config_for("board", bootconfig(vendor), board)
