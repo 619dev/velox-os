@@ -28,6 +28,10 @@ def classify(old, first, second):
 
 def compare(folder, run=adb):
     old, meta = verified_backup(folder)
+    return classify(old, *read_pair(meta, run))
+
+
+def read_pair(meta, run):
     root, check = session(run)
     geometry = check()
     path, _, size, capacity = geometry
@@ -39,7 +43,7 @@ def compare(folder, run=adb):
         raw = base64.b64decode("".join(root(cmd).split()), validate=True)
         require(len(raw) == size and check() == geometry, "incomplete or changed source")
         samples.append(raw)
-    return classify(old, *samples)
+    return samples
 
 
 if __name__ == "__main__":
