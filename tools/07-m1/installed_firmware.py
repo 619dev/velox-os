@@ -113,7 +113,7 @@ def summarize(tables, nodes):
                 assumes_boot_lun=2, all_luns_verified=False, persistent_write_ruled_out=False)
 
 
-def read_table(root, disk):
+def read_table(root, disk, *, snapshot=None):
     require(re.fullmatch("sd[a-z]+", disk), "invalid disk")
     path = "/dev/block/" + disk
     sector = int(root("blockdev --getss " + path))
@@ -121,12 +121,20 @@ def read_table(root, disk):
     require(sector in (512, 4096) and 0 < size < 2**50 and size % sector == 0,
             "unexpected disk size")
 
+    chunks = {}
+
     def read(lba, count):
         result = root(f"set -o pipefail; dd if={path} bs={sector} skip={lba} count={count} "
                       "2>/dev/null | base64")
-        return base64.b64decode("".join(result.split()), validate=True)
+        raw = base64.b64decode("".join(result.split()), validate=True)
+        if snapshot is not None:
+            chunks[lba] = raw
+        return raw
 
-    return inspect(read, sector, size//sector-1)
+    entries = inspect(read, sector, size//sector-1)
+    if snapshot is not None:
+        snapshot.update(sector=sector, last=size//sector-1, chunks=chunks)
+    return entries
 
 
 def observe(shell, *, gpt=False):

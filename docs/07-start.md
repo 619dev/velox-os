@@ -18,6 +18,19 @@
 python3 -B tools/07-m1/boot_backup.py --replay "$BACKUP"
 ```
 
+### 六个 UFS 单元的 GPT 私有备份
+
+[gpt_backup.py](../tools/07-m1/gpt_backup.py) 的 --capture 需要机主单独授权保存分区表，包括 GUID。只读主备头及各自的表项区域，不读取保护 MBR 或分区内容。固定 USB 连接，检查启动单元和设备链接，两次采集必须一致。各单元的头、表项 CRC、可用范围、分区重叠、两份表的一致性都要通过。仅在本机 out/07m1 下新建权限 0700 的私有目录，文件权限 0600。原始表及摘要均不提交。清理构建输出前保留所有 private-* 目录。
+
+以下离线操作均不需要手机。GPT 指向本机私有 GPT 目录。
+
+```sh
+python3 -B tools/07-m1/gpt_backup.py --replay "$GPT"
+python3 -B tools/07-m1/gpt_compare.py "$GPT" --exercise
+```
+
+[比对工具](../tools/07-m1/gpt_compare.py) 在内存副本中分别变更活动位、一个重试位、成功位和不可启动位，重新计算主备 CRC 后检查差异。使用 --after 代替 --exercise 可对比另一份获授权的本机备份。输出仅包含已知启动分区的属性异或值。其他位置变化、表头差异或 CRC 无效时停止。副本重放只使用本机临时文件，不证明真机能恢复 GPT，不能直接将历史表写回。
+
 ### 六份启动备份的本机传输演练
 
 使用 `python3 -B tools/07-m1/boot_restore_loopback.py <私有备份目录>` 复核[本机 SDK 的传输](../tools/07-m1/boot_restore_loopback.py)。工具先检查原文件并在私有目录演练副本，再分别为六个目标新建只监听 127.0.0.1 的模拟端口。客户端只使用显式的 B 槽分区名。接收端按帧累积字节数和摘要，在确认长度及内容与备份一致后才回应下载成功。遇到其他分区、擦除、切槽、重启或重复请求即失败。输出不包含设备标识或备份摘要。

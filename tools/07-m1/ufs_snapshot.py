@@ -11,7 +11,7 @@ from installed_firmware import read_table
 from slot_handoff import active_changes
 
 
-def collect(root, *, extra_gpt=False):
+def collect(root, *, extra_gpt=False, disk_map=None):
     require(root("id -u") == "0", "root unavailable")
     boot_path = ROOT + "/attributes/boot_lun_enabled"
     enabled = read_attribute(root, boot_path, 8)
@@ -44,6 +44,8 @@ def collect(root, *, extra_gpt=False):
                 crc_valid=True, modeled_active_changes=len(active_changes(flags, "_b", 2)))
     require(root(listing) == paths and read_attribute(root, boot_path, 8) == enabled,
             "UFS configuration changed")
+    if disk_map is not None:
+        disk_map.update(disks)
     return report
 
 
