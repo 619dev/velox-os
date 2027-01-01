@@ -151,7 +151,15 @@ def review():
     bounds = observed_bounds(record("firmware-vars"), entry, storage["scsi_luns"])
     installed = record("installed-firmware")
     measured = measured_state(installed, record("ufs-snapshot"), entry | record("firmware-vars")["variables"])
-    return dict(measured_state=measured, fastboot_bounds=bounds, cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
+    vendor = record("vendor-io")
+    require(vendor["partition"] == "oplusreserve1" and vendor["requested_blocks"] == 1
+            and vendor["write_helper_before_argument_copy"] is True
+            and vendor["media_call_reachable"]["one_match"] is True
+            and all(vendor["read_result"][key]["write_helper_reachable"] is True
+                    for key in ("success", "nonzero"))
+            and vendor["persistent_write_ruled_out"] is guard["persistent_write_ruled_out"] is False,
+            "review vendor I/O before any temporary boot")
+    return dict(vendor_partition_write_possible=True, measured_state=measured, fastboot_bounds=bounds, cold_queries=cold, earlier_queries=full, cold_with_uefi_b=expanded,
                 payload_sha256=image["payload_sha256"], within_download_limit=True,
                 installed_abl_match_verified=installed["ota_extent_match"]["abl_b"],
                 live_attributes_verified=True,

@@ -1,0 +1,25 @@
+{
+  "actual_write_verified": false,
+  "media_call_reachable": {
+    "lookup_nonzero": true,
+    "multiple_matches": false,
+    "one_match": true,
+    "zero_matches": false
+  },
+  "native_boot_verified": false,
+  "partition": "oplusreserve1",
+  "persistent_write_ruled_out": false,
+  "read_result": {
+    "nonzero": {
+      "return_without_write_helper": false,
+      "write_helper_reachable": true
+    },
+    "success": {
+      "return_without_write_helper": false,
+      "write_helper_reachable": true
+    }
+  },
+  "requested_blocks": 1,
+  "shared_handoff": true,
+  "write_helper_before_argument_copy": true
+}
