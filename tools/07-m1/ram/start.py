@@ -1,5 +1,6 @@
 """Exercise standalone PID 1 on the recorded OnePlus kernel, without USB or disks."""
 import ctypes
+import ctypes.util
 import gzip
 import hashlib
 import json
@@ -62,7 +63,7 @@ def validate(mode, log):
 
 def compress(raw):
     require(0 < len(raw) <= 8 * 1024 * 1024, "expected one legacy block")
-    lib = ctypes.CDLL("liblz4.so.1")
+    lib = ctypes.CDLL(ctypes.util.find_library("lz4") or "/opt/homebrew/lib/liblz4.dylib")
     buf = ctypes.create_string_buffer(lib.LZ4_compressBound(len(raw)))
     size = lib.LZ4_compress_default(raw, buf, len(raw), len(buf))
     require(size > 0, "LZ4 compression failed")

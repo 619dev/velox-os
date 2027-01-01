@@ -20,7 +20,7 @@ class SlotReplayTests(unittest.TestCase):
         for name, slot in (("init_boot", "a"), ("boot", ""), ("boot", "c")):
             self.assertRaises(ValueError, transfer, Peer(b""), name, 8, digest, slot=slot)
 
-    def replay(self, damage=None):
+    def replay(self, damage=None, target=("boot", "a")):
         size = 2*BLOCK
         stock = b"S"*size
         trial = bytes(size)
@@ -29,19 +29,24 @@ class SlotReplayTests(unittest.TestCase):
             disk.write(bytes(size)+stock+bytes(size))
 
             def sdk(raw, name, entry, *, receiver, slot, expect_failure):
-                self.assertEqual(slot, "a")
+                self.assertEqual((name, slot), target)
                 self.assertEqual(receiver(name, raw), not expect_failure)
                 if damage is not None:
                     disk.seek(damage)
                     disk.write(b"X")
 
             with patch("slot_a_replay.exercise", sdk):
-                cycle(disk, (size, size), 3*size, sources)
+                cycle(disk, (size, size), 3*size, sources, target=target)
             disk.seek(0)
             self.assertEqual(disk.read(), bytes(size)+stock+bytes(size))
 
     def test_restore(self):
         self.replay()
+
+    def test_generic_restore(self):
+        self.replay(target=("init_boot", "b"))
+        for target in (("boot", "b"), ("init_boot", "a"), ("vbmeta", "b")):
+            self.assertRaises(ValueError, self.replay, target=target)
 
     def test_detect_corruption(self):
         for pos in (0, 3*BLOCK, 5*BLOCK, 6*BLOCK):

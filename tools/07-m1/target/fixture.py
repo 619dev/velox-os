@@ -78,19 +78,21 @@ def slot_config(mode, vendor_config, record, slot):
     return data + struct.pack("<II", len(data), sum(data)) + b"#BOOTCONFIG\n"
 
 
-def verify_board(mode, log):
+def verify_board(mode, log, *, entry="/velox-init"):
+    require(entry in ("/init", "/velox-init"), "unknown PID 1")
+    launch = "Run " + entry + " as init process"
     # Missing init_boot is a separate delivery test, not an identity variant.
     extra = {"missing-init": "reject missing init", "storage": "reject storage", "vendor": "reject vendor"}
     result = "VELOX07 " + (extra[mode] if mode in extra else CASES[mode])
     verify_status(log, mode)
-    require(log.count(" as init process") == 1 and log.count("Run /velox-init as init process") == 1
+    require(log.count(" as init process") == 1 and log.count(launch) == 1
             and log.count("reboot: Power down") == 1, "entry or shutdown")
     require([s for s in log.splitlines() if s.startswith("VELOX07 ")] == [result],
             "unexpected PID 1 response for " + mode)
     if mode != "wrong-soc":
-        require(log.index("Run /velox-init as init process") < log.index(PREFIX) < log.index(result),
+        require(log.index(launch) < log.index(PREFIX) < log.index(result),
                 "PID 1 outcome out of order")
-    require(log.index("Run /velox-init as init process") < log.index(result) <
+    require(log.index(launch) < log.index(result) <
             log.index("reboot: Power down"), "wrong sequence")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "Decoding failed")),
             "kernel fault")

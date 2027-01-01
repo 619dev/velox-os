@@ -1,0 +1,21 @@
+{
+  "kernel_source": "12.11 boot",
+  "image_bytes": 8388608,
+  "ramdisk_bytes": 386886,
+  "image_sha256": "5fdd6b28f0e4ba4daf2dadf3eaea707c42ed445594fa7db176286ad11f5b803d",
+  "cases": {
+    "board": "board checks complete",
+    "wrong-slot": "reject slot",
+    "wrong-overlay": "reject overlay",
+    "wrong-soc": "reject platform",
+    "missing-identity": "reject missing key",
+    "recovery_first": "board checks complete",
+    "vendor": "reject vendor"
+  },
+  "entry": "/init",
+  "rdinit_override": false,
+  "recovery_order_fixture": "symlink_only",
+  "signed": false,
+  "phone_contacted": false,
+  "device_boot_verified": false
+}

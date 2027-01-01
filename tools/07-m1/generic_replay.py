@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Rehearse the unsigned init_boot_b round trip on localhost, without a USB target."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from boot_backup import private_file, read_manifest, rehearse
+from boot_restore_loopback import CLIENT
+from device import require
+from gpt_backup import load
+from rehearse import record
+from restore_geometry import BLOCK, geometry
+from slot_a_replay import cycle
+from target.generic_entry import SIZE
+
+
+def run(backup, gpt, image):
+    version = subprocess.check_output([CLIENT, "--version"], timeout=5, text=True).splitlines()[0]
+    require(version == record("fastboot-loopback")["client"], "unexpected SDK")
+    manifest = read_manifest(backup)
+    require(rehearse(backup) == record("boot-backup") and manifest == read_manifest(backup),
+            "unverified B backup")
+    snapshots = load(gpt)
+    start, size = geometry(snapshots, manifest)["init_boot"]
+    unit = snapshots[4]
+    total = (unit["last"]+1)*BLOCK
+    original = manifest["images"]["init_boot"]
+    source = backup/"init_boot.img"
+    proof = record("generic-lab")
+    require(size == SIZE == private_file(source) == image.stat().st_size == proof["image_bytes"],
+            "different init_boot size")
+    raw = image.read_bytes()
+    trial = dict(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+    require(trial["sha256"] == proof["image_sha256"] != original["sha256"] and
+            proof["cases"]["board"] == "board checks complete" and proof["entry"] == "/init"
+            and proof["rdinit_override"] is False, "unverified candidate")
+    with tempfile.TemporaryFile() as disk, tempfile.TemporaryDirectory() as scratch:
+        disk.truncate(total)
+        for lba, data in unit["chunks"].items():
+            disk.seek(lba*BLOCK)
+            require(disk.write(data) == len(data), "short metadata write")
+        disk.seek(start)
+        require(disk.write(source.read_bytes()) == size, "short backup write")
+        path = Path(scratch)/"init_boot.img"
+        path.touch(mode=0o600)
+        require(path.write_bytes(raw) == size, "short candidate write")
+        cycle(disk, (start, size), total, [(path.parent, trial), (backup, original)],
+              target=("init_boot", "b"))
+    return dict(client=version, target="init_boot_b", partition_bytes=size, profile="generic-lab",
+                interrupted_writes_rejected=2, full_writes_verified=2, original_restored=True,
+                model_outside_target_unchanged=True, phone_contacted=False, device_restore_verified=False)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("backup", "gpt", "image"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    print(json.dumps(run(args.backup.resolve(), args.gpt.resolve(), args.image), indent=2))

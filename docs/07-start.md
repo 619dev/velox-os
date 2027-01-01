@@ -818,3 +818,22 @@ A 槽 boot 和 dtbo 声明的回滚索引均为 1751328000，B 槽对应值为 1
 状态只描述分区表。还须检查 `b_checks_passed`，任何一份镜像不同都会使本次核验失败。设备、布局或采样稳定性不符合条件时直接停止。即便通过，也不能证明手机从 A 槽故障恢复过。
 
 [本次真机基线](07-m1/return-baseline.json)中，UFS 启动单元为 2，六组主备 GPT 两轮均与备份相同。B 已启动成功，重试计数为 6，A 仍标为不可启动。boot、已修改的 init_boot、vendor_boot、dtbo、recovery 和 vbmeta 均匹配本机私有备份。未重启、切槽或写入手机。
+
+## B 槽默认入口与恢复演练
+
+为避免激活旧版 A 槽，先在本机验证只替换 `init_boot_b` 的启动路径。保留 12.11 的 Linux 内核和厂商内存盘，Velox 静态程序直接占用默认的 `/init`，没有追加 `rdinit`。程序核对正在运行的文件与入口的设备号和 inode、平台、启动配置及存储隔离状态。自检通过后在只读根目录下启动工作进程，随后关机。镜像不包含 Android 用户空间或 KernelSU Next。
+
+[七项虚拟机测试](07-m1/generic-lab.json)使用 QEMU virt 和模拟的设备身份。正常路径和先解包 Recovery 入口链接的路径都观察到 Velox 工作进程就绪并关机。错误槽位、叠加层或芯片、缺少身份字段或厂商内存盘时均按预期拒绝。
+
+**Recovery 可能也受影响。** 12.11 引导器在一条分离内存盘路径上有条件地复制 Recovery，随后复制通用内存盘。Recovery 中的 `/init` 指向 `/system/bin/init`。模拟只复现该入口链接，后解包的通用内存盘覆盖了它。真机选择哪条分支尚未确认，不能把 Recovery 当作独立救援入口。
+
+[本地恢复演练](07-m1/generic-replay.json)按备份 GPT 的位置在临时磁盘中放入修改过的原始 `init_boot_b`。SDK 只连接本机回环地址。替换和恢复各模拟一次遗漏最后 4096 字节的中断，均被完整读回检查识别。两次完整传输都校验通过，最终与 KernelSU Next 备份逐字节一致，目标范围外的模型内容未变。模型只包含分区表与目标分区，未模拟引导器的额外写入、验签和断电行为。
+
+在已准备 M1 构建环境的项目根目录复现，第一步的目录应含 12.11 的 boot、vendor_boot、dtbo 和 recovery 镜像。
+
+```sh
+tools/07-m1/target/generic-lab "$IMAGES" "$ABL"
+python3 -B tools/07-m1/generic_replay.py "$BOOT_BACKUP" "$GPT_BACKUP" "$PROOF/init_boot.lab.img"
+```
+
+`PROOF` 为第一步输出的目录。演练只接受与测试记录一致的 8 MiB 实验镜像。该镜像未签名，没有 AVB 尾部，不能用于刷机。仍需验证真机引导器是否接受镜像、如何独立取回启动结果，以及在原系统无法启动时如何从硬件入口恢复 B 槽。

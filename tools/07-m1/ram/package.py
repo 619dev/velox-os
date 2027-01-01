@@ -7,7 +7,7 @@ import stat
 import subprocess
 
 
-def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=None):
+def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=None, generic=False):
     data = bytearray()
 
     def add(name, mode=0, blob=b"", major=0, minor=0):
@@ -18,12 +18,18 @@ def archive(probe, fixture=None, modules=None, *, overlay=False, reader_files=No
         data.extend(blob)
         data.extend(bytes(-len(data) % 4))
 
+    if generic:
+        if overlay or fixture or modules or reader_files is not None:
+            raise ValueError("generic init must be standalone")
+        add("proc", stat.S_IFDIR | 0o755)
     if overlay and (fixture or modules):
         raise ValueError("overlay must contain only the Velox executable")
     if not overlay:
         add("dev", stat.S_IFDIR | 0o755)
         add("sys", stat.S_IFDIR | 0o755)
         add("dev/console", stat.S_IFCHR | 0o600, major=5, minor=1)
+    if generic:
+        add("dev/kmsg", stat.S_IFCHR | 0o600, major=1, minor=11)
     if reader_files is not None:
         if overlay or fixture or modules:
             raise ValueError("standalone virtual reader only")

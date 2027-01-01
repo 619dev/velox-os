@@ -98,7 +98,7 @@ static bool waffle_marker(int fd, const char *result) {
 
 // Optional receipt in the ramoops user-message ring. No devtmpfs, no disk
 // node and no reads of previous messages. The worker has already exited.
-#ifndef VELOX_PANEL_CANDIDATE
+#if !defined(VELOX_PANEL_CANDIDATE) && !defined(VELOX_GENERIC_INIT)
 static bool waffle_receipt(const char *trial) {
     char buf[96];
     int fd = open("/sys/module/ramoops/parameters/pmsg_size", O_RDONLY|O_CLOEXEC);

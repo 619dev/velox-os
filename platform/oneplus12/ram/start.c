@@ -101,6 +101,13 @@ static const char *split_inputs(unsigned long flags, bool board) {
     struct stat st;
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
+#ifdef VELOX_GENERIC_INIT
+#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_SLOT_A_LAB) || defined(VELOX_PANEL_CANDIDATE) || defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_PANEL_ENTRY)
+#error Generic init requires the standalone B probe
+#endif
+    if (!board || !S_ISREG(st.st_mode) || st.st_uid || (st.st_mode & 07777) != 0500)
+        return "reject split inputs";
+#else
     // Shape check only. Neither size authenticates Android init or permits executing it.
 #ifdef VELOX_SLOT_A_LAB
 #if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_PANEL_ENTRY) || defined(VELOX_PANEL_CANDIDATE)
@@ -118,7 +125,13 @@ static const char *split_inputs(unsigned long flags, bool board) {
 #endif
     if (!S_ISREG(st.st_mode) || !known_init ||
         lstat("/velox-init", &st) || !S_ISREG(st.st_mode)) return "reject split inputs";
+#endif
     if (mount("proc", "/proc", "proc", flags|MS_RDONLY, NULL)) return "reject proc mount";
+#ifdef VELOX_GENERIC_INIT
+    struct stat self;
+    if (stat("/proc/self/exe", &self) || st.st_dev != self.st_dev || st.st_ino != self.st_ino)
+        return umount("/proc") ? "reject proc cleanup" : "reject split inputs";
+#endif
     FILE *f = fopen("/proc/bootconfig", "r");
     const char *error = "reject split inputs";
     if (f) {
@@ -162,7 +175,11 @@ static const char *start(const char *entry) {
     bool board = !lab();
 #endif
 #ifdef VELOX_WAFFLE_PROBE
+#ifdef VELOX_GENERIC_INIT
+    if (!board || strcmp(entry, "/init") || !pineapple_v2()) return "reject platform";
+#else
     if (board && (strcmp(entry, "/velox-init") || !pineapple_v2())) return "reject platform";
+#endif
 #else
     if (board) return "reject platform";
 #endif
@@ -180,7 +197,11 @@ static const char *start(const char *entry) {
     if (prior) return prior;
 #endif
     if (mode && !strcmp(mode, "warm")) return warm_boot(flags);
+#ifdef VELOX_GENERIC_INIT
+    const bool split = true;
+#else
     bool split = !strcmp(entry, "/velox-init");
+#endif
     if (split) {
         const char *error = split_inputs(flags, board);
         if (error) return error;
@@ -307,7 +328,7 @@ int main(int argc, char **argv) {
         if (!confirmed) result = "reject live receipt";
     }
 #endif
-#ifndef VELOX_PANEL_CANDIDATE
+#if !defined(VELOX_PANEL_CANDIDATE) && !defined(VELOX_GENERIC_INIT)
     // Opt-in, single-download diagnostic. Never select a slot or a boot mode.
     // Any rejected input (including log failure) keeps the normal poweroff.
     const char *trial = getenv("VELOX_RUN");

@@ -24,7 +24,9 @@ def outside(disk, span, total):
     return checksum(disk, 0, start), checksum(disk, start+size, total-start-size)
 
 
-def cycle(disk, span, total, sources):
+def cycle(disk, span, total, sources, *, target=("boot", "a")):
+    require(target in (("boot", "a"), ("init_boot", "b")), "unreviewed test target")
+    part, slot = target
     start, size = span
     original = sources[1][1]["sha256"]
     require(checksum(disk, start, size) == original, "wrong initial partition")
@@ -35,12 +37,12 @@ def cycle(disk, span, total, sources):
             calls = []
 
             def write(name, payload):
-                require(not calls and name == "boot", "unexpected write")
+                require(not calls and name == part, "unexpected write")
                 calls.append(name)
                 return receive(disk, span, entry["sha256"], payload, interrupt=interrupt)
 
-            exercise(folder, "boot", entry, slot="a", receiver=write, expect_failure=interrupt)
-            require(calls == ["boot"] and outside(disk, span, total) == guards, "outside target changed")
+            exercise(folder, part, entry, slot=slot, receiver=write, expect_failure=interrupt)
+            require(calls == [part] and outside(disk, span, total) == guards, "outside target changed")
             if interrupt:
                 require(read_at(disk, start+size-BLOCK, BLOCK) == tail, "unwritten sector changed")
     require(checksum(disk, start, size) == original, "rollback failed")

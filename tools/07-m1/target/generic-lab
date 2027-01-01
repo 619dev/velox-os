@@ -1,0 +1,17 @@
+#!/bin/bash
+# Isolated QEMU boot. Never send the unsigned test image to a phone.
+set -euo pipefail
+images=$(cd "${1:?12.11 boot directory}" && pwd)
+inputs=()
+for part in boot vendor_boot dtbo recovery; do
+    test -f "$images/$part.img"
+    inputs+=(-v "$images/$part.img:/$part.img:ro")
+done
+test -f "${2:?12.11 abl.img}"
+proof=$(mktemp -d "$PWD/out/07m1/target/generic.XXXXXX")
+echo "$proof"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    "${inputs[@]}" -v "$(cd "$(dirname "$2")" && pwd)/$(basename "$2"):/abl.img:ro" \
+    -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+    -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$proof:/proof" -w /proof \
+    -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" python3 -B -m target.generic_entry
