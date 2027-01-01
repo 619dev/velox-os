@@ -1,0 +1,27 @@
+{
+  "all_writers_identified": false,
+  "candidate_bounds": {
+    "prefix_bytes": 12,
+    "tail_bytes": 10
+  },
+  "failed_read_reaches_write": false,
+  "full_stable_reads_assumed": true,
+  "nonzero_storage_selector": [
+    [
+      1162,
+      14,
+      12
+    ],
+    [
+      1306,
+      782,
+      64
+    ],
+    [
+      1162,
+      548,
+      10
+    ]
+  ],
+  "runtime_execution_verified": false
+}
