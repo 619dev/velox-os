@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Synthetic DRM objects only. Link without libdrm so any new real I/O fails to link.
 #include <assert.h>
-#include "receipt_handoff.h"
+#define mmap fixture_map
+#define munmap fixture_unmap
+#include "receipt_present.h"
+#undef mmap
+#undef munmap
 
 #define DISPLAY "display config=single display\npanel mode=command\n"
 #define PRIMARY "display type=primary\npanel name=AA545 P 3 A0005 dsc cmd mode panel\n"
@@ -22,6 +26,99 @@ static drmModePlane layer[] = {
 static uint64_t secondary_crtc = 42;
 static uint64_t type = DRM_PLANE_TYPE_PRIMARY;
 
+static unsigned tests, commits, allocations, fields, frees;
+static bool master = true, msm = true;
+enum fault { NONE, WRONG_PITCH, FAIL_TEST, NEW_OWNER, NEW_MODE, FAIL_COMMIT, LOST_FB };
+static enum fault fault;
+static unsigned char pixels[6000*3168] __attribute__((aligned(4)));
+static uint32_t mode_id = 141;
+
+drmVersion *drmGetVersion(int fd) {
+    assert(fd == -1);
+    static drmVersion version;
+    version.name = msm ? "msm_drm" : "vkms";
+    version.name_len = strlen(version.name);
+    return &version;
+}
+void drmFreeVersion(drmVersion *v) { (void)v; }
+int drmIsMaster(int fd) { assert(fd == -1); return master; }
+drmModeRes *drmModeGetResources(int fd) { assert(fd == -1); return &res; }
+void drmModeFreeResources(drmModeRes *p) { assert(p == &res); }
+
+int drmIoctl(int fd, unsigned long op, void *data) {
+    assert(fd == -1);
+    if (op == DRM_IOCTL_MODE_CREATE_DUMB) {
+        struct drm_mode_create_dumb *b = data;
+        assert(b->width == 1440 && b->height == 3168 && b->bpp == 32);
+        allocations++;
+        b->handle=51; b->pitch=fault == WRONG_PITCH ? 5000 : 6000; b->size=sizeof(pixels);
+    } else {
+        assert(op == DRM_IOCTL_MODE_MAP_DUMB);
+        struct drm_mode_map_dumb *map = data;
+        assert(map->handle == 51);
+        map->offset=4096;
+    }
+    return 0;
+}
+
+void *fixture_map(void *addr, size_t size, int prot, int flags, int fd, off_t offset) {
+    assert(!addr && size == sizeof(pixels) && prot == (PROT_READ|PROT_WRITE));
+    assert(flags == MAP_SHARED && fd == -1 && offset == 4096);
+    return pixels;
+}
+int fixture_unmap(void *addr, size_t size) {
+    assert(addr == pixels && size == sizeof(pixels) && pixels[0] == 0x1b);
+    return 0;
+}
+
+int drmModeAddFB(int fd, uint32_t w, uint32_t h, uint8_t depth, uint8_t bpp,
+                 uint32_t pitch, uint32_t handle, uint32_t *id) {
+    assert(fd == -1 && w == 1440 && h == 3168 && depth == 24 && bpp == 32);
+    assert(pitch == 6000 && handle == 51);
+    *id = 61;
+    return 0;
+}
+
+static int request;
+drmModeAtomicReq *drmModeAtomicAlloc(void) {
+    fields = 0;
+    return (drmModeAtomicReq *)&request;
+}
+void drmModeAtomicFree(drmModeAtomicReq *req) {
+    assert(req == (drmModeAtomicReq *)&request);
+    frees++;
+}
+int drmModeAtomicAddProperty(drmModeAtomicReq *req, uint32_t object, uint32_t key, uint64_t value) {
+    static const uint32_t keys[] = {2,6,7,8,9,10,11,12,13,14};
+    static const uint64_t values[] = {41,61,0,0,1440u<<16,3168u<<16,0,0,1440,3168};
+    assert(req == (drmModeAtomicReq *)&request && object == 31 && fields < 10);
+    assert(key == keys[fields] && value == values[fields]);
+    return ++fields;
+}
+int drmModeAtomicCommit(int fd, drmModeAtomicReq *req, uint32_t flags, void *user) {
+    assert(fd == -1 && req == (drmModeAtomicReq *)&request && !user && fields == 10);
+    if (flags == DRM_MODE_ATOMIC_TEST_ONLY) {
+        tests++;
+        if (fault == NEW_OWNER) layer[0].fb_id = 77;
+        if (fault == NEW_MODE) mode_id = 142;
+        return fault == FAIL_TEST ? -1 : 0;
+    }
+    assert(flags == 0 && tests == 1);
+    commits++;
+    if (fault == FAIL_COMMIT) return -1;
+    if (fault != LOST_FB) layer[0].fb_id = 61;
+    return 0;
+}
+
+static void attempt(enum fault which, unsigned alloc, unsigned test, unsigned commit, bool expected) {
+    allocations = tests = commits = frees = 0;
+    fault = which;
+    assert(receipt_splash(-1, 0x1234) == expected);
+    assert(allocations == alloc && tests == test && commits == commit && frees == test);
+    layer[0].fb_id = 0;
+    mode_id = 141;
+}
+
 drmModeConnector *drmModeGetConnectorCurrent(int fd, uint32_t id) {
     assert(fd == -1);
     connector = (drmModeConnector){.connector_id=id, .connector_type=DRM_MODE_CONNECTOR_DSI,
@@ -41,8 +138,8 @@ drmModePlane *drmModeGetPlane(int fd, uint32_t id) {
 }
 
 drmModeObjectProperties *drmModeObjectGetProperties(int fd, uint32_t id, uint32_t kind) {
-    static uint32_t ids[2];
-    static uint64_t vals[2];
+    static uint32_t ids[11];
+    static uint64_t vals[11];
     static drmModeObjectProperties props = {.props=ids, .prop_values=vals};
     assert(fd == -1);
     props.count_props = 2;
@@ -51,9 +148,12 @@ drmModeObjectProperties *drmModeObjectGetProperties(int fd, uint32_t id, uint32_
         ids[1]=2; vals[1]=id == 21 ? 41 : secondary_crtc;
     } else if (kind == DRM_MODE_OBJECT_CRTC && id == 41) {
         ids[0]=3; vals[0]=1;
-        ids[1]=4; vals[1]=141;
+        ids[1]=4; vals[1]=mode_id;
     } else if (kind == DRM_MODE_OBJECT_PLANE) {
-        props.count_props = 1;
+        props.count_props = 11;
+        ids[1]=2; vals[1]=layer[id-31].crtc_id;
+        for (unsigned i=2; i<=10; ++i) { ids[i]=i+4; vals[i]=0; }
+        vals[2]=layer[id-31].fb_id;
         ids[0]=5; vals[0]=type;
     } else return NULL;
     return &props;
@@ -61,8 +161,10 @@ drmModeObjectProperties *drmModeObjectGetProperties(int fd, uint32_t id, uint32_
 
 drmModePropertyRes *drmModeGetProperty(int fd, uint32_t id) {
     static drmModePropertyRes prop;
-    const char *names[] = {"", "capabilities", "CRTC_ID", "ACTIVE", "MODE_ID", "type"};
-    assert(fd == -1 && id > 0 && id <= 5);
+    const char *names[] = {"", "capabilities", "CRTC_ID", "ACTIVE", "MODE_ID", "type",
+                           "FB_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H",
+                           "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H"};
+    assert(fd == -1 && id > 0 && id <= 14);
     strcpy(prop.name, names[id]);
     return &prop;
 }
@@ -70,7 +172,7 @@ drmModePropertyRes *drmModeGetProperty(int fd, uint32_t id) {
 drmModePropertyBlobRes *drmModeGetPropertyBlob(int fd, uint32_t id) {
     static drmModePropertyBlobRes blob;
     assert(fd == -1);
-    if (id == 141) { blob.data=&mode; blob.length=sizeof(mode); }
+    if (id == mode_id) { blob.data=&mode; blob.length=sizeof(mode); }
     else if (id == 121) { blob.data=primary; blob.length=sizeof(primary); }
     else if (id == 122) { blob.data=secondary; blob.length=sizeof(secondary); }
     else return NULL;
@@ -95,6 +197,16 @@ static void check(bool expected) {
 
 int main(void) {
     check(true);
+    msm=false; attempt(NONE,0,0,0,false); msm=true;
+    master=false; attempt(NONE,0,0,0,false); master=true;
+    layer[0].fb_id=7; attempt(NONE,0,0,0,false);
+    attempt(WRONG_PITCH,1,0,0,false);
+    attempt(FAIL_TEST,1,1,0,false);
+    attempt(NEW_OWNER,1,1,0,false);
+    attempt(NEW_MODE,1,1,0,false);
+    attempt(FAIL_COMMIT,1,1,1,false);
+    attempt(LOST_FB,1,1,1,false);
+    attempt(NONE,1,1,1,true);
     connectors[0]=21; connectors[1]=22; check(true);
     connectors[1]=21; check(false); connectors[1]=22;
     secondary_crtc=41; check(false); secondary_crtc=0; check(true);

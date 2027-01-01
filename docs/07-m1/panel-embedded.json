@@ -40,16 +40,16 @@
       "virtual_receipt": {
         "atomic": true,
         "composed_crc32": {
-          "a659": "13fa3700",
-          "ef79": "bcbc89cb"
+          "1b75": "91375334",
+          "d979": "1fb337a5"
         },
         "invalid_preserved": true,
         "mode_preserved": true,
         "native_boot_verified": false,
         "non_dsi_rejected": true,
         "order": [
-          "ef79",
-          "a659"
+          "1b75",
+          "d979"
         ],
         "physical_display_verified": false,
         "powered_down": true,
@@ -91,7 +91,7 @@
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "kernel_bytes": 37935616,
-  "kernel_sha256": "97fff05da7c481990dbb6c01ad5c360739ae6856b4036e99db3d014f36357642",
+  "kernel_sha256": "29e30ee0bdd85c69f64f641184d1c106a962eb8063add3e2e17068e2ccbb90fa",
   "native_boot_verified": false,
   "synthetic_generic": true,
   "synthetic_zero_bytes": 995,
@@ -105,7 +105,7 @@
     "payload_bytes": 37941248,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38600704,
-    "untagged_sha256": "d36a17de045b76cc366592a3aa2494789d70fb36260227faaa7100b9f3bafbe5"
+    "untagged_sha256": "92b534bd486347ded5a9a8eab87d96ec04b52d0446a4822d8b3f3978f85b6b03"
   },
   "virtual_hardware": true
 }

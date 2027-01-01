@@ -17,8 +17,7 @@
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 #include "isolation.h"
-#include "receipt_frame.h"
-#include "receipt_handoff.h"
+#include "receipt_present.h"
 
 #define CHECK(x) do { if (!(x)) { dprintf(1,"VXFRAME stop %d errno %d\n",__LINE__,errno); return false; } } while (0)
 #define CRC "/sys/kernel/debug/dri/0/crtc-0/crc/"
@@ -48,15 +47,8 @@ static bool composed(unsigned *result) {
 
 static bool frame(int fd, struct receipt_route route, uint32_t blob, uint16_t code,
                   uint32_t *previous, unsigned *crc) {
-    struct drm_mode_create_dumb buf = {.width=1440, .height=3168, .bpp=32};
-    CHECK(!drmIoctl(fd, DRM_IOCTL_MODE_CREATE_DUMB, &buf));
-    struct drm_mode_map_dumb map = {.handle=buf.handle};
-    CHECK(!drmIoctl(fd, DRM_IOCTL_MODE_MAP_DUMB, &map));
-    void *mem = mmap(NULL, buf.size, PROT_READ|PROT_WRITE, MAP_SHARED, fd, map.offset);
-    CHECK(mem != MAP_FAILED && receipt_frame(mem, buf.size, buf.pitch, code));
-    CHECK(!munmap(mem, buf.size));
-    uint32_t fb;
-    CHECK(!drmModeAddFB(fd, 1440, 3168, 24, 32, buf.pitch, buf.handle, &fb));
+    uint32_t fb = receipt_buffer(fd, code);
+    CHECK(fb);
     drmModeAtomicReq *req;
     uint32_t flags = DRM_MODE_ATOMIC_ALLOW_MODESET;
     uint32_t current = 0;
@@ -76,16 +68,15 @@ static bool frame(int fd, struct receipt_route route, uint32_t blob, uint16_t co
         unsigned unchanged;
         CHECK(scanout(fd, route, *previous) && composed(&unchanged) && unchanged == *crc);
         dprintf(1, "VXFRAME invalid rejected %08x\n", unchanged);
-        flags = 0;
-        req = drmModeAtomicAlloc();
-        CHECK(req && drmModeAtomicAddProperty(req, route.plane, buffer, fb) >= 0);
+        CHECK(receipt_present(fd, route, current, fb, *previous));
     } else {
+        CHECK(blob);
         req = receipt_request(fd, route, blob, fb);
+        CHECK(req);
+        CHECK(!drmModeAtomicCommit(fd, req, flags | DRM_MODE_ATOMIC_TEST_ONLY, NULL));
+        CHECK(!drmModeAtomicCommit(fd, req, flags, NULL));
+        drmModeAtomicFree(req);
     }
-    CHECK(req);
-    CHECK(!drmModeAtomicCommit(fd, req, flags | DRM_MODE_ATOMIC_TEST_ONLY, NULL));
-    CHECK(!drmModeAtomicCommit(fd, req, flags, NULL));
-    drmModeAtomicFree(req);
     CHECK(scanout(fd, route, fb) && composed(crc));
     if (*previous) {
         CHECK(current == receipt_active_mode(fd, route, fb));

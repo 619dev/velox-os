@@ -65,9 +65,11 @@ static uint32_t receipt_primary(int fd, unsigned index, uint32_t crtc, bool spla
     return selected;
 }
 
+// A zero mode_blob builds a plane-only request for an already active route.
+// The virtual display alone supplies a mode to create its initial route.
 static inline drmModeAtomicReq *receipt_request(int fd, struct receipt_route route,
                                          uint32_t mode_blob, uint32_t fb) {
-    if (!route.connector || !route.crtc || !route.plane || !mode_blob || !fb) return NULL;
+    if (!route.connector || !route.crtc || !route.plane || !fb) return NULL;
     const struct {
         uint32_t object, type;
         const char *name;
@@ -90,6 +92,7 @@ static inline drmModeAtomicReq *receipt_request(int fd, struct receipt_route rou
     drmModeAtomicReq *req = drmModeAtomicAlloc();
     if (!req) return NULL;
     for (size_t i = 0; i < sizeof(fields)/sizeof(fields[0]); ++i) {
+        if (!mode_blob && fields[i].type != DRM_MODE_OBJECT_PLANE) continue;
         uint32_t id = receipt_property(fd, fields[i].object, fields[i].type, fields[i].name, NULL);
         if (!id || drmModeAtomicAddProperty(req, fields[i].object, id, fields[i].value) < 0) {
             drmModeAtomicFree(req);
