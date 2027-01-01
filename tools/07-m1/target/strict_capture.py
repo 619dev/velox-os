@@ -15,7 +15,7 @@ from target.fixture import config_for, merged_board
 from target.image_v4 import PAGE, arm64, trial_args, trial_payload
 from target.measured_initrd import fixture
 from target.pmsg import receipt
-from target.pmsg_export import run as export
+from target.pmsg_export import FAULTS, run as export
 from target.quiet import evidence
 from target.reentry import pair
 from target.usb_entry import record
@@ -103,8 +103,11 @@ def run(*, warm=False):
     length = receipt(zone, token)
     cmdline.verify_guest(console, following)
     after = evidence(console, "board", following)
+    partial = tuple(key for key in FAULTS if key != "cleared")
+    cases = ("shared", "relocated", "cleared", "cold", "warm") + partial
+
     def tagged(case, *, request, receipt):
-        require(case in ("ota-shared", "ota-relocated", "ota-cleared", "ota-cold", "ota-warm") and request == receipt == "match",
+        require(case in {"ota-" + key for key in cases} and request == receipt == "match",
                 "unexpected replay mode")
         return modeled, token
 
@@ -112,7 +115,8 @@ def run(*, warm=False):
                     record, board, captured=True, warm_request=warm)
     recovery = {case: result[case]["current"] for case in ("shared", "relocated", "cleared")}
     traces = {mode: result[mode]["events"]["psci"] for mode in (("warm",) if warm else ("cold", "warm"))}
-    return dict(virtual_reset=traces, first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
+    retention = {key: {k: v for k, v in result[key].items() if k != "events"} for key in partial}
+    return dict(partial_retention=retention, virtual_reset=traces, first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
                 ota_kernel_receipt=recovery, ota_command=budget,
                 second_shutdown=after["shutdown"], external_init_executed=False,
                 usb_drivers_requested=False, android_return_verified=False, native_boot_verified=False)

@@ -13,7 +13,6 @@ pstore: Registered ramoops as persistent store backend
 ramoops: using 0x240000@0xbfdc0000, ecc: 0
 Run /init as init process
 VXREAD current match
-VXREAD stale other
 VXCONSOLE begin
  00 04 00 00
 2090
@@ -26,6 +25,7 @@ board
 unavailable
 2090
 VXCONSOLE end
+VXREAD stale other
 VXSTEP ready
 VXSTEP clean
 VXSTEP reset
@@ -68,7 +68,7 @@ class PmsgExport(unittest.TestCase):
 
     def test_same_base_with_empty_headers(self):
         missing = LOG.replace("current match", "current missing").replace("stale other", "stale missing")
-        missing = missing[:missing.index("2090")] + "missing\nVXCONSOLE end\n" + missing[missing.index("VXREAD complete"):]
+        missing = missing[:missing.index("2090")] + "missing\nVXCONSOLE end\nVXREAD stale missing\n" + missing[missing.index("VXREAD complete"):]
         validate(missing, False, LABEL, cleared=True)
         self.assertRaises(ValueError, validate, missing, False, LABEL)
         self.assertRaises(ValueError, validate, missing, True, LABEL)

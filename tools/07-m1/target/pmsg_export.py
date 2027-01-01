@@ -4,7 +4,8 @@ import struct
 import subprocess
 import tempfile
 
-from android_console import CONSOLE, analyze, probe as console_probe
+from android_console import CONSOLE
+from trial_evidence import analyze, probe as trial_probe
 from builtin.check import digest
 from pmsg_receipt import probe
 from ram.package import archive
@@ -35,10 +36,8 @@ def reader(folder, current, stale):
     binary = folder / "reader"
     subprocess.run(["gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-static", "-s",
                     str(Path(__file__).with_name("pmsg_reader.c")), "-o", str(binary)], check=True)
-    script = "set -e\n"
-    for key, label in (("current", current), ("stale", stale)):
-        script += f'answer=$(\n{probe(label)}\n)\nprintf "VXREAD {key} %s\\n" "$answer"\n'
-    script += f'echo "VXCONSOLE begin"\n(\n{console_probe(current, restart=True, pmsg=True)}\n)\necho "VXCONSOLE end"\n'
+    script = trial_probe(current)
+    script += f'answer=$(\n{probe(stale)}\n)\nprintf "VXREAD stale %s\\n" "$answer"\n'
     # Inspect the second kernel's exported console inside QEMU. Emit no log text.
     script += f"""if [ -f {CONSOLE} ]; then
     while IFS= read -r line || [ -n "$line" ]; do
@@ -58,29 +57,44 @@ fi
     return archive(binary.read_bytes(), reader_files=files)
 
 
-def validate(log, shared, label, *, cleared=False):
+# Only addresses in the disposable 2 GiB QEMU guest. The ring header is 12 bytes.
+CONSOLE_BASE, PMSG_BASE = 0xbfdc0000, 0xbfe00000
+FAULTS = {"cleared": ((CONSOLE_BASE, 12), (PMSG_BASE, 12)),
+          "console_lost": ((CONSOLE_BASE, 12),),
+          "pmsg_lost": ((PMSG_BASE, 12),),
+          "pmsg_damaged": ((PMSG_BASE + 12, 1),)}
+
+
+def validate(log, shared, label, *, cleared=False, fault=None):
     require(not (shared and cleared), "conflicting preservation cases")
+    require(fault is None or (shared and fault in FAULTS and fault != "cleared"),
+            "unexpected partial retention case")
+    console_kept = shared and fault != "console_lost"
+    message_kept = shared and fault != "pmsg_lost"
+    current = "other" if fault == "pmsg_damaged" else ("match" if message_kept else "missing")
+    stale = "other" if message_kept else "missing"
     lines = log.splitlines()
-    expected = ["VXREAD current " + ("match" if shared else "missing"),
-                "VXREAD stale " + ("other" if shared else "missing"), "VXREAD complete"]
+    expected = ["VXREAD current " + current,
+                "VXREAD stale " + stale, "VXREAD complete"]
     require(lines.count("VXCONSOLE begin") == lines.count("VXCONSOLE end") == 1,
             "missing console check")
     start, end = lines.index("VXCONSOLE begin"), lines.index("VXCONSOLE end")
-    console = analyze("\n".join(lines[start+1:end]), label, restart=True)
-    require(console["readable"] == console["run_id_matched"] == shared
-            and (not shared or console["previous_pid1_category"] == "board"),
+    sample = analyze("\n".join(lines[start-1:end+1]), label)
+    require(sample["pmsg"] == current and sample["console"] == ("match" if console_kept else "missing"),
             "unexpected OTA previous console")
-    steps = ["VXSTEP ready", "VXSTEP clean", "VXSTEP reset"] if shared else []
+    steps = ["VXSTEP ready", "VXSTEP clean", "VXSTEP reset"] if console_kept else []
     require([s for s in lines if s.startswith("VXSTEP ")] == steps, "unexpected cache clean order")
     address = "bfdc0000" if shared or cleared else "63dc0000"
     sequence = ["Linux version 6.1.174-gf870a38a2536 ", "pstore: Registered ramoops as persistent store backend",
                 f"ramoops: using 0x240000@0x{address}, ecc: 0", "Run /init as init process",
-                *expected[:2], "VXCONSOLE begin", "VXCONSOLE end", *steps, expected[2], "reboot: Power down"]
+                expected[0], "VXCONSOLE begin", "VXCONSOLE end", expected[1], *steps, expected[2], "reboot: Power down"]
     require([line for line in lines if line.startswith("VXREAD ")] == expected
             and all(log.count(s) == 1 for s in sequence)
             and [log.index(s) for s in sequence] == sorted(log.index(s) for s in sequence)
             and not any(s in log for s in ("Kernel panic", "Oops:", "BUG:", "Decoding failed")),
             "unexpected OTA pstore export")
+    return dict(previous_console_matched=sample["console"] == "match", cache_clean_observed=bool(steps),
+                current=current, stale=stale)
 
 
 def run(window, tagged, identity, size, record, board, *, captured=False, warm_request=False):
@@ -99,9 +113,11 @@ def run(window, tagged, identity, size, record, board, *, captured=False, warm_r
         cases = ("shared", "relocated", "cleared", "warm")
         if not warm_request:
             cases += ("cold",)
+        if captured:
+            cases += tuple(name for name in FAULTS if name != "cleared")
         for key in cases:
             trace_mode = key if key in ("cold", "warm") else None
-            shared = key == "shared" or trace_mode is not None
+            shared = key not in ("relocated", "cleared")
             cleared = key == "cleared"
             line, label = tagged("ota-" + key, request="match", receipt="match")
             require("console=ttyAMA0" not in line, "unexpected serial console")
@@ -146,16 +162,13 @@ def run(window, tagged, identity, size, record, board, *, captured=False, warm_r
                     path.write_bytes(data)
                 cpu = ",cpu-num=0" if addr == STUB else ""
                 cmd += ["-device", f"loader,file={path},addr={addr:#x},force-raw=on{cpu}"]
-            if cleared:
-                # Generic loaders restore these two empty headers at each virtual reset.
-                # The region stays at the same guest address. No host or phone memory.
-                zero = folder / "empty-header"
-                zero.write_bytes(bytes(12))
-                for addr in (0xbfdc0000, 0xbfe00000):
-                    cmd += ["-device", f"loader,file={zero},addr={addr:#x},force-raw=on"]
+            for addr, length in FAULTS.get(key, ()):
+                # The loader writes zeros at startup and again on guest reset.
+                zero = folder / f"zero-{length}"
+                zero.write_bytes(bytes(length))
+                cmd += ["-device", f"loader,file={zero},addr={addr:#x},force-raw=on"]
             events = poweroff.observe(cmd, restart=True, trace_mode=trace_mode)
-            validate(log.read_text(errors="replace"), shared, label, cleared=cleared)
-            results[key] = dict(
-                events=events, previous_console_matched=shared, cache_clean_observed=shared,
-                current="match" if shared else "missing", stale="other" if shared else "missing")
+            fault = key if key in FAULTS and not cleared else None
+            proof = validate(log.read_text(errors="replace"), shared, label, cleared=cleared, fault=fault)
+            results[key] = dict(events=events, **proof)
     return dict(results, virtual_hardware=True, android_userspace=False, native_boot_verified=False)

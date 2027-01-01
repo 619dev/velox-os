@@ -25,6 +25,26 @@
       "relocated": "missing",
       "shared": "match"
     },
+    "partial_retention": {
+      "console_lost": {
+        "cache_clean_observed": false,
+        "current": "match",
+        "previous_console_matched": false,
+        "stale": "other"
+      },
+      "pmsg_damaged": {
+        "cache_clean_observed": true,
+        "current": "other",
+        "previous_console_matched": true,
+        "stale": "other"
+      },
+      "pmsg_lost": {
+        "cache_clean_observed": true,
+        "current": "missing",
+        "previous_console_matched": true,
+        "stale": "missing"
+      }
+    },
     "second_shutdown": true,
     "second_status": "root-ro worker-ready",
     "usb_drivers_requested": false,
