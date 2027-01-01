@@ -60,7 +60,7 @@ def project_result(text, case):
     markers = ["get smem size=136, size of ocdt=136", f"KE Project:{project},",
                f"get_project:{project},", "oplus project info loading finished"]
     if case == "project-match":
-        markers.extend(["VXPANEL rails 0", "VXPANEL missing suppliers 1f"])
+        markers.extend(["VXPANEL rails 0", "VXPANEL missing suppliers 7f"])
     markers.append("VELOX07 waffle pid1 " + BOARD_CASES[case][0])
     require(all(text.count(marker) == 1 for marker in markers) and
             text.count("get smem size=") == text.count("KE Project:") == text.count("get_project:") == 1 and

@@ -164,6 +164,8 @@ def run(*, suppliers=False, iris=False):
     if board:
         require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
                 "unexpected board profile")
+        from panel_iris import header as iris_header
+        bindings += iris_header(audit["candidates"], record("panel-iris-links"), panel.read_bytes())
         from target.panel_rails import header
         bindings += "#define SYNTHETIC_PANEL\n" + header(audit)
     if embedded:

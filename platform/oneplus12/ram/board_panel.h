@@ -10,6 +10,7 @@
 #include "panel_selection.h"
 #include "rail_check.h"
 #include "panel_order.h"
+#include "iris_links.h"
 #include "receipt_present.h"
 
 enum { PANEL_INPUT, PANEL_LOAD, PANEL_PROJECT, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
@@ -50,8 +51,13 @@ static bool panel_inputs(char values[2][512]) {
     return !umount("/proc") && ok;
 }
 
+static bool panel_ready(void) {
+    _Static_assert(sizeof(iris_links)/sizeof(*iris_links) == 5, "unexpected Iris dependencies");
+    return board_card() && !iris_missing(iris_links, true);
+}
+
 static bool panel_show(void) {
-    if (!board_card() || !isolated() ||
+    if (!panel_ready() || !isolated() ||
         mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NOEXEC, "size=64k,mode=0700")) return false;
     int fd = -1;
     if (!mknod("/run/card", S_IFCHR|0600, makedev(226, 0)))
@@ -59,7 +65,7 @@ static bool panel_show(void) {
     struct stat st;
     const char *id = getenv("VELOX_RUN");
     bool ok = fd >= 0 && !fstat(fd, &st) && S_ISCHR(st.st_mode) &&
-              st.st_rdev == makedev(226, 0) && board_card() && isolated() &&
+              st.st_rdev == makedev(226, 0) && panel_ready() && isolated() &&
               !drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) &&
               receipt_splash(fd, (uint16_t)strtoul(id+28, NULL, 16));
     if (ok) ok = !sleep(5);
@@ -67,7 +73,7 @@ static bool panel_show(void) {
     return !umount("/run") && ok && isolated();
 }
 
-// Probe completion can trail finit_module. Require all five links in the
+// Probe completion can trail finit_module. Require all seven links in the
 // same pass, and never retry loading a module or touch an unbound display.
 static bool panel_suppliers(void) {
     _Static_assert(sizeof(required)/sizeof(*required) == 5, "unexpected display dependencies");
@@ -76,7 +82,7 @@ static bool panel_suppliers(void) {
     int rails = 0;
     for (unsigned attempt = 0; attempt <= 20; ++attempt) {
         if (!isolated()) return false;
-        missing = 0;
+        missing = iris_missing(iris_links, false) << 5;
         for (unsigned j = 0; j < 5; ++j)
             if (!bound_link(&required[j])) missing |= 1u << j;
         rails = rail_count("/sys/class/regulator", panel_rails, 8);
@@ -114,7 +120,7 @@ static int panel_worker(void) {
         if (!panel_value(path, values[i], true)) return PANEL_DRIVER;
     }
     for (int i = 0; i < 50; ++i) {
-        if (board_card()) return panel_show() ? PANEL_DONE : PANEL_FRAME;
+        if (panel_ready()) return panel_show() ? PANEL_DONE : PANEL_FRAME;
         usleep(100000);
     }
     return PANEL_CARD;

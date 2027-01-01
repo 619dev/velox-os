@@ -67,17 +67,17 @@ KE Project:22825, Audio:0
 get_project:22825, is_new_cdt:0
 oplus project info loading finished
 VXPANEL rails 0
-VXPANEL missing suppliers 1f
+VXPANEL missing suppliers 7f
 VELOX07 waffle pid1 reject panel suppliers"""
         self.assertTrue(project_result(sample, "project-match")["supplier_check"])
-        other = sample.replace("22825", "22824").replace("VXPANEL rails 0\nVXPANEL missing suppliers 1f\n", "").replace(
+        other = sample.replace("22825", "22824").replace("VXPANEL rails 0\nVXPANEL missing suppliers 7f\n", "").replace(
             "reject panel suppliers", "reject panel project")
         self.assertFalse(project_result(other, "project-other")["supplier_check"])
         for bad in (sample.replace("22825", "22824"), sample.replace("size=136", "size=4096"),
-                    sample.replace("rails 0", "rails 8"), sample.replace("suppliers 1f", "suppliers 00"), sample+"\nVXBOARD loaded /panel.ko",
+                    sample.replace("rails 0", "rails 8"), sample.replace("suppliers 7f", "suppliers 00"), sample+"\nVXBOARD loaded /panel.ko",
                     sample+"\nunable to acquire smem SMEM_PROJECT entry", sample+"\nKE Project:22825,"):
             self.assertRaises(ValueError, project_result, bad, "project-match")
-        self.assertRaises(ValueError, project_result, other+"\nVXPANEL missing suppliers 1f", "project-other")
+        self.assertRaises(ValueError, project_result, other+"\nVXPANEL missing suppliers 7f", "project-other")
 
     def test_recorded_project_gate(self):
         from rehearse import record
