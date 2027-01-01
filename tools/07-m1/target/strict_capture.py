@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Run the SDK-captured module-free kernel in a pair of virtual boots."""
+import json
+from pathlib import Path
+import secrets
+import sys
+
+from boot_identity import properties
+from builtin.check import digest
+from device import require
+from ram.start import bootconfig
+from target import cmdline, poweroff
+from target.entry_check import ramdisk
+from target.fixture import config_for, merged_board
+from target.image_v4 import PAGE, arm64, trial_args, trial_payload
+from target.measured_initrd import fixture
+from target.pmsg import receipt
+from target.quiet import evidence
+from target.reentry import pair
+from target.usb_entry import record
+
+
+def unpack(token, captured, target, reference):
+    plain = captured[:44] + bytes(1536) + captured[1580:]
+    require(len(captured) == reference["payload_bytes"] and digest(plain) == reference["payload_sha256"],
+            "different strict payload")
+    require(trial_payload(plain, token, return_id=token, pmsg_id=token) == captured,
+            "unexpected strict request")
+    image = captured[PAGE:PAGE+target["kernel_bytes"]]
+    require(digest(image) == target["kernel_sha256"] and arm64(image) > 0, "different kernel")
+    return plain, image
+
+
+def run():
+    target = record("strict-target")
+    reference = record("strict-v4")
+    token = sys.stdin.buffer.read(32).decode("ascii")
+    payload = sys.stdin.buffer.read(reference["payload_bytes"]+1)
+    plain, image = unpack(token, payload, target, reference)
+    vendor = Path("/vendor_boot.img").read_bytes()
+    require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"] and
+            digest(Path("/derived.config").read_bytes()) == target["config_sha256"], "changed inputs")
+    poweroff.prepare(merged_board(record("boot-path")))
+    config = config_for("board", bootconfig(vendor), record("boot-path"))
+    window, data, _ = fixture(record("window"), record("initrd-range"), ramdisk(vendor, "board"), config)
+    Path("Image").write_bytes(image)
+    Path("test.initrd").write_bytes(data)
+    prefix = cmdline.vendor_args(vendor)
+    suffix = "loglevel=6 init=/init ro panic=1"
+    first = trial_args(payload, plain, token, prefix, suffix, return_id=token, pmsg_id=token)
+    following = secrets.token_hex(16)
+    require(following != token, "reused label")
+    second = trial_args(trial_payload(plain, following), plain, following, prefix, suffix)
+    zone, console, events = pair(window, first, second, identity=properties(),
+                                 size=record("boot-placement")["fdt_bytes"], pmsg=True)
+    length = receipt(zone, token)
+    cmdline.verify_guest(console, following)
+    after = evidence(console, "board", following)
+    return dict(first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
+                second_shutdown=after["shutdown"], external_init_executed=False,
+                usb_drivers_requested=False, android_return_verified=False, native_boot_verified=False)
+
+
+if __name__ == "__main__":
+    print(json.dumps(run()))

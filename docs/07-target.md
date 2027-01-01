@@ -248,6 +248,12 @@ tools/07-m1/acm/strict_usb "$STRICT" "$RUN/images" "$PROOF"
 
 [主机观察器](../tools/07-m1/boot_observer.py)的 monitor 接收已启动的客户端进程。设备端串口握手只有约 5.5 秒，不能先等 Fastboot 退出再找回执。观察器立即监听同一 USB 端口，只有客户端退出后才允许另发 Bootloader 查询。它独立记录客户端状态、串口回执和 Android 返回结果。若结果为 pending，调用方仍需管理进程，不能重发启动请求。回归测试用尚未退出的模拟客户端和真实伪终端执行 C 握手，未向手机发送启动命令。
 
+### 不加载厂商模块的严格入口回环
+
+使用 `python3 -B tools/07-m1/strict_loopback.py "$STRICT_BUILD" "$BACKUP" "$ABL"` 在 Mac 离线复验。参数分别为 strict-target 对应的构建目录、本机私有 B 槽备份目录和配套 abl.img。[检查器](../tools/07-m1/strict_loopback.py) 核对六份备份、修改版 init_boot 的内存盘布局、严格入口内核和构建配置。Fastboot 只连接本机回环端口。带标识的载荷经内存传入禁网虚拟机。它不包含 USB 模块加载入口，三个参数仅请求本轮标识、重启和内存日志回执。USB 请求或编号不一致会被拒绝。
+
+[实测报告](07-m1/strict-loopback.json) 中，客户端传输了 35,975,168 字节。虚拟机使用配套 vendor_boot 以及与修改版通用内存盘等长的合成数据，不运行外部 init。第一轮按模拟的 panic=1 启动，只有对应编号的 63 字节 pmsg 回执通过检查。第二轮使用另一编号，确认只读根、工作进程就绪并关机。两次启动共用同一虚拟内核，第二轮不是 crDroid。该结果依赖虚拟内存保留，无法证明手机会留存 pmsg，亦不排除引导器写入。没有导出刷机包。
+
 ### 从 DWC3 绑定到串口回执
 
 [设备端会话入口](../platform/oneplus12/ram/board_receipt.h) `board_acm_run` 要求调用方先创建独占的 Velox ConfigFS gadget、链接 ACM 功能并在 /run/ports 挂载私有内存文件系统。入口使用已打开的 gadget 目录，固定选择 a600000.dwc3。只有控制器空闲、UDC 属性为空、配置链接指向端口 0 的 ACM 功能时才尝试绑定。它会等待主机完成枚举，最多轮询 200 次，每次间隔 20 毫秒。

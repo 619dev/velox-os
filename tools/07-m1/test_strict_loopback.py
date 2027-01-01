@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+import unittest
+
+from builtin.check import digest
+from rehearse import record
+from target.image_v4 import encode, trial_payload
+from target.strict_capture import unpack
+from test_image_v4 import image, flip
+
+
+class StrictCaptureTests(unittest.TestCase):
+    def test_no_usb_and_exact_request(self):
+        kernel = image()
+        plain = encode(kernel, 123)
+        token = "a"*32
+        target = dict(kernel_bytes=len(kernel), kernel_sha256=digest(kernel))
+        reference = dict(payload_bytes=len(plain), payload_sha256=digest(plain))
+        payload = trial_payload(plain, token, return_id=token, pmsg_id=token)
+        self.assertEqual(unpack(token, payload, target, reference), (plain, kernel))
+        for bad in (payload[:-1], flip(payload, 4097), flip(payload, 50), plain,
+                    trial_payload(plain, token, return_id=token, usb_id=token),
+                    trial_payload(plain, token, return_id=token, pmsg_id="b"*32)):
+            self.assertRaises(ValueError, unpack, token, bad, target, reference)
+
+    def test_offline_only(self):
+        proof = record("strict-loopback")
+        self.assertEqual(proof["payload_bytes"], record("strict-v4")["payload_bytes"])
+        self.assertTrue(proof["slot_metadata_update_possible"])
+        self.assertFalse(proof["persistent_write_ruled_out"] or proof["device_restore_verified"])
+        result = proof["virtual_boot"]
+        self.assertEqual(result["events"], dict(prior_reset="guest-reset",
+                         qmp_reason="guest-shutdown", terminal_psci_smc=True))
+        self.assertEqual(result["first_receipt_bytes"], 63)
+        self.assertEqual(result["second_status"], "root-ro worker-ready")
+        self.assertTrue(result["second_shutdown"])
+        for field in ("usb_drivers_requested", "android_return_verified", "native_boot_verified",
+                      "external_init_executed"):
+            self.assertIs(result[field], False)

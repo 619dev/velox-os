@@ -89,7 +89,7 @@ def capture(path, length, line, outcome, *, explicit=False):
                     proc.kill()
 
 
-def simulate(token, captured, target, images):
+def simulate(token, captured, target, images, *, strict=False):
     cmd = ["docker", "run", "-i", "--rm", "--network", "none", "--pull", "never",
            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-w", "/tmp",
            "-e", "PYTHONPATH=/project/tools/07-m1"]
@@ -99,7 +99,7 @@ def simulate(token, captured, target, images):
                          (Path("tools/07-m1"), "/project/tools/07-m1")):
         cmd += ["-v", f"{source.resolve()}:{dest}:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
-            "/project/tools/07-m1/target/received_boot.py"]
+            "/project/tools/07-m1/target/" + ("strict_capture.py" if strict else "received_boot.py")]
     proc = subprocess.run(cmd, input=token.encode("ascii")+captured, stdout=subprocess.PIPE,
                           check=True, timeout=220)
     return json.loads(proc.stdout)
