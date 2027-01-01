@@ -1,0 +1,128 @@
+{
+  "indirect_targets_verified": false,
+  "native_boot_verified": false,
+  "paths": {
+    "after_snapshot": {
+      "a_success": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 200,
+        "updater": false
+      },
+      "a_unbootable_or_priority": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 200,
+        "updater": false
+      },
+      "suffix_present": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 200,
+        "updater": false
+      },
+      "unconstrained": {
+        "initialize_a_store": true,
+        "initialize_a_update": true,
+        "scan": true,
+        "unresolved_indirect_sites": 200,
+        "updater": true
+      }
+    },
+    "boot": {
+      "a_success": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 7,
+        "updater": false
+      },
+      "a_unbootable_or_priority": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 7,
+        "updater": false
+      },
+      "suffix_present": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 7,
+        "updater": false
+      },
+      "unconstrained": {
+        "initialize_a_store": true,
+        "initialize_a_update": true,
+        "scan": true,
+        "unresolved_indirect_sites": 7,
+        "updater": true
+      }
+    },
+    "download": {
+      "a_success": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": false,
+        "unresolved_indirect_sites": 10,
+        "updater": false
+      },
+      "a_unbootable_or_priority": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": false,
+        "unresolved_indirect_sites": 10,
+        "updater": false
+      },
+      "suffix_present": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": false,
+        "unresolved_indirect_sites": 10,
+        "updater": false
+      },
+      "unconstrained": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": false,
+        "unresolved_indirect_sites": 10,
+        "updater": false
+      }
+    },
+    "getvar": {
+      "a_success": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 13,
+        "updater": false
+      },
+      "a_unbootable_or_priority": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 13,
+        "updater": false
+      },
+      "suffix_present": {
+        "initialize_a_store": false,
+        "initialize_a_update": false,
+        "scan": true,
+        "unresolved_indirect_sites": 13,
+        "updater": false
+      },
+      "unconstrained": {
+        "initialize_a_store": true,
+        "initialize_a_update": true,
+        "scan": true,
+        "unresolved_indirect_sites": 13,
+        "updater": true
+      }
+    }
+  },
+  "persistent_write_ruled_out": false,
+  "runtime_tables_verified": false
+}

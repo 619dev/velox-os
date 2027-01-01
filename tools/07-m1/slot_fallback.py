@@ -14,7 +14,7 @@ def branch_target(pc, op, width, shift):
     return pc + 4 * ((offset ^ sign) - sign)
 
 
-def walk(pe, root, decisions, *, tables=None):
+def walk(pe, root, decisions, *, tables=None, stops=()):
     """Follow direct branches, both BL edges and BLR fallthrough, and explicitly reviewed switches."""
     todo = [root]
     seen, indirect = set(), set()
@@ -25,7 +25,7 @@ def walk(pe, root, decisions, *, tables=None):
         require(0x1000 <= pc < 0x9a000 and not pc % 4, "outside reviewed text")
         seen.add(pc)
         # End at the UFS interface. Exclude stack-check failure (spin at 0x14d0).
-        if pc in (0xd6c4, 0x147c):
+        if pc in stops or pc in (0xd6c4, 0x147c):
             continue
         op, = struct.unpack_from("<I", pe, pc)
         if op & 0x7c000000 == 0x14000000:  # B, BL
