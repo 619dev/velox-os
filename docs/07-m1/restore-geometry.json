@@ -1,0 +1,11 @@
+{
+  "adjacent_sectors_unchanged": true,
+  "device_restore_verified": false,
+  "final_readbacks": 6,
+  "interrupted_writes_detected": 6,
+  "modeled_gpt_unchanged": true,
+  "phone_contacted": false,
+  "sdk_failures": 6,
+  "sector_bytes": 4096,
+  "targets": 6
+}

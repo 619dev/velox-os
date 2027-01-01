@@ -14,7 +14,7 @@ from fastboot_loopback import CLIENT, exact, frame, reply
 from rehearse import record
 
 
-def transfer(peer, name, size, expected):
+def transfer(peer, name, size, expected, *, receiver=None):
     require(name in PARTS, "unreviewed partition")
     target = (name + "_b").encode("ascii")
     length = b"%08x" % size
@@ -30,6 +30,7 @@ def transfer(peer, name, size, expected):
         b"getvar:has-slot:" + target: b"no",
         b"getvar:has-slot:" + name.encode(): b"yes",
     }
+    payload = bytearray() if receiver is not None else None
     downloaded = False
     for _ in range(24):
         cmd = frame(peer, 64)
@@ -46,12 +47,16 @@ def transfer(peer, name, size, expected):
                 while count:
                     piece = exact(peer, min(count, 1 << 20))
                     h.update(piece)
+                    if payload is not None:
+                        payload.extend(piece)
                     count -= len(piece)
             require(h.hexdigest() == expected, "SDK changed " + name)
             downloaded = True
             reply(peer, b"OKAY")
         elif downloaded and cmd == b"flash:" + target:
-            reply(peer, b"OKAY")
+            accepted = True if receiver is None else receiver(name, payload)
+            require(type(accepted) is bool, "invalid simulated write status")
+            reply(peer, b"OKAY" if accepted else b"FAILsimulated incomplete write")
             require(not peer.recv(1), "unexpected follow-up command")
             return
         else:
@@ -59,8 +64,9 @@ def transfer(peer, name, size, expected):
     raise ValueError("too many SDK commands")
 
 
-def exercise(folder, name, entry):
+def exercise(folder, name, entry, *, receiver=None, expect_failure=False):
     require(name in PARTS, "unexpected restore target")
+    require(not expect_failure or receiver is not None, "missing simulated target")
     path = folder / (name + ".img")
     size = private_file(path)
     capacity(name, size)
@@ -77,8 +83,9 @@ def exercise(folder, name, entry):
                 peer, _ = server.accept()
                 with peer:
                     peer.settimeout(8)
-                    transfer(peer, name, size, entry["sha256"])
-                require(proc.wait(timeout=8) == 0, "unexpected SDK exit")
+                    transfer(peer, name, size, entry["sha256"], receiver=receiver)
+                code = proc.wait(timeout=8)
+                require(code > 0 if expect_failure else code == 0, "unexpected SDK exit")
             finally:
                 if proc.poll() is None:
                     proc.kill()
