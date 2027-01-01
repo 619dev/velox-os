@@ -102,7 +102,12 @@ static const char *split_inputs(unsigned long flags, bool board) {
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
     // Shape check only. Neither size authenticates Android init or permits executing it.
-#ifdef VELOX_PANEL_CANDIDATE
+#ifdef VELOX_SLOT_A_LAB
+#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_PANEL_ENTRY) || defined(VELOX_PANEL_CANDIDATE)
+#error Slot A lab is restricted to the standalone board probe
+#endif
+    bool known_init = board && st.st_size == 3867112;
+#elif defined(VELOX_PANEL_CANDIDATE)
     _Static_assert(SPLIT_INIT_BYTES == 603072, "unexpected modified init");
     bool known_init = board && st.st_size == SPLIT_INIT_BYTES;
 #else
@@ -189,7 +194,12 @@ static const char *start(const char *entry) {
         prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) return "reject runtime";
     if (split || (mode && !strcmp(mode, "vendor"))) {
         struct stat st;
-        if (lstat("/lib/modules/modules.load", &st) || !S_ISREG(st.st_mode) || st.st_size != 1652)
+#ifdef VELOX_SLOT_A_LAB
+        const off_t list_bytes = 1616;
+#else
+        const off_t list_bytes = 1652;
+#endif
+        if (lstat("/lib/modules/modules.load", &st) || !S_ISREG(st.st_mode) || st.st_size != list_bytes)
             return "reject vendor";
     }
     pid_t pid = fork();

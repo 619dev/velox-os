@@ -1,0 +1,21 @@
+{
+  "slot": "a",
+  "simulated_identity": {
+    "reported_base": 2,
+    "reported_overlay": 11,
+    "reported_project": 22825
+  },
+  "kernel_sha256": "25639ded4120c4ed7f366ec9a3877951d9073c23e2abb97212d94d2fb8817e3f",
+  "payload_bytes": 35975168,
+  "cases": {
+    "board": "board checks complete",
+    "wrong-slot": "reject slot",
+    "wrong-overlay": "reject overlay",
+    "wrong-soc": "reject platform",
+    "missing-identity": "reject missing key",
+    "vendor": "reject vendor",
+    "missing-init": "reject missing init"
+  },
+  "phone_contacted": false,
+  "device_boot_verified": false
+}

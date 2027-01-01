@@ -4,6 +4,10 @@ set -euo pipefail
 export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target LOCALVERSION=-velox-target
 export KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
 entry=()
+if [[ ${1:-} == --slot-a-lab ]]; then
+    entry=(-DVELOX_SLOT_A_LAB)
+    set -- --strict-init
+fi
 if [[ ${1:-} == --usb-entry ]]; then
     # Work in the disposable container so the pinned strict build stays intact.
     mkdir -p /work
@@ -53,6 +57,9 @@ fi
 cmp target/.config /proof/derived.config
 cp target/arch/arm64/boot/Image target/vmlinux.symvers target/usr/initramfs_data.cpio target/usr/initramfs_inc_data velox-init /proof/
 cd /proof
+if [[ ${entry[0]:-} == -DVELOX_SLOT_A_LAB ]]; then
+    exec env PYTHONPATH=/project/tools/07-m1 python3 -B -m target.slot_a
+fi
 PYTHONPATH=/project/tools/07-m1 python3 -B /project/tools/07-m1/target/check.py
 if (( ${#entry[@]} )); then
     PYTHONPATH=/project/tools/07-m1 python3 -B /project/tools/07-m1/target/entry_check.py

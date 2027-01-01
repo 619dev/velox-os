@@ -1,5 +1,6 @@
 {
   "client": "fastboot version 36.0.0-13206524",
+  "profile": "slot-a-lab",
   "target": "boot_a",
   "partition_bytes": 201326592,
   "payload_bytes": 35975168,

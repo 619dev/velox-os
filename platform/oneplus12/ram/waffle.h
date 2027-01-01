@@ -35,7 +35,11 @@ static const char *waffle_config(FILE *f) {
         "androidboot.dtb_idx = \"2\"\n",
         "androidboot.dtbo_idx = \"11\"\n",
         "androidboot.prjname = \"22825\"\n",
+#ifdef VELOX_SLOT_A_LAB
+        "androidboot.slot_suffix = \"_a\"\n"
+#else
         "androidboot.slot_suffix = \"_b\"\n"
+#endif
     };
     static const char *const mismatch[] = {
         "reject hardware", "reject usb controller", "reject base dt",

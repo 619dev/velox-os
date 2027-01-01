@@ -1,0 +1,29 @@
+#!/bin/bash
+# Offline only. Use the same 12.11 kernel config and the reconstructed 11.7 split inputs.
+set -euo pipefail
+a=$(cd "${1:?reconstructed A directory}" && pwd)
+b=$(cd "${2:?12.11 boot directory}" && pwd)
+pins=$(PYTHONPATH=tools/07-m1 python3 -B -c '
+from slot_extents import OLDER, read_manifest
+import sys, json
+from pathlib import Path
+parts = read_manifest(Path(sys.argv[1]), OLDER)
+print(json.dumps({k: parts[k] for k in ("boot","vendor_boot","init_boot","dtbo")}))' "${3:?11.7 zip}")
+base=$PWD/out/07m1/builtin
+(cd "$base" && shasum -a 256 -c "$OLDPWD/tools/07-m1/builtin/sources.sha256")
+target=$PWD/out/07m1/target
+proof=$(mktemp -d "$target/slot-a.XXXXXX")
+echo "$proof"
+inputs=()
+for part in boot vendor_boot init_boot dtbo; do
+    test -f "$a/$part.img"
+    inputs+=(-v "$a/$part.img:/a/$part.img:ro")
+done
+test -f "$b/boot.img"
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+    -e "OTA_PINS=$pins" "${inputs[@]}" -v "$b/boot.img:/boot.img:ro" \
+    -v "$base/oplus.tar.gz:/oplus.tar.gz:ro" -v "$base/kernel.tar.gz:/kernel.tar.gz:ro" \
+    -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/platform/oneplus12/ram:/board:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+    -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$proof:/proof" \
+    -v velox-lab-f870a38a2536-690cda35:/work "$(cat "$target/builder.id")" \
+    bash /project/tools/07-m1/target/build --slot-a-lab 2>&1 | tee "$proof/build.log"

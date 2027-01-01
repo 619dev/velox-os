@@ -36,8 +36,12 @@ def merged_board(record):
 
 
 def identity_tree(record):
-    from controller.tree import Tree, checked, lib
     merged = merged_board(record)
+    return project_identity(merged)
+
+
+def project_identity(merged):
+    from controller.tree import Tree, checked, lib
     subprocess.run(COMMAND + ["-machine", "dumpdtb=virt.dtb"], check=True, timeout=30)
     # Preserve virt's model, memory, CPUs, interrupts and peripherals.
     for wrong in (False, True):
@@ -56,12 +60,17 @@ def identity_tree(record):
 
 def config_for(mode, vendor_config, record):
     require(mode in CASES and record["slot"] == "b", "incorrect fixture")
+    return slot_config(mode, vendor_config, record, "b")
+
+
+def slot_config(mode, vendor_config, record, slot):
+    require(mode in CASES and slot in ("a", "b"), "invalid lab configuration")
     if mode == "missing-identity":
         return vendor_config
     keys = {"dtb_idx": record["reported_base"], "dtbo_idx": record["reported_overlay"],
-            "prjname": record["reported_project"], "slot_suffix": "_b"}
+            "prjname": record["reported_project"], "slot_suffix": "_" + slot}
     if mode == "wrong-slot":
-        keys["slot_suffix"] = "_a"
+        keys["slot_suffix"] = "_a" if slot == "b" else "_b"
     elif mode == "wrong-overlay":
         keys["dtbo_idx"] = 7
     extra = "".join(f"androidboot.{k}={v}\n" for k, v in keys.items()).encode("ascii")
@@ -71,7 +80,7 @@ def config_for(mode, vendor_config, record):
 
 def verify_board(mode, log):
     # Missing init_boot is a separate delivery test, not an identity variant.
-    extra = {"missing-init": "reject missing init", "storage": "reject storage"}
+    extra = {"missing-init": "reject missing init", "storage": "reject storage", "vendor": "reject vendor"}
     result = "VELOX07 " + (extra[mode] if mode in extra else CASES[mode])
     verify_status(log, mode)
     require(log.count(" as init process") == 1 and log.count("Run /velox-init as init process") == 1

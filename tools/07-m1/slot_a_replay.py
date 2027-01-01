@@ -46,7 +46,7 @@ def cycle(disk, span, total, sources):
     require(checksum(disk, start, size) == original, "rollback failed")
 
 
-def run(a, b, gpt, older, kernel):
+def run(a, b, gpt, older, kernel, *, slot_a_lab=False):
     version = subprocess.check_output([CLIENT, "--version"], timeout=5, text=True).splitlines()[0]
     require(version == record("fastboot-loopback")["client"], "unexpected SDK")
     snapshots = load(gpt)
@@ -77,7 +77,13 @@ def run(a, b, gpt, older, kernel):
             require(checksum(disk, pos, size) == source["sha256"], "wrong boot source")
         page = read_at(disk, start, BLOCK)
         payload = encode(kernel.read_bytes(), int.from_bytes(page[16:20], "little"))
-        decode(payload, page, record("strict-target")["kernel_sha256"], size)
+        profile = "slot-a-lab" if slot_a_lab else "strict-target"
+        proof = record(profile)
+        if slot_a_lab:
+            require(proof["slot"] == "a" and proof["payload_bytes"] == len(payload)
+                    and proof["cases"]["board"] == "board checks complete"
+                    and proof["cases"]["wrong-slot"] == "reject slot", "unverified lab profile")
+        decode(payload, page, proof["kernel_sha256"], size)
         # Transport fixture only. No stock AVB footer or deployable output.
         trial = Path(scratch)/"boot.img"
         trial.touch(mode=0o600)
@@ -86,7 +92,7 @@ def run(a, b, gpt, older, kernel):
             stream.truncate(size)
             candidate = dict(size=size, sha256=checksum(stream, 0, size))
         cycle(disk, (start, size), total, [(trial.parent, candidate), (a, stock)])
-    return dict(client=version, target="boot_a", partition_bytes=size, payload_bytes=len(payload),
+    return dict(client=version, profile=profile, target="boot_a", partition_bytes=size, payload_bytes=len(payload),
                 interrupted_writes_rejected=2, full_writes_verified=2, original_restored=True,
                 model_outside_target_unchanged=True, phone_contacted=False,
                 device_restore_verified=False, boot_verified=False)
@@ -94,6 +100,7 @@ def run(a, b, gpt, older, kernel):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--slot-a-lab", action="store_true")
     for key in ("a", "b", "gpt", "older", "kernel"):
         parser.add_argument(key, type=Path)
     print(json.dumps(run(**vars(parser.parse_args())), indent=2))

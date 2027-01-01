@@ -2,7 +2,7 @@ import struct
 import unittest
 
 from target.check import evidence
-from target.fixture import config_for, verify_board
+from target.fixture import config_for, slot_config, verify_board
 from target.interfaces import compare, imports, kernel_exports
 
 
@@ -37,6 +37,17 @@ class TargetTests(unittest.TestCase):
             self.assertIn(expected, data)
             self.assertEqual(struct.unpack("<II", data[-20:-12]), (len(data)-20, sum(data[:-20])))
         self.assertEqual(config_for("missing-identity", original, record), original)
+
+    def test_a_identity_is_separate(self):
+        record = dict(slot="a", reported_base=2, reported_overlay=11, reported_project=22825)
+        original = b"androidboot.hardware=qcom\n" + bytes(20)
+        self.assertRaises(ValueError, config_for, "board", original, record)
+        self.assertRaises(ValueError, slot_config, "board", original, record, "c")
+        for mode, suffix in (("board", b"_a"), ("wrong-slot", b"_b")):
+            data = slot_config(mode, original, record, "a")
+            self.assertEqual(data.count(b"androidboot.slot_suffix="), 1)
+            self.assertTrue(data[:-20].endswith(b"androidboot.slot_suffix="+suffix+b"\n"))
+            self.assertEqual(struct.unpack("<II", data[-20:-12]), (len(data)-20, sum(data[:-20])))
 
     def test_board_requires_kernel_marker(self):
         log = ("Run /velox-init as init process\n[ 1] VELOX07 waffle pid1 root-ro worker-ready\n"
