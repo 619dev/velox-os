@@ -1,0 +1,24 @@
+{
+  "atomic": true,
+  "cloned_mode_crc_preserved": true,
+  "composed_crc32": {
+    "207c": "7b1530cf",
+    "245a": "463a3e97"
+  },
+  "invalid_labels_rejected": true,
+  "invalid_preserved": true,
+  "mode_preserved": true,
+  "native_boot_verified": false,
+  "non_dsi_rejected": true,
+  "order": [
+    "245a",
+    "207c"
+  ],
+  "physical_display_verified": false,
+  "powered_down": true,
+  "resolution": [
+    1440,
+    3168
+  ],
+  "virtual_hardware": true
+}

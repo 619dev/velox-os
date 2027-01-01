@@ -28,6 +28,7 @@ class PanelWitness(unittest.TestCase):
         self.assertEqual(result, dict(synthetic_drm=True, glyphs_checked=16, observation="match",
                                      native_boot_verified=False, physical_visibility_verified=False,
                                      recovery_verified=False, usb_verified=False, flashable=False))
+        self.assertEqual(report["synthetic_rebind"], result)
         self.assertFalse(report["cases"]["full-command"]["display_committed"])
 
     def test_unpaired_request(self):

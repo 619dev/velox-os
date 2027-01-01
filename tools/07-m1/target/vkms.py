@@ -49,7 +49,7 @@ def reference(code):
     return f"{crc ^ 0xffffffff:08x}"
 
 
-def validate(log, label, *, config_bytes=232):
+def validate(log, label, *, config_bytes=232, rebind=False):
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:", "timer overrun",
                                         "Unknown symbol", "CFI failure", "module verification failed")),
             "virtual display failure")
@@ -60,6 +60,8 @@ def validate(log, label, *, config_bytes=232):
     expected = [f"VXFRAME atomic {first} {frames[first]}", "VXFRAME non-DSI rejected",
                 f"VXFRAME invalid rejected {frames[first]}",
                 "VXFRAME mode preserved", f"VXFRAME atomic {second} {frames[second]}", "VXFRAME done"]
+    if rebind:
+        expected.insert(2, f"VXFRAME rebound {frames[first]}")
     require([s for s in log.splitlines() if s.startswith("VXFRAME")] == expected, "wrong output")
     markers = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
                f"Load bootconfig: {config_bytes} bytes", "Run /velox-init as init process",
@@ -85,7 +87,8 @@ if __name__ == "__main__":
     label = secrets.token_hex(16)
     while label[-8:-4] == label[-4:]:
         label = secrets.token_hex(16)
-    result = validate(boot("serial", label), label)
+    result = validate(boot("serial", label), label, rebind=True)
+    result["cloned_mode_crc_preserved"] = True
     for case, bad in (("short", "1234"), ("identical", "0"*32)):
         text = boot(case, bad)
         require([s for s in text.splitlines() if s.startswith("VXFRAME")] ==

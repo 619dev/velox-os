@@ -27,6 +27,16 @@ reboot: Power down
         result = validate(log, label)
         self.assertEqual(result["order"], ["12ab", "cdef"])
         self.assertTrue(result["atomic"] and result["invalid_preserved"] and result["non_dsi_rejected"])
+        copy = log.replace("VXFRAME invalid", "VXFRAME rebound 5c3a9ce7\nVXFRAME invalid")
+        self.assertEqual(validate(copy, label, rebind=True), result)
+        self.assertRaises(ValueError, validate, copy, label)
+        self.assertRaises(ValueError, validate, log, label, rebind=True)
+        self.assertRaises(ValueError, validate, copy.replace("rebound 5c3a9ce7", "rebound f9d53695"),
+                          label, rebind=True)
+        recorded = record("vkms-rebind")
+        self.assertTrue(recorded["cloned_mode_crc_preserved"] and recorded["virtual_hardware"])
+        self.assertFalse(recorded["physical_display_verified"] or recorded["native_boot_verified"])
+        self.assertEqual(recorded["composed_crc32"], {k: reference(k) for k in recorded["order"]})
         for wrong in ("0"*32, label[:-1], label.upper(), "0"*24+"cdef12ab"):
             self.assertRaises(ValueError, validate, log, wrong)
         for bad in (log.replace("VXFRAME non-DSI rejected", ""), log.replace("VXFRAME mode preserved", ""),

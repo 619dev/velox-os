@@ -1143,3 +1143,13 @@ GPIO 键盘驱动内置，PM8941 按键与 QCOM PON 驱动均为模块。首进�
 [机主授权的只读记录](07-m1/adsp-links.json)由 `tools/07-m1/adsp_links.py` 生成。核对系统身份后，分别从模块查找平台总线和 RPMsg 总线的设备，核对设备树节点、驱动回链和模块归属。ADSP、加载器、PMIC 消息端点、PMIC GLINK 和 UCSI 各匹配一次。ADSP 父设备下只有一个与系统类别链接相符的远端处理器，状态为 running，固件名匹配 adsp.mdt。未读取消息和固件内容。名称匹配不能证明固件内容与 OTA 相同，也不能证明 Velox 建立了通道。
 
 配套 vendor_boot 的 adsp_loader_dlkm.ko 中，adsp_loader_probe 调用 rproc_get_by_phandle 和 sysfs_create_group。adsp_boot_store 可调用 queue_work_on，adsp_load_fw 才有两处 rproc_boot 调用。合并设备树中的 qcom,adsp-state 为 0。仅凭加载模块无法确认远端已启动。目标内核 qcom_q6v5_pas.c 的启动路径包含认证失败和启动超时触发 panic 的分支。未在手机上触发这些操作。下一步需要核对启动请求的前置条件、失败处理及独立于 ADSP 的启动观测方式。
+
+### 首次复制显示状态后的交接实验
+
+本地一加显示源码的 sde_plane_duplicate_state 和 sde_connector_duplicate_state 会在首次复制启动画面状态时清除原来的 CRTC 关联。sde_crtc_duplicate_state 也会清除 enable 和三个掩码。目标内核 drm_atomic_set_mode_prop_for_crtc 在新旧模式对象相同时直接返回，drm_atomic_crtc_check 会拒绝 active 为真而 enable 为假的状态。现有候选的十项图层请求可能在这里失败。没有真机证据表明此前两次无显示模块的启动失败与此有关。
+
+[独立实验](../platform/oneplus12/ram/receipt_rebind.h)仅编入模拟器和独立 VKMS 测试。它逐字节复制原模式到新对象，提交同一接口、控制器和图层的十三项属性。预检和提交均允许重新设置模式，可能导致硬件重新初始化，因此没有接入手机候选，也没有在原请求失败后重试。模拟一加启动画面时，预检后必须看到指定接口与图层都已分离、没有竞争图层、原控制器仍活动且模式编号不变、主控权仍在。提交后验证新模式对象、接口关联与帧缓冲。状态查询与提交之间仍有竞争窗口，预检失败也不能恢复驱动已清除的状态。
+
+运行 `tools/07-m1/target/vkms-lab <strict 构建目录>`。十组模拟交接覆盖旧路径拒绝、完整交接、预检失败、提交失败、回读不符、部分分离、占用、失去主控权、竞争图层及模式变化。模拟器按上述源码行为注入状态变化，不能证明实际 SDE 会经历相同路径。[目标内核 VKMS](07-m1/vkms-rebind.json)从已绑定的虚拟输出重新提交同一时序，核对新模式对象及合成像素 CRC，再测试非法请求和后续换帧。VKMS 不模拟一加驱动的首次分离。
+
+[回环传输记录](07-m1/panel-sdk-synthetic.json)的 synthetic_rebind 与 visual_rehearsal 分别来自两个独立的模拟程序。两者均核对全部十六种字形和本轮编号。传输的候选镜像未变，虚拟机内仍在供应设备检查处停止。显示参数位置仍为模拟值。

@@ -54,10 +54,11 @@ def decode(strip):
     return result
 
 
-def rehearse(token, command):
+def rehearse(token, command, *, rebind=False):
     witness = Witness(token, command)
     source = Path(__file__).with_name("handoff_fixture.c")
-    subprocess.run(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-DPANEL_PIXELS",
+    flags = ["-DVELOX_REBIND_LAB"] if rebind else []
+    subprocess.run(["gcc", *flags, "-O2", "-Wall", "-Wextra", "-Werror", "-DPANEL_PIXELS",
                     "-I/usr/include/libdrm", "-I/project/platform/oneplus12/ram", source,
                     "-o", "panel-fixture"], check=True, timeout=30)
     def render(label):

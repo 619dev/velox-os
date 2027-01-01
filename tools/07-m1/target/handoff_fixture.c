@@ -6,6 +6,9 @@
 #define mmap fixture_map
 #define munmap fixture_unmap
 #include "receipt_present.h"
+#ifdef VELOX_REBIND_LAB
+#include "receipt_rebind.h"
+#endif
 #undef mmap
 #undef munmap
 
@@ -25,7 +28,7 @@ static drmModePlane layer[] = {
     {.plane_id=31, .crtc_id=41, .possible_crtcs=3, .count_formats=1, .formats=&format},
     {.plane_id=32, .possible_crtcs=3, .count_formats=1, .formats=&format}
 };
-static uint64_t secondary_crtc = 42;
+static uint64_t primary_crtc = 41, secondary_crtc = 42;
 static uint64_t type = DRM_PLANE_TYPE_PRIMARY;
 
 static unsigned tests, commits, allocations, fields, frees;
@@ -81,6 +84,24 @@ int drmModeAddFB(int fd, uint32_t w, uint32_t h, uint8_t depth, uint8_t bpp,
     return 0;
 }
 
+#ifdef VELOX_REBIND_LAB
+enum transition { STABLE, SDE_PLANE_ONLY, SDE_FULL, PARTIAL, TAKEN, LOST_MASTER, BUSY, STALE, WRONG_RESULT };
+static enum transition transition;
+static unsigned clones, destroyed;
+
+int drmModeCreatePropertyBlob(int fd, const void *data, size_t size, uint32_t *id) {
+    assert(fd == -1 && size == sizeof(mode) && !memcmp(data, &mode, size));
+    assert(mode_id == 141 && !clones++);
+    *id = 143;
+    return 0;
+}
+
+int drmModeDestroyPropertyBlob(int fd, uint32_t id) {
+    assert(fd == -1 && id == 143 && clones == 1 && !destroyed++);
+    return 0;
+}
+#endif
+
 static int request;
 drmModeAtomicReq *drmModeAtomicAlloc(void) {
     fields = 0;
@@ -93,12 +114,52 @@ void drmModeAtomicFree(drmModeAtomicReq *req) {
 int drmModeAtomicAddProperty(drmModeAtomicReq *req, uint32_t object, uint32_t key, uint64_t value) {
     static const uint32_t keys[] = {2,6,7,8,9,10,11,12,13,14};
     static const uint64_t values[] = {41,61,0,0,1440u<<16,3168u<<16,0,0,1440,3168};
-    assert(req == (drmModeAtomicReq *)&request && object == 31 && fields < 10);
-    assert(key == keys[fields] && value == values[fields]);
+    unsigned offset = 0;
+#ifdef VELOX_REBIND_LAB
+    if (transition >= SDE_FULL) {
+        const uint32_t objects[] = {21, 41, 41}, ids[] = {2, 4, 3}, props[] = {41, 143, 1};
+        if (fields < 3) {
+            assert(object == objects[fields] && key == ids[fields] && value == props[fields]);
+            return ++fields;
+        }
+        offset = 3;
+    }
+#endif
+    assert(req == (drmModeAtomicReq *)&request && object == 31 && fields-offset < 10);
+    assert(key == keys[fields-offset] && value == values[fields-offset]);
     return ++fields;
 }
 int drmModeAtomicCommit(int fd, drmModeAtomicReq *req, uint32_t flags, void *user) {
-    assert(fd == -1 && req == (drmModeAtomicReq *)&request && !user && fields == 10);
+    assert(fd == -1 && req == (drmModeAtomicReq *)&request && !user);
+#ifdef VELOX_REBIND_LAB
+    if (transition != STABLE) {
+        if (flags & DRM_MODE_ATOMIC_TEST_ONLY) {
+            assert(++tests == 1 && !commits);
+            // SDE mutates current state while copying the first atomic state.
+            layer[0].crtc_id = 0;
+            if (transition == SDE_PLANE_ONLY) {
+                assert(fields == 10 && flags == DRM_MODE_ATOMIC_TEST_ONLY);
+                return -1; // CRTC active without enable
+            }
+            assert(fields == 13 && flags == (DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET));
+            if (transition != PARTIAL) primary_crtc = 0;
+            if (transition == TAKEN) layer[0].fb_id = 77;
+            if (transition == LOST_MASTER) master = false;
+            if (transition == BUSY) layer[1].crtc_id = 41;
+            if (transition == STALE) mode_id = 142;
+            return fault == FAIL_TEST ? -1 : 0;
+        }
+        assert(flags == DRM_MODE_ATOMIC_ALLOW_MODESET && tests == 1 && !commits);
+        assert(!primary_crtc && !layer[0].crtc_id && !layer[0].fb_id);
+        commits++;
+        if (fault == FAIL_COMMIT) return -1;
+        primary_crtc = layer[0].crtc_id = 41;
+        layer[0].fb_id = 61;
+        mode_id = transition == WRONG_RESULT ? 141 : 143;
+        return 0;
+    }
+#endif
+    assert(fields == 10);
     if (flags == DRM_MODE_ATOMIC_TEST_ONLY) {
         tests++;
         if (fault == NEW_OWNER) layer[0].fb_id = 77;
@@ -147,7 +208,7 @@ drmModeObjectProperties *drmModeObjectGetProperties(int fd, uint32_t id, uint32_
     props.count_props = 2;
     if (kind == DRM_MODE_OBJECT_CONNECTOR) {
         ids[0]=1; vals[0]=id+100;
-        ids[1]=2; vals[1]=id == 21 ? 41 : secondary_crtc;
+        ids[1]=2; vals[1]=id == 21 ? primary_crtc : secondary_crtc;
     } else if (kind == DRM_MODE_OBJECT_CRTC && id == 41) {
         ids[0]=3; vals[0]=1;
         ids[1]=4; vals[1]=mode_id;
@@ -197,7 +258,44 @@ static void check(bool expected) {
     else assert(!route.connector && !route.crtc && !route.plane && !blob);
 }
 
+#ifdef VELOX_REBIND_LAB
+static void rebind_test(enum transition change, enum fault which, unsigned commit, bool success) {
+    struct receipt_route r;
+    uint32_t original;
+    assert(receipt_handoff(-1, &res, &r, &original));
+    transition = change;
+    fault = which;
+    tests = commits = frees = clones = destroyed = 0;
+    if (change == SDE_PLANE_ONLY) {
+        assert(!receipt_present(-1, r, original, 61, 0));
+        assert(!clones && !layer[0].crtc_id);
+    } else {
+        assert(receipt_rebind(-1, r, original, 61, 0) == success);
+        assert(clones == 1 && destroyed == 1);
+    }
+    assert(tests == 1 && commits == commit && frees == 1);
+    transition = STABLE;
+    fault = NONE;
+    master = true;
+    primary_crtc = layer[0].crtc_id = 41;
+    layer[0].fb_id = layer[1].crtc_id = 0;
+    mode_id = 141;
+}
+#endif
+
 int main(void) {
+#ifdef VELOX_REBIND_LAB
+    rebind_test(SDE_PLANE_ONLY, NONE, 0, false);
+    rebind_test(SDE_FULL, NONE, 1, true);
+    rebind_test(SDE_FULL, FAIL_TEST, 0, false);
+    rebind_test(SDE_FULL, FAIL_COMMIT, 1, false);
+    rebind_test(WRONG_RESULT, NONE, 1, false);
+    rebind_test(PARTIAL, NONE, 0, false);
+    rebind_test(TAKEN, NONE, 0, false);
+    rebind_test(LOST_MASTER, NONE, 0, false);
+    rebind_test(BUSY, NONE, 0, false);
+    rebind_test(STALE, NONE, 0, false);
+#endif
     check(true);
     msm=false; attempt(NONE,0,0,0,false); msm=true;
     master=false; attempt(NONE,0,0,0,false); master=true;
@@ -236,7 +334,18 @@ int main(void) {
     assert(strspn(id, "0123456789abcdef") == 32);
     allocations = tests = commits = frees = 0;
     memset(pixels, 0, sizeof(pixels));
+#ifdef VELOX_REBIND_LAB
+    struct receipt_route route;
+    uint32_t saved;
+    transition = SDE_FULL;
+    clones = destroyed = 0;
+    assert(receipt_handoff(-1, &res, &route, &saved));
+    uint32_t fb = receipt_buffer(-1, (uint16_t)strtoul(id+28, NULL, 16));
+    assert(receipt_rebind(-1, route, saved, fb, 0));
+    assert(clones == 1 && destroyed == 1);
+#else
     assert(receipt_splash(-1, (uint16_t)strtoul(id+28, NULL, 16)));
+#endif
     assert(allocations == 1 && tests == 1 && commits == 1 && frees == 1);
     for (size_t y = 1810; y < 2006; ++y)
         assert(fwrite(pixels + y*6000 + 356*4, 4, 728, stdout) == 728);

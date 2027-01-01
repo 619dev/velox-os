@@ -43,6 +43,7 @@ def run():
     position = record("panel-position") if not sys.argv[1:] else None
     result, _ = replay(None, selectors, vendor, board=True, capture=request, position=position)
     result["visual_rehearsal"] = rehearse(token, request[2])
+    result["synthetic_rebind"] = rehearse(token, request[2], rebind=True)
     result["crdroid_position_used"] = position is not None
     require(result["transport"] == report["transport"] and result["external_bytes"] == report["external_bytes"],
             "different candidate transport or initrd")

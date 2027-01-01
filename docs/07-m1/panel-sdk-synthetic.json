@@ -43,6 +43,16 @@
   "native_boot_verified": false,
   "phone_contacted": false,
   "synthetic_generic": true,
+  "synthetic_rebind": {
+    "flashable": false,
+    "glyphs_checked": 16,
+    "native_boot_verified": false,
+    "observation": "match",
+    "physical_visibility_verified": false,
+    "recovery_verified": false,
+    "synthetic_drm": true,
+    "usb_verified": false
+  },
   "synthetic_zero_bytes": 995,
   "transport": {
     "bootloader_acceptance_verified": false,

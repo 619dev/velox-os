@@ -18,6 +18,9 @@
 #include <xf86drmMode.h>
 #include "isolation.h"
 #include "receipt_present.h"
+#ifdef VELOX_REBIND_LAB
+#include "receipt_rebind.h"
+#endif
 
 #define CHECK(x) do { if (!(x)) { dprintf(1,"VXFRAME stop %d errno %d\n",__LINE__,errno); return false; } } while (0)
 #define CRC "/sys/kernel/debug/dri/0/crtc-0/crc/"
@@ -132,6 +135,15 @@ static bool run(void) {
     CHECK(!rejected.connector && !rejected.crtc && !rejected.plane && !rejected_mode);
     CHECK(!receipt_primary(fd, 0, res->crtcs[0], true));
     dprintf(1, "VXFRAME non-DSI rejected\n");
+#ifdef VELOX_REBIND_LAB
+    uint32_t next = receipt_buffer(fd, (uint16_t)(suffix >> 16));
+    unsigned copied;
+    CHECK(receipt_rebind(fd, route, blob, next, previous));
+    CHECK(scanout(fd, route, next) && composed(&copied) && copied == crc);
+    CHECK(receipt_active_mode(fd, route, next) != blob);
+    previous = next;
+    dprintf(1, "VXFRAME rebound %08x\n", copied);
+#endif
     CHECK(frame(fd, route, blob, (uint16_t)suffix, &previous, &crc));
     CHECK(!drmModeDestroyPropertyBlob(fd, blob));
     drmModeFreeConnector(out);
