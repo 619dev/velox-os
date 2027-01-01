@@ -8,7 +8,7 @@ import subprocess
 from builtin.check import digest
 from device import require
 from ram.start import bootconfig
-from target import entry_payload, poweroff, vkms
+from target import entry_payload, panel_smem, poweroff, vkms
 from target.cmdline import vendor_args
 from target.direct import STUB, addresses, boot_tree, trampoline
 from target.entry_check import ramdisk
@@ -39,7 +39,8 @@ def receipt(text, case, label, config_bytes):
     return result
 
 
-BOARD_CASES = {"selected": ("reject panel project", 64), "bad-id": ("reject panel selection", 0),
+BOARD_CASES = {"project-match": ("reject panel suppliers", 64), "project-other": ("reject panel project", 64),
+               "selected": ("reject panel project", 64), "bad-id": ("reject panel selection", 0),
                "missing-secondary": ("reject panel selection", 0),
                "wrong-init": ("reject split inputs", 0), "no-request": ("reject panel request", 0),
                "driver-stall": ("reject driver timeout", 10)}
@@ -51,6 +52,24 @@ def project_evidence(text):
     stop = text.find("VELOX07 waffle pid1 reject panel project")
     require(0 <= last < text.find(failure, last) < stop, "missing project lookup evidence")
     return text.count(failure, last, stop)
+
+
+def project_result(text, case):
+    project = panel_smem.PROJECTS[case]
+    markers = ["get smem size=136, size of ocdt=136", f"KE Project:{project},",
+               f"get_project:{project},", "oplus project info loading finished"]
+    if case == "project-match":
+        markers.append("VXPANEL missing suppliers 1f")
+    markers.append("VELOX07 waffle pid1 " + BOARD_CASES[case][0])
+    require(all(text.count(marker) == 1 for marker in markers) and
+            text.count("get smem size=") == text.count("KE Project:") == text.count("get_project:") == 1 and
+            "unable to acquire smem SMEM_PROJECT entry" not in text and
+            text.count("VXPANEL missing suppliers") == int(case == "project-match"),
+            "unexpected SMEM project probe")
+    positions = [text.index(marker) for marker in markers]
+    require(0 <= text.rfind("VXBOARD loaded ") < positions[0] and positions == sorted(positions),
+            "unordered SMEM project evidence")
+    return dict(synthetic_project=project, project_bytes=136, supplier_check=case == "project-match")
 
 
 def board_result(text, files, case, label):
@@ -65,6 +84,10 @@ def board_result(text, files, case, label):
     if case == "driver-stall":
         timeout_evidence(text)
     result = dict(outcome=expected, loaded=count, display_committed=False)
+    if case in panel_smem.PROJECTS:
+        result.update(project_result(text, case))
+    else:
+        require("VXPANEL missing suppliers" not in text, "unexpected supplier check")
     if case == "selected":
         result["project_lookup_failures"] = project_evidence(text)
     return result
@@ -72,6 +95,9 @@ def board_result(text, files, case, label):
 
 def replay(files, options, vendor, *, board=False):
     from boot_identity import properties
+    if board:
+        from target.fixture import merged_board
+        panel_smem.check_route(merged_board(record("boot-path")))
     image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
     info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
     stock = record("receipt")["partitions"]
@@ -97,7 +123,7 @@ def replay(files, options, vendor, *, board=False):
             data, mode = wrong, "selected"
         if case != "selected":
             require(place_initrd(window, data) == (kernel, dtb, start, end), "changed replay layout")
-        if case == "no-request":
+        if case == "no-request" or case in panel_smem.PROJECTS:
             mode = "selected"
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
         label = secrets.token_hex(16)
@@ -108,12 +134,18 @@ def replay(files, options, vendor, *, board=False):
                                                 suffix, None, None, panel=panel)
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
-        tree = expand_tree(boot_tree(args, start, end, properties() if board else None), record("boot-placement")["fdt_bytes"])
+        raw = boot_tree(args, start, end, properties() if board else None)
+        if case in panel_smem.PROJECTS:
+            raw = panel_smem.attach(raw, kernel)
+            Path("smem.bin").write_bytes(panel_smem.heap(panel_smem.PROJECTS[case]))
+        tree = expand_tree(raw, record("boot-placement")["fdt_bytes"])
         gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
         require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
         Path("board.dtb").write_bytes(tree)
         log = Path("/proof", case+".log")
         cmd = poweroff.command() + ["-serial", "file:"+str(log)]
+        if case in panel_smem.PROJECTS:
+            cmd += ["-device", f"loader,file=smem.bin,addr={panel_smem.BASE:#x},force-raw=on"]
         for name, addr in (("entry.Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
             cpu = ",cpu-num=0" if addr == STUB else ""
             cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]

@@ -28,6 +28,26 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "project-match": {
+      "display_committed": false,
+      "loaded": 64,
+      "outcome": "reject panel suppliers",
+      "project_bytes": 136,
+      "qmp_reason": "guest-shutdown",
+      "supplier_check": true,
+      "synthetic_project": 22825,
+      "terminal_psci_smc": true
+    },
+    "project-other": {
+      "display_committed": false,
+      "loaded": 64,
+      "outcome": "reject panel project",
+      "project_bytes": 136,
+      "qmp_reason": "guest-shutdown",
+      "supplier_check": false,
+      "synthetic_project": 22824,
+      "terminal_psci_smc": true
+    },
     "selected": {
       "display_committed": false,
       "loaded": 64,
@@ -48,7 +68,7 @@
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "kernel_bytes": 37935616,
-  "kernel_sha256": "0ecef3662627f6996ed2edd4522e654158dd10fc6cdeca3a3be78466a5c39393",
+  "kernel_sha256": "ad6ab1b03621f0fb10b3c890eac13f58a4d4e6081ddcc55f41a5a8b36856d8e0",
   "native_boot_verified": false,
   "synthetic_generic": true,
   "synthetic_zero_bytes": 995,
@@ -62,7 +82,7 @@
     "payload_bytes": 37941248,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38600704,
-    "untagged_sha256": "97a29ec15264ed8826bd37ee9861bc893cd1507aa4cc1803aa0ac276247f2d42"
+    "untagged_sha256": "eeaccd022d1a1052eb4daed85df070013e68a442829143b41857d803278418d2"
   },
   "virtual_hardware": true
 }

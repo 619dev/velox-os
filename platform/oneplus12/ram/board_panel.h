@@ -66,6 +66,23 @@ static bool panel_show(void) {
     return !umount("/run") && ok && isolated();
 }
 
+// Probe completion can trail finit_module. Require all five links in the
+// same pass, and never retry loading a module or touch an unbound display.
+static bool panel_suppliers(void) {
+    _Static_assert(sizeof(required)/sizeof(*required) == 5, "unexpected display dependencies");
+    unsigned missing = 0;
+    for (unsigned attempt = 0; attempt <= 20; ++attempt) {
+        if (!isolated()) return false;
+        missing = 0;
+        for (unsigned j = 0; j < 5; ++j)
+            if (!bound_link(&required[j])) missing |= 1u << j;
+        if (!missing) return true;
+        if (attempt < 20) usleep(50000);
+    }
+    dprintf(1, "VXPANEL missing suppliers %02x\n", missing);
+    return false;
+}
+
 static int panel_worker(void) {
     char values[2][512], args[1052];
     if (close(log_fd) || !isolated() || !panel_inputs(values)) return PANEL_INPUT;
@@ -76,8 +93,7 @@ static int panel_worker(void) {
         if (final != !strcmp(files[i], "/panel.ko") || !isolated()) return PANEL_LOAD;
         if (final) {
             if (!panel_project()) return PANEL_PROJECT;
-            for (size_t j = 0; j < sizeof(required)/sizeof(*required); ++j)
-                if (!bound_link(&required[j])) return PANEL_BIND;
+            if (!panel_suppliers()) return PANEL_BIND;
         }
         int fd = open(files[i], O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
         if (fd < 0) return PANEL_LOAD;
