@@ -8,7 +8,7 @@ from ram.verify import require
 from ram.warm import reserve
 from target.fixture import COMMAND
 from target.cmdline import verify_guest
-from target.outcomes import (COUNTDOWN, PREFIX, ROOT_PANIC, STOP_CPUS, STATUS, console_filter,
+from target.outcomes import (COUNTDOWN, PREFIX, ROOT_PANIC, STOP_CPUS, STATUS, STRICT_STOP, console_filter,
                              root_fault_filter, verify_status)
 
 MARKER = (PREFIX + STATUS["board"]).encode()
@@ -56,6 +56,8 @@ def capture(load, mode, *, run_id=None, dropped_id=None, smc=False, timed=True, 
                 require(f.read(12) == struct.pack("<4sII", b"DBGC", 0, 0),
                         "unexpected write on stale request")
     from target.console_replay import validate
+    if mode == "strict-stop" and smc:
+        return strict_stop(console, shutdown, timed=timed)
     if mode == "root-fault" and smc:
         validate(console, CONSOLE_SIZE, "ambiguous", None)
         return fault_evidence(console, shutdown, timed=timed)
@@ -120,3 +122,20 @@ def fault_console(console, *, timed):
     return dict(panic_argument_seconds=1 if timed else None,
                 previous_pid1_category="ambiguous", previous_console_fault="root-mount-panic",
                 virtual_hardware=True, native_boot_verified=False, android_return_verified=False)
+
+
+def strict_stop(console, shutdown, *, timed):
+    stop = STRICT_STOP.encode()
+    off = b"reboot: Power down"
+    lines = [line.split(b"Kernel command line: ", 1)[1].split()
+             for line in console.splitlines() if b"Kernel command line: " in line]
+    expected = [b"rdinit=/velox-init", b"init=/init"] + ([b"panic=1"] if timed else []) + [b"rdinit=/missing"]
+    require(len(lines) == 1 and [arg for arg in lines[0] if arg.startswith(
+            (b"rdinit=", b"init=", b"panic="))] == expected, "wrong strict fault arguments")
+    require(shutdown == dict(qmp_reason="guest-shutdown", terminal_psci_smc=True)
+            and console.count(stop) == console.count(off) == 1
+            and console.index(b"Kernel command line: ") < console.index(stop) < console.index(off)
+            and not any(x in console for x in (b" as init process", b"VELOX07 ", b"Kernel panic",
+                        b"Oops:", b"BUG:", b"Decoding failed", b"Restarting system", b"VFS: Unable to mount")),
+            "unexpected strict entry outcome")
+    return dict(poweroff=shutdown, fallback_refused=True, pid1_started=False, explicit_timeout=timed)

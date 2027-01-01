@@ -49,9 +49,9 @@ def addresses(window):
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
         fdt_bytes=None, identity=None, expect_reset=None, stale_receipt=False):
     require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
-            or mode in ("board", "wrong-slot", "missing-init", "root-fault", "storage"), "unknown direct case")
+            or mode in ("board", "wrong-slot", "missing-init", "root-fault", "strict-stop", "storage"), "unknown direct case")
     reset = mode == "root-fault"
-    if reset:
+    if reset or mode == "strict-stop":
         # Override only the virtual DT after normal payload/argument checks.
         args += " rdinit=/missing"
     kernel, dtb, ram, end = addresses(window)
@@ -84,6 +84,9 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
                        smc=True, timed="panic=1" in args.split(), stale_receipt=stale_receipt)
     shutdown = poweroff.observe(poweroff.command() + ["-serial", "file:" + str(log)] + load, reset=reset)
     text = log.read_text(errors="replace")
+    if mode == "strict-stop":
+        from target.quiet import strict_stop
+        return strict_stop(text.encode(), shutdown, timed=True)
     if reset:
         from target.quiet import fault_evidence
         return fault_evidence(text.encode(), shutdown, timed=True)

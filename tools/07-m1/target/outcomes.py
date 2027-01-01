@@ -3,6 +3,7 @@ import re
 
 from ram.verify import require
 
+STRICT_STOP = "Velox PID 1 unavailable, refusing fallback"
 PREFIX = "VELOX07 waffle pid1 "
 STATUS = {
     "invalid-run": "reject run id",
@@ -73,7 +74,7 @@ def console_filter(run_id=None):
 stopped=no
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
-        *'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*) result=ambiguous; break ;;
+        *'{STRICT_STOP}'*|*'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*) result=ambiguous; break ;;
         *'{PREFIX}'*)
             if [ "$result" != absent ] || [ "$stopped" = yes ]; then result=ambiguous; break; fi
             {strip}
@@ -97,11 +98,26 @@ COUNTDOWN = "Rebooting in 1 seconds.."
 
 
 def root_fault_filter():
-    """Recognize a complete VFS panic sequence, without attributing it to a trial."""
+    """Classify terminal kernel faults without attributing them to a trial."""
     return f"""stage=none
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
-        *'VELOX07 '*|*' as init process'*|*'reboot:'*|*'Oops:'*|*'BUG:'*) stage=other; break ;;
+        *'VELOX07 '*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*|*'{STRICT_STOP}'*'{STRICT_STOP}'*)
+            stage=other; break ;;
+        *'Run /velox-init as init process')
+            [ "$stage" = none ] || {{ stage=other; break; }}
+            stage=attempt ;;
+        *'Failed to execute /velox-init (error '*')')
+            [ "$stage" = attempt ] || {{ stage=other; break; }}
+            stage=failed ;;
+        *' as init process'*|*'Failed to execute '*) stage=other; break ;;
+        *'{STRICT_STOP}')
+            [ "$stage" = none ] || [ "$stage" = failed ] || {{ stage=other; break; }}
+            stage=refused ;;
+        *'reboot: Power down')
+            [ "$stage" = refused ] || {{ stage=other; break; }}
+            stage=strict-init-stop ;;
+        *'reboot:'*) stage=other; break ;;
         *'{ROOT_PANIC}')
             if [ "$stage" != none ]; then stage=other; break; fi
             stage=panic ;;
@@ -111,7 +127,10 @@ while IFS= read -r line || [ -n "$line" ]; do
         *'Kernel panic'*|*'SMP: stopping secondary CPUs'*) stage=other; break ;;
     esac
 done
-if [ "$stage" = root-mount-panic ]; then echo root-mount-panic; else echo inconclusive; fi"""
+case "$stage" in
+    root-mount-panic|strict-init-stop) echo "$stage" ;;
+    *) echo inconclusive ;;
+esac"""
 
 
 def restart_filter(run_id):
@@ -123,7 +142,7 @@ stage=start
 set -f
 while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
-        *'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*|*'reboot: Power down'*)
+        *'{STRICT_STOP}'*|*'Kernel panic'*|*'Oops:'*|*'BUG:'*|*'Decoding failed'*|*'reboot: Power down'*)
             result=ambiguous; break ;;
         *'Kernel command line: '*'Kernel command line: '*|*'{PREFIX}'*'{PREFIX}'*|*'reboot:'*'reboot:'*)
             result=ambiguous; break ;;

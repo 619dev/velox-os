@@ -1,0 +1,122 @@
+{
+  "android_return_verified": false,
+  "independent_starts": {
+    "board": {
+      "android_return_verified": false,
+      "first": {
+        "explicit_timeout": false,
+        "fallback_refused": true,
+        "pid1_started": false,
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        }
+      },
+      "following": {
+        "console_bytes": 1903,
+        "different_id_rejected": true,
+        "guest_order_verified": true,
+        "marker_count": 1,
+        "pid1_status": "root-ro worker-ready",
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        },
+        "run_id_matched": true,
+        "shutdown": true,
+        "unbound_rejected": true
+      },
+      "separate_guests": true
+    },
+    "missing-init": {
+      "android_return_verified": false,
+      "first": {
+        "explicit_timeout": false,
+        "fallback_refused": true,
+        "pid1_started": false,
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        }
+      },
+      "following": {
+        "console_bytes": 1904,
+        "different_id_rejected": true,
+        "guest_order_verified": true,
+        "marker_count": 0,
+        "missing_init_count": 1,
+        "pid1_status": "missing external init",
+        "poweroff": {
+          "qmp_reason": "guest-shutdown",
+          "terminal_psci_smc": true
+        },
+        "run_id_matched": true,
+        "shutdown": true,
+        "unbound_rejected": true
+      },
+      "separate_guests": true
+    }
+  },
+  "kernel_gap_bytes": 208986112,
+  "kernel_sha256": "f41f89e7a4a0b4d5416a0df605e5e63bacccb8091a8713123e45fc4ae307d5af",
+  "larger_tree_gap_bytes": 1120775,
+  "native_boot_verified": false,
+  "payload_bytes": 35975168,
+  "payload_sha256": "c44e90d05b02581f217d2cb8ebd222ae5d39ecbaa3651531d8a98cd3a02eeb9b",
+  "physical_placement_verified": false,
+  "ready_pair": {
+    "android_return_verified": false,
+    "events": {
+      "prior_reset": "guest-reset",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "first_ready_restart": true,
+    "native_boot_verified": false,
+    "second_ready_poweroff": true,
+    "stale_labels_rejected": true,
+    "virtual_hardware": true
+  },
+  "return_events": {
+    "default": "guest-shutdown",
+    "matched": "guest-reset",
+    "mismatch": "guest-shutdown",
+    "serial": "guest-reset",
+    "storage": "guest-shutdown"
+  },
+  "slot_metadata_update_possible": true,
+  "strict_stops": {
+    "serial": {
+      "explicit_timeout": true,
+      "fallback_refused": true,
+      "pid1_started": false,
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      }
+    },
+    "silent": {
+      "explicit_timeout": true,
+      "fallback_refused": true,
+      "pid1_started": false,
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      }
+    },
+    "silent-default": {
+      "explicit_timeout": false,
+      "fallback_refused": true,
+      "pid1_started": false,
+      "poweroff": {
+        "qmp_reason": "guest-shutdown",
+        "terminal_psci_smc": true
+      }
+    }
+  },
+  "virtual_pmsg": {
+    "cleared": "missing",
+    "relocated": "missing",
+    "shared": "match"
+  }
+}

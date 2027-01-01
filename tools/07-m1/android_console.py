@@ -54,8 +54,11 @@ def analyze(raw, run_id=None, *, restart=False):
     require(size == int(rows[9]) and 0 < size <= capacity, "inconsistent console size")
     outcome, fault = rows[7:9]
     require(outcome in {*STATUS, "absent", "ambiguous"} and
-            fault in ("unavailable", "root-mount-panic", "inconclusive"), "unknown category")
+            fault in ("unavailable", "root-mount-panic", "strict-init-stop", "inconclusive"), "unknown category")
     require((outcome == "ambiguous") == (fault != "unavailable"), "inconsistent fault result")
+    if fault == "strict-init-stop":
+        require((markers, panic, poweroff, resets) == (0, 0, 1, 0) and kernel <= 1,
+                "conflicting strict stop events")
     if outcome == "absent":
         require(not markers and not panic, "unclassified events")
     if outcome in STATUS:

@@ -6,7 +6,10 @@ images=$(cd "${2:?verified OTA images}" && pwd)
 test -f "$target/Image"
 for part in boot init_boot vendor_boot dtbo; do test -f "$images/$part.img"; done
 mount_fw=()
-if (( $# == 3 )) && [[ "$3" == --strict-init ]]; then
+if (( $# == 5 )) && [[ "$3" == --strict-init && "$4" == --ota ]]; then
+    test -f "$5"
+    mount_fw=(-e VELOX_STRICT_INIT=1 -v "$(cd "$(dirname "$5")" && pwd)/$(basename "$5"):/ota.zip:ro")
+elif (( $# == 3 )) && [[ "$3" == --strict-init ]]; then
     mount_fw=(-e VELOX_STRICT_INIT=1)
 elif (( $# == 3 )); then
     test -f "$3"
@@ -26,3 +29,6 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
     -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
     -v "$proof:/proof" -w /proof -e PYTHONPATH=/project/tools/07-m1 \
     "$(cat out/07m1/target/builder.id)" python3 -B -m target.image_v4
+if (( $# == 5 )) && [[ "$3" == --strict-init ]]; then
+    PYTHONPATH=tools/07-m1 python3 -B -m target.strict_report "$proof" > "$proof/strict-ota.json"
+fi

@@ -138,8 +138,8 @@ def run():
     limit = min(len(boot), int(fast["max-download-size"], 0))
     import os
     strict = os.getenv("VELOX_STRICT_INIT") == "1"
-    require(not strict or not (Path("/abl.img").exists() or Path("/ota.zip").exists()),
-            "strict entry needs a separate root failure test")
+    require(not strict or not Path("/abl.img").exists(),
+            "use full OTA for strict entry")
     target = record("strict-target" if strict else "target")
     payload = encode(Path("/target/Image").read_bytes(), os_version)
     kernel = decode(payload, boot[:PAGE], target["kernel_sha256"], limit)
@@ -235,7 +235,15 @@ def run():
         if mode in ("board", "missing-init"):
             from target.reentry import run as reenter
             line, label = tagged_args("reentry-" + mode)
-            reentries[mode] = reenter(window, args, line, mode, label)
+            if strict:
+                # A strict entry failure powers off. Use two separate machines,
+                # so no guest reset or memory retention is implied here.
+                stopped = direct(window, args.removesuffix(" panic=1"), "strict-stop", silent=True)
+                following = direct(window, line, mode, silent=True, run_id=label)
+                reentries[mode] = dict(first=stopped, following=following, separate_guests=True,
+                                       android_return_verified=False)
+            else:
+                reentries[mode] = reenter(window, args, line, mode, label)
         return result
 
     serial_args = args.replace("loglevel=6", "loglevel=7") + " console=ttyAMA0"
@@ -293,7 +301,7 @@ def run():
         Path("modified-replay.json").write_text(json.dumps(modified, indent=2, sort_keys=True) + "\n")
         Path("test.initrd").write_bytes(ram[:vendor_size] + config_for("board", config, board))
         direct_results["missing-init"] = fixed_case("missing-init")
-        faults = {key: direct(window, line, "root-fault", silent=silent)
+        faults = {key: direct(window, line, "strict-stop" if strict else "root-fault", silent=silent)
                   for key, line, silent in (("serial", serial_args, False), ("silent", args, True),
                                             ("silent-default", args.removesuffix(" panic=1"), True))}
         Path("reentry.json").write_text(json.dumps(reentries, indent=2, sort_keys=True) + "\n")

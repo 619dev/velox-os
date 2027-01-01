@@ -52,7 +52,7 @@ def observe(run=adb, *, run_id=None):
     fault = "unavailable"
     if outcome == "ambiguous":
         fault = shell(f"( {root_fault_filter()} ) < {path}")
-        require(fault in ("root-mount-panic", "inconclusive"), "unexpected fault category")
+        require(fault in ("root-mount-panic", "strict-init-stop", "inconclusive"), "unexpected fault category")
 
     def permitted(test):
         value = shell(f"if [ {test} ]; then echo yes; else echo no; fi")
