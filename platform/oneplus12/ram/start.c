@@ -28,6 +28,7 @@
 #endif
 static bool supplier_fixture(void) { return virtual_model(); }
 #include "suppliers_lab.h"
+#include "acm_prepare_lab.h"
 #endif
 #ifdef VELOX_PHY_TEST
 #include "phy_lab.h"
@@ -223,7 +224,10 @@ static const char *start(const char *entry) {
     if (board) {
         if (!supplier_fixture()) return "reject supplier model";
         if (!load_stage(early_files, ELEMENTS(early_files))) return "reject early modules";
-        return wait_suppliers();
+        const char *stop = wait_suppliers();
+        if (!strcmp(stop, "stopped before charger") && !prepare_acm_lab())
+            return "reject unbound acm";
+        return stop;
     }
 #else
     if (board) return "board checks complete";

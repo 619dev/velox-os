@@ -2,6 +2,7 @@
 // Dummy USB stays in the diskless guest. The live test relays bytes over its virtual UART.
 #pragma once
 #include "udc.h"
+#include "acm_setup.h"
 #include <poll.h>
 #include <termios.h>
 #include <time.h>
@@ -139,11 +140,10 @@ static const char *acm_lab(const char *mode) {
         return "reject configfs";
     }
     const char *result = "reject gadget";
-    if (!chdir("/run/cfg/usb_gadget") && !mkdir("velox", 0700) && !chdir("velox") &&
-        attribute("idVendor", "0x1d6b") && attribute("idProduct", "0x0104") &&
-        !mkdir("functions/acm.usb0", 0700) && !mkdir("configs/c.1", 0700) &&
-        !symlink("/run/cfg/usb_gadget/velox/functions/acm.usb0", "configs/c.1/acm.usb0") &&
-        udc_check(root, name, false) && attribute("UDC", name)) {
+    struct acm_setup setup = {0};
+    if (acm_create(&setup) && attribute(ACM_PATH "/idVendor", "0x1d6b") &&
+        attribute(ACM_PATH "/idProduct", "0x0104") && acm_link(&setup) &&
+        udc_check(root, name, false) && attribute(ACM_PATH "/UDC", name)) {
         bool ready = false;
         for (int i = 0; i < 200; ++i) {
             if (udc_check(root, name, true)) { ready = true; break; }
@@ -159,12 +159,11 @@ static const char *acm_lab(const char *mode) {
             if (host >= 0) close(host);
             if (device >= 0) close(device);
         }
-        if (!attribute("UDC", "\n") || !udc_check(root, name, false) || unlink("configs/c.1/acm.usb0") ||
-            rmdir("configs/c.1") || rmdir("functions/acm.usb0") ||
-            chdir("..") || rmdir("velox")) result = "reject unbind";
+        if (!attribute(ACM_PATH "/UDC", "\n") || !udc_check(root, name, false))
+            result = "reject unbind";
         else dprintf(1, "UDC released\n");
     }
-    if (!strcmp(result, "reject gadget")) dprintf(1, "configfs errno %d\n", errno);
-    if (chdir("/") || umount("/run/cfg") || umount("/run/ports")) return "reject mounts";
+    if (!acm_remove(&setup)) result = "reject gadget cleanup";
+    if (umount("/run/cfg") || umount("/run/ports")) return "reject mounts";
     return result;
 }

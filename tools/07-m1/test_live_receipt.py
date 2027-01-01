@@ -3,6 +3,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+from acm.host_check import finish_console
 from acm.live import Stream, exchange
 from rehearse import record
 from udc_status import analyze
@@ -41,6 +42,20 @@ class LiveReceiptTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.attempt([HELLO], **args)
             self.wire.send.assert_not_called()
+
+    def test_console_boundary(self):
+        for prefix in (b"", b"\r\n", b"\r\n\r\n", b"other\n", b"\n", b"VX1 BAD\n"):
+            with self.subTest(prefix=prefix):
+                stream = Stream(-1, -1)
+                stream.pending.extend(prefix + HELLO)
+                deadline = time.monotonic()+2
+                finish_console(stream, deadline)
+                self.assertEqual(stream.line(deadline) == HELLO, prefix in (b"", b"\r\n"))
+        stream = Stream(-1, -1)
+        stream.pending.extend(b"\r\n" + HELLO + READY)
+        finish_console(stream, deadline)
+        with self.assertRaises(ValueError):
+            exchange(stream, RUN.decode(), deadline)
 
     def test_stream_bounds(self):
         rx, tx = socket.socketpair()

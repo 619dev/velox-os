@@ -13,6 +13,7 @@ class BoardSuppliers(unittest.TestCase):
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
         self.steps = [f"PHY /lib/modules/{m}.ko errno=0" for m in early]
         self.steps.extend("WAIT " + k for k in CHECKS)
+        self.steps.extend(["ACM partial setup released", "ACM port 0 unbound released", "ACM port 0 reused released"])
 
     def test_measured_layout(self):
         report = record("board-suppliers")
@@ -29,8 +30,21 @@ class BoardSuppliers(unittest.TestCase):
             case = record("board-suppliers")["cases"][mode]
             self.assertFalse(case["receipt_sent"])
             self.assertEqual(case["loaded"], 0)
+            self.assertFalse(case["partial_cleanup"])
+            self.assertEqual(case["unbound_acm_cycles"], 0)
+            with self.assertRaises(ValueError):
+                supplier_events(self.steps[-1], mode)
             with self.assertRaises(ValueError):
                 supplier_events(self.steps[0], mode)
+
+    def test_acm_cleanup(self):
+        for i in range(1, 4):
+            bad = self.steps.copy()
+            del bad[-i]
+            with self.assertRaises(ValueError):
+                supplier_events("\n".join(bad), "board")
+        with self.assertRaises(ValueError):
+            supplier_events("\n".join(self.steps[:-3] + self.steps[-3:][::-1]), "board")
 
     def test_no_late_activity(self):
         for extra in ("PHY /lib/modules/oplus_chg_v2.ko errno=0", "kernel_fw_update_init",

@@ -18,24 +18,32 @@
         "hs",
         "ss"
       ],
+      "partial_cleanup": true,
+      "unbound_acm_cycles": 2,
       "outcome": "stopped before charger"
     },
     "wrong-slot": {
       "receipt_sent": false,
       "loaded": 0,
       "unbound": [],
+      "partial_cleanup": false,
+      "unbound_acm_cycles": 0,
       "outcome": "reject slot"
     },
     "storage": {
       "receipt_sent": false,
       "loaded": 0,
       "unbound": [],
+      "partial_cleanup": false,
+      "unbound_acm_cycles": 0,
       "outcome": "reject storage"
     },
     "wrong-model": {
       "receipt_sent": false,
       "loaded": 0,
       "unbound": [],
+      "partial_cleanup": false,
+      "unbound_acm_cycles": 0,
       "outcome": "reject supplier model"
     }
   },

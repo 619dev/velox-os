@@ -15,6 +15,14 @@ else:
     from live import Stream, exchange
 
 
+def finish_console(wire, deadline):
+    # QEMU shares the boot console and the relay. Allow one trailing CRLF
+    # before handing the first complete line to the strict frame parser.
+    first = wire.line(deadline)
+    if first != b"\r\n":
+        wire.pending[:0] = first
+
+
 def negative(wire, token, deadline, case):
     run_id = token.encode()
     if wire.line(deadline) != b"VX1 HELLO " + run_id + b"\n" or wire.pending:
@@ -59,6 +67,7 @@ def run(image, target, case):
                     if len(log) > 131072:
                         raise ValueError("unexpected boot output")
                 deadline = min(end, time.monotonic()+5)
+                finish_console(wire, deadline)
                 result = (exchange(wire, token, deadline) if case == "normal"
                           else negative(wire, token, deadline, case))
             log.extend(wire.pending)
