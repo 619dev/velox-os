@@ -1,0 +1,12 @@
+{
+  "cmdline_panel": "AA545_P3",
+  "connectors": [
+    {"modes": ["1440x3168"], "status": "connected"},
+    {"modes": ["1440x3168", "1080x1660"], "status": "connected"}
+  ],
+  "dump_bytes": 0,
+  "module_panel": "AA545_P3",
+  "relation": "unknown",
+  "splash_bytes": 45088768,
+  "velox_display_verified": false
+}
