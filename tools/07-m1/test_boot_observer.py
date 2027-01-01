@@ -79,9 +79,9 @@ class MacReceipt(unittest.TestCase):
 #include <errno.h>
 #include <unistd.h>
 #include "live_receipt.h"
-static bool connected(void) { return true; }
+static bool connected(void *context) { return context == NULL; }
 int main(void) {
-    return !live_session(0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", live_clock()+2500, connected);
+    return !live_session(0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", live_clock()+2500, connected, NULL);
 }
 """
         with tempfile.TemporaryDirectory() as tmp:

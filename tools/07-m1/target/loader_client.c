@@ -8,6 +8,9 @@
 #include "isolation.h"
 #include "insert_lab.h"
 #include "modules.h"
+#ifdef VELOX_ROLE
+#include "typec_partner.h"
+#endif
 #include "remote_session.h"
 
 // Serialize receipts with messages from the loader workqueue.
@@ -75,10 +78,12 @@ static void exercise(void) {
                    adsp_value(sw, "role", "device\n") ? 2 :
                    adsp_value(sw, "role", "host\n") ? 1 :
                    adsp_value(sw, "role", "none\n") ? 0 : -2;
+        int partner = typec_partner_open("/sys/class/typec", port, "port0");
         dprintf(receipt, "<6>VXROLE %d %d %d %d\n", role,
                 adsp_value(port, "data_role", "host [device]\n"),
                 adsp_value(port, "power_role", "source [sink]\n"),
-                !access("/sys/class/typec/port0-partner", F_OK));
+                partner >= 0);
+        if (partner >= 0) close(partner);
         if (port >= 0) close(port);
         if (sw >= 0) close(sw);
 #endif

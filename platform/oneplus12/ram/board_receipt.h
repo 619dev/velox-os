@@ -14,10 +14,18 @@
 #define VELOX_CLASS_ROOT "/sys/class"
 #endif
 
-static enum board_port waffle_port(void) {
+static enum board_port waffle_peer(int *peer) {
     return board_udc(VELOX_CLASS_ROOT "/udc", VELOX_CLASS_ROOT "/usb_role",
                      VELOX_CLASS_ROOT "/typec", links[UCSI_INDEX].node,
-                     &links[EARLY_LINKS + 1], &links[EARLY_LINKS + 2]);
+                     &links[EARLY_LINKS + 1], &links[EARLY_LINKS + 2], peer);
+}
+
+static enum board_port waffle_port(void) {
+    return waffle_peer(NULL);
+}
+
+static bool same_connection(void *peer) {
+    return waffle_peer(peer) == PORT_CONFIGURED;
 }
 
 static inline bool waffle_connected(void) {
@@ -25,7 +33,10 @@ static inline bool waffle_connected(void) {
 }
 
 static inline bool board_receipt(int device, const char *run, long long deadline) {
-    return live_session(device, run, deadline, waffle_connected);
+    // Hold the first partner directory through CLOSE, even across a quick replug.
+    int peer = -1;
+    bool ok = live_session(device, run, deadline, same_connection, &peer);
+    return peer >= 0 && !close(peer) && ok;
 }
 
 static inline bool waffle_idle(void) {

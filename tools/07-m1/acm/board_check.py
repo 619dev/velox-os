@@ -63,6 +63,10 @@ def usb_events(text, handshake, rejected):
 
 
 def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
+    # Docker -v would create a directory in place of a missing fixture.
+    for source in (target/"Image", images/"vendor_boot.img", proof/"smc.dtb"):
+        if not source.is_file():
+            raise ValueError(f"missing board input file: {source}")
     bad_open = mode in ("wrong-open", "missing-open")
     rejected = bad_open or mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close")
     handshake = (rejected or mode in ("board", "wrong-return")) and not suppliers

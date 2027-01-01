@@ -3,15 +3,16 @@
 #pragma once
 #include "bound_link.h"
 #include "udc.h"
+#include "typec_partner.h"
 
-static bool role_owner(int entry, int expected) {
+static bool role_same(int entry, const char *link, int expected) {
     struct stat a, b;
-    return !fstatat(entry, "device", &a, 0) && !fstat(expected, &b) &&
+    return !fstatat(entry, link, &a, 0) && !fstat(expected, &b) &&
            a.st_dev == b.st_dev && a.st_ino == b.st_ino;
 }
 
 // With no controller the virtual board must also have no switches or ports.
-static bool role_class(const char *root, int core, int parent, const char *ucsi) {
+static bool role_class(const char *root, int core, int parent, const char *ucsi, int *peer) {
     DIR *dir = opendir(root);
     if (!dir) return false;
     bool ok = false;
@@ -35,12 +36,16 @@ static bool role_class(const char *root, int core, int parent, const char *ucsi)
         unsigned bit = 0;
         if (same_node(fd, "subsystem", root)) {
             if (ucsi) {
-                if (same_node(fd, "device/of_node", ucsi) &&
+                int partner = typec_partner_open(root, fd, name);
+                if (partner >= 0 && (!peer || *peer < 0 || role_same(partner, ".", *peer)) &&
+                    same_node(fd, "device/of_node", ucsi) &&
                     udc_value(fd, "data_role", "host [device]\n") &&
                     udc_value(fd, "power_role", "source [sink]\n")) bit = 1;
-            } else if (role_owner(fd, parent)) {
+                if (bit && peer && *peer < 0) *peer = partner;
+                else if (partner >= 0) close(partner);
+            } else if (role_same(fd, "device", parent)) {
                 if (udc_value(fd, "role", "device\n")) bit = 1;
-            } else if (role_owner(fd, core)) {
+            } else if (role_same(fd, "device", core)) {
                 struct stat st;
                 if (fstatat(fd, "role", &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT) bit = 2;
             }
@@ -54,7 +59,7 @@ static bool role_class(const char *root, int core, int parent, const char *ucsi)
 }
 
 static bool board_roles(const char *switches, const char *ports, int core, int parent,
-                        const char *ucsi) {
-    return ucsi && role_class(switches, core, parent, NULL) &&
-           role_class(ports, core, parent, ucsi);
+                        const char *ucsi, int *peer) {
+    return ucsi && role_class(switches, core, parent, NULL, NULL) &&
+           role_class(ports, core, parent, ucsi, peer);
 }

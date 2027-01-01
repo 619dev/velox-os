@@ -129,7 +129,11 @@ int main(int argc, char **argv) {
             check(invalid)
             connector = typec/"port0"
             connector.mkdir()
-            (typec/"port0-partner").mkdir()
+            partner = connector/"port0-partner"
+            partner.mkdir()
+            targets.extend([(typec/"port0-partner", partner), (partner/"subsystem", typec)])
+            (typec/"port0-partner").symlink_to(partner)
+            (partner/"subsystem").symlink_to(typec)
             (connector/"subsystem").symlink_to(typec)
             (connector/"device").mkdir()
             ucsi = root/"sys/firmware/devicetree/base"/NODES["ucsi"][2].lstrip("/")
@@ -176,7 +180,7 @@ int main(int argc, char **argv) {
             check(invalid)
             (port/"function").write_text("velox\n")
             check(configured)
-            self.check_receipt(root, role, power)
+            self.check_receipt(root, role, power, partner)
             self.check_binding(root, port)
             role.write_text("host\n")
             check(invalid)
@@ -184,10 +188,17 @@ int main(int argc, char **argv) {
             (driver/"duplicate").symlink_to(core)
             check(invalid)
 
-    def check_receipt(self, root, role, power):
+    def check_receipt(self, root, role, power, partner):
         # Real device-side C code with the measured sysfs topology, no guest relay.
         token = "a" * 32
-        for fault in ("none", "role-before-done", "power-before-close", "stale-run", "stale-challenge"):
+
+        def replug(stage):
+            partner.rename(partner.with_name("previous-" + stage))
+            partner.mkdir()
+            (partner/"subsystem").symlink_to(partner.parent.parent)
+
+        for fault in ("none", "replug", "replug-before-close", "role-before-ready", "role-before-done",
+                      "power-before-close", "stale-run", "stale-challenge"):
             host, device = socket.socketpair()
             with self.subTest(fault=fault), host, device:
                 device.setblocking(False)
@@ -201,20 +212,27 @@ int main(int argc, char **argv) {
                     else:
                         run, challenge = token.encode(), b"b" * 32
                         self.assertEqual(wire.line(end), b"VX1 HELLO " + run + b"\n")
-                        wire.send(b"VX1 PING " + challenge + b"\n", end)
-                        self.assertEqual(wire.line(end), b"VX1 READY " + run + b" " + challenge + b"\n")
-                        if fault == "role-before-done":
+                        if fault == "replug":
+                            replug("ready")
+                        if fault == "role-before-ready":
                             role.write_text("host\n")
-                        wire.send(b"VX1 ACK " + challenge + b"\n", end)
-                        if fault != "role-before-done":
-                            self.assertEqual(wire.line(end), b"VX1 DONE " + challenge + b"\n")
-                            if fault == "power-before-close":
-                                power.write_text("[source] sink\n")
-                            if fault == "stale-run":
-                                run = b"c" * 32
-                            if fault == "stale-challenge":
-                                challenge = b"c" * 32
-                            wire.send(b"VX1 CLOSE " + run + b" " + challenge + b"\n", end)
+                        wire.send(b"VX1 PING " + challenge + b"\n", end)
+                        if fault not in ("replug", "role-before-ready"):
+                            self.assertEqual(wire.line(end), b"VX1 READY " + run + b" " + challenge + b"\n")
+                            if fault == "role-before-done":
+                                role.write_text("host\n")
+                            wire.send(b"VX1 ACK " + challenge + b"\n", end)
+                            if fault != "role-before-done":
+                                self.assertEqual(wire.line(end), b"VX1 DONE " + challenge + b"\n")
+                                if fault == "replug-before-close":
+                                    replug("close")
+                                if fault == "power-before-close":
+                                    power.write_text("[source] sink\n")
+                                if fault == "stale-run":
+                                    run = b"c" * 32
+                                if fault == "stale-challenge":
+                                    challenge = b"c" * 32
+                                wire.send(b"VX1 CLOSE " + run + b" " + challenge + b"\n", end)
                     self.assertEqual(proc.wait(timeout=3), int(fault != "none"))
                     self.assertFalse(wire.pending)
                     self.assertEqual(host.recv(1), b"")

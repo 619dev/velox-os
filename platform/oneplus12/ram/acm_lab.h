@@ -92,7 +92,8 @@ static bool relay_frames(int host, int uart, long long end) {
 }
 
 #ifdef VELOX_BOARD_USB_TEST
-static bool virtual_connected(void) {
+static bool virtual_connected(void *context) {
+    (void)context;
     return virtual_model() && isolated() && udc_check("/sys/class/udc", "dummy_udc.0", true);
 }
 #endif
@@ -120,7 +121,7 @@ static const char *live_lab(int host, int device) {
     close(uart);
     if (child < 0) return "reject live fork";
 #ifdef VELOX_BOARD_USB_TEST
-    bool ok = live_session(device, run, start + 5500, virtual_connected);
+    bool ok = live_session(device, run, start + 5500, virtual_connected, NULL);
     if (ok) dprintf(1, "USB close confirmed\n");
 #else
     bool ok = live_receipt(device, run, start + 5500);
