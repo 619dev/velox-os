@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Check the SDK's B-slot restore stream against private files on loopback only."""
+"""Check the SDK's restore stream against private files on loopback only."""
 import argparse
 import hashlib
 import json
@@ -14,9 +14,14 @@ from fastboot_loopback import CLIENT, exact, frame, reply
 from rehearse import record
 
 
-def transfer(peer, name, size, expected, *, receiver=None):
+def partition(name, slot):
     require(name in PARTS, "unreviewed partition")
-    target = (name + "_b").encode("ascii")
+    require(slot == "b" or (slot == "a" and name == "boot"), "unreviewed slot")
+    return name + "_" + slot
+
+
+def transfer(peer, name, size, expected, *, receiver=None, slot="b"):
+    target = partition(name, slot).encode("ascii")
     length = b"%08x" % size
     require(exact(peer, 4) == b"FB01", "unexpected protocol")
     peer.sendall(b"FB01")
@@ -64,8 +69,8 @@ def transfer(peer, name, size, expected, *, receiver=None):
     raise ValueError("too many SDK commands")
 
 
-def exercise(folder, name, entry, *, receiver=None, expect_failure=False):
-    require(name in PARTS, "unexpected restore target")
+def exercise(folder, name, entry, *, receiver=None, expect_failure=False, slot="b"):
+    target = partition(name, slot)
     require(not expect_failure or receiver is not None, "missing simulated target")
     path = folder / (name + ".img")
     size = private_file(path)
@@ -76,14 +81,14 @@ def exercise(folder, name, entry, *, receiver=None, expect_failure=False):
         server.listen(1)
         server.settimeout(8)
         selector = "tcp:127.0.0.1:" + str(server.getsockname()[1])
-        args = [CLIENT, "-s", selector, "flash", name + "_b", path]
+        args = [CLIENT, "-s", selector, "flash", target, path]
         with subprocess.Popen(args, env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
             try:
                 peer, _ = server.accept()
                 with peer:
                     peer.settimeout(8)
-                    transfer(peer, name, size, entry["sha256"], receiver=receiver)
+                    transfer(peer, name, size, entry["sha256"], receiver=receiver, slot=slot)
                 code = proc.wait(timeout=8)
                 require(code > 0 if expect_failure else code == 0, "unexpected SDK exit")
             finally:

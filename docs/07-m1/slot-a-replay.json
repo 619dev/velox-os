@@ -1,0 +1,13 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "target": "boot_a",
+  "partition_bytes": 201326592,
+  "payload_bytes": 35975168,
+  "interrupted_writes_rejected": 2,
+  "full_writes_verified": 2,
+  "original_restored": true,
+  "model_outside_target_unchanged": true,
+  "phone_contacted": false,
+  "device_restore_verified": false,
+  "boot_verified": false
+}
