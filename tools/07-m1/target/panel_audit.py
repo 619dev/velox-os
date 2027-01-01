@@ -68,6 +68,33 @@ def shutdown(disassembly):
                 modeset_possible=True, panic_callers=panics, bounded_shutdown_verified=False)
 
 
+def key_profile(codes, config, sequence):
+    require(codes == {"vol_up": [114], "resin": [115], "pwrkey": [116]}, "different key mapping")
+    require({"CONFIG_KEYBOARD_GPIO=y", "CONFIG_INPUT_PM8941_PWRKEY=m",
+             "CONFIG_POWER_RESET_QCOM_PON=m"} <= set(config.splitlines()), "different key drivers")
+    require(not {"pm8941_pwrkey", "qcom_pon"}.intersection(sequence), "power-key driver added")
+    return dict(gpio_volume_down=114, pmic_volume_up=115, pmic_power=116,
+                power_key_modules_loaded=False, hardware_long_press_verified=False)
+
+
+def keys(payload, paths, sequence):
+    from target.fixture import merged_board
+    t = merged_board(record("boot-path"))
+    base = "/soc/qcom,spmi@c42d000/qcom,pmk8550@0/pon_hlos@1300"
+    codes = {}
+    for name, path, compatible, driver in (
+        ("vol_up", "/soc/gpio_keys/vol_up", "gpio-keys", None),
+        ("resin", base+"/resin", "qcom,pmk8350-resin", "pm8941_pwrkey"),
+        ("pwrkey", base+"/pwrkey", "qcom,pmk8350-pwrkey", "pm8941_pwrkey")):
+        owner = path if driver else path.rsplit("/", 1)[0]
+        require(compatible in t.strings(t.node(owner), "compatible"), "different key node")
+        if driver:
+            require(compatible.encode()+b"\0" in paths[driver].read_bytes(), "missing key match")
+        codes[name] = t.cells(t.node(path), "linux,code")
+    config = payload.split(b"IKCFG_ST", 1)[1].split(b"IKCFG_ED", 1)[0]
+    return key_profile(codes, gzip.decompress(config).decode(), sequence)
+
+
 def inspect():
     from elftools.elf.elffile import ELFFile
     report = record("panel-candidate")
@@ -112,7 +139,7 @@ def inspect():
             b"ps_hold\0" not in paths["pinctrl_pineapple"].read_bytes(), "review poweroff provider")
     disassembly = subprocess.check_output(["llvm-objdump-19", "-dr", "panel.ko"], text=True)
     return dict(kernel_sha256=report["kernel_sha256"], module_table_verified=True,
-                modules=len(sequence), undefined_references=total, watched_imports=watched,
+                keys=keys(payload, paths, sequence), modules=len(sequence), undefined_references=total, watched_imports=watched,
                 matched_storage_imports=0, pineapple_ps_hold_literal=False, display=shutdown(disassembly),
                 persistent_write_ruled_out=False, native_boot_verified=False)
 

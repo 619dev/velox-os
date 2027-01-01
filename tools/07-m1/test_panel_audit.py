@@ -3,7 +3,7 @@ import struct
 import unittest
 
 from rehearse import record
-from target.panel_audit import inspect_imports, shutdown, verify_table
+from target.panel_audit import inspect_imports, key_profile, shutdown, verify_table
 
 
 class ModuleAudit(unittest.TestCase):
@@ -46,6 +46,15 @@ class ModuleAudit(unittest.TestCase):
         self.assertFalse(shutdown(text)["bounded_shutdown_verified"])
         for key in ("bl ", "kthread_flush_worker", "sde_dbg_ctrl", "del_timer_sync", "panic"):
             self.assertRaises(ValueError, shutdown, text.replace(key, "other"))
+
+    def test_key_codes_not_names(self):
+        config = "CONFIG_KEYBOARD_GPIO=y\nCONFIG_INPUT_PM8941_PWRKEY=m\nCONFIG_POWER_RESET_QCOM_PON=m"
+        codes = dict(vol_up=[114], resin=[115], pwrkey=[116])
+        self.assertEqual(key_profile(codes, config, []), record("panel-modules")["keys"])
+        self.assertRaises(ValueError, key_profile, dict(codes, vol_up=[115], resin=[114]), config, [])
+        self.assertRaises(ValueError, key_profile, codes, config.replace("=m", "=y"), [])
+        for driver in ("pm8941_pwrkey", "qcom_pon"):
+            self.assertRaises(ValueError, key_profile, codes, config, [driver])
 
     def test_pinned_candidate(self):
         module = record("panel-modules")
