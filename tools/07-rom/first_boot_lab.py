@@ -39,16 +39,22 @@ def simulate():
     dedicated = Path("/candidate.img").read_bytes()
     cases = {"reference": source("recovery"), "dedicated": dedicated}
     menu = sys.argv[1:] == ["--menu"]
-    display = menu or sys.argv[1:] == ["--display"]
+    stock = sys.argv[1:] == ["--stock-package"]
+    package = stock or sys.argv[1:] == ["--package"]
+    display = package or menu or sys.argv[1:] == ["--display"]
     simulate_bcb = display or sys.argv[1:] == ["--bcb"]
     if simulate_bcb:
         import bcb_lab
         subprocess.run(["gcc", "-static", "-Wall", "-Wextra", "-Werror", "-Os", "-s",
+                        *(["-DVX_PACKAGE"] if package else []),
                         "/recipe/bcb_observer.c", "-o", "observer"], check=True)
         cases = dict.fromkeys(bcb_lab.MODES, dedicated)
     if display:
         subprocess.run(["bash", "/recipe/virtual-display", sys.argv[1]], check=True)
-        cases = {"once": dedicated}
+        cases = {"once": source("recovery") if stock else dedicated}
+    if package:
+        import package_lab
+        package_lab.media()
     if menu:
         adjusted = bcb_lab.virtual_usb(adjusted)
         import struct
@@ -63,7 +69,7 @@ def simulate():
             raw = subprocess.check_output(["lz4", "-dc"], input=prefix)
             test = bcb_lab.fixture(raw, name, Path("observer").read_bytes(),
                                    Path("vkms.ko").read_bytes() if display else None,
-                                   Path("dummy.ko").read_bytes() if menu else None)
+                                   Path("dummy.ko").read_bytes() if menu else None, package=package)
             prefix = subprocess.check_output(["lz4", "-l", "-c"], input=test)
         combined = virtual + prefix + generic[4096:4096+word(generic, 12)]
         data, _ = padded_ramdisk(boot, generic, combined, cfg)
@@ -72,6 +78,9 @@ def simulate():
         cmd = COMMAND + ["-kernel", "kernel", "-initrd", "ram", "-append",
                          args+" console=ttyAMA0 ro panic=1 printk.devkmsg=on loglevel=8",
                          "-dtb", "providers.dtb", "-serial", "file:"+str(log)]
+        if package:
+            reports["stock_package" if stock else "local_package"] = package_lab.run(cmd, log, original, stock)
+            continue
         if simulate_bcb:
             reports[name] = bcb_lab.run_case(cmd, log, original, name, display, menu)
             continue

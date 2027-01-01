@@ -3,16 +3,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 base=$(cd "${1:?reference images}" && pwd)
-[[ $# == 1 || ( $# == 2 && ( $2 == --bcb || $2 == --display || $2 == --menu ) ) ]]
-PYTHONPATH=tools/07-rom python3 -B - <<'PY'
+[[ $# == 1 || ( $# == 2 && ( $2 == --bcb || $2 == --display || $2 == --menu || $2 == --package || $2 == --stock-package ) ) ]]
+PYTHONPATH=tools/07-rom python3 -B - "$base" "${2:-}" <<'PY'
+import sys
+from pathlib import Path
 from recovery_check import OUT, RECOVERY, NAME, read_partition, require
-require(read_partition(OUT / NAME, "recovery", 100 << 20) == (OUT / RECOVERY).read_bytes(), "candidate")
+if sys.argv[2] in ("--package", "--stock-package"):
+    from package_lab import preflight
+    preflight(Path(sys.argv[1]) / "recovery.img")
+else:
+    require(read_partition(OUT / NAME, "recovery", 100 << 20) == (OUT / RECOVERY).read_bytes(), "candidate")
 PY
 mounts=()
-if [[ ${2:-} == --display || ${2:-} == --menu ]]; then
+if [[ ${2:-} == --display || ${2:-} == --menu || ${2:-} == --package || ${2:-} == --stock-package ]]; then
   mounts=(--tmpfs /tmp/target:exec,size=256m -v velox-lab-f870a38a2536-690cda35:/work:ro)
 fi
-docker run ${mounts[@]+"${mounts[@]}"} --rm --network none --pull never --read-only --tmpfs /tmp:size=1024m \
+if [[ ${2:-} == --package || ${2:-} == --stock-package ]]; then
+  mounts+=(-v "$PWD/out/07rom/VeloxOS-0.7-waffle-ENGINEERING-NOT-FOR-INSTALL.zip:/rom.zip:ro" --tmpfs /tmp/media:size=2500m)
+fi
+docker run ${mounts[@]+"${mounts[@]}"} --rm --network none --pull never --read-only --tmpfs /tmp:size=3500m \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --ulimit core=0 \
   -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -e PYTHONPATH=/project/tools/07-m1 \
   -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \

@@ -47,7 +47,7 @@ def member(ino, name, mode, data):
     return header+bytes(-len(header) % 4)+data+bytes(-len(data) % 4)
 
 
-def fixture(raw, mode, observer, vkms=None, dummy=None):
+def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False):
     original = list(entries(raw))
     before = dict(original)
     reserved = {b"vx-misc", b"vx-observer", b"vx-vkms.ko", b"velox-init", b"vx-usb.ko"}
@@ -58,6 +58,13 @@ def fixture(raw, mode, observer, vkms=None, dummy=None):
     if dummy:
         require(vkms and mode == "once", "menu fixture needs display and initial command")
         setup = b"    insmod /vx-usb.ko\n" + setup + b"    wait /dev/vx-ready 3\n"
+    if package:
+        import package_lab
+        require(not dummy and vkms and mode == "once", "bad package fixture")
+        setup = (package_lab.SETUP + setup.replace(b"/vx-misc ",package_lab.MISC+b" ")
+                 + b"    symlink /vx-absent-a /dev/block/bootdevice/by-name/boot_a\n"
+                 + b"    symlink /vx-absent-b /dev/block/bootdevice/by-name/boot_b\n"
+                 + b"    wait /dev/vx-media-ready 5\n")
     script = rc.replace(b"\non boot\n", b"\non boot\n"+setup) + OBSERVER
     name, = (m.start() for m in re.finditer(re.escape(RC+b"\0"), raw)
              if raw[m.start()-110:m.start()-104] == b"070701")
@@ -68,6 +75,13 @@ def fixture(raw, mode, observer, vkms=None, dummy=None):
     image += raw[(start+len(rc)+3) & ~3:]
     trailer = image.rindex(b"TRAILER!!!\0")-110
     misc = MODES[mode].ljust(1<<20, b"\0")
+    if package:
+        image = package_lab.virtual_context(image, before)
+        misc = package_lab.MESSAGE.ljust(1<<20, b"\0")
+        for ino, (path, data) in enumerate(package_lab.modules(), 900006):
+            require(path not in before, "module collision")
+            before[path] = data
+            image = image[:trailer] + member(ino, path, 0o600, data) + image[trailer:]
     if vkms:
         # VKMS on this kernel advertises XR24 on the primary plane, not XB24.
         old = b"ro.minui.pixel_format=RGBX_8888"

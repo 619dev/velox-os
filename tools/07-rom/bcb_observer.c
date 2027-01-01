@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Virtual fixture only. The observer never opens a block device.
+// Virtual fixture only. Only VX_PACKAGE seeds a simulated misc on RAM disk 15.
 #include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,12 +19,38 @@ int main(void) {
     static const char empty[2048], once[2048] = "bootonce-bootloader";
     char update[2048]="boot-recovery";
     strcpy(update+64,"recovery\n--reason=update_in_progress\n");
-    int prev = -1, seen = 0, active = 0;
+
+    int prev = -1, active = 0;
+#ifndef VX_PACKAGE
+    int seen = 0;
+#endif
     int display = access("/vx-vkms.ko", F_OK) == 0;
+#ifdef VX_PACKAGE
+    const int package = 1;
+    size_t scanned = 0;
+    if (package) {
+        int model = open("/sys/firmware/devicetree/base/model", O_RDONLY);
+        static const char virt[] = "linux,dummy-virt";
+        if (model < 0 || read(model, buf, sizeof buf) != sizeof virt ||
+            memcmp(buf, virt, sizeof virt)) return 10;
+        close(model);
+        const char *target="/dev/block/ram15";
+        int src=open("/vx-misc",O_RDONLY|O_NOFOLLOW);
+        if (src<0 || read(src,buf,sizeof buf)!=sizeof buf) return 11;
+        close(src);
+        int dst=open(target,O_WRONLY|O_NOFOLLOW);
+        struct stat disk;
+        if (dst<0 || fstat(dst,&disk) || !S_ISBLK(disk.st_mode) || disk.st_rdev!=makedev(1,15) || write(dst,buf,sizeof buf)!=sizeof buf) return 12;
+        close(dst);
+        close(open("/dev/vx-media-ready",O_CREAT|O_EXCL|O_WRONLY,0600));
+    }
+#else
+    const int package = 0;
+#endif
     int menu = access("/vx-usb.ko", F_OK) == 0;
     int input = menu ? keys(k) : -1, clear = -1;
     if (menu && input < 0) return 4;
-    for (int i = 0; i < (menu ? 500 : display ? 400 : 160); ++i) {
+    for (int i = 0; i < (package ? 2000 : menu ? 500 : display ? 400 : 160); ++i) {
         int fd = open("/vx-misc", O_RDONLY|O_NOFOLLOW);
         struct stat st;
         if (fd < 0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || read(fd,buf,sizeof buf)!=sizeof buf) return 3;
@@ -38,6 +64,43 @@ int main(void) {
         }
         fd=open("/tmp/recovery.log",O_RDONLY|O_NOFOLLOW);
         if (fd>=0) {
+#ifdef VX_PACKAGE
+            if (lseek(fd, scanned, SEEK_SET) < 0) return 13;
+            ssize_t n = read(fd, log, sizeof log - 1);
+            close(fd);
+            if (n < 0) return 14;
+            log[n] = 0;
+            char *line = log, *end;
+            while ((end = strchr(line, '\n'))) {
+                *end = 0;
+                static const struct { const char *match, *label; } events[] = {
+                    {"ro.boot.slot_suffix=_b", "boot_b"},
+                    {"I:Installing package /tmp/ota/rom.zip with fuse", "local_fuse"},
+                    {"Starting a new update file:///sideload/package.zip", "engine"},
+                    {"Verifying using certificates: /system/etc/security/otacerts.zip", "certs"},
+                    {"Detected a 'full' payload.", "full"},
+                    {"ExpectMetadataMounted() failed", "metadata_missing"},
+                    {"PrepareSnapshotPartitionsForUpdate failed in recovery. Attempt to overwrite", "fallback"},
+                    {"No metadata slot B in /dev/block/bootdevice/by-name/super", "source_b_missing"},
+                    {"Unable to initialize partition metadata for slot A", "target_a"},
+                    {"Unable to initialize partition metadata for slot B", "target_b"},
+                    {"failed to verify whole-file signature", "bad_zip"},
+                    {"Failed to validate metadata signature", "bad_metadata"},
+                    {"Ignoring metadata signature validation failures", "ignored"},
+                    {"Mandatory metadata signature validation failed", "mandatory"},
+                    {"finished DownloadAction with code ErrorCode::kDownloadMetadataSignature", "bad_signature"},
+                    {"finished DownloadAction with code ErrorCode::kDownloadInvalidMetadataSignature", "bad_signature"},
+                    {"finished DownloadAction with code ErrorCode::kInstallDeviceOpenError", "stopped"},
+                };
+                for (size_t j = 0; j < sizeof events / sizeof events[0]; j++)
+                    if (strstr(line, events[j].match))
+                        dprintf(k, "<5>VXPKG %s\n", events[j].label);
+                line = end + 1;
+            }
+            scanned += line - log;
+            usleep(100000);
+            continue;
+#else
             ssize_t n=read(fd,log,sizeof log-1);
             close(fd);
             if (n>0) {
@@ -57,6 +120,7 @@ int main(void) {
                         dprintf(k,"<5>VXBCB marker=%s\n",labels[j]);
                     }
             }
+#endif
         }
         if (display && !active) {
             fd = open("/sys/class/drm/card0-Virtual-1/enabled", O_RDONLY);

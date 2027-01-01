@@ -1,0 +1,61 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "local_package": {
+      "events": [
+        "boot_b",
+        "local_fuse",
+        "engine",
+        "certs",
+        "full",
+        "metadata_missing",
+        "fallback",
+        "source_b_missing",
+        "target_a",
+        "stopped"
+      ],
+      "source": "b",
+      "target": "a",
+      "snapshot_prepared": false,
+      "overwrite_fallback_attempted": true,
+      "super_present": false,
+      "whole_zip_verification_observed": false,
+      "payload_fully_verified": false,
+      "installed": false,
+      "safe_to_install": false,
+      "recovery": "dedicated"
+    },
+    "stock_package": {
+      "events": [
+        "boot_b",
+        "local_fuse",
+        "engine",
+        "certs",
+        "full",
+        "metadata_missing",
+        "fallback",
+        "source_b_missing",
+        "target_a",
+        "stopped"
+      ],
+      "recovery": "stock",
+      "source": "b",
+      "target": "a",
+      "snapshot_prepared": false,
+      "overwrite_fallback_attempted": true,
+      "super_present": false,
+      "whole_zip_verification_observed": false,
+      "payload_fully_verified": false,
+      "installed": false,
+      "safe_to_install": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false,
+  "stock_events_reclassified_after_unexpected_progress": true
+}

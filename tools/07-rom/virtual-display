@@ -19,3 +19,12 @@ if [[ ${1:-} == --menu ]]; then
     make -C /work/linux O=/tmp/target M=/tmp/usb -j4 modules >&2
     llvm-strip-19 --strip-debug -o dummy.ko usb/dummy_hcd.ko
 fi
+if [[ ${1:-} == --package || ${1:-} == --stock-package ]]; then
+    mkdir disk
+    cp /work/linux/drivers/virtio/virtio_mmio.c /work/linux/drivers/block/virtio_blk.c disk/
+    echo 'obj-m := virtio_mmio.o virtio_blk.o' > disk/Makefile
+    make -C /work/linux O=/tmp/target M=/tmp/disk -j4 modules >&2
+    for name in virtio_mmio virtio_blk; do
+        llvm-strip-19 --strip-debug -o "$name.ko" "disk/$name.ko"
+    done
+fi
