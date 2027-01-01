@@ -49,7 +49,7 @@ def reference(code):
     return f"{crc ^ 0xffffffff:08x}"
 
 
-def validate(log, label):
+def validate(log, label, *, config_bytes=232):
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:", "timer overrun",
                                         "Unknown symbol", "CFI failure", "module verification failed")),
             "virtual display failure")
@@ -62,7 +62,7 @@ def validate(log, label):
                 "VXFRAME mode preserved", f"VXFRAME atomic {second} {frames[second]}", "VXFRAME done"]
     require([s for s in log.splitlines() if s.startswith("VXFRAME")] == expected, "wrong output")
     markers = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
-               "Load bootconfig: 232 bytes", "Run /velox-init as init process",
+               f"Load bootconfig: {config_bytes} bytes", "Run /velox-init as init process",
                "[drm] Initialized vkms ", *expected, "reboot: Power down"]
     require(log.count(" as init process") == 1 and all(log.count(m) == 1 for m in markers)
             and [log.index(m) for m in markers] == sorted(log.index(m) for m in markers), "wrong boot")

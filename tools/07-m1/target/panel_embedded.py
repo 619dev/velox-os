@@ -10,7 +10,7 @@ def build(files, options, vendor):
     entries = ["dir /sys 0755 0 0", "dir /dev 0755 0 0", "dir /lib 0755 0 0",
                "dir /lib/firmware 0755 0 0", "nod /dev/console 0600 0 0 c 5 1",
                "nod /dev/kmsg 0600 0 0 c 1 11", "file /velox-init /tmp/velox-init 0500 0 0"]
-    for name in ["panel.ko", "iris_probe.ko"] + ["lib/firmware/"+f for f in FILES]:
+    for name in ["panel.ko", "iris_probe.ko", "vkms.ko"] + ["lib/firmware/"+f for f in FILES]:
         entries.append(f"file /{name} /tmp/{name} 0400 0 0")
     Path("/work/velox.list").write_text("\n".join(entries)+"\n")
     subprocess.run(["bash", "/project/tools/07-m1/target/panel_kernel"], check=True)

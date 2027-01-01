@@ -36,6 +36,31 @@ reboot: Power down
                     log.replace("linux,dummy-virt", "qcom,pineapple")):
             self.assertRaises(ValueError, validate, bad, label)
 
+        from target.panel_split import receipt
+        combined = log.replace("232 bytes", "331 bytes").replace(
+            "[drm]", "VXPANEL matched port 1\n[drm]").replace("reboot:", "VXPANEL no device\nreboot:")
+        self.assertEqual(receipt(combined, "selected", label, 331), result)
+        late = combined.replace("VXPANEL matched port 1\n", "").replace(
+            "VXFRAME done", "VXPANEL matched port 1\nVXFRAME done")
+        self.assertRaises(ValueError, receipt, late, "selected", label, 331)
+        self.assertRaises(ValueError, receipt, combined, "selected", label[:-1]+"0", 331)
+        for case in ("unbound", "missing-secondary", "wrong-init", "driver-stall"):
+            for bad in (combined, "[drm] Initialized vkms 1.0", "VXFRAME done"):
+                self.assertRaises(ValueError, receipt, bad, case, label, 331)
+            self.assertIsNone(receipt("VXPANEL rejected", case, label, 331))
+
+    def test_embedded_frames(self):
+        cases = record("panel-embedded")["cases"]
+        frame = cases["selected"]["virtual_receipt"]
+        first, second = frame["order"]
+        self.assertNotEqual(first, second)
+        self.assertEqual(frame["composed_crc32"], {k: reference(k) for k in (first, second)})
+        self.assertTrue(frame["virtual_hardware"] and frame["mode_preserved"] and frame["invalid_preserved"])
+        self.assertFalse(frame["physical_display_verified"] or frame["native_boot_verified"])
+        for name, sample in cases.items():
+            if name != "selected":
+                self.assertIsNone(sample["virtual_receipt"])
+
     def test_measured_frames(self):
         report = record("vkms")
         first, second = report["order"]

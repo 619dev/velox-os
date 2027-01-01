@@ -1,0 +1,6 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cp -a /work/linux/drivers/gpu/drm/vkms /tmp/
+make -C /work/linux O=/tmp/target M=/tmp/vkms CONFIG_DRM_VKMS=m -j4 modules
+llvm-strip-19 --strip-debug -o vkms.ko vkms/vkms.ko

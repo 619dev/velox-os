@@ -160,8 +160,10 @@ def run(*, suppliers=False, iris=False):
             '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
             '#define PANEL_ARGS "dsi_display0=" PRIMARY_VALUE " dsi_display1=" SECONDARY_VALUE\n'
             'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
+    frame = ["-DEMBED_FRAME", "-I/usr/include/libdrm",
+             "/project/platform/oneplus12/ram/vkms_lab.c", "-ldrm"] if embedded else []
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
-                    "/project/platform/oneplus12/ram/panel_lab.c", "-o", "velox-init"], check=True)
+                    "/project/platform/oneplus12/ram/panel_lab.c", *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
     require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
 

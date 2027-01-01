@@ -15,9 +15,7 @@ clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLIN
     -I/tmp/target/include -include /work/linux/include/linux/kconfig.h /work/linux/scripts/module.lds.S \
     -o /tmp/target/scripts/module.lds
 cp /work/target/vmlinux.symvers /tmp/target/Module.symvers
-cp -a /work/linux/drivers/gpu/drm/vkms /tmp/
-make -C /work/linux O=/tmp/target M=/tmp/vkms CONFIG_DRM_VKMS=m -j4 modules
-llvm-strip-19 --strip-debug -o vkms.ko vkms/vkms.ko
+bash /project/tools/07-m1/target/vkms_module
 gcc -Os -static -s -Wall -Wextra -Werror -I/usr/include/libdrm /project/platform/oneplus12/ram/vkms_lab.c -ldrm -o velox-init
 bsdtar --format newc -cf test.initrd velox-init vkms.ko
 cat /strict/normal.initrd >> test.initrd

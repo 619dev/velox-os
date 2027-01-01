@@ -24,6 +24,9 @@ cp /project/tools/07-m1/target/iris_probe.c expected.h probe/
 echo 'obj-m := iris_probe.o' > probe/Makefile
 make -C /work/linux O=/tmp/target M=/tmp/probe modules
 llvm-strip-19 --strip-debug -o iris_probe.ko probe/iris_probe.ko
+if [[ ${EMBED_PANEL:-} == 1 ]]; then
+    bash /project/tools/07-m1/target/vkms_module
+fi
 if [[ -f /panel/msm_drm.ko ]]; then
     exec python3 -B -m target.panel_lab --iris
 fi

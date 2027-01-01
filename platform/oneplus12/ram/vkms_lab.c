@@ -96,8 +96,12 @@ static bool frame(int fd, struct receipt_route route, uint32_t blob, uint16_t co
     return true;
 }
 
+#ifdef EMBED_FRAME
+bool virtual_receipt(void) {
+#else
 static bool run(void) {
     CHECK(!mount("sysfs", "/sys", "sysfs", MS_RDONLY|MS_NOSUID|MS_NOEXEC|MS_NODEV, NULL));
+#endif
     CHECK(lab() && isolated());
     const char *label = getenv("VELOX_RUN");
     if (!label || strlen(label) != 32 || strspn(label, "0123456789abcdef") != 32 ||
@@ -144,9 +148,11 @@ static bool run(void) {
     return !close(fd) && isolated();
 }
 
+#ifndef EMBED_FRAME
 int main(void) {
     if (getpid() != 1) return 1;
     dprintf(1, "VXFRAME %s\n", run() ? "done" : "rejected");
     reboot(RB_POWER_OFF);
     for (;;) pause();
 }
+#endif

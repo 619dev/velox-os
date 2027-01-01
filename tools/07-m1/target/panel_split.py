@@ -8,7 +8,7 @@ import subprocess
 from builtin.check import digest
 from device import require
 from ram.start import bootconfig
-from target import entry_payload, poweroff
+from target import entry_payload, poweroff, vkms
 from target.cmdline import vendor_args
 from target.direct import STUB, addresses, boot_tree, trampoline
 from target.entry_check import ramdisk
@@ -25,6 +25,18 @@ def place_initrd(window, data):
     layout = addresses(window)
     require(layout[3] - layout[2] == len(data), "changed initrd extent")
     return layout
+
+
+def receipt(text, case, label, config_bytes):
+    if case != "selected":
+        require("VXFRAME" not in text and "[drm] Initialized vkms" not in text,
+                "unexpected display after rejection")
+        return None
+    result = vkms.validate(text, label, config_bytes=config_bytes)
+    require(text.index("VXPANEL matched port 1") < text.index("[drm] Initialized vkms ")
+            and text.index("VXFRAME done") < text.index("VXPANEL no device"),
+            "receipt outside display checks")
+    return result
 
 
 def replay(files, options, vendor):
@@ -53,7 +65,10 @@ def replay(files, options, vendor):
         if case != "selected":
             require(place_initrd(window, data) == (kernel, dtb, start, end), "changed replay layout")
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
-        extracted, args = entry_payload.extract(payload, secrets.token_hex(16), vendor_args(vendor),
+        label = secrets.token_hex(16)
+        while label[-8:-4] == label[-4:]:
+            label = secrets.token_hex(16)
+        extracted, args = entry_payload.extract(payload, label, vendor_args(vendor),
                                                 suffix, None, None)
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
@@ -70,7 +85,9 @@ def replay(files, options, vendor):
         text = log.read_text(errors="replace")
         poweroff.check_start(text)
         entry_payload.check_command(text, builtin, args)
-        results[case] = dict(iris_result(text, files, case, config_bytes=len(config)-20), **shutdown)
+        config_bytes = len(config)-20
+        results[case] = dict(iris_result(text, files, case, config_bytes=config_bytes), **shutdown)
+        results[case]["virtual_receipt"] = receipt(text, case, label, config_bytes)
     report = dict(info, transport=transport, cases=results, external_bytes=len(external),
                   synthetic_generic=True, synthetic_zero_bytes=geometry["synthetic_zero_bytes"],
                   virtual_hardware=True, external_test_overlay=False, native_boot_verified=False,

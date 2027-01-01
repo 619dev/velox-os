@@ -40,7 +40,7 @@ def audit(generic, vendor, sample, modules, *, panel=False):
     if panel:
         from target.iris import FILES
         from usb_report import module as normalize
-        reserved = {b"panel.ko", b"iris_probe.ko"}
+        reserved = {b"panel.ko", b"iris_probe.ko", b"vkms.ko", b"card"}
         reserved.update(b"lib/firmware/" + name.encode("ascii") for name in FILES)
         for path in files.keys() | supplied.keys():
             require(not any(path == root or path.startswith(root+b"/") for root in reserved),

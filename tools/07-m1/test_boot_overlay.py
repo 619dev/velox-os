@@ -62,7 +62,7 @@ class BootOverlay(unittest.TestCase):
             return audit(raw, vendor(modules + extra), {"init_bytes": 32}, ["test"], panel=True)
 
         self.assertEqual(check([])["generic_entries"], len(entries(raw)))
-        for path in (b"panel.ko", b"iris_probe.ko", b"lib/firmware", b"lib/firmware/iris7.fw",
+        for path in (b"panel.ko", b"iris_probe.ko", b"vkms.ko", b"card", b"lib/firmware", b"lib/firmware/iris7.fw",
                      b"lib/firmware/iris7_ccf1.fw/sub", b"lib/modules/qcom-pdc.ko"):
             with self.subTest(path=path):
                 self.assertRaises(ValueError, check, [(path, 0o100644, 4)])

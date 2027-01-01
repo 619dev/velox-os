@@ -21,6 +21,10 @@
 #include "panel_order.h"
 #include "panel_selection.h"
 
+#ifdef EMBED_FRAME
+extern bool virtual_receipt(void);
+#endif
+
 static bool selection(void) {
     char line[4096];
     if (mount("proc", "/proc", "proc", MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_RDONLY, NULL)) return false;
@@ -106,7 +110,12 @@ static bool load(void) {
         if (!e) { empty = !errno; break; }
         if (numbered(e->d_name, "card")) break;
     }
-    return !closedir(drm) && empty && isolated();
+    if (closedir(drm) || !empty || !isolated()) return false;
+#ifdef EMBED_FRAME
+    if (!virtual_receipt() || umount("/sys/kernel/debug")) return false;
+    dprintf(1, "VXFRAME done\n");
+#endif
+    return true;
 }
 
 // Keep PID 1 runnable even if a module open or probe sleeps indefinitely.
