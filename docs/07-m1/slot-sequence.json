@@ -1,0 +1,165 @@
+{
+  "actual_ram_drift_observed": false,
+  "baseline": {
+    "active": {
+      "differing_copies": [],
+      "flush_luns": [],
+      "reference_matches": true,
+      "write_calls": []
+    },
+    "changed_copies": [],
+    "clear": {
+      "differing_copies": [],
+      "flush_luns": [],
+      "reference_matches": true,
+      "write_calls": []
+    },
+    "copies_equal": true
+  },
+  "example_abl_a": {
+    "backup": {
+      "active": {
+        "differing_copies": [
+          "backup"
+        ],
+        "flush_luns": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "reference_matches": true,
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ],
+          [
+            4,
+            "backup"
+          ]
+        ]
+      },
+      "changed_copies": [
+        "backup"
+      ],
+      "clear": {
+        "differing_copies": [],
+        "flush_luns": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "reference_matches": true,
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ],
+          [
+            4,
+            "backup"
+          ]
+        ]
+      },
+      "copies_equal": false
+    },
+    "primary": {
+      "active": {
+        "differing_copies": [
+          "primary",
+          "backup"
+        ],
+        "flush_luns": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "reference_matches": true,
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ]
+        ]
+      },
+      "changed_copies": [
+        "primary",
+        "backup"
+      ],
+      "clear": {
+        "differing_copies": [],
+        "flush_luns": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "reference_matches": true,
+        "write_calls": [
+          [
+            4,
+            "primary"
+          ],
+          [
+            4,
+            "backup"
+          ]
+        ]
+      },
+      "copies_equal": true
+    }
+  },
+  "injected_write_errors": 572,
+  "persistent_write_ruled_out": false,
+  "retry_counter_control": {
+    "active": {
+      "differing_copies": [],
+      "flush_luns": [],
+      "reference_matches": true,
+      "write_calls": []
+    },
+    "changed_copies": [
+      "primary",
+      "backup"
+    ],
+    "clear": {
+      "differing_copies": [],
+      "flush_luns": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "reference_matches": true,
+      "write_calls": [
+        [
+          4,
+          "primary"
+        ],
+        [
+          4,
+          "backup"
+        ]
+      ]
+    },
+    "copies_equal": true
+  },
+  "single_active_bit_cases_by_lun": {
+    "0": 14,
+    "1": 6,
+    "2": 6,
+    "3": 8,
+    "4": 89,
+    "5": 20
+  },
+  "successful_round_trips": 143
+}

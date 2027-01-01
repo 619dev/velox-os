@@ -29,6 +29,16 @@ def review_media(pe):
 
 
 def simulate(luns, working, reference, primary, backup, *, fail=None):
+    desired = working.copy()
+    for name in active_changes(working, "_b", 2):
+        desired[name] ^= ACTIVE
+    result, snapshot, copies = update_pass(luns, desired, reference, primary, backup, fail=fail)
+    if fail is not None:
+        result["same_ram_retry"] = simulate(luns, desired, snapshot, **copies)
+    return result
+
+
+def update_pass(luns, desired, reference, primary, backup, *, fail=None):
     """Aligned populated entries, matching types, other bytes identical.
 
     Only represented LUNs are reported. A failed service leaves media untouched
@@ -36,12 +46,9 @@ def simulate(luns, working, reference, primary, backup, *, fail=None):
     """
     require(0 < len(luns) <= 256 and all(type(v) is int and 0 <= v < 8 for v in luns.values()),
             "unsupported LUN map")
-    for table in (working, reference, primary, backup):
+    for table in (desired, reference, primary, backup):
         require(table.keys() == luns.keys() and
                 all(type(v) is int and 0 <= v < 1 << 64 for v in table.values()), "bad attributes")
-    desired = working.copy()
-    for name in active_changes(working, "_b", 2):
-        desired[name] ^= ACTIVE
     snapshot = reference.copy()
     copies = {"primary": primary.copy(), "backup": backup.copy()}
     writes, flushes = [], []
@@ -60,14 +67,12 @@ def simulate(luns, working, reference, primary, backup, *, fail=None):
                     snapshot[name] = desired[name]
                 writes.append([lun, key])
                 if fail == (lun, key):
-                    outcome = result()
-                    outcome["same_ram_retry"] = simulate(luns, desired, snapshot, **copies)
-                    return outcome
+                    return result(), snapshot, copies
                 for name in changed:
                     table[name] = desired[name]
             flushes.append(lun)
     require(fail is None, "requested failure site not reached")
-    return result()
+    return result(), snapshot, copies
 
 
 def media_evidence(pe, storage):

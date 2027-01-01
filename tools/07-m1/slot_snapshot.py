@@ -102,7 +102,7 @@ def replay_b(units):
     return dict(handles=count, clear_equal=True, active_equal=work == reference)
 
 
-def scenarios(units, attrs, locations):
+def synthetic_rows(units, attrs, locations):
     """Use only measured counts and sampled flags. Remaining names are placeholders."""
     rows = [[] for _ in units]
     for name, lun in locations.items():
@@ -114,6 +114,11 @@ def scenarios(units, attrs, locations):
         require(0 <= changes <= other, "inconsistent placeholder count")
         row.extend(synthetic_record(f"other{lun}_{i}", 4 if i < changes else 0)
                    for i in range(other))
+    return rows
+
+
+def scenarios(units, attrs, locations):
+    rows = synthetic_rows(units, attrs, locations)
     base = replay_b(rows)
     return dict(one_handle_per_partition=base,
                 extra_failed_lookup_per_unit=replay_b([[None] + row for row in rows]),
