@@ -1,5 +1,20 @@
 {
   "actual_write_verified": false,
+  "buffer_model": {
+    "fixed_prefix_bytes": 26,
+    "runtime_buffer_verified": false,
+    "synthetic_nonzero_tail": {
+      "4096": {
+        "full_read_matching_prefix_changes": 0,
+        "untouched_buffer_changes": 4070
+      },
+      "512": {
+        "full_read_matching_prefix_changes": 0,
+        "untouched_buffer_changes": 486
+      }
+    },
+    "ufs_candidate_block": 1162
+  },
   "media_call_reachable": {
     "lookup_nonzero": true,
     "multiple_matches": false,
