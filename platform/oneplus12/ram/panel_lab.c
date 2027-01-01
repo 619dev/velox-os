@@ -14,6 +14,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include "isolation.h"
+#include "bound_link.h"
 #include "panel_order.h"
 #include "panel_selection.h"
 
@@ -35,9 +36,23 @@ static bool load(void) {
         dprintf(1, "VXPANEL invalid selection\n");
         return false;
     }
-    if (strcmp(mode, "selected") && strcmp(mode, "missing-provider")) return false;
+    bool guarded = false;
+#ifdef CHECK_BINDINGS
+    guarded = !strcmp(mode, "unbound");
+#endif
+    if (!guarded && strcmp(mode, "selected") && strcmp(mode, "missing-provider")) return false;
     for (size_t i = 0; i < sizeof(files)/sizeof(files[0]); ++i) {
         if (!strcmp(mode, "missing-provider") && strcmp(files[i], "/panel.ko")) continue;
+#ifdef CHECK_BINDINGS
+        if (guarded && !strcmp(files[i], "/panel.ko")) {
+            for (size_t j = 0; j < sizeof(required)/sizeof(required[0]); ++j) {
+                if (!bound_link(&required[j])) {
+                    dprintf(1, "VXPANEL unbound %s\n", required[j].key);
+                    return false;
+                }
+            }
+        }
+#endif
         int fd = open(files[i], O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0) return false;
         bool panel = !strcmp(files[i], "/panel.ko");

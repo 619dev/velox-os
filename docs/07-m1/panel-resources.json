@@ -1,0 +1,390 @@
+{
+  "candidates": {
+    "/soc/apps-smmu@15000000": {
+      "ancestor": false,
+      "compatible": "qcom,qsmmu-v500",
+      "evidence": "of_alias",
+      "module": "arm_smmu",
+      "node": "/soc/apps-smmu@15000000"
+    },
+    "/soc/clock-controller@100000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-gcc",
+      "evidence": "of_alias",
+      "module": "gcc_pineapple",
+      "node": "/soc/clock-controller@100000"
+    },
+    "/soc/clock-controller@af00000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-dispcc",
+      "evidence": "of_alias",
+      "module": "dispcc_pineapple",
+      "node": "/soc/clock-controller@af00000"
+    },
+    "/soc/clocks/sleep_clk": {
+      "compatible": "fixed-clock",
+      "config": "CONFIG_COMMON_CLK",
+      "evidence": "kernel_config"
+    },
+    "/soc/interconnect@0": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-clk_virt",
+      "evidence": "of_alias",
+      "module": "qnoc_pineapple",
+      "node": "/soc/interconnect@0"
+    },
+    "/soc/interconnect@1": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-mc_virt",
+      "evidence": "of_alias",
+      "module": "qnoc_pineapple",
+      "node": "/soc/interconnect@1"
+    },
+    "/soc/interconnect@1600000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-cnoc_cfg",
+      "evidence": "of_alias",
+      "module": "qnoc_pineapple",
+      "node": "/soc/interconnect@1600000"
+    },
+    "/soc/interconnect@1780000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-mmss_noc",
+      "evidence": "of_alias",
+      "module": "qnoc_pineapple",
+      "node": "/soc/interconnect@1780000"
+    },
+    "/soc/interconnect@24100000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-gem_noc",
+      "evidence": "of_alias",
+      "module": "qnoc_pineapple",
+      "node": "/soc/interconnect@24100000"
+    },
+    "/soc/interrupt-controller@b220000": {
+      "ancestor": false,
+      "compatible": "qcom,pdc",
+      "evidence": "of_alias",
+      "module": "qcom_pdc",
+      "node": "/soc/interrupt-controller@b220000"
+    },
+    "/soc/pinctrl@f000000": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-pinctrl",
+      "evidence": "of_alias",
+      "module": "pinctrl_pineapple",
+      "node": "/soc/pinctrl@f000000"
+    },
+    "/soc/pxlw,iris": {
+      "ancestor": false,
+      "compatible": "pxlw,iris",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/pxlw,iris"
+    },
+    "/soc/qcom,dsi-display-primary": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-display",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,dsi-display-primary"
+    },
+    "/soc/qcom,dsi-display-secondary": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-display",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,dsi-display-secondary"
+    },
+    "/soc/qcom,mdss_dsi_ctrl0@ae94000": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-ctrl-hw-v2.8",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,mdss_dsi_ctrl0@ae94000"
+    },
+    "/soc/qcom,mdss_dsi_ctrl1@ae96000": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-ctrl-hw-v2.8",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,mdss_dsi_ctrl1@ae96000"
+    },
+    "/soc/qcom,mdss_dsi_phy0@ae95500": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-phy-v5.2",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,mdss_dsi_phy0@ae95500"
+    },
+    "/soc/qcom,mdss_dsi_phy1@ae97500": {
+      "ancestor": false,
+      "compatible": "qcom,dsi-phy-v5.2",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,mdss_dsi_phy1@ae97500"
+    },
+    "/soc/qcom,mdss_mdp@ae00000": {
+      "ancestor": false,
+      "compatible": "qcom,sde-kms",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,mdss_mdp@ae00000"
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000": {
+      "compatible": "qcom,geni-se-qup",
+      "config": "CONFIG_QCOM_GENI_SE",
+      "evidence": "kernel_config"
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000": {
+      "ancestor": false,
+      "compatible": "qcom,i2c-geni",
+      "evidence": "of_alias",
+      "module": "i2c_msm_geni",
+      "node": "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000"
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000/pixelworks@22": {
+      "ancestor": false,
+      "compatible": "pixelworks,iris-i2c",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000/pixelworks@22"
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000/pixelworks@26": {
+      "ancestor": false,
+      "compatible": "pixelworks,iris",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000/pixelworks@26"
+    },
+    "/soc/qcom,smmu_sde_sec_cb": {
+      "ancestor": false,
+      "compatible": "qcom,smmu_sde_sec",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,smmu_sde_sec_cb"
+    },
+    "/soc/qcom,smmu_sde_unsec_cb": {
+      "ancestor": false,
+      "compatible": "qcom,smmu_sde_unsec",
+      "evidence": "module_string",
+      "module": "msm_drm",
+      "node": "/soc/qcom,smmu_sde_unsec_cb"
+    },
+    "/soc/rsc@17a00000/drv@2/clock-controller": {
+      "ancestor": false,
+      "compatible": "qcom,pineapple-rpmh-clk",
+      "evidence": "of_alias",
+      "module": "clk_rpmh",
+      "node": "/soc/rsc@17a00000/drv@2/clock-controller"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob11/regulator-pm-humu-l11": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-vrm-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob11"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12/regulator-pm-humu-l12": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-vrm-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob13/regulator-pm-humu-l13": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-vrm-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob13"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi1/regulator-pm-v8-l1": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-vrm-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi1"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi3/regulator-pm-v8-l3": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-vrm-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi3"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl/regulator-pm-v8-s1-level": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-rsc",
+      "evidence": "of_alias",
+      "module": "qcom_rpmh",
+      "node": "/soc/rsc@17a00000"
+    },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-mxlvl/regulator-pm-v8-s3-level": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-rsc",
+      "evidence": "of_alias",
+      "module": "qcom_rpmh",
+      "node": "/soc/rsc@17a00000"
+    }
+  },
+  "extra_modules": [
+    "arm_smmu",
+    "clk_rpmh",
+    "dispcc_pineapple",
+    "gcc_pineapple",
+    "i2c_msm_geni",
+    "icc_bcm_voter",
+    "icc_debug",
+    "icc_rpmh",
+    "iommu_logger",
+    "msm_gpi",
+    "pinctrl_pineapple",
+    "qcom_pdc",
+    "qnoc_pineapple",
+    "qnoc_qos",
+    "rpmh_regulator",
+    "socinfo"
+  ],
+  "physical_binding_verified": false,
+  "references": {
+    "kernel": 3330,
+    "peer": 329
+  },
+  "routes": {
+    "/soc/clock-controller@af00000": {
+      "clocks": [
+        "/soc/clock-controller@100000",
+        "/soc/clocks/sleep_clk",
+        "/soc/rsc@17a00000/drv@2/clock-controller"
+      ],
+      "vdd_mm-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl/regulator-pm-v8-s1-level"
+      ],
+      "vdd_mxa-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-mxlvl/regulator-pm-v8-s3-level"
+      ]
+    },
+    "/soc/qcom,dsi-display-primary": {
+      "clocks": [
+        "/soc/clock-controller@af00000",
+        "/soc/qcom,mdss_dsi_phy0@ae95500",
+        "/soc/qcom,mdss_dsi_phy1@ae97500",
+        "/soc/rsc@17a00000/drv@2/clock-controller"
+      ],
+      "px_v18r-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12/regulator-pm-humu-l12"
+      ],
+      "vci-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob13/regulator-pm-humu-l13"
+      ],
+      "vdd-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob11/regulator-pm-humu-l11"
+      ],
+      "vddio-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12/regulator-pm-humu-l12"
+      ]
+    },
+    "/soc/qcom,dsi-display-secondary": {
+      "clocks": [
+        "/soc/clock-controller@af00000",
+        "/soc/qcom,mdss_dsi_phy0@ae95500",
+        "/soc/qcom,mdss_dsi_phy1@ae97500"
+      ],
+      "px_v18r-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12/regulator-pm-humu-l12"
+      ],
+      "vci-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob13/regulator-pm-humu-l13"
+      ],
+      "vdd-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob11/regulator-pm-humu-l11"
+      ],
+      "vddio-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob12/regulator-pm-humu-l12"
+      ]
+    },
+    "/soc/qcom,mdss_dsi_ctrl0@ae94000": {
+      "clocks": [
+        "/soc/clock-controller@af00000",
+        "/soc/rsc@17a00000/drv@2/clock-controller"
+      ],
+      "vdda-1p2-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi3/regulator-pm-v8-l3"
+      ]
+    },
+    "/soc/qcom,mdss_dsi_ctrl1@ae96000": {
+      "clocks": [
+        "/soc/clock-controller@af00000",
+        "/soc/rsc@17a00000/drv@2/clock-controller"
+      ],
+      "vdda-1p2-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi3/regulator-pm-v8-l3"
+      ]
+    },
+    "/soc/qcom,mdss_dsi_phy0@ae95500": {
+      "vdda-0p9-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi1/regulator-pm-v8-l1"
+      ]
+    },
+    "/soc/qcom,mdss_dsi_phy1@ae97500": {
+      "vdda-0p9-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldoi1/regulator-pm-v8-l1"
+      ]
+    },
+    "/soc/qcom,mdss_mdp@ae00000": {
+      "clocks": [
+        "/soc/clock-controller@100000",
+        "/soc/clock-controller@af00000"
+      ],
+      "interconnects": [
+        "/soc/interconnect@1",
+        "/soc/interconnect@1600000",
+        "/soc/interconnect@1780000",
+        "/soc/interconnect@24100000"
+      ],
+      "mmcx-supply": [
+        "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl/regulator-pm-v8-s1-level"
+      ]
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000": {
+      "clocks": [
+        "/soc/clock-controller@100000"
+      ]
+    },
+    "/soc/qcom,qupv3_i2c_geni_se@9c0000/i2c@990000": {
+      "clocks": [
+        "/soc/clock-controller@100000"
+      ],
+      "interconnects": [
+        "/soc/interconnect@0",
+        "/soc/interconnect@1600000",
+        "/soc/interconnect@24100000"
+      ]
+    },
+    "/soc/qcom,smmu_sde_sec_cb": {
+      "iommus": [
+        "/soc/apps-smmu@15000000"
+      ]
+    },
+    "/soc/qcom,smmu_sde_unsec_cb": {
+      "clocks": [
+        "/soc/clock-controller@af00000"
+      ],
+      "iommus": [
+        "/soc/apps-smmu@15000000"
+      ]
+    }
+  },
+  "supplier_modules": [
+    "arm_smmu",
+    "clk_rpmh",
+    "dispcc_pineapple",
+    "gcc_pineapple",
+    "i2c_msm_geni",
+    "pinctrl_pineapple",
+    "qcom_pdc",
+    "qnoc_pineapple",
+    "rpmh_regulator"
+  ]
+}

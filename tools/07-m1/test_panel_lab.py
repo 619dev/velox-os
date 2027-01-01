@@ -41,3 +41,31 @@ reboot: Power down
             self.assertEqual(result["loaded"], build["target_module_count"] if case == "selected" else 0)
             self.assertEqual(result["registered"], 2 if case == "selected" else 0)
             self.assertEqual(result["parameter_matched"], case == "selected")
+
+    def test_supplier_bindings(self):
+        from target.panel_resources import prerequisites, DISPCC, PRIMARY, SECONDARY
+        audit = record("panel-resources")
+        pins, board = record("crdroid-pins"), record("crdroid-bindings")
+        self.assertFalse(audit["physical_binding_verified"])
+        self.assertEqual(len(audit["candidates"]), 33)
+        for key in ("vddio", "vci", "vdd", "px_v18r"):
+            self.assertEqual(audit["routes"][PRIMARY][key+"-supply"],
+                             audit["routes"][SECONDARY][key+"-supply"])
+        checks = prerequisites(audit["candidates"], pins, board)
+        self.assertEqual([row[0] for row in checks], ["pdc", "tlmm", "gcc", "smmu", "dispcc"])
+        audit["candidates"][DISPCC]["module"] = "gcc_pineapple"
+        self.assertRaises(ValueError, prerequisites, audit["candidates"], pins, board)
+
+    def test_supplier_replay(self):
+        audit = record("panel-resources")
+        lab = record("panel-suppliers")
+        self.assertEqual(audit["references"], {"kernel": 3330, "peer": 329})
+        self.assertCountEqual(lab["load_order"], record("panel-lab")["load_order"] + audit["extra_modules"])
+        self.assertEqual(lab["load_order"][-1], "msm_drm")
+        self.assertEqual(lab["cases"]["selected"]["loaded"], 65)
+        self.assertEqual(lab["cases"]["selected"]["registered"], 2)
+        stopped = lab["cases"]["unbound"]
+        self.assertEqual(stopped["loaded"], 64)
+        self.assertEqual(stopped["registered"], 0)
+        self.assertTrue(stopped["powered_down"])
+        self.assertFalse(lab["physical_binding_verified"] or lab["native_boot_verified"] or lab["display_verified"])

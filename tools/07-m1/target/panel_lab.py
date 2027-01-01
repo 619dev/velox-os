@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 from graphlib import TopologicalSorter
 
 from builtin.check import digest
@@ -15,7 +16,7 @@ from target.usb_entry import record
 from usb_report import module
 
 
-def order(modules, names, core):
+def order(modules, names, core, *, suppliers=False):
     require("msm_drm" in names and not BLOCKED.intersection(names), "unexpected module set")
     owners = {}
     for key in sorted(names):
@@ -27,13 +28,16 @@ def order(modules, names, core):
         imports = modules[key]["required"]
         require(all(s in core or s in owners for s in imports), "missing provider")
         graph[key] = sorted({owners[s] for s in imports if s in owners})
+    if suppliers:
+        require(not any("msm_drm" in deps for deps in graph.values()), "display dependency cycle")
+        graph["msm_drm"] = sorted(set(names) - {"msm_drm"})
     sequence = list(TopologicalSorter(graph).static_order())
     require(sequence[-1] == "msm_drm", "unexpected final module")
     return sequence
 
 
 def validate(log, files, case):
-    require(case in ("selected", "bare", "duplicate", "missing-provider"), "unknown panel test")
+    require(case in ("unbound", "selected", "bare", "duplicate", "missing-provider"), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
             "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
@@ -43,6 +47,10 @@ def validate(log, files, case):
             "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
             "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
             "VXPANEL parameter matched", "VXPANEL no device"]
+    elif case == "unbound":
+        require(files and files[-1] == "/panel.ko", "missing panel")
+        expected = ["VXPANEL load " + name + " 0" for name in files[:-1]] + [
+            "VXPANEL unbound pdc", "VXPANEL rejected"]
     elif case in ("bare", "duplicate"):
         expected = ["VXPANEL invalid selection", "VXPANEL rejected"]
     else:
@@ -64,23 +72,33 @@ def validate(log, files, case):
                 powered_down=True)
 
 
-def run():
+def run(*, suppliers=False):
     prepare()
     panel = Path("/panel/msm_drm.ko")
     report = verify(panel)
     require(report == record("panel-build"), "changed display build")
     modules = json.loads(Path("/tmp/panel.json").read_text())
     modules["msm_drm"] = inspect_module(panel)
-    sequence = order(modules, report["target_modules"], kernel_exports(Path("/strict/vmlinux.symvers").read_text()))
+    core = kernel_exports(Path("/strict/vmlinux.symvers").read_text())
+    sequence = order(modules, report["target_modules"], core)
     ram = Path("/strict/normal.initrd").read_bytes()
     require(digest(ram) == record("strict-target")["external_initrd_sha256"], "wrong vendor ramdisk")
     vendor = Path("/vendor_boot.img").read_bytes()
     size = int.from_bytes(vendor[24:28], "little")
     archive = subprocess.check_output(["lz4", "-dc"], input=vendor[4096:4096+size])
+    bindings = ""
+    if suppliers:
+        from target.panel_resources import expand, prerequisites
+        audit = expand(archive, panel, modules, core, sequence)
+        Path("/proof/resources.json").write_text(json.dumps(audit, indent=2, sort_keys=True)+"\n")
+        sequence = order(modules, sequence + audit["extra_modules"], core, suppliers=True)
+        checks = prerequisites(audit["candidates"], record("crdroid-pins"), record("crdroid-bindings"))
+        bindings = "#define CHECK_BINDINGS\nstatic const struct link_check required[] = {" + ",".join(
+            "{" + ",".join(map(json.dumps, row)) + "}" for row in checks) + "};\n"
     listing = subprocess.check_output(["bsdtar", "-tf", "-"], input=archive).decode().splitlines()
     paths = {module(name): "/"+name for name in listing if name.startswith("lib/modules/") and name.endswith(".ko")}
     files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
-    Path("panel_order.h").write_text('#define PANEL_NAME "' + PANELS[report["panel"]] + '"\n'
+    Path("panel_order.h").write_text(bindings + '#define PANEL_NAME "' + PANELS[report["panel"]] + '"\n'
             '#define PANEL_VALUE PANEL_NAME ":config0:timing0"\n'
             '#define PANEL_ARGS "dsi_display0=" PANEL_VALUE\n'
             'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
@@ -91,7 +109,7 @@ def run():
     extra = subprocess.check_output(["bsdtar", "--format", "newc", "-cf", "-", "velox-init", "panel.ko"])
     Path("test.initrd").write_bytes(extra + ram)
     cases = {}
-    for case in ("selected", "bare", "duplicate", "missing-provider"):
+    for case in ["selected", "bare", "duplicate", "missing-provider"] + (["unbound"] if suppliers else []):
         log = Path("/proof") / (case + ".log")
         option = "msm_drm.dsi_display0=" + PANELS[report["panel"]]
         if case != "bare":
@@ -109,4 +127,5 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    require(sys.argv[1:] in ([], ["--suppliers"]), "unknown display test")
+    run(suppliers=bool(sys.argv[1:]))
