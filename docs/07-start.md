@@ -18,6 +18,12 @@
 python3 -B tools/07-m1/boot_backup.py --replay "$BACKUP"
 ```
 
+### 六份启动备份的本机传输演练
+
+使用 `python3 -B tools/07-m1/boot_restore_loopback.py <私有备份目录>` 复核[本机 SDK 的传输](../tools/07-m1/boot_restore_loopback.py)。工具先检查原文件并在私有目录演练副本，再分别为六个目标新建只监听 127.0.0.1 的模拟端口。客户端只使用显式的 B 槽分区名。接收端按帧累积字节数和摘要，在确认长度及内容与备份一致后才回应下载成功。遇到其他分区、擦除、切槽、重启或重复请求即失败。输出不包含设备标识或备份摘要。
+
+本机 SDK 36.0.0-13206524 已经在模拟回复下按原样传输全部六份文件，包括修改版 init_boot 和完整 vbmeta。该过程只验证客户端发送的内容，尚未验证实际引导器是否接受或正确落盘。不要将六个目标当作必须一起写回的清单。
+
 ## 复现
 
 在项目根目录使用既有 ARM64 Docker 构建环境（镜像 ID 位于 out/05m6/builder.id）。传入[已校验的镜像目录](07-m1.md#只读检查)中的 boot.img，同目录需有 vendor_boot.img 和 init_boot.img。
