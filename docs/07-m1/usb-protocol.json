@@ -1,4 +1,34 @@
 {
+  "completion": {
+    "data_mode_control": {
+      "complete_count": true,
+      "receive_request": "data",
+      "reported_bytes": 4,
+      "usb_status": 1
+    },
+    "endpoint": 129,
+    "hardware_completion_observed": false,
+    "host_receipt_verified": false,
+    "normal": {
+      "complete_count": true,
+      "receive_request": "command",
+      "reported_bytes": 4,
+      "usb_status": 1
+    },
+    "request_head_offset": 2024,
+    "short_control": {
+      "complete_count": false,
+      "receive_request": "command",
+      "reported_bytes": 2,
+      "usb_status": 1
+    },
+    "status_two_control": {
+      "complete_count": true,
+      "receive_request": null,
+      "reported_bytes": 4,
+      "usb_status": 2
+    }
+  },
   "native_boot_verified": false,
   "protocol_ids_matched": true,
   "release_success_proves_list_match": false,
