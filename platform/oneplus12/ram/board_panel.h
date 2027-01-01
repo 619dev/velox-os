@@ -22,7 +22,15 @@
 #include "panel_key.h"
 #endif
 
-enum { PANEL_INPUT, PANEL_LOAD, PANEL_PROJECT, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
+#ifdef VELOX_GENERIC_PANEL_ID
+#include "iris_files.h"
+#endif
+
+enum { PANEL_INPUT, PANEL_LOAD, PANEL_PROJECT, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME,
+#ifdef VELOX_GENERIC_PANEL_ID
+       PANEL_FIRMWARE,
+#endif
+       PANEL_DONE };
 
 static bool panel_value(const char *path, const char *expected, bool newline) {
     int fd = open(path, O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
@@ -72,7 +80,11 @@ static bool panel_show(void) {
     if (!mknod("/run/card", S_IFCHR|0600, makedev(226, 0)))
         fd = open("/run/card", O_RDWR|O_NOFOLLOW|O_CLOEXEC);
     struct stat st;
+#ifdef VELOX_GENERIC_PANEL_ID
+    const char *id = VELOX_GENERIC_PANEL_ID;
+#else
     const char *id = getenv("VELOX_RUN");
+#endif
     bool ok = fd >= 0 && !fstat(fd, &st) && S_ISCHR(st.st_mode) &&
               st.st_rdev == makedev(226, 0) && panel_ready() && isolated() &&
               !drmSetClientCap(fd, DRM_CLIENT_CAP_ATOMIC, 1) &&
@@ -122,6 +134,10 @@ static bool panel_suppliers(void) {
 static int panel_worker(void) {
     char values[2][512], args[1052];
     if (close(log_fd) || !isolated() || !panel_inputs(values)) return PANEL_INPUT;
+#ifdef VELOX_GENERIC_PANEL_ID
+    if (!iris_files()) return PANEL_FIRMWARE;
+    dprintf(1, "VXIRIS checked 6\n");
+#endif
     int length = snprintf(args, sizeof args, "dsi_display0=%s%s%s", values[0],
                           values[1][0] ? " dsi_display1=" : "", values[1]);
     if (length < 0 || (size_t)length >= sizeof args) return PANEL_INPUT;
@@ -177,10 +193,16 @@ static int panel_worker(void) {
 }
 
 static const char *board_panel_boot(void) {
+#ifdef VELOX_GENERIC_PANEL_ID
+    if (getenv("VELOX_RUN") || getenv("VELOX_PANEL") || getenv("VELOX_USB") ||
+        getenv("VELOX_RETURN") || getenv("VELOX_PMSG") || !waffle_run_valid(VELOX_GENERIC_PANEL_ID))
+        return "reject panel request";
+#else
     const char *run = getenv("VELOX_RUN"), *request = getenv("VELOX_PANEL");
     if (!run || !waffle_run_valid(run) || !request || strcmp(request, run) ||
         getenv("VELOX_USB") || getenv("VELOX_RETURN") || getenv("VELOX_PMSG"))
         return "reject panel request";
+#endif
 #ifdef VELOX_PANEL_STOP
     if (pipe2(panel_stop_pipe, O_CLOEXEC|O_NONBLOCK)) return "reject stop pipe";
     int stage = guarded_until(panel_worker, PANEL_DONE, 30000, panel_stop_pipe[0]);
@@ -193,7 +215,11 @@ static const char *board_panel_boot(void) {
     static const char *const status[] = {
         "reject panel selection", "reject panel modules", "reject panel project",
         "reject panel suppliers",
-        "reject panel parameters", "reject panel card", "reject panel frame", "panel committed"
+        "reject panel parameters", "reject panel card", "reject panel frame",
+#ifdef VELOX_GENERIC_PANEL_ID
+        "reject Iris firmware",
+#endif
+        "panel committed"
     };
     if (stage == DRIVER_TIMEOUT) return "reject driver timeout";
     return stage < 0 ? "reject panel worker" : status[stage];

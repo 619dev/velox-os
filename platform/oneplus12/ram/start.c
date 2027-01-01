@@ -18,6 +18,12 @@
 #include <unistd.h>
 #include <signal.h>
 #include <time.h>
+#ifdef VELOX_GENERIC_PANEL_ID
+#if !defined(VELOX_GENERIC_INIT) || !defined(VELOX_BOARD_PANEL_ENTRY) || !defined(VELOX_PANEL_CANDIDATE) || !defined(VELOX_PANEL_STOP) || !defined(VELOX_PANEL_REBIND) || !defined(CHECK_STOCK_IRIS)
+#error Generic display requires the retained panel, key observer and firmware checks
+#endif
+_Static_assert(sizeof(VELOX_GENERIC_PANEL_ID) == 33, "bad generic display label");
+#endif
 #ifdef VELOX_GENERIC_USB_ID
 #if !defined(VELOX_GENERIC_INIT) || !defined(VELOX_BOARD_USB_ENTRY) || defined(VELOX_BOARD_ADSP_ENTRY) || defined(VELOX_RETURN_TEST)
 #error Generic USB requires the standalone generic driver profile
@@ -108,7 +114,7 @@ static const char *split_inputs(unsigned long flags, bool board) {
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
 #ifdef VELOX_GENERIC_INIT
-#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_SLOT_A_LAB) || defined(VELOX_PANEL_CANDIDATE) || (defined(VELOX_BOARD_USB_ENTRY) && !defined(VELOX_GENERIC_USB_ID)) || defined(VELOX_BOARD_PANEL_ENTRY)
+#if !defined(VELOX_WAFFLE_PROBE) || defined(VELOX_SLOT_A_LAB) || (defined(VELOX_BOARD_USB_ENTRY) && !defined(VELOX_GENERIC_USB_ID)) || ((defined(VELOX_BOARD_PANEL_ENTRY) || defined(VELOX_PANEL_CANDIDATE)) && !defined(VELOX_GENERIC_PANEL_ID))
 #error Generic init requires the standalone B probe
 #endif
     if (!board || !S_ISREG(st.st_mode) || st.st_uid || (st.st_mode & 07777) != 0500)

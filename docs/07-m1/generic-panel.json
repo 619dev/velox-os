@@ -1,0 +1,69 @@
+{
+  "archive_bytes": 8181760,
+  "compressed_bytes": 3624867,
+  "free_bytes": 4759552,
+  "entry": "/init",
+  "kernel_source": "12.11 boot",
+  "cases": {
+    "project-match": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": 67
+    },
+    "gpio-stop": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "stop volume down",
+      "observed_loads": 67
+    },
+    "project-other": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel project",
+      "observed_loads": 67
+    },
+    "damaged": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject Iris firmware",
+      "observed_loads": 0
+    },
+    "bad-sn": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel selection",
+      "observed_loads": 0
+    },
+    "override": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel request",
+      "observed_loads": 0
+    },
+    "wrong-slot": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject slot",
+      "observed_loads": 0
+    },
+    "storage": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject storage",
+      "observed_loads": 0
+    },
+    "silent": {
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "outcome": "reject panel suppliers",
+      "observed_loads": null
+    }
+  },
+  "virtual_hardware": true,
+  "physical_binding_verified": false,
+  "display_verified": false,
+  "device_boot_verified": false,
+  "signed": false,
+  "phone_contacted": false
+}

@@ -5,6 +5,11 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
 extra=()
+if [[ ${4:-} == --generic-panel ]]; then
+    [[ $# == 5 ]]
+    extra+=(-e PANEL_BOARD_LAB=1 -e PANEL_CANDIDATE=1 -e PANEL_KEY_CANDIDATE=1 -e PANEL_REBIND=1)
+    set -- "$1" "$2" "$3" --stock-retain "$5"
+fi
 if [[ ${4:-} == --stock-retain ]]; then
     [[ $# == 5 && -f $5 ]]
     extra+=(-v "$(cd "$(dirname "$5")" && pwd)/$(basename "$5"):/candidate:ro")

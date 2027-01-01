@@ -178,7 +178,7 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
     candidate = os.environ.get("PANEL_CANDIDATE") == "1"
     require(not candidate or board, "candidate requires board profile")
     if board:
-        require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
+        require((embedded or (stock and candidate)) and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
                 "unexpected board profile")
         if os.environ.get("PANEL_KEY_CANDIDATE") == "1":
             from target.panel_gpio import route, sequence as with_gpio
@@ -240,6 +240,10 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
     if stock:
         from target.stock_panel import prepare_iris
         firmware = prepare_iris()
+        if board:
+            import secrets
+            label = secrets.token_hex(16)
+            frame.extend(["-DVELOX_GENERIC_INIT", '-DVELOX_GENERIC_PANEL_ID="'+label+'"'])
         frame.append("-DCHECK_STOCK_IRIS")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     source, *frame, "-o", "velox-init"], check=True)
@@ -248,6 +252,10 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
 
     if stock:
         require(retain and suppliers and not iris and not embedded, "wrong stock panel profile")
+        if board:
+            from target.generic_panel import run as exercise
+            exercise(vendor, files, options(synthetic_primary(primary), secondary), firmware, label)
+            return
         from target.stock_panel import replay
         replay(vendor, files, sequence, options(primary, secondary), firmware)
         return
