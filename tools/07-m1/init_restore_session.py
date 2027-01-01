@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Single-use original init_boot_b restoration. No CLI, automatic retry, or reboot."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -28,6 +29,19 @@ def acknowledged(result):
         r"Sending 'init_boot_b' \(8192 KB\) +OKAY \[ *[0-9]+\.[0-9]+s\]\r?\n"
         r"Writing 'init_boot_b' +OKAY \[ *[0-9]+\.[0-9]+s\]\r?\n"
         r"Finished\. Total time: [0-9]+\.[0-9]+s\r?\n?", result.stderr))
+
+
+def device_profile():
+    proof = record("rescue-continuity-device")
+    expected = dict(target="init_boot_b", capacity=SIZE, missing=["has-slot", "is-logical"],
+                    rounds=2, write_verified=False, restore_verified=False)
+    require(proof["usb_queries"] == expected and proof["profile_verified"] is True and
+            proof["same_selector_across_modes"] is True and proof["restarted_worker_matches"] is True
+            and proof["entry"]["fastboot_exchange_verified"] is True and proof["entry"]["slot"] == "b"
+            and proof["reboot_accepted"] is True and proof["android"] == dict(record("return-baseline"),
+                same_android_device=True, new_android_transport=True, original_b_state_verified=True),
+            "unverified cold rescue profile")
+    return expected
 
 
 class RescueSession:
@@ -75,16 +89,16 @@ class RescueSession:
             trial._state = "uncertain"
         return trial
 
-    def restore_once(self, *, authorization):
+    def restore_once(self, *, authorization, connection=None):
         """Only call following separate approval to overwrite the B entry."""
         def _send(serial, path):
             return subprocess.run([CLIENT, "-s", serial, "flash", "init_boot_b", path],
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                   env={"PATH": "/usr/bin:/bin"}, timeout=60)
 
-        return self._restore(authorization, sdk, registry, _send)
+        return self._restore(authorization, sdk, registry, _send, expected=device_profile(), connection=connection)
 
-    def _restore(self, authorization, command, scan, send):
+    def _restore(self, authorization, command, scan, send, *, expected=None, connection=None):
         with self._lock:
             require(self._state == "armed" and authorization == "RESTORE ORIGINAL init_boot_b ONCE",
                     "missing single-use restore approval")
@@ -93,9 +107,11 @@ class RescueSession:
         require(version.returncode == 0 and version.stdout.splitlines()[:1] ==
                 [record("fastboot-loopback")["client"]], "different Fastboot SDK")
         identity = identify(command, scan)
+        require(connection is None or connection == identity, "different cold entry instance")
         require(identity[:2] == (self._before.serial, self._before.port) and
                 identity[2] != self._before.instance, "wrong rescue phone or port")
         profile = inspect(command, scan, expected=identity)
+        require(expected is None or profile == expected, "different cold rescue profile")
         raw = self._raw
         require(len(raw) == SIZE and hashlib.sha256(raw).hexdigest() == self._images["init_boot"]["sha256"],
                 "rescue data changed")
@@ -128,3 +144,21 @@ class RescueSession:
         require(result["original_b_state_verified"] is True, "restore unconfirmed")
         self._state = "checked"
         return result
+
+
+def original_roundtrip(proof):
+    """Recognize the observed same-content transfer only, never a damaged-media restore."""
+    arrival = record("rescue-continuity-device")["entry"]
+    missing = proof.get("entry", {}).get("absent_samples")
+    require(type(missing) is int and missing >= 2, "missing independent USB entry")
+    expected = dict(entry=dict(arrival, absent_samples=missing), profile=device_profile(),
+                    original_init_boot_b_bytes=SIZE, sdk_acknowledged=True, original_write_attempts=1,
+                    bootloader_after_matches=True, reboot_accepted=True,
+                    android=dict(record("return-baseline"), same_android_device=True,
+                                 new_android_transport=True, original_b_state_verified=True),
+                    identical_before_and_after=True, damaged_media_restore_verified=False,
+                    velox_flashed=False)
+    require(json.dumps(proof, sort_keys=True) == json.dumps(expected, sort_keys=True),
+            "different original write or return evidence")
+    return dict(original_transfer_acknowledged=True, original_after_return_matches=True,
+                different_content_restore_verified=False, native_boot_verified=False)

@@ -1,0 +1,57 @@
+{
+  "entry": {
+    "minimum_dwell_seconds": 5,
+    "query_rounds": 2,
+    "absent_samples": 75,
+    "same_port": true,
+    "new_usb_instance": true,
+    "bootloader_queries_match": true,
+    "slot": "b",
+    "fastboot_exchange_verified": true,
+    "power_off_observed_by_host": false,
+    "independent_recovery_verified": false,
+    "native_boot_verified": false
+  },
+  "profile": {
+    "target": "init_boot_b",
+    "capacity": 8388608,
+    "missing": [
+      "has-slot",
+      "is-logical"
+    ],
+    "rounds": 2,
+    "write_verified": false,
+    "restore_verified": false
+  },
+  "original_init_boot_b_bytes": 8388608,
+  "sdk_acknowledged": true,
+  "original_write_attempts": 1,
+  "bootloader_after_matches": true,
+  "reboot_accepted": true,
+  "android": {
+    "gpt_exact": true,
+    "ufs_boot_lun": 2,
+    "b_successful": true,
+    "b_retries": 6,
+    "a_unbootable": true,
+    "state": "baseline",
+    "stable_gpt_units": 6,
+    "boot_matches": {
+      "init_boot": true,
+      "vbmeta": true,
+      "dtbo": true,
+      "recovery": true,
+      "boot": true,
+      "vendor_boot": true
+    },
+    "b_checks_passed": true,
+    "physical_restore_verified": false,
+    "velox_boot_verified": false,
+    "same_android_device": true,
+    "new_android_transport": true,
+    "original_b_state_verified": true
+  },
+  "identical_before_and_after": true,
+  "damaged_media_restore_verified": false,
+  "velox_flashed": false
+}

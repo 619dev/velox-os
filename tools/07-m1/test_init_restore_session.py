@@ -27,7 +27,7 @@ class SessionTests(unittest.TestCase):
         entry = dict(size=SIZE, sha256=hashlib.sha256(self.raw).hexdigest())
         for key, value in dict(prepare=({}, {"init_boot": entry}), source=(self.raw, entry),
                                observe=record("return-baseline"), endpoint=self.before, identify=self.pin,
-                               inspect={"restore_verified": False},
+                               inspect=session.device_profile(),
                                sdk=CompletedProcess([], 0, record("fastboot-loopback")["client"], ""),
                                after_return={"original_b_state_verified": True}).items():
             setattr(self, key, stack.enter_context(patch.object(session, key, return_value=value)))
@@ -86,3 +86,37 @@ class SessionTests(unittest.TestCase):
                      ACK+ACK, ACK.split("\n", 1)[1], ACK.replace("Writing", "Erasing")):
             self.assertFalse(session.acknowledged(CompletedProcess([], 0, "", text)))
         self.assertFalse(session.acknowledged(CompletedProcess([], 1, "", ACK)))
+
+    def test_unobserved_optional_query_profile_blocks_hardware(self):
+        for missing in ([], ["has-slot"], ["is-logical"]):
+            trial = session.RescueSession(None, None)
+            self.inspect.return_value = dict(session.device_profile(), missing=missing)
+            self.assertRaisesRegex(ValueError, "different cold rescue profile",
+                                   trial.restore_once, authorization=APPROVAL)
+        self.run.assert_not_called()
+
+    def test_incomplete_visit_blocks_hardware(self):
+        proof = record("rescue-continuity-device")
+        for key in ("profile_verified", "restarted_worker_matches", "same_selector_across_modes",
+                    "reboot_accepted"):
+            with patch.object(session, "record", return_value=dict(proof, **{key: False})):
+                self.assertRaises(ValueError, self.trial.restore_once, authorization=APPROVAL)
+        self.run.assert_not_called()
+
+    def test_swap_after_cold_entry(self):
+        self.assertRaises(ValueError, self.trial.restore_once, authorization=APPROVAL,
+                          connection=("simulated", 12, 99))
+        self.run.assert_not_called()
+
+    def test_device_write_receipt_is_not_damaged_media_proof(self):
+        proof = record("init-original-device")
+        result = session.original_roundtrip(proof)
+        self.assertTrue(result["original_after_return_matches"])
+        self.assertFalse(result["different_content_restore_verified"])
+        self.assertFalse(result["native_boot_verified"])
+        for field, value in (("original_write_attempts", 2), ("original_write_attempts", True),
+                             ("sdk_acknowledged", False), ("velox_flashed", True),
+                             ("android", dict(proof["android"], gpt_exact=False)),
+                             ("profile", dict(proof["profile"], target="init_boot_a")),
+                             ("entry", dict(proof["entry"], absent_samples=1))):
+            self.assertRaises(ValueError, session.original_roundtrip, dict(proof, **{field: value}))
