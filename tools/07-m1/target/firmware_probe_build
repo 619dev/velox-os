@@ -1,0 +1,17 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+name=${1:?probe}
+[[ $name == iris_probe || $name == adsp_probe ]]
+mkdir -p /tmp/target/arch/arm64
+cp -a /work/target/{.config,include,scripts,Makefile} /tmp/target/
+cp -a /work/target/arch/arm64/include /tmp/target/arch/arm64/
+clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLINKER_SCRIPT -I/work/linux/arch/arm64/include \
+    -I/tmp/target/include -include /work/linux/include/linux/kconfig.h /work/linux/scripts/module.lds.S \
+    -o /tmp/target/scripts/module.lds
+cp /work/target/vmlinux.symvers /tmp/target/Module.symvers
+mkdir probe
+cp /project/tools/07-m1/target/$name.c expected.h probe/
+echo "obj-m := $name.o" > probe/Makefile
+make -C /work/linux O=/tmp/target M=/tmp/probe modules
+llvm-strip-19 --strip-debug -o $name.ko probe/$name.ko
