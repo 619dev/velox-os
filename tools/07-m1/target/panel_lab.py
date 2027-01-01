@@ -190,6 +190,9 @@ def run(*, suppliers=False, iris=False):
     if board:
         source = "/project/platform/oneplus12/ram/start.c"
         frame = ["-DVELOX_BOARD_PANEL_ENTRY", "-DVELOX_WAFFLE_PROBE", "-I/usr/include/libdrm", "-ldrm"]
+    if os.environ.get("PANEL_KEY_LAB") == "1":
+        require(board and not candidate, "key simulation requires virtual board")
+        frame.append("-DVELOX_PANEL_STOP")
     if candidate:
         frame.append("-DVELOX_PANEL_CANDIDATE")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",

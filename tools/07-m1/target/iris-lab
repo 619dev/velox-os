@@ -11,12 +11,13 @@ if [[ $# == 5 && $5 == --primary-only ]]; then
     extra=(-e PANEL_PRIMARY_ONLY=1)
     set -- "$1" "$2" "$3" "$4"
 fi
-if [[ $# == 5 && ( $5 == --embedded || $5 == --board-lab || $5 == --candidate ) ]]; then
+if [[ $# == 5 && ( $5 == --embedded || $5 == --board-lab || $5 == --candidate || $5 == --key-lab ) ]]; then
     python3 -B tools/07-m1/boot_overlay.py "$images" --panel
     cache=/cache
     test -f "$images/boot.img"
     extra=(-v "$images/boot.img:/boot.img:ro" -e EMBED_PANEL=1)
     if [[ $5 != --embedded ]]; then extra+=(-e PANEL_BOARD_LAB=1); fi
+    if [[ $5 == --key-lab ]]; then extra+=(-e PANEL_KEY_LAB=1); fi
     if [[ $5 == --candidate ]]; then extra+=(-e PANEL_CANDIDATE=1); fi
     set -- "$1" "$2" "$3" "$4"
 fi

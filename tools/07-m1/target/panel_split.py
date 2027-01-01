@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Replay the embedded display entry with measured external archive geometry on virt."""
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
@@ -75,13 +76,15 @@ def project_result(text, case):
 
 def board_result(text, files, case, label):
     from target.entry_check import evidence, timeout_evidence
-    expected, count = BOARD_CASES[case]
+    expected, count = ("stop volume down", 10) if case == "key-stop" else BOARD_CASES[case]
     evidence(text, label, expected, [])
     loads = [line for line in text.splitlines() if "VXBOARD" in line]
     require(len(files) == 65 and files[-1] == "/panel.ko" and
             loads == ["VXBOARD loaded "+name for name in files[:count]] and
             not any(k in text for k in ("VXFRAME", "VXIRIS", "Initialized vkms", "panel committed")),
             "unexpected board display sequence")
+    if case == "key-stop":
+        timeout_evidence(text, "VELOX07 waffle pid1 stop volume down", 2)
     if case == "driver-stall":
         timeout_evidence(text)
     result = dict(outcome=expected, loaded=count, display_committed=False)
@@ -124,13 +127,15 @@ def replay(files, options, vendor, *, board=False):
                 if s.startswith("CONFIG_CMDLINE=")]
     results = {}
     cases = (*QUIET, *BOARD_CASES) if board else ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall")
+    if board and os.environ.get("PANEL_KEY_LAB") == "1":
+        cases = ("key-stop", "project-match", "full-command", "driver-stall")
     for case in cases:
         quiet = case in QUIET
         smem = case in panel_smem.PROJECTS or quiet
         data, mode = external, QUIET[case][0] if quiet else case
-        if case in ("wrong-init", "driver-stall"):
+        if case in ("wrong-init", "driver-stall", "key-stop"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
-                                  ramdisk(vendor, case), config)
+                                  ramdisk(vendor, "driver-stall" if case == "key-stop" else case), config)
             require(wrong != external and len(wrong) == len(external), "invalid negative fixture")
             data, mode = wrong, "selected"
         if case != "selected":
@@ -138,6 +143,8 @@ def replay(files, options, vendor, *, board=False):
         if case == "no-request" or case in panel_smem.PROJECTS:
             mode = "selected"
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
+        if case == "key-stop":
+            suffix = suffix.replace("CASE=selected", "CASE=key-stop")
         label = secrets.token_hex(16)
         while label[-8:-4] == label[-4:]:
             label = secrets.token_hex(16)

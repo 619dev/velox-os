@@ -15,6 +15,9 @@
 #endif
 #include "iris_links.h"
 #include "receipt_present.h"
+#ifdef VELOX_PANEL_STOP
+#include "panel_key.h"
+#endif
 
 enum { PANEL_INPUT, PANEL_LOAD, PANEL_PROJECT, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
 
@@ -107,9 +110,16 @@ static int panel_worker(void) {
     for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
         bool final = i+1 == sizeof(files)/sizeof(*files);
         if (final != !strcmp(files[i], "/panel.ko") || !isolated()) return PANEL_LOAD;
+#if defined(VELOX_PANEL_STOP) && defined(SYNTHETIC_PANEL)
+        if (i == 10 && getenv("CASE") && !strcmp(getenv("CASE"), "key-stop") &&
+            !panel_watch(-2)) return PANEL_LOAD;
+#endif
         if (final) {
             if (!panel_project()) return PANEL_PROJECT;
             if (!panel_suppliers()) return PANEL_BIND;
+#ifdef VELOX_PANEL_STOP
+            if (!panel_watch(panel_key_open())) return PANEL_BIND;
+#endif
         }
         int fd = open(files[i], O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
         if (fd < 0) return PANEL_LOAD;
@@ -134,7 +144,15 @@ static const char *board_panel_boot(void) {
     if (!run || !waffle_run_valid(run) || !request || strcmp(request, run) ||
         getenv("VELOX_USB") || getenv("VELOX_RETURN") || getenv("VELOX_PMSG"))
         return "reject panel request";
+#ifdef VELOX_PANEL_STOP
+    if (pipe2(panel_stop_pipe, O_CLOEXEC|O_NONBLOCK)) return "reject stop pipe";
+    int stage = guarded_until(panel_worker, PANEL_DONE, 30000, panel_stop_pipe[0]);
+    close(panel_stop_pipe[0]);
+    close(panel_stop_pipe[1]);
+    if (stage == DRIVER_CANCELLED) return "stop volume down";
+#else
     int stage = guarded_load(panel_worker, PANEL_DONE, 30000);
+#endif
     static const char *const status[] = {
         "reject panel selection", "reject panel modules", "reject panel project",
         "reject panel suppliers",
