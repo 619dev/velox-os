@@ -153,6 +153,58 @@ static bool usb_quiet(void) {
 
 static struct usb_teardown teardown = {.quiescent = usb_quiet};
 
+#ifdef VELOX_DETACH_TEST
+#include <sys/syscall.h>
+
+static bool typec_empty(void) {
+    DIR *dir = opendir("/sys/class/typec");
+    if (!dir) return false;
+    bool empty = false;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(dir);
+        if (!entry) { empty = !errno; break; }
+        if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, "..")) break;
+    }
+    return !closedir(dir) && empty;
+}
+
+static bool remove_test_module(int fd, const char *name) {
+    char path[128];
+    snprintf(path, sizeof path, "/sys/module/%s/refcnt", name);
+    if (!lab() || !channel_valid(&fd) || !direct_denied() || !usb_quiet() ||
+        !adsp_value(AT_FDCWD, path, "0\n")) return false;
+    dprintf(1, "VXDET removing %s\n", name);
+    if (syscall(SYS_delete_module, name, O_NONBLOCK)) {
+        dprintf(1, "VXDET failed %d\n", errno);
+        return false;
+    }
+    snprintf(path, sizeof path, "/sys/module/%s", name);
+    return acm_absent(path) && channel_valid(&fd);
+}
+
+static bool detach_ucsi(int fd) {
+    // Only the dummy controller lab, with the software remote still running.
+    const char *mask = "/sys/module/remote_fixture/parameters/notifications_off";
+    if (teardown.started != teardown.removed || !bound_link(links+2) ||
+        !adsp_value(AT_FDCWD, mask, "N\n")) return false;
+#ifdef VELOX_DRAIN_TEST
+    if (!remove_test_module(fd, "dwc3_msm") ||
+        !remove_test_module(fd, "wcd_usbss_i2c") ||
+        !remove_test_module(fd, "oplus_chg_v2")) return false;
+#endif
+    if (!bound_link(links+2) || !remove_test_module(fd, "ucsi_glink") ||
+        !acm_absent("/sys/bus/platform/drivers/ucsi_glink") ||
+        !typec_empty() || !channel_valid(&fd) || !usb_quiet()) return false;
+    if (!adsp_value(AT_FDCWD, mask, "Y\n")) {
+        dprintf(1, "VXDET stop withheld\n");
+        return false;
+    }
+    dprintf(1, "VXDET removed while running\n");
+    return true;
+}
+#endif
+
 static bool deliver(int processor, int partner, bool ready) {
     processor_fd = processor;
     partner_fd = partner;
@@ -226,6 +278,17 @@ void loader_lab_exercise(void) {
                 adsp_value(port, "power_role", "source [sink]\n"),
                 partner >= 0);
 #ifdef VELOX_ROLE_RECEIPT
+#ifdef VELOX_DRAIN_TEST
+        processor_fd = fd;
+        partner_fd = partner;
+        if (!channel_valid(&fd) || !bound_link(links+2)) return;
+        // dwc3_msm hooks endpoint initialization and assumes DWC3 objects.
+        // Finish creating dummy endpoints before that global hook exists.
+        if (ready && (!virtual_model() || insert_phy("/cdc-acm.ko") ||
+                      !virtual_model() || insert_phy("/dummy_hcd.ko") || !dummy_idle())) return;
+        for (size_t i = 0; i < sizeof late/sizeof late[0]; ++i)
+            if (!channel_valid(&fd) || !usb_quiet() || insert_phy(late[i])) return;
+#endif
         if (!deliver(fd, partner, ready)) return;
 #endif
         if (partner >= 0) close(partner);
@@ -234,6 +297,9 @@ void loader_lab_exercise(void) {
 #endif
 #endif
 #ifdef VELOX_ROLE_RECEIPT
+#ifdef VELOX_DETACH_TEST
+        if (!detach_ucsi(fd)) return;
+#endif
         if (usb_remote_release(&s, &teardown)) return;
 #else
         if (remote_release(&s)) return;

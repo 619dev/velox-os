@@ -99,7 +99,7 @@ static int control(struct test_channel *ch, u8 cmd)
             u32 flags = BIT(3) | 1; // connected, default current
 
             flags |= ch->scenario == 9 ? BIT(14) | BIT(4) : BIT(13);
-            if (ch->scenario != 8)
+            if (ch->scenario != 8 && ch->scenario != 14)
                 flags |= BIT(5);
             ch->message[0] = flags << 16;
         }
@@ -116,6 +116,11 @@ static int control(struct test_channel *ch, u8 cmd)
     return ept->cb(ept->rpdev, notify, sizeof(notify), ept->priv, ept->rpdev->dst);
 }
 
+// PID 1 removes the driver synchronously. Deferred probe workers also
+// clear the mask before a retry, which cannot count as a removal receipt.
+static bool notifications_off;
+module_param(notifications_off, bool, 0444);
+
 static int reply(struct rpmsg_endpoint *ept, void *data, int len)
 {
     struct test_channel *ch = container_of(ept, struct test_channel, ept);
@@ -123,8 +128,23 @@ static int reply(struct rpmsg_endpoint *ept, void *data, int len)
     u32 answer[16] = {32779, 1, 0x11};
 
     if (len == 64 && msg[0] == 32779 && msg[1] == 1 && msg[2] == 0x12) {
-        if (ch->scenario >= 6)
-            return control(ch, msg[5] & 0xff);
+        if (ch->scenario >= 6) {
+            bool disable = msg[5] == 5 && !msg[6];
+            int ret;
+
+            if (disable && ch->scenario == 14 && current->pid == 1) {
+                pr_info("VXDET notifications refused\n");
+                return -ENOTCONN;
+            }
+            ret = control(ch, msg[5] & 0xff);
+
+            if (!ret && (msg[5] & 0xff) == 5 && current->pid == 1) {
+                WRITE_ONCE(notifications_off, disable);
+                if (disable)
+                    pr_info("VXDET notifications disabled\n");
+            }
+            return ret;
+        }
         pr_info("VXCH write refused\n");
         return -ENOTCONN;
     }
@@ -196,7 +216,7 @@ static int add_channel(struct rproc *rp)
             return err;
         }
     }
-    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12 || ch->scenario == 13) {
+    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12 || ch->scenario == 13 || ch->scenario == 14) {
         int err = add_switch();
 
         if (err) {

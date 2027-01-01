@@ -1541,3 +1541,26 @@ v4 封装占 64,155,648 字节，运行时内核占 64,815,104 字节。按回�
 对四个模块另按地址顺序记录相关直接调用位置。ucsi_remove 包含三处 cancel_work_sync 以及 ucsi_unregister、ucsi_destroy 和 pmic_glink_unregister_client。USB 开关的移除函数包含注销 UCSI 通知的调用，控制器的移除函数包含注销角色开关和销毁工作队列的调用。分支可能跳过部分调用，静态顺序无法证明执行顺序。
 
 特别注意 adsp_loader_remove 中存在 rproc_shutdown 调用。已通过加载器接口请求停止后，再卸载加载器可能重复释放处理器引用。保留加载器模块，单次请求后复查处理器状态。此审计不执行卸载或停止操作。
+
+### 停止处理器前移除 UCSI
+
+在断网 ARM64 虚拟机运行两组对照。沿用上文的严格内核和模拟 USB 模块。OTA_IMAGES 指向已核对的 vendor_boot.img 与 dtbo.img 所在目录。
+
+```sh
+tools/07-m1/target/remote-lab "$STRICT" --detach "$OTA_IMAGES" "$USB_MODULES"
+tools/07-m1/target/remote-lab "$STRICT" --drain "$OTA_IMAGES" "$USB_MODULES"
+```
+
+[81 模块组](07-m1/detach-lab.json)在串口清理后移除 ucsi_glink。[91 模块组](07-m1/drain-lab.json)在模拟处理器运行后补齐十个厂商模块，退出时依次移除 dwc3_msm、wcd_usbss_i2c、oplus_chg_v2、ucsi_glink。每次都核对引用数为零、消息通道仍可用和串口空闲，使用非阻塞普通卸载并检查模块目录消失。保留 ADSP 加载器。手机入口未加入这些操作。
+
+每组九次启动。正常握手、延迟注册、缺失角色开关、仅供电、未接线、主机角色、缺少 ACK 和 RELEASE 前断开共八种情况下，UCSI 驱动目录均消失，Type-C 类目录清空。消息端点此时仍绑定，处理器仍在运行。首进程确认关闭通知后才请求停止，随后确认端点移除、处理器离线、客机关机。
+
+第九种情况让模拟端点拒绝关闭通知。两组的 PMIC 和 UCSI 驱动都记录了 -107，卸载调用却成功返回，端口也已消失。首进程拒绝停止处理器，最后一次检查时处理器仍运行，客机随后关机。驱动消失无法证明远端已停止通知。
+
+[模拟端点](../tools/07-m1/target/channel_fixture.h)核对 PID 1 同步卸载时的八字节 UCSI 指令，要求低字为 5、高字为零，且应答处理成功。延迟探测工作线程也可能清空通知掩码，不能将它的操作当成本轮退出确认。只读参数 notifications_off 仅存在于模拟端点。真机仍需独立观察关闭结果，不能用卸载返回码替代。
+
+#### 适用范围
+
+首次联调在加载 dwc3_msm 后创建 dummy_hcd，虚拟机在 entry_usb_ep_set_maxpacket_limit 调用 strcmp 时崩溃。配套源码 drivers/usb/dwc3/dwc3-msm-ops.c 的全局探针先把 usb_ep 转为 dwc3_ep，再检查驱动名。dummy_hcd 的端点布局不同。现在仅在虚拟机需要串口时先创建空闲模拟控制器，随后加载厂商模块，最后绑定串口。厂商二进制未改动。真机入口不含 dummy_hcd，不能将这个崩溃归因于手机。
+
+91 模块组每次均记录三次充电状态主题为空和一次反馈指针为空。配套 charger/v2/oplus_configfs.c 退出时注销三项状态，recovery/state_keep/state_keep.c 在主题为空时记录错误并返回。虚拟机只验证了这些模块的注册和移除，未验证实际充电设备、开关和 DWC3 的硬件解绑。虚拟 UCSI 的成功应答也不能证明真实 ADSP 已停止所有回调。

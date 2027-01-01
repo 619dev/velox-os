@@ -153,7 +153,9 @@ static bool dummy_ready(void) {
 static const char *acm_lab_cleanup(const char *mode, bool *removed) {
     *removed = false;
     const char *root = "/sys/class/udc", *name = "dummy_udc.0";
-#ifdef VELOX_BOARD_USB_TEST
+#ifdef VELOX_DRAIN_TEST
+    if (!virtual_model() || !isolated() || !dummy_idle()) return "reject virtual controller";
+#elif defined(VELOX_BOARD_USB_TEST)
     if (!virtual_model() || !isolated() || insert_phy("/cdc-acm.ko") ||
         !virtual_model() || !isolated() || insert_phy("/dummy_hcd.ko"))
         return "reject virtual modules";

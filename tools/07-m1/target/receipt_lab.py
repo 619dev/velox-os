@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Keep the virtual remote processor running across a complete ACM exchange."""
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -14,12 +15,16 @@ from acm.board_guest import usb_modules
 from acm.host_check import finish_console, negative
 from acm.live import Stream, exchange, open_usb
 from device import require
+from rehearse import record
 from target import loader_lab, poweroff, remote_lab, role_lab
 
 REJECTED = {kind+"_"+frame for kind in ("cut", "wrong", "missing") for frame in ("ack", "close", "release")}
 CASES = dict(delayed_status=(13, 0), **role_lab.CASES,
              **{case: role_lab.CASES["device"] for case in sorted(REJECTED)})
 ACTIVE = {"delayed_status", "device", "late"} | REJECTED
+DETACH_CASES = {"refused": (14, 0), **{k: CASES[k] for k in (
+    "device", "cut_release", "missing", "late", "power", "unplugged", "host", "missing_ack")}}
+DRAIN_ORDER = ["dwc3_msm", "wcd_usbss_i2c", "oplus_chg_v2"]
 
 
 def transport(cmd, log, case):
@@ -83,7 +88,61 @@ def check_timeout(segment, *, disconnected=False):
         require(5500000 <= elapsed < 10000000, "unexpected USB timeout window")
 
 
-def verify(log, case):
+def late_modules():
+    names = record("adsp-usb")["order"][81:]
+    require(len(names) == 10 and names[-3:] == ["oplus_chg_v2", "wcd_usbss_i2c", "dwc3-msm"],
+            "unexpected final modules")
+    return ["/lib/modules/"+name+".ko" for name in names]
+
+
+def verify_detach(log, drain=False):
+    begin = log.index("VXDET removing ucsi_glink")
+    end = log.index("VXDET removed while running")
+    events = [line[line.index("VXDET "):] for line in log.splitlines() if "VXDET " in line]
+    removals = DRAIN_ORDER if drain else []
+    expected = ["VXDET removing "+name for name in removals+["ucsi_glink"]]
+    require(events == expected + ["VXDET notifications disabled", "VXDET removed while running"]
+            and log.index("VXUSB ") < log.index(expected[0]) <= begin < log.index("VXCH command 5", begin)
+            < log.index("VXDET notifications disabled") < end < log.index("VXQUIET ")
+            and "VXCH command " not in log[log.index("VXDET notifications disabled"):]
+            and "ucsi_qti_glink_write: Error" not in log[begin:],
+            "unsafe UCSI teardown")
+
+
+def verify_refusal(log, drain):
+    loader_lab.check_worker(log)
+    expected = ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *loader_lab.modules()]]
+    require([s for s in log.splitlines() if s.startswith("PHY ")] == expected, "wrong refusal modules")
+    events = ["VXLD scoped 1", "VXRP load", "VXRP start", "VXCH created",
+              "VXSN active 1 1 1 1 0", "VXROLE 0 1 1 1", "VXUSB role unavailable",
+              *["VXDET removing "+k for k in (DRAIN_ORDER if drain else [])],
+              "VXDET removing ucsi_glink", "VXDET notifications refused", "for client ucsi, rc=-107",
+              "UCSI: ucsi_qti_glink_write: Error in sending message rc=-107", "VXDET stop withheld",
+              "reboot: Power down"]
+    require(log.count("VXDET ") == 3 + (len(DRAIN_ORDER) if drain else 0)
+            and all(log.count(e) == 1 for e in events) and
+            [log.index(e) for e in events] == sorted(log.index(e) for e in events) and
+            not any(e in log for e in ("VXLD scoped 0", "VXLD offline", "VXLD released", "VXQUIET ",
+                "VXCH removed", "VXRP stop", "VXDET notifications disabled", "VXDET removed",
+                "stopped remote processor", "Kernel panic", "Oops:", "BUG:", "WARNING:", "Unknown symbol",
+                "VX1 ", "UDC configured", "ttyACM", "ACM endpoint", "VXSW role 2", "CFI failure")),
+            "stop not withheld after notification failure")
+    return dict(stop_requested=False, notifications_disabled=False, ucsi_removed=True,
+                final_state="running at last check", usb_closed=False)
+
+
+def verify(log, case, *, detached=False, drain=False):
+    if drain:
+        loads = ["PHY "+path+" errno=0" for path in late_modules()]
+        first = log.index("VXROLE ")
+        last = log.index("UDC configured busy") if case in ACTIVE else log.index("VXUSB ")
+        prefix = ["PHY /cdc-acm.ko errno=0", "PHY /dummy_hcd.ko errno=0"] if case in ACTIVE else []
+        require(detached and [l for l in log[first:last].splitlines() if "PHY " in l] == prefix + loads,
+                "wrong final vendor module order")
+        for line in loads:
+            log = log.replace(line+"\n", "", 1)
+    if detached and case == "refused":
+        return verify_refusal(log, drain)
     role = "device" if case in REJECTED or case == "delayed_status" else case
     start = log.index("VXROLE ")
     stop = log.index("VXQUIET consumers gone")
@@ -119,8 +178,15 @@ def verify(log, case):
     else:
         require("VXUSB role unavailable" in segment and not any(k in log for k in
                 ("dummy_hcd", "ttyACM", "ACM endpoint", "UDC ", "USB close confirmed")), "unexpected USB")
-    result = dict(role_lab.verify(log, role), usb_closed=case in ("device", "late", "delayed_status"))
+    if detached:
+        verify_detach(log, drain)
+    else:
+        require("VXDET " not in log, "unexpected removal")
+    evidence = role_lab.verify(log, role, detached=True) if detached else role_lab.verify(log, role)
+    result = dict(evidence, usb_closed=case in ("device", "late", "delayed_status"))
     result["consumers_quiescent"] = True
+    if detached:
+        result.update(ucsi_removed=True, notifications_disabled=True, stop_requested=True)
     if cut:
         result.update(disconnected_before=case[4:].upper(), cleanup_within_one_second=True)
     if case == "delayed_status":
@@ -129,12 +195,31 @@ def verify(log, case):
 
 
 if __name__ == "__main__":
+    mode = os.environ.get("VELOX_DETACH_TEST")
+    detach = mode in ("detach", "drain")
+    drain = mode == "drain"
     if sys.argv[1] == "stage":
         loader_lab.stage(role_lab.extend)
         with Path("modules.h").open("a") as f:
             f.write("#define VELOX_CHANNEL 1\n#define VELOX_ROLE 1\n#define VELOX_ROLE_RECEIPT 1\n")
+            if detach:
+                f.write("#define VELOX_DETACH_TEST 1\n")
+            if drain:
+                f.write("#define VELOX_DRAIN_TEST 1\n")
+                f.write("static const char *const late[] = {" + ", ".join(map(json.dumps, late_modules())) + "};\n")
     else:
         subprocess.run(["bsdtar", "-xf", "-"], input=usb_modules(), check=True)
-        report = remote_lab.run(verify, ("-dtb", "fixture.dtb"), CASES, transport=transport)
-        report.update(vendor_modules=len(loader_lab.modules()), virtual_uart_relay=True, usb_verified=False)
+        def validate(log, case):
+            result = verify(log, case, detached=detach, drain=drain)
+            if drain:
+                result.update(missing_charger_topics=log.count("topic is NULL"),
+                              feedback_null="feedback: cmd pointer is null" in log)
+            return result
+
+        report = remote_lab.run(validate, ("-dtb", "fixture.dtb"),
+                                DETACH_CASES if detach else CASES, transport=transport)
+        if detach:
+            report.update(physical_unbind_verified=False, removal_order=[*(DRAIN_ORDER if drain else []), "ucsi_glink"])
+        report.update(vendor_modules=len(loader_lab.modules()) + (10 if drain else 0),
+                      virtual_uart_relay=True, usb_verified=False)
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")

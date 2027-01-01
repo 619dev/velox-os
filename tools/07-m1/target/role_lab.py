@@ -42,12 +42,12 @@ def extend(tree, board):
         checked(lib.fdt_setprop(tree.buf, ep, b"remote-endpoint", remote, 4))
 
 
-def verify(log, case):
+def verify(log, case, *, detached=False):
     result = loader_lab.verify(log, "normal")
-    return dict(result, **classify(log, case))
+    return dict(result, **classify(log, case, detached=detached))
 
 
-def classify(log, case):
+def classify(log, case, *, detached=False):
     def events(prefix):
         return [line[line.index(prefix):] for line in log.splitlines() if prefix in line]
 
@@ -61,7 +61,7 @@ def classify(log, case):
     if present:
         expected += ["VXSW registered", f"VXSW role {role}"]
     states = ["VXSN before 1 0 0 0 1", f"VXSN active 1 1 1 {present} {1-present}",
-              f"VXSN after 1 0 1 {present} {1-present}"]
+              "VXSN after 1 0 0 0 1" if detached else f"VXSN after 1 0 1 {present} {1-present}"]
     sample = f"VXROLE {role} {data} {sink} {partner}"
     require(events("VXSW ") == expected and events("VXSN ") == states and
             events("VXROLE ") == [sample], "unexpected role or port")

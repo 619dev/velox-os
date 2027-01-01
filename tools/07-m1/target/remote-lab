@@ -5,9 +5,9 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --exit-audit || ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
+if [[ ${2:-} == --drain || ${2:-} == --detach || ${2:-} == --exit-audit || ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role || ${2:-} == --receipt ]]; then
     mode=${2#--}
-    if [[ $mode == receipt ]]; then
+    if [[ $mode == receipt || $mode == drain || $mode == detach ]]; then
         modules=$(cd "${4:?strict dummy USB modules}" && pwd)
         mounts+=(-v "$modules:/modules:ro")
     fi
@@ -32,6 +32,10 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         if [[ $mode == exit-audit ]]; then
             python3 -B -m target.exit_audit
             exit
+        fi
+        if [[ $mode == detach || $mode == drain ]]; then
+            export VELOX_DETACH_TEST="$mode"
+            mode=receipt
         fi
         scripts=/project/tools/07-m1/target
         bash "$scripts/firmware_probe_build" remote_fixture
