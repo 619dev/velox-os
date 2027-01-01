@@ -9,7 +9,7 @@ DEVICES = {b"dev/console": (5, 1), b"dev/kmsg": (1, 11), b"dev/null": (1, 3), b"
 DIRS = (b"proc", b"sys", b"dev")
 
 
-def inert_archive(total, size, *, log_node="normal", stall_driver=False, stall_clock=False, damaged_firmware=False):
+def inert_archive(total, size, *, log_node="normal", stall_driver=False, stall_clock=False, damaged_firmware=False, replacement=None):
     require(0 < size <= 1 << 20 and size < total <= 8 << 20 and total % 4 == 0, "invalid archive size")
 
     def entry(name, mode=0, length=0, dev=(0, 0)):
@@ -37,6 +37,8 @@ def inert_archive(total, size, *, log_node="normal", stall_driver=False, stall_c
         entry(b"lib/modules/"+name, stat.S_IFIFO | 0o600)
     if damaged_firmware:
         entry(b"lib/firmware/adsp.b41", stat.S_IFREG | 0o400, 1)
+    if replacement is not None:
+        entry(*replacement)
     # Account for all other files with one inert, zero-filled regular file.
     filler = total - len(data) - 120 - 124
     require(filler >= 0, "archive too small")

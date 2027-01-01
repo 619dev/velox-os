@@ -62,17 +62,35 @@ def run():
              "missing-usb": "reject USB request", "wrong-usb": "reject USB request",
              "wrong-return": "reject USB request", "wrong-slot": "reject slot",
              "storage": "reject storage", "wrong-init": "reject split inputs"}
+    sealed = os.getenv("sealed_entry") == "1"
+    replacements = {}
+    if sealed:
+        from target import entry_files
+        require(observer, "missing sealed observer")
+        replacements = entry_files.replacements()
+        cases.update({name: "reject before PID 1" for name in replacements})
+
+    def check(text, token, mode, expected):
+        if mode in replacements:
+            return entry_files.check_rejected(text, replacements[mode][0])
+        if sealed:
+            require(text.count("VXFILES ") == 1 and text.index("VXFILES matched 94") <
+                    text.index("Run /velox-init"), "unverified boot inputs")
+        return verify(text, token, mode, expected)
+
     results = {}
     for mode, expected in cases.items():
-        results[mode] = entry_check.exercise(mode, vendor, entry_check.ramdisk(vendor, mode),
-                                            expected, payload, builtin, transport, verify=verify)
+        ram = entry_check.ramdisk(vendor, mode, replacement=replacements.get(mode))
+        results[mode] = entry_check.exercise(mode, vendor, ram, expected, payload, builtin, transport, verify=check)
     proof = dict(virtual_hardware=True, kernel_bytes=len(image), archive=archive, transport=transport, headroom_bytes=margins,
                  cases=results, native_boot_verified=False, physical_usb_verified=False,
                  adsp_started=False, image_exported=False)
     if observer:
         proof["embedded_kernel_sha256"] = digest(image)
-        Path("board-proof.json").write_text(json.dumps(proof))
-        return
+        if not sealed:
+            Path("board-proof.json").write_text(json.dumps(proof))
+            return
+        proof.update(verified_files=len(entry_files.paths()), pre_exec_rejections=len(replacements))
     Path("/proof/report.json").write_text(json.dumps(proof, indent=2, sort_keys=True)+"\n")
 
 

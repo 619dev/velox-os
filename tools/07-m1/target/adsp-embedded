@@ -7,11 +7,16 @@ ota=${2:?absolute OTA zip}
 test -f "$ota"
 entry=0
 embedded_observer=0
+sealed_entry=0
 mounts=(-v "$PWD/docs/07-m1:/record:ro")
 case "${3:-}" in
     "") probe=adsp_probe ;;
     --guard) probe=adsp_guard ;;
-    --entry|--observer)
+    --entry|--observer|--sealed-entry)
+        if [[ $3 == --sealed-entry ]]; then
+            embedded_observer=1
+            sealed_entry=1
+        fi
         if [[ $3 == --observer ]]; then
             embedded_observer=1
             modules=$(cd "${5:?strict dummy USB modules}" && pwd)
@@ -32,7 +37,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
     -v velox-lab-f870a38a2536-690cda35:/cache:ro -v "$ota:/rom.zip:ro" \
     -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
-    "${mounts[@]}" -e entry="$entry" -e embedded_observer="$embedded_observer" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    "${mounts[@]}" -e entry="$entry" -e sealed_entry="$sealed_entry" -e embedded_observer="$embedded_observer" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
     bash -euc '
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
         mkdir -p /work
@@ -93,7 +98,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cd /tmp
         if [[ $entry == 1 ]]; then
             python3 -B -m target.adsp_entry
-            if [[ $embedded_observer == 1 ]]; then
+            if [[ $embedded_observer == 1 && $sealed_entry == 0 ]]; then
                 export VELOX_DETACH_TEST=observer mode=receipt
                 mkdir fixture
                 cd fixture

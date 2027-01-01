@@ -1,6 +1,7 @@
 """Clang overlay for the diagnostic kernel only. Never change the shared source."""
 import hashlib
 import json
+import os
 from pathlib import Path
 
 SOURCE = "85f73c47b95ddf8fd253ab983c453a7cdd1d22d077e5b0bda70867318e80ac68"
@@ -30,6 +31,9 @@ def generate(source, folder):
     if hashlib.sha256(raw).hexdigest() != SOURCE:
         raise ValueError("unreviewed init source")
     text = patch(raw.decode())
+    if os.getenv("sealed_entry") == "1":
+        from target.entry_files import seal
+        text = seal(text)
     dest = folder / ("velox-init-" + hashlib.sha256(text.encode()).hexdigest())
     dest.mkdir(exist_ok=True)
     replacement = dest / "main.c"

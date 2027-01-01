@@ -113,7 +113,7 @@ def boot(mode, vendor, ram, expected, image, args, token, builtin, transport, *,
     return dict(result, modules=len(modules), outcome=expected)
 
 
-def ramdisk(vendor, mode):
+def ramdisk(vendor, mode, *, replacement=None):
     size = int.from_bytes(vendor[24:28], "little")
     overlay = record("boot-overlay")
     sample = record("modified-init")
@@ -123,7 +123,7 @@ def ramdisk(vendor, mode):
     raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
                         log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"),
                         stall_driver=mode == "driver-stall", stall_clock=mode == "clock-stall",
-                        damaged_firmware=mode == "damaged-firmware")
+                        damaged_firmware=mode == "damaged-firmware", replacement=replacement)
     generic = legacy_block(raw, length)
     return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
 
