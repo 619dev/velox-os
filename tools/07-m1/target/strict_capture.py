@@ -21,11 +21,21 @@ from target.reentry import pair
 from target.usb_entry import record
 
 
-def unpack(token, captured, target, reference):
+def request(plain, token, *, warm=False):
+    normal = trial_payload(plain, token, return_id=token, pmsg_id=token)
+    if not warm:
+        return normal
+    end = normal.index(b"\0", 44, 1580)
+    option = b" reboot=w"
+    require(end + len(option) < 1580, "no room for warm reset")
+    return normal[:end] + option + normal[end+len(option):]
+
+
+def unpack(token, captured, target, reference, *, warm=False):
     plain = captured[:44] + bytes(1536) + captured[1580:]
     require(len(captured) == reference["payload_bytes"] and digest(plain) == reference["payload_sha256"],
             "different strict payload")
-    require(trial_payload(plain, token, return_id=token, pmsg_id=token) == captured,
+    require(request(plain, token, warm=warm) == captured,
             "unexpected strict request")
     image = captured[PAGE:PAGE+target["kernel_bytes"]]
     require(digest(image) == target["kernel_sha256"] and arm64(image) > 0, "different kernel")
@@ -62,12 +72,12 @@ def board_line(board, vendor, tagged, observed):
     return board + " " + tagged + " "*before + "init=/init ro" + " "*after
 
 
-def run():
+def run(*, warm=False):
     target = record("strict-target")
     reference = record("strict-v4")
     token = sys.stdin.buffer.read(32).decode("ascii")
     payload = sys.stdin.buffer.read(reference["payload_bytes"]+1)
-    plain, image = unpack(token, payload, target, reference)
+    plain, image = unpack(token, payload, target, reference, warm=warm)
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"] and
             digest(Path("/derived.config").read_bytes()) == target["config_sha256"], "changed inputs")
@@ -79,17 +89,16 @@ def run():
     Path("test.initrd").write_bytes(data)
     prefix = cmdline.vendor_args(vendor)
     suffix = "loglevel=6 init=/init ro panic=1"
-    first = trial_args(payload, plain, token, prefix, suffix, return_id=token, pmsg_id=token)
     args = board.strings(board.node("/chosen"), "bootargs")
     require(len(args) == 1 and args[0].startswith("loglevel=6 "), "unexpected board command")
-    tagged_line = trial_args(payload, plain, token, prefix, return_id=token, pmsg_id=token)
+    tagged_line = cmdline.merge(prefix, payload[44:1580], "")
     modeled = board_line(args[0], prefix, tagged_line, record("bootarg-layout"))
     budget = command_budget(Path("/derived.config").read_text(), modeled)
     budget["board_bytes"] = len(args[0])
     following = secrets.token_hex(16)
     require(following != token, "reused label")
     second = trial_args(trial_payload(plain, following), plain, following, prefix, suffix)
-    zone, console, events = pair(window, first, second, identity=properties(),
+    zone, console, events = pair(window, modeled, second, identity=properties(),
                                  size=record("boot-placement")["fdt_bytes"], pmsg=True)
     length = receipt(zone, token)
     cmdline.verify_guest(console, following)
@@ -100,9 +109,9 @@ def run():
         return modeled, token
 
     result = export(window, tagged, properties(), record("boot-placement")["fdt_bytes"],
-                    record, board, captured=True)
+                    record, board, captured=True, warm_request=warm)
     recovery = {case: result[case]["current"] for case in ("shared", "relocated", "cleared")}
-    traces = {mode: result[mode]["events"]["psci"] for mode in ("cold", "warm")}
+    traces = {mode: result[mode]["events"]["psci"] for mode in (("warm",) if warm else ("cold", "warm"))}
     return dict(virtual_reset=traces, first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
                 ota_kernel_receipt=recovery, ota_command=budget,
                 second_shutdown=after["shutdown"], external_init_executed=False,
@@ -110,4 +119,5 @@ def run():
 
 
 if __name__ == "__main__":
-    print(json.dumps(run()))
+    require(sys.argv[1:] in ([], ["--warm"]), "unknown capture mode")
+    print(json.dumps(run(warm=bool(sys.argv[1:]))))

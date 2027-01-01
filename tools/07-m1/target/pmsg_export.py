@@ -83,7 +83,7 @@ def validate(log, shared, label, *, cleared=False):
             "unexpected OTA pstore export")
 
 
-def run(window, tagged, identity, size, record, board, *, captured=False):
+def run(window, tagged, identity, size, record, board, *, captured=False, warm_request=False):
     from target.image_v4 import original_payload
     boot = Path("/boot.img").read_bytes()
     require(digest(boot) == record("receipt")["partitions"]["boot"]["sha256"], "wrong OTA kernel")
@@ -95,7 +95,10 @@ def run(window, tagged, identity, size, record, board, *, captured=False):
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        cases = ("shared", "relocated", "cleared", "cold", "warm")
+        require(not warm_request or captured, "expected captured warm request")
+        cases = ("shared", "relocated", "cleared", "warm")
+        if not warm_request:
+            cases += ("cold",)
         for key in cases:
             trace_mode = key if key in ("cold", "warm") else None
             shared = key == "shared" or trace_mode is not None
@@ -107,7 +110,12 @@ def run(window, tagged, identity, size, record, board, *, captured=False):
                     "unexpected first command")
             if not captured:
                 line = line.removesuffix(" panic=1") + " panic=0"
-            if trace_mode:
+            if warm_request:
+                require([t for t in line.split() if t.startswith(("nokaslr", "reboot="))] == ["reboot=w"],
+                        "lost or ambiguous warm request")
+                if trace_mode:
+                    line += " nokaslr"
+            elif trace_mode:
                 # Only the disposable virtual DT gets fixed debug addresses.
                 # Never add these flags to the v4 payload or the OTA kernel.
                 require(not any(t.startswith(("nokaslr", "reboot=")) for t in line.split()),
