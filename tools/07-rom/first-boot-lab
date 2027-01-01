@@ -3,13 +3,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 base=$(cd "${1:?reference images}" && pwd)
-[[ $# == 1 || ( $# == 2 && ( $2 == --bcb || $2 == --display ) ) ]]
+[[ $# == 1 || ( $# == 2 && ( $2 == --bcb || $2 == --display || $2 == --menu ) ) ]]
 PYTHONPATH=tools/07-rom python3 -B - <<'PY'
 from recovery_check import OUT, RECOVERY, NAME, read_partition, require
 require(read_partition(OUT / NAME, "recovery", 100 << 20) == (OUT / RECOVERY).read_bytes(), "candidate")
 PY
 mounts=()
-if [[ ${2:-} == --display ]]; then
+if [[ ${2:-} == --display || ${2:-} == --menu ]]; then
   mounts=(--tmpfs /tmp/target:exec,size=256m -v velox-lab-f870a38a2536-690cda35:/work:ro)
 fi
 docker run ${mounts[@]+"${mounts[@]}"} --rm --network none --pull never --read-only --tmpfs /tmp:size=1024m \

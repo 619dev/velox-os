@@ -34,11 +34,12 @@ def simulate():
     require(b"androidboot.slot_suffix=_b\n" in cfg, "B slot required")
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii")
     original = subprocess.check_output(["lz4", "-dc"], input=vendor[4096:4096+word(vendor, 24)])
-    virtual = subprocess.check_output(["lz4", "-l", "-c"], input=service.adjusted(original))
+    adjusted = service.adjusted(original)
     reports = {}
     dedicated = Path("/candidate.img").read_bytes()
     cases = {"reference": source("recovery"), "dedicated": dedicated}
-    display = sys.argv[1:] == ["--display"]
+    menu = sys.argv[1:] == ["--menu"]
+    display = menu or sys.argv[1:] == ["--display"]
     simulate_bcb = display or sys.argv[1:] == ["--bcb"]
     if simulate_bcb:
         import bcb_lab
@@ -46,14 +47,23 @@ def simulate():
                         "/recipe/bcb_observer.c", "-o", "observer"], check=True)
         cases = dict.fromkeys(bcb_lab.MODES, dedicated)
     if display:
-        subprocess.run(["bash", "/recipe/virtual-display"], check=True)
+        subprocess.run(["bash", "/recipe/virtual-display", sys.argv[1]], check=True)
         cases = {"once": dedicated}
+    if menu:
+        adjusted = bcb_lab.virtual_usb(adjusted)
+        import struct
+        body = cfg[:-20]
+        require(body.count(b"a600000.dwc3") == 1, "controller")
+        body = body.replace(b"a600000.dwc3", b"dummy_udc.0")
+        cfg = body + struct.pack("<II", len(body), sum(body)) + b"#BOOTCONFIG\n"
+    virtual = subprocess.check_output(["lz4", "-l", "-c"], input=adjusted)
     for name, recovery in cases.items():
         prefix = recovery[4096:4096+word(recovery, 12)]
         if simulate_bcb:
             raw = subprocess.check_output(["lz4", "-dc"], input=prefix)
             test = bcb_lab.fixture(raw, name, Path("observer").read_bytes(),
-                                   Path("vkms.ko").read_bytes() if display else None)
+                                   Path("vkms.ko").read_bytes() if display else None,
+                                   Path("dummy.ko").read_bytes() if menu else None)
             prefix = subprocess.check_output(["lz4", "-l", "-c"], input=test)
         combined = virtual + prefix + generic[4096:4096+word(generic, 12)]
         data, _ = padded_ramdisk(boot, generic, combined, cfg)
@@ -63,7 +73,7 @@ def simulate():
                          args+" console=ttyAMA0 ro panic=1 printk.devkmsg=on loglevel=8",
                          "-dtb", "providers.dtb", "-serial", "file:"+str(log)]
         if simulate_bcb:
-            reports[name] = bcb_lab.run_case(cmd, log, original, name, display)
+            reports[name] = bcb_lab.run_case(cmd, log, original, name, display, menu)
             continue
         try:
             service.observe(cmd, log, service=True)
@@ -77,7 +87,10 @@ def simulate():
                     ("kernel_init", "Run /init as init process"), ("first", service.FIRST),
                     ("second", "init second stage started!"), ("panic", "Kernel panic"),
                     ("reboot", "reboot: Restarting"), ("misc", service.MISC))})
-    print(json.dumps(dict(slot="b", generic="12.11 original", cases=reports, virtual_only=True, omitted=["gunyah_qcom.ko"],
+    omitted = ["gunyah_qcom.ko"]
+    if menu:
+        omitted.extend(sorted(bcb_lab.USB_OMITTED))
+    print(json.dumps(dict(slot="b", generic="12.11 original", cases=reports, virtual_only=True, omitted=omitted,
                           device_boot_verified=False, sideload_verified=False), indent=2))
     if simulate_bcb:
         return

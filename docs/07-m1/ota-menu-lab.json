@@ -1,0 +1,30 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "once": {
+      "recovery_process": true,
+      "boot_once_logged": true,
+      "display_enabled": true,
+      "virtual_format": "BGRX_8888",
+      "message_cleared": true,
+      "menu_verified": true,
+      "update_in_progress_written": true,
+      "usb_sideload_handshake": true,
+      "cancel_cleared_message": true,
+      "usb_reconfigured": true,
+      "package_sent": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko",
+    "coresight-tmc.ko",
+    "dwc3-msm.ko",
+    "msm_drm.ko",
+    "usb_f_gsi.ko",
+    "usb_f_qdss.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

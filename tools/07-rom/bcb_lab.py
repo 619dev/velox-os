@@ -24,20 +24,40 @@ service vx-observer /vx-observer
 """
 
 
+USB_OMITTED = {"coresight-tmc.ko", "dwc3-msm.ko", "msm_drm.ko", "usb_f_gsi.ko", "usb_f_qdss.ko"}
+
+
+def virtual_usb(raw):
+    files = dict(entries(raw))
+    listing = files[service.MODULES]
+    changed = listing
+    for line in files[b"lib/modules/modules.dep"].splitlines():
+        if b"/dwc3-msm.ko" in line:
+            key = line.split(b":")[0].split(b"/")[-1] + b"\n"
+            if key in listing.splitlines(keepends=True):
+                changed = changed.replace(key, b" "*(len(key)-1)+b"\n")
+    removed = set(listing.decode().split()) - set(changed.decode().split())
+    require(raw.count(listing) == 1 and removed == USB_OMITTED, "unexpected USB modules")
+    return raw.replace(listing, changed)
+
+
 def member(ino, name, mode, data):
     fields = (ino, stat.S_IFREG | mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name)+1, 0)
     header = b"070701"+b"".join(b"%08x" % n for n in fields)+name+b"\0"
     return header+bytes(-len(header) % 4)+data+bytes(-len(data) % 4)
 
 
-def fixture(raw, mode, observer, vkms=None):
+def fixture(raw, mode, observer, vkms=None, dummy=None):
     original = list(entries(raw))
     before = dict(original)
-    reserved = {b"vx-misc", b"vx-observer", b"vx-vkms.ko", b"velox-init"}
+    reserved = {b"vx-misc", b"vx-observer", b"vx-vkms.ko", b"velox-init", b"vx-usb.ko"}
     require(len(before) == len(original) and not reserved.intersection(before), "fixture collision")
     rc = before[RC]
     require(rc.count(b"\non boot\n") == 1 and b"vx-observer" not in raw, "unexpected init script")
     setup = (b"    insmod /vx-vkms.ko\n" if vkms else b"") + SETUP
+    if dummy:
+        require(vkms and mode == "once", "menu fixture needs display and initial command")
+        setup = b"    insmod /vx-usb.ko\n" + setup + b"    wait /dev/vx-ready 3\n"
     script = rc.replace(b"\non boot\n", b"\non boot\n"+setup) + OBSERVER
     name, = (m.start() for m in re.finditer(re.escape(RC+b"\0"), raw)
              if raw[m.start()-110:m.start()-104] == b"070701")
@@ -59,6 +79,9 @@ def fixture(raw, mode, observer, vkms=None):
         before[b"velox-init"] = observer
         image = image[:trailer] + member(900004, b"velox-init", 0o755, observer) + image[trailer:]
         image = image[:trailer] + member(900003, b"vx-vkms.ko", 0o600, vkms) + image[trailer:]
+    if dummy:
+        before[b"vx-usb.ko"] = dummy
+        image = image[:trailer] + member(900005, b"vx-usb.ko", 0o600, dummy) + image[trailer:]
     updated = (image[:trailer] + member(900001,b"vx-misc",0o600,misc)
                + member(900002,b"vx-observer",0o755,observer) + image[trailer:])
     updated += bytes(-len(updated)%512)
@@ -67,7 +90,7 @@ def fixture(raw, mode, observer, vkms=None):
     return updated
 
 
-def run_case(cmd, log, original, name, display=False):
+def run_case(cmd, log, original, name, display=False, menu=False):
     with subprocess.Popen(cmd) as guest:
         try:
             deadline = time.monotonic()+320
@@ -80,14 +103,23 @@ def run_case(cmd, log, original, name, display=False):
                 guest.terminate()
                 guest.wait(timeout=10)
     text = log.read_text(errors="replace")
+    if menu:
+        names = set(dict(entries(original))[service.MODULES].decode().split())
+        expected = names - USB_OMITTED - {"gunyah_qcom.ko", "llcc_perfmon.ko"}
+        loaded = re.findall(r"init: Loaded kernel module /lib/modules/([\w.-]+\.ko)", text)
+        require(len(loaded) == text.count("init: Loaded kernel module ") == 367
+                and set(loaded) == expected, "unexpected virtual USB module set")
+        return classify_menu(text)
     service.check_modules(original, text)
     return classify(text, name, display)
 
 
-def classify(text, name, display=False):
+def classify(text, name, display=False, *, before_keys=False):
     require("started service 'recovery' has pid" in text and service.MISC not in text
             and "Kernel panic" not in text, "guest startup failed")
     events = [line.split("VXBCB ", 1)[1].strip() for line in text.splitlines() if "VXBCB " in line]
+    if not before_keys:
+        require(events and events.pop() == "done", "observation incomplete")
     expected_state = "state=1" if MODES[name] else "state=0"
     expected_markers = {"marker=ui"}
     if display:
@@ -98,8 +130,8 @@ def classify(text, name, display=False):
         expected_markers.add("marker=drm_missing")
     if MODES[name]:
         expected_markers.add("marker=boot_once")
-    require(events and events[0] == expected_state and events[-1] == "done"
-            and set(events[1:-1]) == expected_markers, "unexpected BCB or Recovery log markers")
+    require(events and events[0] == expected_state
+            and set(events[1:]) == expected_markers, "unexpected BCB or Recovery log markers")
     if display:
         require(name == "once" and events.count("state=0") == 1
                 and events.index("marker=boot_once") < events.index("state=0")
@@ -109,3 +141,32 @@ def classify(text, name, display=False):
                     virtual_format="BGRX_8888", message_cleared=True, menu_verified=False)
     return dict(recovery_process=True, boot_once_logged=bool(MODES[name]),
                 sampled_message_unchanged=True, drm_missing=True, menu_verified=False)
+
+
+def classify_menu(text):
+    # Validate the normal display startup independently of the subsequent key presses.
+    start, sep, rest = text.partition("VXMENU key=25")
+    require(sep and "VXBCB done" not in start, "missing first menu action")
+    report = classify(start, "once", True, before_keys=True)
+    events = re.findall(r"VX(?:MENU|BCB) [^\r\n]+", text)
+    require(events[0] == "VXMENU input" and events.count("VXMENU input") == 1
+            and events[events.index(sep):] == [
+                sep, "VXMENU key=45", "VXBCB state=3", "VXMENU key=80",
+                "VXMENU interface", "VXMENU sideload_banner", "VXMENU cancel",
+                "VXBCB state=0", "VXBCB done"], "unexpected sideload transition")
+    require("Kernel panic" not in rest and "reboot: " not in rest and
+            "recovery: --reason=update_in_progress" in rest, "unexpected recovery state")
+    sequence = ("usb 1-1: USB disconnect, device number 2",
+                "init: processing action (sys.usb.config=sideload",
+                "usb 1-1: new high-speed USB device number 3 using dummy_hcd",
+                "VXMENU sideload_banner", "VXMENU cancel",
+                "usb 1-1: USB disconnect, device number 3", "recovery: Clearing BCB",
+                "usb 1-1: new high-speed USB device number 4 using dummy_hcd",
+                "USB_STATE=CONFIGURED", "VXBCB done")
+    for marker in sequence:
+        _, found, rest = rest.partition(marker)
+        require(found, "incomplete virtual USB cycle: " + marker)
+    report.update(menu_verified=True, update_in_progress_written=True,
+                  usb_sideload_handshake=True, cancel_cleared_message=True,
+                  usb_reconfigured=True, package_sent=False)
+    return report
