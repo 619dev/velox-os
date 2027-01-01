@@ -1,0 +1,41 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+test "$(uname -m)" = aarch64
+export CARGO_TARGET_DIR=/proof/target
+cargo build --frozen --release -j4 -p velox-session -p velox-shell
+root=/tmp/root
+mkdir -p "$root"/{etc,dev,sys,proc,run,tmp,usr/lib/velox,usr/share}
+printf 'NAME="Velox OS"\nID=velox\nVERSION_ID=0.7\nBUILD_ID=waffle-engineering\n' >"$root/etc/os-release"
+for app in compositor desktop taskd counter ime velox-sessiond veloxctl; do
+    bin=/proof/target/release/$app
+    readelf -h "$bin" | grep -q AArch64
+    install -m755 "$bin" "$root/usr/lib/velox/"
+    ldd "$bin" > /tmp/libs
+    if grep -q 'not found' /tmp/libs; then exit 2; fi
+    awk '/=> \// {print $3} /^\s*\// {print $1}' /tmp/libs | while read -r file; do
+        mkdir -p "$root$(dirname "$file")"
+        cp -L "$file" "$root$file"
+    done
+done
+cp -L /lib/ld-linux-aarch64.so.1 "$root/lib/"
+cp -R /usr/share/X11 "$root/usr/share/"
+truncate -s 128M /tmp/system.img
+mke2fs -q -t ext4 -F -b 4096 -O ^has_journal -m 0 -L velox-system -d "$root" /tmp/system.img
+e2fsck -fn /tmp/system.img
+for app in compositor desktop taskd counter ime velox-sessiond veloxctl; do
+    debugfs -R "cat /usr/lib/velox/$app" /tmp/system.img 2>/dev/null | cmp - "/proof/target/release/$app"
+done
+cp /tmp/system.img /proof/system.img
+for part in product system_ext; do
+    mkdir -p "/tmp/$part/etc/velox"
+    if [[ $part == product ]]; then
+        printf 'model=PJD110\nproject=22825\nslot=a\n' >"/tmp/$part/etc/velox/device"
+    else
+        (cd "$root" && sha256sum usr/lib/velox/*) >"/tmp/$part/etc/velox/programs.sha256"
+    fi
+    truncate -s 8M "/tmp/$part.img"
+    mke2fs -q -t ext4 -F -b 4096 -O ^has_journal -m 0 -L "vx-$part" -d "/tmp/$part" "/tmp/$part.img"
+    e2fsck -fn "/tmp/$part.img"
+    cp "/tmp/$part.img" "/proof/$part.img"
+done

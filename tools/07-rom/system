@@ -1,0 +1,17 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+umask 077
+d=$PWD/out/07rom
+mkdir -p "$d/build"
+if [[ ! -f $d/cargo.conf ]]; then
+    cargo vendor --locked out/07rom/vendor >"$d/cargo.next"
+    mv "$d/cargo.next" "$d/cargo.conf"
+fi
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/Cargo.toml:/work/Cargo.toml:ro" -v "$PWD/Cargo.lock:/work/Cargo.lock:ro" \
+  -v "$PWD/shell:/work/shell:ro" -v "$PWD/services:/work/services:ro" -v "$PWD/tests:/work/tests:ro" \
+  -v "$PWD/tools/03-m0:/work/tools/03-m0:ro" -v "$PWD/tools/07-rom:/recipe:ro" \
+  -v "$d/vendor:/work/out/07rom/vendor:ro" -v "$d/cargo.conf:/work/.cargo/config.toml:ro" \
+  -v "$d/build:/proof" -w /work "$(cat out/05m6/builder.id)" bash /recipe/root

@@ -1,0 +1,11 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+docker run --rm --network none --pull never --cap-drop ALL --cap-add SYS_CHROOT \
+  --security-opt no-new-privileges -v "$PWD/out/07rom/build/system.img:/system.img:ro" \
+  -v "$PWD/tools/07-rom:/recipe:ro" "$(cat out/05m6/builder.id)" bash -ec '
+    mkdir /vx
+    debugfs -R "rdump / /vx" /system.img
+    python3 -B /recipe/session.py
+  '
