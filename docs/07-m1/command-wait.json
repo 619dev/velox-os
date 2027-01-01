@@ -1,0 +1,47 @@
+{
+  "busy_cleared_callback_dispatch_reachable": true,
+  "image_busy_byte": 0,
+  "image_mode_byte": 0,
+  "paths": {
+    "busy_boot_command": {
+      "dispatch_reachable": false,
+      "receive_reachable": false,
+      "timer_return": true,
+      "unresolved_indirect_sites": 11
+    },
+    "initial_boot_command": {
+      "dispatch_reachable": true,
+      "receive_reachable": false,
+      "timer_return": false,
+      "unresolved_indirect_sites": 14
+    },
+    "mode_one": {
+      "dispatch_reachable": true,
+      "receive_reachable": false,
+      "timer_return": false,
+      "unresolved_indirect_sites": 14
+    },
+    "reply_completion": {
+      "dispatch_reachable": false,
+      "receive_reachable": true,
+      "timer_return": false,
+      "unresolved_indirect_sites": 22
+    },
+    "start_event": {
+      "dispatch_reachable": false,
+      "receive_reachable": true,
+      "timer_return": false,
+      "unresolved_indirect_sites": 7
+    }
+  },
+  "persistent_write_ruled_out": false,
+  "runtime_buffer_lifetime_verified": false,
+  "runtime_flags_verified": false,
+  "shared_command_buffer_slot": true,
+  "still_busy_can_defer_again": true,
+  "synthetic_waits": {
+    "busy": "pending",
+    "replaced": "changed",
+    "unchanged": "lookup"
+  }
+}
