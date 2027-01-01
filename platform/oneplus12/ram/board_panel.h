@@ -92,7 +92,8 @@ static bool panel_suppliers(void) {
 static int panel_worker(void) {
     char values[2][512], args[1052];
     if (close(log_fd) || !isolated() || !panel_inputs(values)) return PANEL_INPUT;
-    int length = snprintf(args, sizeof args, "dsi_display0=%s dsi_display1=%s", values[0], values[1]);
+    int length = snprintf(args, sizeof args, "dsi_display0=%s%s%s", values[0],
+                          values[1][0] ? " dsi_display1=" : "", values[1]);
     if (length < 0 || (size_t)length >= sizeof args) return PANEL_INPUT;
     for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
         bool final = i+1 == sizeof(files)/sizeof(*files);

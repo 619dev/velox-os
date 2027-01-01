@@ -7,6 +7,10 @@ ota=${3:?absolute OTA path}
 test -f "$ota"
 cache=/work
 extra=()
+if [[ $# == 5 && $5 == --primary-only ]]; then
+    extra=(-e PANEL_PRIMARY_ONLY=1)
+    set -- "$1" "$2" "$3" "$4"
+fi
 if [[ $# == 5 && ( $5 == --embedded || $5 == --board-lab ) ]]; then
     python3 -B tools/07-m1/boot_overlay.py "$images" --panel
     cache=/cache

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from panel_card import PROBE, analyze
+from rehearse import record
 
 
 class PanelCard(unittest.TestCase):
@@ -36,6 +37,8 @@ class PanelCard(unittest.TestCase):
             def check(expected):
                 raw = subprocess.check_output(["sh", "-c", PROBE.replace("/sys/", str(sys)+"/")], text=True)
                 self.assertEqual(analyze(raw)["unique"], expected)
+                if expected:
+                    self.assertEqual(analyze(raw), record("panel-live")["card"])
                 self.assertEqual(subprocess.run([root/"check"]).returncode, int(not expected))
 
             check(True)
@@ -59,7 +62,6 @@ class PanelCard(unittest.TestCase):
             self.assertRaises(ValueError, analyze, raw)
 
     def test_board_replay(self):
-        from rehearse import record
         from target.panel_split import BOARD_CASES, QUIET
         report = record("panel-board")
         self.assertTrue(report["virtual_hardware"] and report["synthetic_generic"])

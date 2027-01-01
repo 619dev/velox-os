@@ -103,3 +103,36 @@ int main(void) {
                             "-", "-o", str(program)], input=code, text=True, check=True)
             rows = subprocess.check_output([str(program)], input="\n".join(valid+invalid)+"\n", text=True)
         self.assertEqual(rows.splitlines(), ["ok"]*len(valid)+["rejected"]*len(invalid))
+
+    def test_primary_without_override(self):
+        from rehearse import record
+        from panel_args import patterns
+        import json
+        primary, secondary = patterns(record("panel-live")["selectors"], record("panel-modes"))
+        self.assertEqual(secondary, "")
+        include = Path(__file__).resolve().parents[2] / "platform/oneplus12/ram"
+        code = r"""
+#include <stdio.h>
+#include "panel_selection.h"
+int main(void) {
+    char line[4096], pair[2][512];
+    while (fgets(line, sizeof line, stdin)) {
+        memset(pair, 'x', sizeof pair);
+        if (!panel_pair(line, TEMPLATE, "", pair)) { puts("rejected"); continue; }
+        if (pair[1][0]) return 1;
+        puts(pair[0]);
+    }
+}
+""".replace("TEMPLATE", json.dumps(primary))
+        value = primary.replace("#"*16, "fedcba9876543210").replace("#"*8, "0123AbCd")
+        arg = "msm_drm.dsi_display0=" + value
+        valid = [arg, arg+" -- msm_drm.dsi_display1=ignored"]
+        invalid = ["", arg[:-1], arg+"sim-swte", arg+" "+arg, arg+" msm_drm.dsi_display1=",
+                   arg+" msm-drm.dsi_display1=x", arg.replace("fedc", "fed!"), arg.replace("0123", "0xyz"),
+                   arg.replace("PanelSN", "PanelID"), arg.replace(value, primary)]
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp)/"select"
+            subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(include), "-x", "c",
+                            "-", "-o", str(binary)], input=code, text=True, check=True)
+            rows = subprocess.check_output([str(binary)], input="\n".join(valid+invalid)+"\n", text=True)
+        self.assertEqual(rows.splitlines(), [value]*len(valid)+["rejected"]*len(invalid))

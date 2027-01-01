@@ -43,6 +43,26 @@ class IrisFirmware(unittest.TestCase):
             self.assertEqual(case["registered"], 2 if name == "selected" else 0)
             self.assertTrue(case["powered_down"])
 
+    def test_primary_only(self):
+        from target.panel_lab import synthetic_primary, options
+        from panel_args import patterns
+        primary, secondary = patterns(record("panel-live")["selectors"], record("panel-modes"))
+        value = synthetic_primary(primary)
+        result = record("panel-primary")
+        self.assertEqual(result["synthetic_selectors"], [value, ""])
+        self.assertEqual(secondary, "")
+        self.assertEqual(result["cases"], record("panel-iris")["cases"])
+        self.assertTrue(result["virtual_hardware"])
+        self.assertFalse(result["display_verified"] or result["physical_binding_verified"]
+                         or result["native_boot_verified"])
+        for key in ("parameter_matched", "secondary_matched"):
+            self.assertTrue(result["cases"]["selected"][key])
+        inputs = options(value, secondary)
+        self.assertEqual(inputs["selected"], "msm_drm.dsi_display0="+value)
+        self.assertEqual(len(set(inputs.values())), 4)
+        self.assertEqual(record("panel-board")["cases"]["full-command"]["selector_bytes"],
+                         len(inputs["selected"]))
+
     def test_missing_stops_before_display(self):
         from target.panel_lab import iris_result
         files = ["/provider.ko", "/iris_probe.ko", "/panel.ko"]

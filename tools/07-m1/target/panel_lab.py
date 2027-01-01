@@ -41,18 +41,25 @@ REJECT = ("bare", "duplicate", "missing-secondary", "wrong-secondary", "secondar
 
 
 def sample(modes, *, board=False):
+    if board:
+        return patterns(record("panel-live")["selectors"], modes)
     # Synthetic inputs, deliberately different to detect crossed routes.
     report = {
         "0": dict(panel="AA545_P3", param_matches=True, fields=["config1", "timing3"]),
         "1": dict(panel="AA545_P3_second", param_matches=True, fields=["config0", "timing4"]),
     }
-    if board:
-        report["0"]["fields"].append("id8")
     return patterns(report, modes)
+
+
+def synthetic_primary(pattern):
+    return pattern.replace("#"*16, "0123456789ABCDEF").replace("#"*8, "AB12cd34")
 
 
 def options(primary, secondary):
     first = "msm_drm.dsi_display0=" + primary
+    if not secondary:
+        return {"selected": first, "unexpected-secondary": first + " msm_drm.dsi_display1=" + primary,
+                "bad-sn": first.replace("89ABCDEF", "89ABCDEG"), "bad-id": first.replace("AB12cd34", "AB12cd3Z")}
     second = "msm_drm.dsi_display1=" + secondary
     pair = first + " " + second
     return {"selected": pair, "missing-provider": pair, "unbound": pair,
@@ -162,10 +169,15 @@ def run(*, suppliers=False, iris=False):
     if embedded:
         size = record("modified-init")["init_bytes"]
         bindings += f"#define SPLIT_INIT_BYTES {size}\n"
-    primary, secondary = sample(record("panel-modes"), board=board)
+    single = os.environ.get("PANEL_PRIMARY_ONLY") == "1"
+    require(not single or (iris and not embedded), "unexpected module profile")
+    primary, secondary = sample(record("panel-modes"), board=board or single)
+    if single:
+        primary = synthetic_primary(primary)
+    args = "dsi_display0=" + primary + (" dsi_display1=" + secondary if secondary else "")
     Path("panel_order.h").write_text(bindings + '#define PRIMARY_VALUE ' + json.dumps(primary) + '\n'
             '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
-            '#define PANEL_ARGS "dsi_display0=" PRIMARY_VALUE " dsi_display1=" SECONDARY_VALUE\n'
+            '#define PANEL_ARGS ' + json.dumps(args) + '\n'
             'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
     frame = ["-DEMBED_FRAME", "-I/usr/include/libdrm",
              "/project/platform/oneplus12/ram/vkms_lab.c", "-ldrm"] if embedded else []
@@ -180,9 +192,7 @@ def run(*, suppliers=False, iris=False):
 
     if embedded:
         from target.panel_embedded import build
-        inputs = options(primary.replace("########", "AB12cd34"), secondary)
-        if board:
-            inputs["bad-id"] = inputs["selected"].replace("AB12cd34", "AB12cd3Z")
+        inputs = options(synthetic_primary(primary), secondary)
         build(files, inputs, vendor, board=board)
         return
 

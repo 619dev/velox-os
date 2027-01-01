@@ -32,6 +32,7 @@ class DisplayLinks(unittest.TestCase):
                 return analyze(raw)
 
             self.assertTrue(result()["unique"])
+            self.assertEqual(result()["matches"], record("panel-live")["bindings"])
             (d/"duplicate").symlink_to(dev)
             self.assertEqual(result()["matches"]["dispcc"], 2)
             self.assertFalse(result()["unique"])

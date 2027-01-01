@@ -44,7 +44,7 @@ class DisplayCommand(unittest.TestCase):
     def test_silent_replays(self):
         cases = record("panel-board")["cases"]
         for name, project, status in (("full-command", True, "reject panel suppliers"),
-                                      ("full-missing-secondary", False, "reject panel selection")):
+                                      ("full-unexpected-secondary", False, "reject panel selection")):
             case = cases[name]
             self.assertEqual(case["outcome"], status)
             self.assertEqual(case["project_observed"], project)

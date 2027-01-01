@@ -51,6 +51,8 @@ int main(void) {
                 raw = subprocess.check_output(["sh", "-c", script], text=True)
                 report = analyze(raw)
                 self.assertEqual(report["unique"], result == 8)
+                if result == 8:
+                    self.assertEqual(report["counts"], record("panel-live")["rails"])
                 if result >= 0:
                     self.assertEqual(report["counts"].count([1, 1]), result)
                 return result

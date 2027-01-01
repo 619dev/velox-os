@@ -7,6 +7,13 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "bad-sn": {
+      "display_committed": false,
+      "loaded": 0,
+      "outcome": "reject panel selection",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
     "driver-stall": {
       "display_committed": false,
       "loaded": 10,
@@ -23,13 +30,13 @@
       "physical_order_verified": false,
       "project_observed": true,
       "qmp_reason": "guest-shutdown",
-      "selector_bytes": 184,
+      "selector_bytes": 111,
       "selector_positions_verified": false,
       "serial": false,
       "spare_bytes": 142,
       "terminal_psci_smc": true
     },
-    "full-missing-secondary": {
+    "full-unexpected-secondary": {
       "board_bytes": 783,
       "command_lines": 2,
       "display_committed": false,
@@ -38,17 +45,10 @@
       "physical_order_verified": false,
       "project_observed": false,
       "qmp_reason": "guest-shutdown",
-      "selector_bytes": 99,
+      "selector_bytes": 223,
       "selector_positions_verified": false,
       "serial": false,
       "spare_bytes": 142,
-      "terminal_psci_smc": true
-    },
-    "missing-secondary": {
-      "display_committed": false,
-      "loaded": 0,
-      "outcome": "reject panel selection",
-      "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
     "no-request": {
@@ -86,6 +86,13 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "unexpected-secondary": {
+      "display_committed": false,
+      "loaded": 0,
+      "outcome": "reject panel selection",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
     "wrong-init": {
       "display_committed": false,
       "loaded": 0,
@@ -98,7 +105,7 @@
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "kernel_bytes": 37935616,
-  "kernel_sha256": "bb9d1727263a0f6a7ff11ed6b805d8b016435f49e21634953972b0aaa9c8226c",
+  "kernel_sha256": "e8190b895aa756e3fee8af892c9f33e5f8eb06f2b7044241d40ba7c879150f44",
   "native_boot_verified": false,
   "synthetic_generic": true,
   "synthetic_zero_bytes": 995,
@@ -112,7 +119,7 @@
     "payload_bytes": 37941248,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38600704,
-    "untagged_sha256": "4d39b1ab83a28d7faaae9e02c15e808b9b4b64529bf8292e9a0eb9ff45a41053"
+    "untagged_sha256": "9194a37b0496ce82c2be32d10915e1ce6f6c3e671073820542ed91558cfa115c"
   },
   "virtual_hardware": true
 }

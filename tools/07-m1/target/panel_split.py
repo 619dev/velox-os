@@ -41,7 +41,8 @@ def receipt(text, case, label, config_bytes):
 
 BOARD_CASES = {"project-match": ("reject panel suppliers", 64), "project-other": ("reject panel project", 64),
                "selected": ("reject panel project", 64), "bad-id": ("reject panel selection", 0),
-               "missing-secondary": ("reject panel selection", 0),
+               "bad-sn": ("reject panel selection", 0),
+               "unexpected-secondary": ("reject panel selection", 0),
                "wrong-init": ("reject split inputs", 0), "no-request": ("reject panel request", 0),
                "driver-stall": ("reject driver timeout", 10)}
 
@@ -94,7 +95,7 @@ def board_result(text, files, case, label):
 
 
 QUIET = {"full-command": ("selected", "reject panel suppliers"),
-         "full-missing-secondary": ("missing-secondary", "reject panel selection")}
+         "full-unexpected-secondary": ("unexpected-secondary", "reject panel selection")}
 
 
 def replay(files, options, vendor, *, board=False):
