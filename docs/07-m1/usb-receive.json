@@ -1,0 +1,39 @@
+{
+  "cases": {
+    "16777216": {
+      "full": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2420736,
+        "requests": 3
+      },
+      "short_first": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2416640,
+        "requests": 4
+      }
+    },
+    "4194304": {
+      "full": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2420736,
+        "requests": 9
+      },
+      "short_first": {
+        "dispatch_bytes": 35975168,
+        "final_bytes": 2416640,
+        "requests": 10
+      }
+    }
+  },
+  "command_registration_verified": false,
+  "native_boot_verified": false,
+  "payload_sha256": "c44e90d05b02581f217d2cb8ebd222ae5d39ecbaa3651531d8a98cd3a02eeb9b",
+  "persistent_write_ruled_out": false,
+  "runtime_pointer_verified": false,
+  "shared_data_pointer_slot": true,
+  "unresolved_indirect_sites": {
+    "command": 17,
+    "complete": 27,
+    "partial": 22
+  }
+}
