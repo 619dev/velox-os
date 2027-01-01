@@ -103,9 +103,13 @@ def run():
         image = candidate
         ram = image[PAGE:PAGE+word(image, 12)]
     board = record("boot-path")
-    identity_tree(board)
+    merged = identity_tree(board)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii") + " console=ttyAMA0 ro panic=1"
     require("init=" not in args, "unexpected init override")
+    if wrapped:
+        from target.generic_direct import replay
+        result = replay(record, merged, board, kernel, boot, vendor, image, fragment, ram)
+        Path("generic-direct.json").write_text(json.dumps(result, indent=2)+"\n")
     earlier = compress(recovery_link())
     cases = dict(CASES, recovery_first="board checks complete", vendor="reject vendor")
     for mode in cases:

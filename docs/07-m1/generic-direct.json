@@ -1,0 +1,51 @@
+{
+  "image_sha256": "c0594348159df5eb2f0235d3d8aaa1c6a040c63774066117a38b7a520b49ed1f",
+  "selected_args": [
+    "init=/init",
+    "loglevel=6"
+  ],
+  "serial": false,
+  "live_identity_projected": true,
+  "tree_bytes": 924349,
+  "initrd_bytes": 17666336,
+  "synthetic_fill_bytes": 0,
+  "kernel_gap_bytes": 212357120,
+  "end_margin_bytes": 3808,
+  "synthetic_fields": 28,
+  "config_bytes": 1346,
+  "cases": {
+    "board": {
+      "marker_count": 1,
+      "console_bytes": 1944,
+      "shutdown": true,
+      "pid1_status": "root-ro worker-ready",
+      "poweroff": {
+        "terminal_psci_smc": true,
+        "qmp_reason": "guest-shutdown"
+      }
+    },
+    "storage": {
+      "marker_count": 0,
+      "console_bytes": 1938,
+      "shutdown": true,
+      "pid1_status": "reject storage",
+      "poweroff": {
+        "terminal_psci_smc": true,
+        "qmp_reason": "guest-shutdown"
+      }
+    },
+    "wrong-slot": {
+      "marker_count": 0,
+      "console_bytes": 1935,
+      "shutdown": true,
+      "pid1_status": "reject slot",
+      "poweroff": {
+        "terminal_psci_smc": true,
+        "qmp_reason": "guest-shutdown"
+      }
+    }
+  },
+  "virtual_hardware": true,
+  "physical_placement_verified": false,
+  "device_boot_verified": false
+}

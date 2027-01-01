@@ -46,6 +46,18 @@ def addresses(window):
     return kernel, dtb, ram, end
 
 
+def loaders(kernel, dtb, ram, *, storage):
+    load = []
+    if storage:
+        # No backing file or host device. Never attach a physical disk.
+        load += ["-blockdev", "driver=null-co,node-name=sentinel,size=16777216,read-only=on",
+                 "-device", "nvme,drive=sentinel,serial=velox-test"]
+    for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
+        cpu = ",cpu-num=0" if addr == STUB else ""
+        load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+    return load
+
+
 def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_name=None,
         fdt_bytes=None, identity=None, expect_reset=None, stale_receipt=False):
     require((silent and mode == "split-inputs") or (not silent and mode == "wrong-soc")
@@ -68,14 +80,7 @@ def run(window, args, mode, *, silent=False, run_id=None, dropped_id=None, log_n
     Path("direct.dtb").write_bytes(raw)
     Path("entry.bin").write_bytes(trampoline(kernel, dtb))
     log = Path(f"direct-{log_name or mode}.log")
-    load = []
-    if mode == "storage":
-        # No backing file or host device. Never attach a physical disk.
-        load += ["-blockdev", "driver=null-co,node-name=sentinel,size=16777216,read-only=on",
-                 "-device", "nvme,drive=sentinel,serial=velox-test"]
-    for name, addr in (("Image", kernel), ("direct.dtb", dtb), ("test.initrd", ram), ("entry.bin", STUB)):
-        cpu = ",cpu-num=0" if addr == STUB else ""
-        load += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+    load = loaders(kernel, dtb, ram, storage=mode == "storage")
     if expect_reset is not None:
         from target.return_probe import observe
         return observe(load, args, mode, run_id, None if silent else log, expect_reset)
