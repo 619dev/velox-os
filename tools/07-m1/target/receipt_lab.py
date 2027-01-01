@@ -15,8 +15,9 @@ from acm.live import Stream, exchange, open_usb
 from device import require
 from target import loader_lab, poweroff, remote_lab, role_lab
 
-CASES = dict(role_lab.CASES, wrong_ack=role_lab.CASES["device"], wrong_close=role_lab.CASES["device"])
-ACTIVE = {"device", "late", "wrong_ack", "wrong_close"}
+CASES = dict(role_lab.CASES, wrong_ack=role_lab.CASES["device"], wrong_close=role_lab.CASES["device"],
+             wrong_release=role_lab.CASES["device"])
+ACTIVE = {"device", "late", "wrong_ack", "wrong_close", "wrong_release"}
 
 
 def transport(cmd, log, case):

@@ -77,11 +77,11 @@ static bool relay_frames(int host, int uart, long long end) {
     char open_frame[26];
     if (!live_io(uart, open_frame, sizeof open_frame, false, end) ||
         !live_io(host, open_frame, sizeof open_frame, true, end)) return false;
-    const size_t lengths[] = {43, 42, 76, 41, 42, 76};
+    const size_t lengths[] = {43, 42, 76, 41, 42, 76, 77, 45};
 #else
     const size_t lengths[] = {43, 42, 76, 41, 42};
 #endif
-    char buf[76];
+    char buf[77];
     for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
         int from = i % 2 ? uart : host;
         int to = i % 2 ? host : uart;

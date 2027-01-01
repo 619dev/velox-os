@@ -59,6 +59,12 @@ static bool live_session(int fd, const char *run, long long end, bool (*connecte
     if (!live_io(fd, line, 76, false, end) || memcmp(line, "VX1 CLOSE ", 10) ||
         memcmp(line + 10, run, 32) || line[42] != ' ' ||
         memcmp(line + 43, challenge, 32) || line[75] != '\n' || !connected(context)) return false;
+    // CLOSED proves acceptance of CLOSE. Hold the endpoint until the host
+    // releases it, so a queued reply is not discarded by immediate unbind.
+    n = snprintf(line, sizeof line, "VX1 CLOSED %s %s\n", run, challenge);
+    if (n != 77 || !live_io(fd, line, n, true, end) ||
+        !live_io(fd, line, 45, false, end) || memcmp(line, "VX1 RELEASE ", 12) ||
+        memcmp(line + 12, challenge, 32) || line[44] != '\n' || !connected(context)) return false;
     long long now = live_clock();
     return now >= 0 && now < end;
 }

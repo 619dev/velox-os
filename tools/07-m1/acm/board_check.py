@@ -68,7 +68,7 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
         if not source.is_file():
             raise ValueError(f"missing board input file: {source}")
     bad_open = mode in ("wrong-open", "missing-open")
-    rejected = bad_open or mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close")
+    rejected = bad_open or mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close", "wrong-release", "missing-release")
     handshake = (rejected or mode in ("board", "wrong-return")) and not suppliers
     reset = strict and handshake and mode == "board"
     token = secrets.token_hex(16)
@@ -190,7 +190,7 @@ if __name__ == "__main__":
     if args.strict_return or args.strict_usb:
         modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
     if args.strict_usb:
-        modes.extend(["wrong-open", "missing-open", "wrong-close", "missing-close"])
+        modes.extend(["wrong-open", "missing-open", "wrong-close", "missing-close", "wrong-release", "missing-release"])
     cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict, args.strict_usb)
              for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,

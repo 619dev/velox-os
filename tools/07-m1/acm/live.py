@@ -71,5 +71,9 @@ def exchange(stream, run, deadline, *, confirm_close=False):
         if stream.pending:
             raise ValueError("unexpected bytes after USB completion")
         stream.send(b"VX1 CLOSE " + token + b" " + challenge + b"\n", deadline)
-        result["close_sent"] = True
+        expected = b"VX1 CLOSED " + token + b" " + challenge + b"\n"
+        if stream.line(deadline) != expected or stream.pending:
+            raise ValueError("USB close acceptance not confirmed")
+        stream.send(b"VX1 RELEASE " + challenge + b"\n", deadline)
+        result.update(close_sent=True, close_accepted=True, release_sent=True)
     return result

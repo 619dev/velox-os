@@ -31,17 +31,26 @@ def negative(wire, token, deadline, case):
         wire.send(b"VX1 PI", deadline)
     elif case == "echo_run":
         wire.send(b"VX1 PING " + run_id + b"\n", deadline)
-    elif case in ("wrong_ack", "missing_ack", "wrong_close", "missing_close"):
+    elif case in ("wrong_ack", "missing_ack", "wrong_close", "missing_close",
+                  "wrong_release", "missing_release"):
         challenge = secrets.token_hex(16).encode()
         wire.send(b"VX1 PING " + challenge + b"\n", deadline)
         if wire.line(deadline) != b"VX1 READY " + run_id + b" " + challenge + b"\n":
             raise ValueError("missing test response")
         if case == "wrong_ack":
             wire.send(b"VX1 ACK " + run_id + b"\n", deadline)
-        elif case.endswith("_close"):
+        elif case.endswith(("_close", "_release")):
             wire.send(b"VX1 ACK " + challenge + b"\n", deadline)
             if wire.line(deadline) != b"VX1 DONE " + challenge + b"\n" or wire.pending:
                 raise ValueError("missing USB completion")
+            if case.endswith("_release"):
+                wire.send(b"VX1 CLOSE " + run_id + b" " + challenge + b"\n", deadline)
+                if wire.line(deadline) != b"VX1 CLOSED " + run_id + b" " + challenge + b"\n" or wire.pending:
+                    raise ValueError("missing close acceptance")
+                if case == "wrong_release":
+                    wire.send(b"VX1 RELEASE " + run_id + b"\n", deadline)
+                return dict(rejected=True, ack_confirmed=True, close_sent=True,
+                            close_accepted=True, release_sent=case == "wrong_release")
             if case == "wrong_close":
                 wire.send(b"VX1 CLOSE " + challenge + b" " + run_id + b"\n", deadline)
             return dict(rejected=True, ack_confirmed=True, close_sent=case == "wrong_close")

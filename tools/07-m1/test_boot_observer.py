@@ -24,7 +24,8 @@ RUN = "a" * 32
 BEFORE = Endpoint("device-id", PORT, 80, "transport_id:8")
 LOADER = ("private-id", PORT, 90)
 CHILDREN = "IORegistryEntryChildren"
-CLOSE = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True)
+CLOSE = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True,
+             close_accepted=True, release_sent=True)
 
 
 def gadget():
@@ -90,7 +91,7 @@ int main(void) {
             run(["cc", "-Wall", "-Werror", "-I", str(root/"platform/oneplus12/ram"),
                  "-x", "c", "-", "-o", str(exe)], input=source.encode(), check=True)
             self.replay_terminal(exe)
-            for fault in ("none", "old-run", "same-prefix", "changed-before-close"):
+            for fault in ("none", "old-run", "same-prefix", "changed-before-close", "changed-before-release"):
                 master, slave = os.openpty()
                 with self.subTest(fault=fault), os.fdopen(master, "rb") as peer, os.fdopen(slave, "rb") as host:
                     tty.setraw(slave, termios.TCSANOW)
@@ -100,7 +101,7 @@ int main(void) {
 
                     def check():
                         checks.append(True)
-                        if fault == "changed-before-close" and len(checks) == 4:
+                        if len(checks) == {"changed-before-close": 4, "changed-before-release": 5}.get(fault):
                             raise ValueError("service changed")
 
                     with Popen([str(exe)], stdin=peer) as proc:
@@ -111,12 +112,12 @@ int main(void) {
                             self.assertFalse(select.select([slave], [], [], 0.15)[0])
                             self.assertIsNone(proc.poll())
                             self.assertEqual(mac.session(slave, RUN, end, check), CLOSE)
-                            self.assertEqual(len(checks), 4)
+                            self.assertEqual(len(checks), 5)
                             self.assertEqual(proc.wait(timeout=3), 0)
                         else:
                             token = {"old-run": "b"*32, "same-prefix": RUN[:16]+"b"*16}.get(fault, RUN)
                             self.assertRaises((ValueError, EOFError, OSError), mac.session, slave, token, end, check)
-                            self.assertEqual(len(checks), 4 if fault == "changed-before-close" else 1)
+                            self.assertEqual(len(checks), {"changed-before-close": 4, "changed-before-release": 5}.get(fault, 1))
                             host.close()
                             self.assertNotEqual(proc.wait(timeout=3), 0)
 
@@ -157,7 +158,7 @@ int main(void) {
                 self.assertEqual(report["sdk_status"], "pending")
                 client.wait.assert_not_called()
             self.assertEqual(proc.wait(timeout=3), 0)
-            self.assertEqual(report["receipt"], "close_sent")
+            self.assertEqual(report["receipt"], "close_accepted")
             self.assertTrue(report["android_return_verified"])
 
 
@@ -199,7 +200,9 @@ class Observation(unittest.TestCase):
 
     def test_android_with_and_without_receipt(self):
         android = dict(node(), **{"USB Serial Number": "device-id"})
-        for receipt, status in ((CLOSE, "close_sent"), (EOFError(), "failed"), ({}, "failed")):
+        for receipt, status in ((CLOSE, "close_accepted"),
+                                ({k: v for k, v in CLOSE.items() if k not in ("close_accepted", "release_sent")}, "failed"),
+                                (EOFError(), "failed"), ({}, "failed")):
             result = self.replay([[], [gadget()], [gadget()], [], [android]], receipt=receipt)
             self.assertEqual(result["receipt"], status)
             self.assertTrue(result["android_return_verified"])
@@ -219,7 +222,7 @@ class Observation(unittest.TestCase):
         android = dict(node(), **{"USB Serial Number": "device-id"})
         with patch("boot_observer.endpoint", side_effect=ValueError("changed inventory")):
             changed = self.replay([[gadget()], [android]])
-        self.assertEqual(changed["receipt"], "close_sent")
+        self.assertEqual(changed["receipt"], "close_accepted")
         self.assertEqual(changed["outcome"], "android_unverified")
         self.assertFalse(changed["android_return_verified"])
 
@@ -230,7 +233,7 @@ class Observation(unittest.TestCase):
         self.assertEqual(wrong["outcome"], "fastboot_unverified")
         self.assertFalse(wrong["fastboot_exchange_verified"])
         result = self.replay([[gadget()], []])
-        self.assertEqual(result["receipt"], "close_sent")
+        self.assertEqual(result["receipt"], "close_accepted")
         self.assertEqual(result["outcome"], "timeout_absent")
         self.assertFalse(result["android_return_verified"])
         self.assertEqual(self.replay([[dict(node(), idVendor=0x05c6, idProduct=0x9008)]])["outcome"],

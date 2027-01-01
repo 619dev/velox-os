@@ -32,14 +32,17 @@ class StrictUsb(unittest.TestCase):
         cases = report["cases"]
         rejected = {"wrong-slot", "storage", "wrong-model"}
         self.assertEqual(set(cases), rejected | {"board", "wrong-ack", "missing-ack", "wrong-return",
-                                                "wrong-open", "missing-open", "wrong-close", "missing-close"})
+                                                "wrong-open", "missing-open", "wrong-close", "missing-close", "wrong-release", "missing-release"})
         for mode, case in cases.items():
             self.assertEqual(case["virtual_usb_enumerated"], mode not in rejected)
             self.assertEqual(case["endpoint_verified"], mode not in rejected)
             self.assertEqual(case["descriptor_matched"], mode not in rejected)
             self.assertEqual(case["open_confirmed"], mode not in rejected | {"wrong-open", "missing-open"})
             self.assertEqual(case["udc_released"], mode not in rejected)
-            self.assertEqual(case.get("ack_confirmed", False), mode in ("board", "wrong-return", "wrong-close", "missing-close"))
+            self.assertEqual(case.get("ack_confirmed", False), mode in ("board", "wrong-return", "wrong-close", "missing-close", "wrong-release", "missing-release"))
+            self.assertEqual(case.get("close_accepted", False),
+                             mode in ("board", "wrong-return", "wrong-release", "missing-release"))
+            self.assertEqual(case.get("release_sent", False), mode in ("board", "wrong-return", "wrong-release"))
             self.assertEqual(case["close_confirmed"], mode in ("board", "wrong-return"))
             self.assertEqual(case["qmp_reason"], "guest-reset" if mode == "board" else "guest-shutdown")
             self.assertTrue(case["terminal_psci_smc"])

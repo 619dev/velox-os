@@ -47,7 +47,7 @@ class BootMonitorTests(unittest.TestCase):
             receive.assert_called_once()
             query.assert_not_called()
             client.wait.assert_not_called()
-            self.assertEqual(report["receipt"], "close_sent")
+            self.assertEqual(report["receipt"], "close_accepted")
             self.assertTrue(report["android_return_verified"])
             self.assertFalse(report["native_boot_verified"])
             self.assertEqual(report["sdk_status"], status)

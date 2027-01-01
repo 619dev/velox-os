@@ -198,7 +198,7 @@ int main(int argc, char **argv) {
             (partner/"subsystem").symlink_to(partner.parent.parent)
 
         for fault in ("none", "replug", "replug-before-close", "role-before-ready", "role-before-done",
-                      "power-before-close", "stale-run", "stale-challenge"):
+                      "power-before-close", "stale-run", "stale-challenge", "replug-before-release", "old-release"):
             host, device = socket.socketpair()
             with self.subTest(fault=fault), host, device:
                 device.setblocking(False)
@@ -208,7 +208,7 @@ int main(int argc, char **argv) {
                     end = time.monotonic() + 3
                     open_usb(wire, token, end)
                     if fault == "none":
-                        self.assertTrue(exchange(wire, token, end, confirm_close=True)["close_sent"])
+                        self.assertTrue(exchange(wire, token, end, confirm_close=True)["close_accepted"])
                     else:
                         run, challenge = token.encode(), b"b" * 32
                         self.assertEqual(wire.line(end), b"VX1 HELLO " + run + b"\n")
@@ -233,6 +233,13 @@ int main(int argc, char **argv) {
                                 if fault == "stale-challenge":
                                     challenge = b"c" * 32
                                 wire.send(b"VX1 CLOSE " + run + b" " + challenge + b"\n", end)
+                                if fault in ("replug-before-release", "old-release"):
+                                    self.assertEqual(wire.line(end), b"VX1 CLOSED " + run + b" " + challenge + b"\n")
+                                    if fault == "replug-before-release":
+                                        replug("release")
+                                    else:
+                                        challenge = b"d" * 32
+                                    wire.send(b"VX1 RELEASE " + challenge + b"\n", end)
                     self.assertEqual(proc.wait(timeout=3), int(fault != "none"))
                     self.assertFalse(wire.pending)
                     self.assertEqual(host.recv(1), b"")

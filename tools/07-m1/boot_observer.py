@@ -81,8 +81,9 @@ def observe(before, loader, token, *, read=adb, command=run, scan=registry,
                     try:
                         result = mac.receive(target, token, scan)
                         require(result == dict(run_matched=True, challenge_matched=True,
-                                               ack_confirmed=True, close_sent=True), "partial receipt")
-                        receipt = "close_sent"
+                                               ack_confirmed=True, close_sent=True,
+                                               close_accepted=True, release_sent=True), "partial receipt")
+                        receipt = "close_accepted"
                     except (ValueError, EOFError, OSError, subprocess.TimeoutExpired):
                         # A rejected exchange must not obscure a subsequent Android return.
                         receipt = "failed"

@@ -21,11 +21,15 @@ class ReceiptLab(unittest.TestCase):
             accepted = case in ("device", "late")
             exchange = {}
             if accepted:
-                exchange = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True)
+                exchange = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True,
+                                close_accepted=True, release_sent=True)
             elif case == "wrong_ack":
                 exchange = dict(rejected=True)
             elif case == "wrong_close":
                 exchange = dict(rejected=True, ack_confirmed=True, close_sent=True)
+            elif case == "wrong_release":
+                exchange = dict(rejected=True, ack_confirmed=True, close_sent=True,
+                                close_accepted=True, release_sent=True)
             self.assertEqual(result, dict(expected, exchange=exchange, usb_closed=accepted))
 
     @patch.object(receipt_lab.role_lab, "verify", return_value={})

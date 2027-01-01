@@ -72,6 +72,11 @@ def classify(log, case):
     # A pending retry can observe ENOTCONN after the synthetic endpoint goes away.
     active, _, removed = log.partition("VXCH removed")
     if case == "missing":
+        # A capability query completed before removal can also finish logging
+        # its deferred probe after removal. Only one such work item can be pending.
+        pending = active.rpartition(retry)[2]
+        if "VXCH command 6" in pending and "VXCH command " not in removed:
+            removed = removed.replace(retry, "", 1)
         removed = removed.replace("PPM init failed (-107)", "")
     require(active.count("PPM init failed") == active.count(retry) and
             "PPM init failed" not in removed and

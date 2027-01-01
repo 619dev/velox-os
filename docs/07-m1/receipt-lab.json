@@ -27,7 +27,9 @@
         "run_matched": true,
         "challenge_matched": true,
         "ack_confirmed": true,
-        "close_sent": true
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": true
       }
     },
     "power": {
@@ -107,7 +109,9 @@
         "run_matched": true,
         "challenge_matched": true,
         "ack_confirmed": true,
-        "close_sent": true
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": true
       }
     },
     "missing": {
@@ -214,6 +218,37 @@
         "rejected": true,
         "ack_confirmed": true,
         "close_sent": true
+      }
+    },
+    "wrong_release": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": true
       }
     }
   },

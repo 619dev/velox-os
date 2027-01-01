@@ -38,6 +38,12 @@ class RoleLab(unittest.TestCase):
         log = trace("missing")
         self.assertEqual(classify(log, "missing"), classify(log+"\nPPM init failed (-107)", "missing"))
 
+        deferred = "\nPPM init failed (-517)"
+        pending = log.replace("VXCH removed", "VXCH command 6\nVXCH command 1\nVXCH removed")
+        self.assertEqual(classify(log, "missing"), classify(pending + deferred, "missing"))
+        for bad in (log + deferred, pending + deferred * 2, pending + "\nVXCH command 6" + deferred):
+            self.assertRaises(ValueError, classify, bad, "missing")
+
     def test_invalid_traces(self):
         for case, old, new in (
             ("missing", "before 1 0 0 0 1", "before 1 0 0 1 0"),
