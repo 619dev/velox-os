@@ -940,3 +940,13 @@ tools/07-m1/target/panel-lab "$STRICT_BUILD" "$BACKUP" "$PANEL_BUILD"
 [启动画面查询](../platform/oneplus12/ram/receipt_handoff.h)只读取已经初始化的 DRM 对象。按当前主路的控制器关联查找模式和图层，要求活动模式为 1440 × 3168、60/90/120 Hz。厂商代码可给多个图层设置相同的兼容掩码，而 `_sde_kms_update_planes_for_cont_splash` 会给已有启动图层设置 CRTC 关联。本次仅接受一个已关联、支持 XRGB8888、没有普通帧缓冲区的主图层。缺少关联、已有普通帧、存在多个图层或副路共用此控制器时停止。该组合只用于筛选候选，不能单独证明画面归属或允许写屏。
 
 运行上方 VKMS 实验时，构建器先执行[模拟 DRM 测试](../tools/07-m1/target/handoff_fixture.c)，验证调换接口顺序、重复角色、模式和图层冲突等场景。随后在 ARM64 虚拟机中确认虚拟接口和已占用的图层均被拒绝，第二帧仍能按原模式显示。真机冷启动是否具有上述关联仍待核实。此查询没有在手机上执行。
+
+### 让启动内存盘提供 Iris 7 配置
+
+项目 22825 的 AA545 P3 主屏节点声明芯片能力为 `[1, 1, 7, 511, 1]`，对应 Iris 7。关联的初始化配置设置了 `pxlw,cmd-param-from-firmware=1`。本地厂商源码的 `iris_prepare` 首次准备主屏时会先读取面板命令配置，失败时清空参数并转入模拟旁路。随后尝试加载默认查找表。旁路能否显示尚未验证。
+
+[提取工具](../tools/07-m1/target/iris.py)核对完整更新包摘要和设备树，从 ODM 分区读取三段经校验的 2 MiB 数据，在临时容器内按 EROFS 路径解析六个文件。面板配置还需通过 libfdt 检查。工具只从匹配的公开 OTA 取默认文件，不使用设备校准数据。生成的内存盘和固件随容器销毁，不进 Git。
+
+在本地构建器中准备 [Debian 13 arm64 软件包](../tools/07-m1/target/erofs.sha256)，将两个 deb 放在 `out/07m1/erofs/`，运行 `tools/07-m1/target/iris-lab "$STRICT_BUILD" "$BACKUP" "$OTA_ABSOLUTE_PATH"`。构建器校验工具和[六份文件](../tools/07-m1/target/iris.sha256)的摘要。实验不挂载 ODM，不连接手机。
+
+[虚拟机内核探针](../tools/07-m1/target/iris_probe.c)通过 request_firmware 逐个读取 /lib/firmware 下的文件，核对长度和 CRC32。[三次回放](07-m1/iris.json)中完整样本六项通过，缺面板配置时返回 2，最后一份查找表改动一个字节后返回 74，三次均正常关机。此处只验证文件交付，尚未在面板上应用命令或查找表。

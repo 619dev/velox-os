@@ -1,0 +1,23 @@
+{
+  "cases": {
+    "damaged": {
+      "errno": 74,
+      "matched": 5,
+      "powered_down": true
+    },
+    "full": {
+      "errno": 0,
+      "matched": 6,
+      "powered_down": true
+    },
+    "missing": {
+      "errno": 2,
+      "matched": 0,
+      "powered_down": true
+    }
+  },
+  "firmware_bytes": 844736,
+  "native_boot_verified": false,
+  "physical_display_verified": false,
+  "virtual_hardware": true
+}
