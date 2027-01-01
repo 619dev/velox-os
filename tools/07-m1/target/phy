@@ -9,6 +9,10 @@ case "${3:-}" in
     "") script=phy ;;
     --measured) script=measured_phy ;;
     --restart) script=restart ;;
+    --adsp-usb)
+        test -f "$images/dtbo.img"
+        mounts=(-v "$images/dtbo.img:/dtbo.img:ro")
+        script=adsp_usb ;;
     --adsp-preflight)
         test -f "$images/dtbo.img"
         mounts=(-v "$images/dtbo.img:/dtbo.img:ro")

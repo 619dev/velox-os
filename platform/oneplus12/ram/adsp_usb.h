@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Separate opt-in sequence. Requires the generated combined manifest and board_drivers.h.
+#pragma once
+#include "adsp_suppliers.h"
+#include "adsp_channel.h"
+
+enum adsp_usb_stage {
+    ADSP_LOAD_FAILED, ADSP_SUPPLIERS_MISSING, ADSP_CHANNEL_MISSING,
+    ADSP_USB_MISSING, ADSP_PORT_BUSY, ADSP_PORT_READY
+};
+
+_Static_assert(ELEMENTS(files) == 34 && ELEMENTS(transport_files) == 47 &&
+               ELEMENTS(late_files) == 12, "unexpected ADSP/USB module boundary");
+
+// The running check must observe a bound, running remote processor and its
+// message channel. This function never writes to a processor control file.
+static enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts,
+        bool (*load)(const char *const [], size_t), bool (*idle)(void)) {
+    if (!attempts || !load(files, ELEMENTS(files))) return ADSP_LOAD_FAILED;
+    for (unsigned i = 0; ; i++) {
+        if (adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails))) break;
+        if (i+1 == attempts) return ADSP_SUPPLIERS_MISSING;
+        usleep(50000);
+    }
+    if (!load(transport_files, ELEMENTS(transport_files))) return ADSP_LOAD_FAILED;
+    // Allow asynchronous probing only on initial acquisition. Later loss stops immediately.
+    for (unsigned i = 0; !adsp_running(); ++i) {
+        if (i+1 == attempts) return ADSP_CHANNEL_MISSING;
+        usleep(50000);
+    }
+    // The first two late files are already in transport_files.
+    const size_t start[] = {2, 10, 11, 12};
+    for (size_t stage = 0; stage < ELEMENTS(start); stage++) {
+        size_t required = EARLY_LINKS + (stage > 1 ? stage-1 : 0);
+        if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
+            return ADSP_SUPPLIERS_MISSING;
+        if (!adsp_running()) return ADSP_CHANNEL_MISSING;
+        if (!usb_wait_bound(root, required, attempts)) return ADSP_USB_MISSING;
+        if (!adsp_running()) return ADSP_CHANNEL_MISSING;
+        if (stage+1 < ELEMENTS(start) &&
+            !load(late_files+start[stage], start[stage+1]-start[stage])) return ADSP_LOAD_FAILED;
+    }
+    return idle() ? ADSP_PORT_READY : ADSP_PORT_BUSY;
+}
