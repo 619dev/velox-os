@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Diskless virt only. The sole remoteproc must be the software fixture.
+#define _GNU_SOURCE
+#include <stdio.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include "remote_value.h"
+#include "isolation.h"
+#include "insert_lab.h"
+#include "modules.h"
+#include "remote_session.h"
+
+// Serialize receipts with messages from the loader workqueue.
+static int receipt;
+
+static bool fixture(int fd, const char *state) {
+    return lab() && isolated() &&
+        same_node(fd, "device/driver", "/sys/bus/platform/drivers/velox-fixture") &&
+        same_node(fd, "device/of_node", "/sys/firmware/devicetree/base/velox-fixture") &&
+        adsp_value(fd, "name", "velox-fixture\n") &&
+        adsp_value(fd, "firmware", "velox-fixture.bin\n") &&
+        adsp_value(fd, "state", state);
+}
+
+static int send_request(int fd, bool start) {
+    if (!fixture(fd, start ? "offline\n" : "running\n")) return EPERM;
+    int attr = open("/sys/kernel/boot_adsp/boot", O_WRONLY|O_CLOEXEC|O_NOFOLLOW);
+    if (attr < 0) return errno;
+    ssize_t n = write(attr, start ? "1" : "0", 1);
+    if (close(attr) || n != 1) return EIO;
+    if (!start) return 0;
+    dprintf(receipt, "<6>VXLD queued\n");
+    return EINPROGRESS;
+}
+
+static void exercise(void) {
+    if (mount("sysfs", "/sys", "sysfs", MS_NODEV|MS_NOEXEC|MS_NOSUID, NULL)
+        || !lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
+    int fd = open("/sys/class/remoteproc/remoteproc0", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    if (fd < 0 || !fixture(fd, "offline\n")) return;
+    for (size_t i = 0; i < sizeof drivers/sizeof drivers[0]; i++)
+        if (!isolated() || insert_phy(drivers[i])) return;
+    struct remote_session s = {REMOTE_NEW, fd, fixture, send_request};
+    int result = remote_acquire_wait(&s, 21);
+    if (remote_acquire(&s) != EALREADY) return;
+    if (!result) {
+        dprintf(receipt, "<6>VXLD running\n");
+        if (remote_release(&s)) return;
+        dprintf(receipt, "<6>VXLD released\n");
+    } else {
+        if (result != ETIMEDOUT || s.phase != REMOTE_PENDING || remote_release(&s) != EPERM) return;
+        dprintf(receipt, "<6>VXLD unconfirmed\n");
+    }
+    if (fixture(fd, "offline\n")) dprintf(receipt, "<6>VXLD offline\n");
+    close(fd);
+}
+
+int main(void) {
+    if (getpid() != 1) return 1;
+    receipt = open("/dev/kmsg", O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
+    if (receipt >= 0) exercise();
+    reboot(RB_POWER_OFF);
+    for (;;) pause();
+}

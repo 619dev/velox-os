@@ -39,7 +39,7 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         session->matches = adsp_processor;
         if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
             return ADSP_SUPPLIERS_MISSING;
-        if (!verified() || remote_acquire(session)) return ADSP_START_FAILED;
+        if (!verified() || remote_acquire_wait(session, attempts)) return ADSP_START_FAILED;
     }
     int expected = session ? session->fd : -1;
     // Allow asynchronous probing only on initial acquisition. Later loss stops immediately.

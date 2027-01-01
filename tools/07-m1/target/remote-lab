@@ -3,12 +3,23 @@
 set -euo pipefail
 target=$(cd "${1:?strict build}" && pwd)
 umask 077
-d=$(mktemp -d "$PWD/out/07m1/target/remote.XXXXXX")
+mode=remote
+mounts=()
+if [[ ${2:-} == --loader ]]; then
+    mode=loader
+    images=$(cd "${3:?local images}" && pwd)
+    for name in vendor_boot dtbo; do
+        test -f "$images/$name.img"
+        mounts+=(-v "$images/$name.img:/$name.img:ro")
+    done
+elif [[ $# != 1 ]]; then exit 2; fi
+d=$(mktemp -d "$PWD/out/07m1/target/$mode.XXXXXX")
 echo "$d"
 docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
     -v velox-lab-f870a38a2536-690cda35:/work:ro \
     -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
+    ${mounts[@]+"${mounts[@]}"} -e mode="$mode" -v "$PWD/docs/07-m1:/record:ro" \
     -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
     bash -euc '
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
@@ -16,6 +27,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cmp /strict/derived.config /work/target/.config
         scripts=/project/tools/07-m1/target
         bash "$scripts/firmware_probe_build" remote_fixture
-        gcc -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/remote_client.c" -o velox-init
-        python3 -B -m target.remote_lab'
+        if [[ $mode == loader ]]; then python3 -B -m target.loader_lab stage; fi
+        gcc -I/tmp -I/project/platform/oneplus12/ram -Os -static -s -Wall -Wextra -Werror "$scripts/${mode}_client.c" -o velox-init
+        python3 -B -m target."${mode}_lab" run'
 test -s "$d/report.json"

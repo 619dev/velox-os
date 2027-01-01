@@ -41,7 +41,7 @@ def verify(log, mode):
                 stops=events.count("VXRP stop"), final_state="offline")
 
 
-def run():
+def run(validate=verify, dt_args=()):
     strict = record("strict-target")
     ram = Path("/strict/normal.initrd").read_bytes()
     require(hashlib.sha256(ram).hexdigest() == strict["external_initrd_sha256"]
@@ -58,13 +58,13 @@ def run():
         overlay = subprocess.check_output(["bsdtar", "--format", "newc", "-cnf", "-", *paths])
         Path("test.initrd").write_bytes(overlay+ram)
         log = Path("/proof", mode+".log")
-        result = observe(command()+["-kernel", "/strict/Image", "-initrd", "test.initrd",
+        result = observe(command()+list(dt_args)+["-kernel", "/strict/Image", "-initrd", "test.initrd",
                                      "-serial", "file:"+str(log), "-append", "console=ttyAMA0 loglevel=7 ro panic=1"])
-        results[mode] = dict(verify(log.read_text(errors="replace"), mode), **result)
+        results[mode] = dict(validate(log.read_text(errors="replace"), mode), **result)
     report = dict(cases=results, virtual_hardware=True, adsp_started=False,
                   physical_handshake_verified=False, native_boot_verified=False)
-    Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
+    return report
 
 
 if __name__ == "__main__":
-    run()
+    Path("/proof/report.json").write_text(json.dumps(run(), indent=2)+"\n")

@@ -1,0 +1,59 @@
+{
+  "cases": {
+    "normal": {
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "missing": {
+      "write_accepted": true,
+      "running": false,
+      "callbacks": [],
+      "final_state": "offline",
+      "kernel_errno": 2,
+      "btf_warning": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "bad_data": {
+      "write_accepted": true,
+      "running": false,
+      "callbacks": [
+        "VXRP load"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 74,
+      "btf_warning": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "timeout": {
+      "write_accepted": true,
+      "running": false,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 110,
+      "btf_warning": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    }
+  },
+  "virtual_hardware": true,
+  "adsp_started": false,
+  "physical_handshake_verified": false,
+  "native_boot_verified": false,
+  "vendor_modules": 81,
+  "vendor_loader": true
+}
