@@ -66,6 +66,9 @@ def verify(path):
     built, refs = closure(modules, core)
     require(not (built & BLOCKED) and built < stock, "unexpected USB, storage or display dependencies")
     board = merged_board(record("boot-path"))
+    from target.panel_modes import routes
+    modes = routes(board, record("boot-path")["reported_project"])
+    require(modes == record("panel-modes"), "different panel routing or timing IDs")
     node = "/soc/qcom,dsi-display-primary"
     default, = board.resolve(node, "qcom,dsi-default-panel", 1)
     measured = record("display-status")
@@ -91,7 +94,7 @@ def verify(path):
         require(b"dsi_display0" in elf.get_section_by_name(".modinfo").data(), "missing panel parameter")
     require({"dsi_display_dev_probe", "iris_lightup", "sde_kms_init"} <= funcs,
             "missing display code")
-    return dict(panel="AA545_P3", default="VT_video", panel_type="dsi_cmd_mode", dsc=True,
+    return dict(module_sha256=digest(path.read_bytes()), panel="AA545_P3", default="VT_video", panel_type="dsi_cmd_mode", dsc=True,
                 resolution=[1440, 3168], refresh_hz=sorted(timings), stock_module_count=len(stock),
                 target_module_count=len(built), target_modules=sorted(built), references=refs,
                 target_imports=len(panel["required"]), stock_imports=len(old["required"]),

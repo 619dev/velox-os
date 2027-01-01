@@ -111,6 +111,6 @@
   ],
   "native_boot_verified": false,
   "physical_binding_verified": false,
-  "stripped_bytes": 6540520,
+  "stripped_bytes": 6540440,
   "virtual_hardware": true
 }

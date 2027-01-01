@@ -16,6 +16,7 @@ cd "$d"
 sed -i '/CONFIG_DRM_MSM_DP/d' config/gki_pineappledisp.conf config/gki_pineappledispconf.h
 # The shared HDCP sources use a DP-only logging context. Retain DRM logging.
 sed -i '/^#define DP_IPC_LOG(/,/while (0)/c\#define DP_IPC_LOG(fmt, ...) do { } while (0)' msm/dp/dp_debug.h
+python3 -B -m target.panel_fix
 python3 -B -m target.panel_deps prepare
 clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLINKER_SCRIPT -I/work/linux/arch/arm64/include \
     -I/tmp/target/include -include /work/linux/include/linux/kconfig.h /work/linux/scripts/module.lds.S \

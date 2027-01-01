@@ -3,6 +3,7 @@
   "display_verified": false,
   "driver_loaded": false,
   "dsc": true,
+  "module_sha256": "903a375143e08aa93538ed6d02b181cff9dd704e3d561106f408aca85d2bcf96",
   "native_boot_verified": false,
   "panel": "AA545_P3",
   "panel_type": "dsi_cmd_mode",

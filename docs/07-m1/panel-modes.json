@@ -1,0 +1,200 @@
+{
+  "primary": {
+    "panel": "AA545_P3",
+    "links": {
+      "ctrl": "/soc/qcom,mdss_dsi_ctrl0@ae94000",
+      "phy": "/soc/qcom,mdss_dsi_phy0@ae95500"
+    },
+    "timings": [
+      {
+        "cell": 3,
+        "name": "wqhd_oplus_120",
+        "width": 1440,
+        "height": 3168,
+        "hz": 120,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 2,
+        "name": "wqhd_sdc_120",
+        "width": 1440,
+        "height": 3168,
+        "hz": 120,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 1,
+        "name": "wqhd_sdc_90",
+        "width": 1440,
+        "height": 3168,
+        "hz": 90,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 0,
+        "name": "wqhd_sdc_60",
+        "width": 1440,
+        "height": 3168,
+        "hz": 60,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      }
+    ]
+  },
+  "secondary": {
+    "panel": "AA545_P3_second",
+    "links": {
+      "ctrl": "/soc/qcom,mdss_dsi_ctrl1@ae96000",
+      "phy": "/soc/qcom,mdss_dsi_phy1@ae97500"
+    },
+    "timings": [
+      {
+        "cell": 4,
+        "name": "raw_fhd_120",
+        "width": 1080,
+        "height": 1660,
+        "hz": 120,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            0,
+            1
+          ],
+          [
+            2,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 3,
+        "name": "wqhd_oplus_120",
+        "width": 1440,
+        "height": 3168,
+        "hz": 120,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 2,
+        "name": "wqhd_sdc_120",
+        "width": 1440,
+        "height": 3168,
+        "hz": 120,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 1,
+        "name": "wqhd_sdc_90",
+        "width": 1440,
+        "height": 3168,
+        "hz": 90,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      },
+      {
+        "cell": 0,
+        "name": "wqhd_sdc_60",
+        "width": 1440,
+        "height": 3168,
+        "hz": 60,
+        "default": 1,
+        "topologies": [
+          [
+            1,
+            1,
+            1
+          ],
+          [
+            2,
+            2,
+            1
+          ]
+        ]
+      }
+    ]
+  }
+}
