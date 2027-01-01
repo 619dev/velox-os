@@ -1,0 +1,12 @@
+{
+  "host_processes": 6,
+  "forced_exits": 1,
+  "interrupted_readback_detected": true,
+  "exact_readbacks": 1,
+  "blocked_retries": 2,
+  "android_simulated": true,
+  "usb_simulated": true,
+  "storage_simulated": true,
+  "phone_contacted": false,
+  "physical_restore_verified": false
+}

@@ -17,23 +17,30 @@ from rescue_visit_loopback import getvar
 from restore_geometry import BLOCK, read_at, receive
 
 
+def simulated_usb(missing):
+    version_query = session.sdk
+
+    def command(*args):
+        if args == ("--version",):
+            return version_query(*args)
+        if args == ("devices",):
+            return subprocess.CompletedProcess(args, 0, "simulated fastboot\n", "")
+        require(args[:3] == ("-s", "simulated", "getvar"), "unexpected simulated request")
+        return getvar(args[2:], missing)
+
+    def scan():
+        return [{"USB Serial Number": "simulated", "locationID": 12, "IORegistryEntryID": 2,
+                 "IORegistryEntryChildren": [{"bInterfaceClass": 255, "bInterfaceSubClass": 66,
+                                               "bInterfaceProtocol": 3}]}]
+
+    return command, scan
+
+
 def run(backup, gpt):
     before = Endpoint("simulated", 12, 1, "transport_id:1")
     cases = []
     for missing in PROFILES:
-        def command(*args):
-            if args == ("--version",):
-                return session.sdk(*args)
-            if args == ("devices",):
-                return subprocess.CompletedProcess(args, 0, "simulated fastboot\n", "")
-            require(args[:3] == ("-s", "simulated", "getvar"), "unexpected simulated request")
-            return getvar(args[2:], missing)
-
-        def scan():
-            return [{"USB Serial Number": "simulated", "locationID": 12, "IORegistryEntryID": 2,
-                     "IORegistryEntryChildren": [{"bInterfaceClass": 255, "bInterfaceSubClass": 66,
-                                                   "bInterfaceProtocol": 3}]}]
-
+        command, scan = simulated_usb(missing)
         for mode in ("failed", "false_ok", "complete"):
             with patch.object(session, "endpoint", return_value=before), \
                  patch.object(session, "observe", return_value=record("return-baseline")):

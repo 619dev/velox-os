@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 from threading import Lock
 
+import rescue_checkpoint as checkpoint
 from boot_backup import private_file
 from cold_return import endpoint
 from device import require
@@ -39,10 +40,40 @@ class RescueSession:
         before = endpoint()
         require(observe(old, images, pinned_reader(before)) == record("return-baseline") and endpoint() == before,
                 "unverified Android baseline")
+        self._initialize(before, old, images, raw)
+
+    def _initialize(self, before, old, images, raw):
+        self._checkpoint = None
         self._before, self._old, self._images = before, old, images
         self._raw = raw
         self._lock = Lock()
         self._state = "armed"
+
+    def save_checkpoint(self):
+        """Optional private binding. Must be created before leaving the original OS."""
+        with self._lock:
+            require(self._state == "armed" and self._checkpoint is None, "cannot checkpoint")
+            self._checkpoint = checkpoint.save(self._before, self._old, self._images)
+            return self._checkpoint[0]
+
+    @classmethod
+    def resume(cls, folder, backup, gpt, *, readback=False):
+        """Reacquire a matching live identity. Never sends an image or reboots."""
+        old, images = prepare(backup, gpt)
+        raw, entry = source(backup)
+        require(images["init_boot"] == entry, "different backup")
+        if readback:
+            current = endpoint()
+            serial, port = current.serial, current.port
+        else:
+            serial, port, _ = identify(sdk, registry)
+        before, saved = checkpoint.reopen(folder, serial, port, old, images, spent=readback)
+        trial = cls.__new__(cls)
+        trial._initialize(before, old, images, raw)
+        trial._checkpoint = (folder, saved)
+        if readback:
+            trial._state = "uncertain"
+        return trial
 
     def restore_once(self, *, authorization):
         """Only call following separate approval to overwrite the B entry."""
@@ -77,6 +108,9 @@ class RescueSession:
                 os.fsync(stream.fileno())
             require(private_file(path) == SIZE and path.read_bytes() == raw, "different staged bytes")
             require(identify(command, scan) == identity, "USB changed before restore")
+            if self._checkpoint is not None:
+                checkpoint.consume(*self._checkpoint)
+                require(identify(command, scan) == identity, "USB changed during claim")
             self._state = "uncertain"
             try:
                 result = send(identity[0], path)
