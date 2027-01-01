@@ -60,12 +60,12 @@ class PanelCard(unittest.TestCase):
 
     def test_board_replay(self):
         from rehearse import record
-        from target.panel_split import BOARD_CASES
+        from target.panel_split import BOARD_CASES, QUIET
         report = record("panel-board")
         self.assertTrue(report["virtual_hardware"] and report["synthetic_generic"])
         self.assertFalse(report["native_boot_verified"] or report["display_verified"])
         self.assertEqual(report["external_bytes"], record("initrd-range")["initrd_bytes"])
-        self.assertEqual(set(report["cases"]), set(BOARD_CASES))
+        self.assertEqual(set(report["cases"]), set(BOARD_CASES) | set(QUIET))
         self.assertGreater(report["cases"]["selected"]["project_lookup_failures"], 0)
         for key, (expected, count) in BOARD_CASES.items():
             case = report["cases"][key]

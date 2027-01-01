@@ -14,6 +14,36 @@
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
+    "full-command": {
+      "board_bytes": 783,
+      "command_lines": 2,
+      "display_committed": false,
+      "modeled_bytes": 1905,
+      "outcome": "reject panel suppliers",
+      "physical_order_verified": false,
+      "project_observed": true,
+      "qmp_reason": "guest-shutdown",
+      "selector_bytes": 184,
+      "selector_positions_verified": false,
+      "serial": false,
+      "spare_bytes": 142,
+      "terminal_psci_smc": true
+    },
+    "full-missing-secondary": {
+      "board_bytes": 783,
+      "command_lines": 2,
+      "display_committed": false,
+      "modeled_bytes": 1905,
+      "outcome": "reject panel selection",
+      "physical_order_verified": false,
+      "project_observed": false,
+      "qmp_reason": "guest-shutdown",
+      "selector_bytes": 99,
+      "selector_positions_verified": false,
+      "serial": false,
+      "spare_bytes": 142,
+      "terminal_psci_smc": true
+    },
     "missing-secondary": {
       "display_committed": false,
       "loaded": 0,

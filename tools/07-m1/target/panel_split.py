@@ -93,11 +93,20 @@ def board_result(text, files, case, label):
     return result
 
 
+QUIET = {"full-command": ("selected", "reject panel suppliers"),
+         "full-missing-secondary": ("missing-secondary", "reject panel selection")}
+
+
 def replay(files, options, vendor, *, board=False):
     from boot_identity import properties
     if board:
         from target.fixture import merged_board
-        panel_smem.check_route(merged_board(record("boot-path")))
+        from target import panel_command
+        from target.quiet import capture_console
+        from ram.warm import reserve
+        merged = merged_board(record("boot-path"))
+        panel_smem.check_route(merged)
+        board_args, = merged.strings(merged.node("/chosen"), "bootargs")
     image = Path("/work/target/arch/arm64/boot/Image").read_bytes()
     info = dict(kernel_sha256=digest(image), kernel_bytes=len(image))
     stock = record("receipt")["partitions"]
@@ -113,9 +122,11 @@ def replay(files, options, vendor, *, board=False):
     builtin, = [json.loads(s.split("=", 1)[1]) for s in Path("/strict/derived.config").read_text().splitlines()
                 if s.startswith("CONFIG_CMDLINE=")]
     results = {}
-    cases = BOARD_CASES if board else ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall")
+    cases = (*QUIET, *BOARD_CASES) if board else ("selected", "unbound", "missing-secondary", "wrong-init", "driver-stall")
     for case in cases:
-        data, mode = external, case
+        quiet = case in QUIET
+        smem = case in panel_smem.PROJECTS or quiet
+        data, mode = external, QUIET[case][0] if quiet else case
         if case in ("wrong-init", "driver-stall"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
                                   ramdisk(vendor, case), config)
@@ -131,24 +142,35 @@ def replay(files, options, vendor, *, board=False):
             label = secrets.token_hex(16)
         panel = label if board and case != "no-request" else None
         extracted, args = entry_payload.extract(payload, label, vendor_args(vendor),
-                                                suffix, None, None, panel=panel)
+                                                "" if quiet else suffix, None, None, panel=panel)
+        if quiet:
+            args, budget = panel_command.layout(board_args, vendor_args(vendor), args, options[mode],
+                                                record("bootarg-layout"), Path("/strict/derived.config").read_text())
         require(extracted == image, "changed embedded image")
         Path("entry.Image").write_bytes(extracted)
         raw = boot_tree(args, start, end, properties() if board else None)
-        if case in panel_smem.PROJECTS:
+        if quiet:
+            raw = reserve(raw)
+        if smem:
             raw = panel_smem.attach(raw, kernel)
-            Path("smem.bin").write_bytes(panel_smem.heap(panel_smem.PROJECTS[case]))
+            Path("smem.bin").write_bytes(panel_smem.heap(22825 if quiet else panel_smem.PROJECTS[case]))
         tree = expand_tree(raw, record("boot-placement")["fdt_bytes"])
         gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
         require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
         Path("board.dtb").write_bytes(tree)
         log = Path("/proof", case+".log")
-        cmd = poweroff.command() + ["-serial", "file:"+str(log)]
-        if case in panel_smem.PROJECTS:
+        cmd = [] if quiet else poweroff.command() + ["-serial", "file:"+str(log)]
+        if smem:
             cmd += ["-device", f"loader,file=smem.bin,addr={panel_smem.BASE:#x},force-raw=on"]
         for name, addr in (("entry.Image", kernel), ("board.dtb", dtb), ("test.initrd", start), ("entry.bin", STUB)):
             cpu = ",cpu-num=0" if addr == STUB else ""
             cmd += ["-device", f"loader,file={name},addr={addr:#x},force-raw=on{cpu}"]
+        if quiet:
+            console, shutdown = capture_console(cmd, smc=True)
+            log.write_bytes(console)
+            outcome = panel_command.verify(console.decode(errors="replace"), builtin+" "+args, label, QUIET[case][1])
+            results[case] = dict(outcome, **budget, **shutdown)
+            continue
         shutdown = poweroff.observe(cmd)
         text = log.read_text(errors="replace")
         poweroff.check_start(text)

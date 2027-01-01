@@ -5,7 +5,7 @@ import struct
 
 from device import require
 
-BASE = 0x70000000
+BASE = 0x71000000  # Leave the RAM console at 0x70000000 undisturbed.
 SIZE = 0x200000
 LOCK = BASE + SIZE
 LOCK_SIZE = 0x20000
@@ -60,7 +60,10 @@ def attach(raw, kernel):
 
     # Dedicated RAM backs both the heap and the local lock register.
     # The dummy syscon implements no remote processors or contention.
-    reserved = child(0, "reserved-memory")
+    reserved = lib.fdt_path_offset(buf, b"/reserved-memory")
+    if reserved == -1:
+        reserved = child(0, "reserved-memory")
+    checked(reserved)
     for key in (b"#address-cells", b"#size-cells"):
         prop(reserved, key, struct.pack(">I", 2))
     prop(reserved, b"ranges", b"")
