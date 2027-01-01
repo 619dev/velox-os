@@ -1,0 +1,35 @@
+{
+  "slot": "b",
+  "partitions": {
+    "init_boot": {
+      "bytes": 8388608,
+      "ota_range_matches": false
+    },
+    "vbmeta": {
+      "bytes": 65536,
+      "ota_range_matches": true,
+      "extra_bytes": 53248,
+      "extra_zero": true
+    },
+    "dtbo": {
+      "bytes": 25165824,
+      "ota_range_matches": true
+    },
+    "recovery": {
+      "bytes": 104857600,
+      "ota_range_matches": true
+    },
+    "boot": {
+      "bytes": 201326592,
+      "ota_range_matches": true
+    },
+    "vendor_boot": {
+      "bytes": 201326592,
+      "ota_range_matches": true
+    }
+  },
+  "file_replay_verified": true,
+  "headers_match_profile": true,
+  "device_restore_verified": false,
+  "native_boot_verified": false
+}

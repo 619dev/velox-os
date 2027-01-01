@@ -52,15 +52,21 @@ def lock_report(props):
             ("0", "unlocked", "orange"): "android-reports-unlocked"}.get(flags, "unresolved")
 
 
-def usb_shell(run):
+def usb_transport(run):
     # Pin the USB transport ID across calls. Never silently reconnect to another device.
     rows = [r.split() for r in run("devices", "-l").splitlines() if "usb:" in r]
     require(len(rows) == 1 and rows[0][1:2] == ["device"], "need exactly one authorized USB phone")
     ids = [s[13:] for s in rows[0] if re.fullmatch(r"transport_id:[0-9]+", s)]
     require(len(ids) == 1, "missing transport ID")
 
+    return ids[0]
+
+
+def usb_shell(run):
+    transport = usb_transport(run)
+
     def shell(*args):
-        return run("-t", ids[0], "shell", *args).strip()
+        return run("-t", transport, "shell", *args).strip()
 
     return shell
 

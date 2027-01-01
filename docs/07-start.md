@@ -4,6 +4,20 @@
 
 本实验在 QEMU 的 ARM64 virt 板上使用 crDroid 12.11 OTA 的一加 12 内核。没有使用 Android init、磁盘、网络、模拟 USB 控制器或手机。M1 仍未完成。
 
+## B 槽启动分区的本地备份
+
+[脱敏结果](07-m1/boot-backup.json) · [备份和离线校验工具](../tools/07-m1/boot_backup.py)
+
+在机主授权下，通过同一条 USB 传输只读备份 boot、init_boot、vendor_boot、dtbo、recovery、vbmeta 的 B 槽完整分区。每份镜像均与手机端 SHA-256 一致。检查前后核对系统身份、分区链接和容量。私有目录位于 Git 忽略的 out/07m1 下，权限为 0700，镜像与清单为 0600。清理 out 或执行 git clean -x 前应保留该目录。该备份不包含用户数据、GPT 或其他固件。
+
+除 init_boot 外，五个分区的 OTA 覆盖范围均匹配。vbmeta 的 64 KiB 中，前 12 KiB 与 OTA 一致，后 52 KiB 全零。init_boot 采用先前实测的修改版头部参数，原 OTA 镜像不能复原机主当前的修改。离线校验将每个文件复制到新的临时目录，落盘后重新读取并检查长度、摘要和启动头。此过程验证文件可读和副本完整，尚未验证手机能恢复或启动这些镜像。
+
+已有备份时从项目根目录执行以下命令。BACKUP 指向包含 manifest.json 的本地私有目录。离线校验不调用 ADB。重新采集需单独获得机主对读取和保存六份原始镜像的授权，使用 --capture 创建新目录。若采集中断，缺少完整清单的目录不能用于校验。
+
+```sh
+python3 -B tools/07-m1/boot_backup.py --replay "$BACKUP"
+```
+
 ## 复现
 
 在项目根目录使用既有 ARM64 Docker 构建环境（镜像 ID 位于 out/05m6/builder.id）。传入[已校验的镜像目录](07-m1.md#只读检查)中的 boot.img，同目录需有 vendor_boot.img 和 init_boot.img。
