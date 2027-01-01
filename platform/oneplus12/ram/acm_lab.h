@@ -74,6 +74,9 @@ static const char *exchange(int host, int device, const char *mode) {
 // The relay knows the frame lengths but cannot manufacture an answer.
 static bool relay_frames(int host, int uart, long long end) {
 #ifdef VELOX_BOARD_USB_TEST
+    char open_frame[26];
+    if (!live_io(uart, open_frame, sizeof open_frame, false, end) ||
+        !live_io(host, open_frame, sizeof open_frame, true, end)) return false;
     const size_t lengths[] = {43, 42, 76, 41, 42, 76};
 #else
     const size_t lengths[] = {43, 42, 76, 41, 42};
@@ -99,6 +102,15 @@ static const char *live_lab(int host, int device) {
     if (!live_label(run) || !isolated()) return "reject live inputs";
     int uart = serial_port("ttyAMA0");
     if (uart < 0) return "reject live uart";
+#ifdef VELOX_BOARD_USB_TEST
+    char tag[20];
+    if (snprintf(tag, sizeof tag, "VX%.16s\n", run) != 19 ||
+        !udc_value(AT_FDCWD, "/sys/class/tty/ttyACM0/device/../serial", tag)) {
+        close(uart);
+        return "reject USB descriptor";
+    }
+    dprintf(1, "ACM endpoint verified\n");
+#endif
     long long start = live_clock();
     pid_t child = start < 0 ? -1 : fork();
     if (!child) {
@@ -148,20 +160,21 @@ static const char *acm_lab(const char *mode) {
     }
     const char *result = "reject gadget";
     struct acm_setup setup = {0};
-    if (acm_create(&setup) && acm_identify() && acm_link(&setup) &&
-        isolated()) {
+    if (acm_create(&setup) && acm_identify() &&
+#ifdef VELOX_BOARD_USB_TEST
+        acm_tag(&setup, getenv("VELOX_RUN")) &&
+#endif
+        acm_link(&setup) && isolated()) {
         int dir = open(ACM_PATH, O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
         struct acm_binding binding = {dir, "dummy_udc.0\n", dummy_idle, dummy_ready};
-        if (dir >= 0 && acm_bind(&binding)) {
+        int device = dir >= 0 ? acm_open_device() : -1;
+        if (device >= 0 && acm_bind(&binding)) {
             dprintf(1, "UDC configured busy\n");
-            int device = acm_open_device(), host = serial_port("ttyACM0");
+            int host = serial_port("ttyACM0");
             if (device < 0 || host < 0 || !acm_endpoint(&binding, device, "/sys/class/tty") ||
                 acm_endpoint(&binding, host, "/sys/class/tty")) {
                 result = "reject ACM endpoint";
             } else {
-#ifdef VELOX_BOARD_USB_TEST
-                dprintf(1, "ACM endpoint verified\n");
-#endif
                 result = !strcmp(mode, "live") ? live_lab(host, device) : exchange(host, device, mode);
                 if (!acm_endpoint(&binding, device, "/sys/class/tty")) result = "reject lost endpoint";
             }
@@ -170,6 +183,7 @@ static const char *acm_lab(const char *mode) {
             if (!acm_release(&binding)) result = "reject unbind";
             else dprintf(1, "UDC released\n");
         }
+        else if (device >= 0) close(device);
         if (dir >= 0 && close(dir)) result = "reject gadget close";
     }
     if (!acm_remove(&setup)) result = "reject gadget cleanup";

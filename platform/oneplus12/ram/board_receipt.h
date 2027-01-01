@@ -36,13 +36,19 @@ static inline bool waffle_idle(void) {
 // adopt a configured controller. Always relinquish our binding on failure.
 static inline bool board_acm_session(int gadget, int (*open_device)(void), const char *run) {
     const struct acm_binding binding = {gadget, "a600000.dwc3\n", waffle_idle, waffle_connected};
-    if (!live_label(run) || !open_device || !acm_bind(&binding)) return false;
+    if (!live_label(run) || !open_device || !waffle_idle()) return false;
+    // Put ttyGS0 into raw mode before the host can send OPEN.
     int fd = open_device();
+    if (fd < 0) return false;
+    if (!acm_bind(&binding)) {
+        close(fd);
+        return false;
+    }
     long long start = live_clock();
-    bool ok = fd >= 0 && start >= 0 && acm_endpoint(&binding, fd, VELOX_CLASS_ROOT "/tty") &&
+    bool ok = start >= 0 && acm_endpoint(&binding, fd, VELOX_CLASS_ROOT "/tty") &&
               board_receipt(fd, run, start + 5500) &&
               acm_endpoint(&binding, fd, VELOX_CLASS_ROOT "/tty");
-    if (fd >= 0 && close(fd)) ok = false;
+    if (close(fd)) ok = false;
     return acm_release(&binding) && ok;
 }
 

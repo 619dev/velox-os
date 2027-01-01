@@ -63,7 +63,7 @@ def launch(mode, token, profile):
     if strict:
         modes += ("wrong-ack", "missing-ack", "wrong-return")
     if usb:
-        modes += ("wrong-close", "missing-close")
+        modes += ("wrong-open", "missing-open", "wrong-close", "missing-close")
     require(mode in modes and run_suffix(token), "bad case")
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"]

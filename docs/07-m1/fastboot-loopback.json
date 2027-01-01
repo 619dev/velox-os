@@ -64,7 +64,7 @@
   "payload_bytes": 35975168,
   "persistent_write_ruled_out": false,
   "physical_usb_verified": false,
-  "untagged_sha256": "91893722277a7d3fac11b94aed9b606b21fb19fd864a5abaca73b36e463a2bcb",
+  "untagged_sha256": "67bb582dc50a7c52d235c2559f0093875cfa4885319ef0367dbcac854c9eb126",
   "virtual_boot": {
     "board": {
       "modules": 65,

@@ -8,10 +8,10 @@ import time
 
 if __package__:
     from .host_check import finish_console, negative
-    from .live import Stream, exchange
+    from .live import Stream, exchange, open_usb
 else:
     from host_check import finish_console, negative
-    from live import Stream, exchange
+    from live import Stream, exchange, open_usb
 
 
 def supplier_events(text, mode, measured=False):
@@ -63,7 +63,8 @@ def usb_events(text, handshake, rejected):
 
 
 def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
-    rejected = mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close")
+    bad_open = mode in ("wrong-open", "missing-open")
+    rejected = bad_open or mode in ("wrong-ack", "missing-ack", "wrong-close", "missing-close")
     handshake = (rejected or mode in ("board", "wrong-return")) and not suppliers
     reset = strict and handshake and mode == "board"
     token = secrets.token_hex(16)
@@ -95,9 +96,21 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
                     if len(log) > 131072:
                         raise ValueError("excessive startup output")
                 end = min(deadline, time.monotonic()+5)
-                if usb:
+                if usb and not bad_open:
+                    open_usb(wire, token, end)
                     finish_console(wire, end)
-                if rejected:
+                if bad_open:
+                    if mode == "wrong-open":
+                        other = ("0" if token[0] != "0" else "1") + token[1:]
+                        open_usb(wire, other, end)
+                    # Keep stdin open through the guest deadline. An early
+                    # HELLO or another protocol frame fails the log check.
+                    while b"UDC released" not in log:
+                        log.extend(wire.line(deadline, 4096))
+                        if len(log) > 131072:
+                            raise ValueError("excessive USB output")
+                    result = dict(rejected=True, ack_confirmed=False)
+                elif rejected:
                     result = negative(wire, token, end, mode.replace("-", "_"))
                     # Keep stdin open through the guest timeout so EOF cannot
                     # substitute for an absent ACK.
@@ -135,7 +148,8 @@ def run(target, images, proof, mode, suppliers=False, strict=False, usb=None):
     if usb:
         events.extend(usb_events(text, handshake, rejected))
         result.update(virtual_usb_enumerated=handshake, udc_released=handshake,
-                      endpoint_verified=handshake,
+                      endpoint_verified=handshake, descriptor_matched=handshake,
+                      open_confirmed=handshake and not bad_open,
                       close_confirmed=handshake and not rejected)
     if handshake:
         events.append("VXUART failed" if rejected else "VXUART complete")
@@ -172,7 +186,7 @@ if __name__ == "__main__":
     if args.strict_return or args.strict_usb:
         modes.extend(["wrong-ack", "missing-ack", "wrong-return"])
     if args.strict_usb:
-        modes.extend(["wrong-close", "missing-close"])
+        modes.extend(["wrong-open", "missing-open", "wrong-close", "missing-close"])
     cases = {mode: run(args.target, args.images, args.proof, mode, suppliers, strict, args.strict_usb)
              for mode in modes}
     report = dict(cases=cases, uart_overlay=True, external_host=True, physical_usb_verified=False,

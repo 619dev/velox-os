@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-from acm.live import Stream, exchange
+from acm.live import Stream, exchange, open_usb
 
 from rehearse import record
 from target.bindings import NODES
@@ -195,6 +195,7 @@ int main(int argc, char **argv) {
                     device.close()
                     wire = Stream(host.fileno(), host.fileno())
                     end = time.monotonic() + 3
+                    open_usb(wire, token, end)
                     if fault == "none":
                         self.assertTrue(exchange(wire, token, end, confirm_close=True)["close_sent"])
                     else:
@@ -256,6 +257,7 @@ int main(int argc, char **argv) {
                         if fault in ("none", "lost-binding", "stuck"):
                             wire = Stream(host, host)
                             deadline = time.monotonic() + 3
+                            open_usb(wire, token, deadline)
                             if fault != "lost-binding":
                                 exchange(wire, token, deadline, confirm_close=True)
                             else:

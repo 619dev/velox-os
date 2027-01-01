@@ -30,7 +30,7 @@ static bool board_publish(const char *run) {
     bool config = ports && !mount("configfs", "/run/cfg", "configfs", flags|MS_NODEV, NULL);
     bool ok = false;
     struct acm_setup setup = {0};
-    if (config && acm_create(&setup) && acm_identify() && acm_link(&setup)) {
+    if (config && acm_create(&setup) && acm_identify() && acm_tag(&setup, run) && acm_link(&setup)) {
         int gadget = open(ACM_PATH, O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
         if (gadget >= 0) {
             ok = board_acm_run(gadget, run);

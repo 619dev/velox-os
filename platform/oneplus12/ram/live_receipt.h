@@ -36,6 +36,11 @@ static bool live_io(int fd, char *p, size_t left, bool sending, long long deadli
 static bool live_session(int fd, const char *run, long long end, bool (*connected)(void)) {
     if (!live_label(run) || (connected && !connected())) return false;
     char line[112], challenge[33];
+    // SET_CONFIGURATION does not imply that the host has opened its TTY.
+    // OPEN carries only the public descriptor suffix, never the full run.
+    if (connected && (!live_io(fd, line, 26, false, end) ||
+                      memcmp(line, "VX1 OPEN ", 9) || memcmp(line + 9, run, 16) ||
+                      line[25] != '\n' || !connected())) return false;
     int n = snprintf(line, sizeof line, "VX1 HELLO %s\n", run);
     if (n != 43 || !live_io(fd, line, n, true, end) ||
         !live_io(fd, line, 42, false, end) || memcmp(line, "VX1 PING ", 9) || line[41] != '\n')

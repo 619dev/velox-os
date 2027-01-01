@@ -9,7 +9,7 @@ import termios
 import time
 import tty
 
-from acm.live import Stream, exchange, label
+from acm.live import Stream, exchange, label, open_usb
 from device import require
 from usb_watch import at_port, interface, registry
 
@@ -26,12 +26,16 @@ def candidate(node):
     return (node.get("idVendor"), node.get("idProduct")) == (0x1d6b, 0x0104)
 
 
-def find(nodes, port):
+def find(nodes, port, token):
     """Wait for both CDC interfaces and the serial service below this device."""
     device = at_port(nodes, port)
     require(type(port) is int and port > 0 and device is not None and device["IORegistryEntryID"] > 0
             and candidate(device) and interface(device) == "other",
             "unexpected USB device")
+    tag = "VX" + label(token)[:16].decode("ascii")
+    if not device.get("USB Serial Number"):
+        return None
+    require(device["USB Serial Number"] == tag, "different diagnostic run")
     children = "IORegistryEntryChildren"
     codes = []
     pending = []
@@ -76,16 +80,17 @@ class BoundStream(Stream):
 def session(fd, token, deadline, check):
     require(os.isatty(fd) and not os.get_blocking(fd), "expected a nonblocking terminal")
     fcntl.ioctl(fd, termios.TIOCEXCL)
-    # Keep an early HELLO already queued by the device.
-    tty.setraw(fd, termios.TCSANOW)
-    check()
-    return exchange(BoundStream(fd, check), token, deadline, confirm_close=True)
+    # The device waits for OPEN before sending its first byte.
+    tty.setraw(fd, termios.TCSAFLUSH)
+    stream = BoundStream(fd, check)
+    open_usb(stream, token, deadline)
+    return exchange(stream, token, deadline, confirm_close=True)
 
 
 def receive(target, token, scan=registry):
     label(token)
     deadline = time.monotonic() + 5
-    require(find(scan(), target.port) == target, "serial service changed")
+    require(find(scan(), target.port, token) == target, "serial service changed")
     original = os.lstat(target.path)
     require(stat.S_ISCHR(original.st_mode), "not a character device")
     fd = os.open(target.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -95,7 +100,7 @@ def receive(target, token, scan=registry):
                 "serial node changed during open")
 
         def check():
-            require(find(scan(), target.port) == target, "USB instance changed")
+            require(find(scan(), target.port, token) == target, "USB instance changed")
             current = os.lstat(target.path)
             require(stat.S_ISCHR(opened.st_mode) and stat.S_ISCHR(current.st_mode)
                     and os.path.samestat(opened, current) and opened.st_rdev == current.st_rdev,

@@ -76,9 +76,9 @@
   },
   "config_sha256": "999883a401cad4e0be993fedd79d5e087c4627098cebbb68a56a9cd062d32fcb",
   "guest_commands_verified": true,
-  "init_sha256": "ad333be2611f2006bfe5db04c879f32f9a8269d57e30bc20f99c5d1a683b15b3",
+  "init_sha256": "80d8884a6ca95097a7affb7f670cdb83d39bbbad62cfe08a262c90e5fc8e8eaa",
   "kernel_bytes": 35969536,
-  "kernel_sha256": "cac98f41175f80730538cbe4a753ca7b13f7a2a831355ac52457198c4cfa853d",
+  "kernel_sha256": "e3806ce1a1a31ba216c4a0fc370fa7991b36710fa54929d3317a5803d83d6b5a",
   "native_boot_verified": false,
   "physical_usb_verified": false,
   "synthetic_generic": {
@@ -96,6 +96,6 @@
     "payload_bytes": 35975168,
     "physical_forwarding_verified": false,
     "runtime_bytes": 36634624,
-    "untagged_sha256": "91893722277a7d3fac11b94aed9b606b21fb19fd864a5abaca73b36e463a2bcb"
+    "untagged_sha256": "67bb582dc50a7c52d235c2559f0093875cfa4885319ef0367dbcac854c9eb126"
   }
 }

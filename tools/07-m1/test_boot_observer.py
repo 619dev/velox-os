@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import json
 import os
+import select
 from pathlib import Path
 from subprocess import CompletedProcess, Popen, run
 import tempfile
@@ -33,31 +34,40 @@ def gadget():
     data = channel(10, 0, 0)
     data[CHILDREN] = [{CHILDREN: [dict(IORegistryEntryID=103, IOCalloutDevice="/dev/cu.usbmodemABC1",
                                      IODialinDevice="/dev/tty.usbmodemABC1")]}]
-    return dict(locationID=PORT, IORegistryEntryID=102, idVendor=0x1d6b, idProduct=0x0104,
+    return dict({"USB Serial Number": "VX" + RUN[:16]}, locationID=PORT, IORegistryEntryID=102, idVendor=0x1d6b, idProduct=0x0104,
                 IORegistryEntryChildren=[control, data])
 
 
 class MacReceipt(unittest.TestCase):
     def test_discovery(self):
-        target = mac.find([gadget()], PORT)
+        target = mac.find([gadget()], PORT, RUN)
         self.assertEqual(target, mac.Callout(PORT, 102, 103, "/dev/cu.usbmodemABC1"))
         self.assertNotIn("usbmodem", repr(target))
         incomplete = gadget()
         incomplete[CHILDREN].pop()
-        self.assertIsNone(mac.find([incomplete], PORT))
+        self.assertIsNone(mac.find([incomplete], PORT, RUN))
         for change in (dict(idProduct=5), dict(locationID=PORT+1), {"USB Product Name": "QUSB_BULK"}):
-            self.assertRaises(ValueError, mac.find, [{**gadget(), **change}], PORT)
-        self.assertRaises(ValueError, mac.find, [gadget(), gadget()], PORT)
+            self.assertRaises(ValueError, mac.find, [{**gadget(), **change}], PORT, RUN)
+        self.assertRaises(ValueError, mac.find, [gadget(), gadget()], PORT, RUN)
         for path in ("/dev/cu.other", "/dev/cu.usbmodem/../other", "/dev/cu.usbmodemB"):
             bad = gadget()
             bad[CHILDREN][1][CHILDREN][0][CHILDREN][0]["IOCalloutDevice"] = path
-            self.assertRaises(ValueError, mac.find, [bad], PORT)
+            self.assertRaises(ValueError, mac.find, [bad], PORT, RUN)
         bad = gadget()
         services = bad[CHILDREN][1][CHILDREN][0][CHILDREN]
         services.append(services[0])
-        self.assertRaises(ValueError, mac.find, [bad], PORT)
+        self.assertRaises(ValueError, mac.find, [bad], PORT, RUN)
         with patch("acm.mac.os.open") as opened:
             self.assertRaises(ValueError, mac.receive, target, RUN, lambda: [dict(gadget(), IORegistryEntryID=220)])
+            opened.assert_not_called()
+
+    def test_descriptor_pins_run_before_open(self):
+        target = mac.find([gadget()], PORT, RUN)
+        without = gadget()
+        del without["USB Serial Number"]
+        self.assertIsNone(mac.find([without], PORT, RUN))
+        with patch("acm.mac.os.open") as opened:
+            self.assertRaises(ValueError, mac.receive, target, "b"*32, lambda: [gadget()])
             opened.assert_not_called()
 
     def test_native_session(self):
@@ -80,7 +90,7 @@ int main(void) {
             run(["cc", "-Wall", "-Werror", "-I", str(root/"platform/oneplus12/ram"),
                  "-x", "c", "-", "-o", str(exe)], input=source.encode(), check=True)
             self.replay_terminal(exe)
-            for fault in ("none", "old-run", "changed-before-close"):
+            for fault in ("none", "old-run", "same-prefix", "changed-before-close"):
                 master, slave = os.openpty()
                 with self.subTest(fault=fault), os.fdopen(master, "rb") as peer, os.fdopen(slave, "rb") as host:
                     tty.setraw(slave, termios.TCSANOW)
@@ -97,13 +107,16 @@ int main(void) {
                         peer.close()
                         end = time.monotonic() + 2
                         if fault == "none":
+                            # A slow host must not lose a greeting before it is ready.
+                            self.assertFalse(select.select([slave], [], [], 0.15)[0])
+                            self.assertIsNone(proc.poll())
                             self.assertEqual(mac.session(slave, RUN, end, check), CLOSE)
                             self.assertEqual(len(checks), 4)
                             self.assertEqual(proc.wait(timeout=3), 0)
                         else:
-                            token = RUN if fault != "old-run" else "b"*32
-                            self.assertRaises(ValueError, mac.session, slave, token, end, check)
-                            self.assertEqual(len(checks), 1 if fault == "old-run" else 4)
+                            token = {"old-run": "b"*32, "same-prefix": RUN[:16]+"b"*16}.get(fault, RUN)
+                            self.assertRaises((ValueError, EOFError, OSError), mac.session, slave, token, end, check)
+                            self.assertEqual(len(checks), 4 if fault == "changed-before-close" else 1)
                             host.close()
                             self.assertNotEqual(proc.wait(timeout=3), 0)
 

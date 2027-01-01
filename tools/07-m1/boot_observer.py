@@ -74,7 +74,7 @@ def observe(before, loader, token, *, read=adb, command=run, scan=registry,
             require(instance not in (before.instance, initial), "stale USB instance")
             if receipt == "not_seen":
                 try:
-                    target = mac.find([node], port)
+                    target = mac.find([node], port, token)
                 except ValueError:
                     return report("ambiguous")
                 if target:

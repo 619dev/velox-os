@@ -48,6 +48,10 @@ class Stream:
             data = data[n:]
 
 
+def open_usb(stream, run, deadline):
+    stream.send(b"VX1 OPEN " + label(run)[:16] + b"\n", deadline)
+
+
 def exchange(stream, run, deadline, *, confirm_close=False):
     token = label(run)
     if stream.line(deadline) != b"VX1 HELLO " + token + b"\n" or stream.pending:
