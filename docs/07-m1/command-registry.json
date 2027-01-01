@@ -1,0 +1,48 @@
+{
+  "base": {
+    "boot": {
+      "handler": "0x25afc",
+      "own_failure_unmatched": true,
+      "position": 14,
+      "single_failure_cases": 22
+    },
+    "download:": {
+      "handler": "0x26b9c",
+      "own_failure_unmatched": true,
+      "position": 2,
+      "single_failure_cases": 22
+    },
+    "getvar:": {
+      "handler": "0x268f8",
+      "own_failure_unmatched": true,
+      "position": 3,
+      "single_failure_cases": 22
+    }
+  },
+  "bootloader_acceptance_verified": false,
+  "deferred_buffer_lifetime_verified": false,
+  "deferred_reuses_command_pointer": true,
+  "extended": {
+    "boot": {
+      "handler": "0x25afc",
+      "own_failure_unmatched": true,
+      "position": 17,
+      "single_failure_cases": 25
+    },
+    "download:": {
+      "handler": "0x26b9c",
+      "own_failure_unmatched": true,
+      "position": 5,
+      "single_failure_cases": 25
+    },
+    "getvar:": {
+      "handler": "0x268f8",
+      "own_failure_unmatched": true,
+      "position": 6,
+      "single_failure_cases": 25
+    }
+  },
+  "persistent_write_ruled_out": false,
+  "runtime_list_verified": false,
+  "strict_bytes": 35975168
+}
