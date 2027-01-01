@@ -20,7 +20,7 @@ def walk(pe, root, decisions, *, tables=None, stops=()):
                      stops=set(stops) | {0xd6c4, 0x147c}, nonreturn={0x147c})
 
 
-def walk_text(pe, root, decisions, *, end, tables=None, stops=(), nonreturn=()):
+def walk_text(pe, root, decisions, *, end, tables=None, stops=(), nonreturn=(), follow_calls=True):
     """Direct branches in a single PE with image-specific text and call boundaries."""
     todo = [root]
     seen, indirect = set(), set()
@@ -35,7 +35,8 @@ def walk_text(pe, root, decisions, *, end, tables=None, stops=(), nonreturn=()):
         op, = struct.unpack_from("<I", pe, pc)
         if op & 0x7c000000 == 0x14000000:  # B, BL
             target = branch_target(pc, op, 26, 0)
-            todo.append(target)
+            if follow_calls or not op >> 31:
+                todo.append(target)
             if not op >> 31 or target in nonreturn:
                 continue
         elif op & 0xff000010 == 0x54000000 or op & 0x7e000000 in (0x34000000, 0x36000000):
