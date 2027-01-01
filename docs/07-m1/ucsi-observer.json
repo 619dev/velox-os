@@ -1,5 +1,21 @@
 {
   "cases": {
+    "rebind": {
+      "stop_requested": false,
+      "notifications_disabled": true,
+      "ucsi_removed": true,
+      "final_state": "running at last check",
+      "usb_closed": false,
+      "endpoint_rebound": true,
+      "driver_result": "stale",
+      "callback_overlap": true,
+      "rx_drained": true,
+      "missing_charger_topics": 3,
+      "feedback_null": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
     "no_ack": {
       "stop_requested": false,
       "notifications_disabled": false,

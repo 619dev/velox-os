@@ -120,7 +120,7 @@ def rx_overlap(log, case):
 
 
 def observer_result(log, case):
-    result = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
+    result = {"rebind": "stale", "no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
     require(log.count("VXOBS ") == 1 and "VXOBS "+result+"\n" in log, "wrong driver outcome")
     if case == "no_ack":
         def stamp(event):
@@ -132,29 +132,45 @@ def observer_result(log, case):
     return result
 
 
-def verify_refusal(log, drain, *, observer=False, timeout=False):
+def check_rebind(log):
+    lifecycle = re.findall(r"VXCH (created|removed|reprobe [^\n]*)\n", log)
+    require(lifecycle == ["created", "removed", "created", "reprobe 0"] and
+            log.index("VXRP start") < log.index("VXCH created") < log.index("VXSN active") <
+            log.index("VXDET notifications disabled") < log.index("VXCH removed") <
+            log.index("VXCH reprobe 0") < log.index("VXRX drained") < log.index("VXOBS stale") <
+            log.index("VXDET stop withheld"), "endpoint not restored during removal")
+
+
+def verify_refusal(log, drain, *, observer=False, timeout=False, rebind=False):
     loader_lab.check_worker(log)
     expected = ["PHY "+k+" errno=0" for k in ["/remote_fixture.ko", *loader_lab.modules(observer)]]
     require([s for s in log.splitlines() if s.startswith("PHY ")] == expected, "wrong refusal modules")
     failure = (["VXDET write accepted without ack", "UCSI: ucsi_qti_glink_write: timed out"] if timeout else
                ["VXDET notifications refused", "for client ucsi, rc=-107",
                 "UCSI: ucsi_qti_glink_write: Error in sending message rc=-107"])
-    if observer:
+    if rebind:
+        require(observer and not timeout, "rebind requires observer")
+        check_rebind(log)
+        failure = ["VXDET notifications disabled", "VXCH removed", "VXCH reprobe 0", "VXOBS stale"]
+    elif observer:
         failure.append("VXOBS timeout" if timeout else "VXOBS refused")
     events = ["VXLD scoped 1", "VXRP load", "VXRP start", "VXCH created",
               "VXSN active 1 1 1 1 0", "VXROLE 0 1 1 1", "VXUSB role unavailable",
               *["VXDET removing "+k for k in (DRAIN_ORDER if drain else [])],
               "VXDET removing ucsi_glink", *failure, "VXDET stop withheld",
               "reboot: Power down"]
+    if rebind:
+        events.remove("VXCH created")
     require(log.count("VXDET ") == 3 + (len(DRAIN_ORDER) if drain else 0)
             and all(log.count(e) == 1 for e in events) and
             [log.index(e) for e in events] == sorted(log.index(e) for e in events) and
             not any(e in log for e in ("VXLD scoped 0", "VXLD offline", "VXLD released", "VXQUIET ",
-                "VXCH removed", "VXRP stop", "VXDET notifications disabled", "VXDET removed",
+                *([] if rebind else ["VXCH removed", "VXDET notifications disabled"]),
+                "VXRP stop", "VXDET removed",
                 "stopped remote processor", "Kernel panic", "Oops:", "BUG:", "WARNING:", "Unknown symbol",
                 "VX1 ", "UDC configured", "ttyACM", "ACM endpoint", "VXSW role 2", "CFI failure")),
             "stop not withheld after notification failure")
-    return dict(stop_requested=False, notifications_disabled=False, ucsi_removed=True,
+    return dict(stop_requested=False, notifications_disabled=rebind, ucsi_removed=True,
                 final_state="running at last check", usb_closed=False)
 
 
@@ -178,6 +194,8 @@ def verify(log, case, *, detached=False, drain=False, observer=False):
                 "wrong final vendor module order")
         for line in loads:
             log = log.replace(line+"\n", "", 1)
+    if detached and case == "rebind":
+        return dict(verify_refusal(log, drain, observer=observer, rebind=True), endpoint_rebound=True)
     if detached and case in ("refused", "no_ack"):
         return verify_refusal(log, drain, observer=observer, timeout=case == "no_ack")
     role = "device" if case in REJECTED or case == "delayed_status" else case
@@ -266,7 +284,7 @@ if __name__ == "__main__":
         cases = DETACH_CASES if detach else CASES
         extra = ()
         if observer:
-            cases = {"no_ack": (15, 0), **cases}
+            cases = {"rebind": (16, 0), "no_ack": (15, 0), **cases}
             extra = ("pmic_glink.ko", "velox_ucsi_status.ko", "ucsi_glink.ko")
         report = remote_lab.run(validate, ("-dtb", "fixture.dtb"), cases,
                                 transport=transport, overlay_modules=extra)

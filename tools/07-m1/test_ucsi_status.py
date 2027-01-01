@@ -12,11 +12,10 @@ class UcsiStatus(unittest.TestCase):
         i = original.index("/lib/modules/ucsi_glink.ko")
         j = original.index("/lib/modules/pmic_glink.ko")
         self.assertLess(j, i)
-        original[j] = "/pmic_glink.ko"
+        original[j:j+1] = ["/velox_ucsi_status.ko", "/pmic_glink.ko"]
+        original[i+1] = "/ucsi_glink.ko"
         self.assertRaises(ValueError, pmic_drain.patch, b"unknown source")
-        self.assertEqual(drivers[:i], original[:i])
-        self.assertEqual(drivers[i:i+2], ["/velox_ucsi_status.ko", "/ucsi_glink.ko"])
-        self.assertEqual(drivers[i+2:], original[i+1:])
+        self.assertEqual(drivers, original)
         self.assertRaises(ValueError, ucsi_status.patch, b"unknown source")
 
     def test_interrupted_console_line(self):
@@ -42,7 +41,7 @@ class UcsiStatus(unittest.TestCase):
             self.assertFalse(receipt_lab.rx_overlap(start+events[1]+events[3]+"VXOBS timeout\n", case))
 
     def test_confirmations(self):
-        for case, outcome in (("refused", "refused"), ("device", "write acknowledged")):
+        for case, outcome in (("rebind", "stale"), ("refused", "refused"), ("device", "write acknowledged")):
             marker = "VXOBS "+outcome+"\n"
             self.assertEqual(receipt_lab.observer_result(marker, case), outcome)
             for bad in (marker*2, marker.rstrip(), "VXOBS timeout\n", "VXDET notifications disabled\n"):
@@ -56,6 +55,19 @@ class UcsiStatus(unittest.TestCase):
                     log.replace("9.123456", "11.123456"), log.replace("VXOBS timeout", "VXOBS refused")):
             self.assertRaises(ValueError, receipt_lab.observer_result, bad, "no_ack")
 
+    def test_rebind_order(self):
+        events = ["VXRP start", "VXCH created", "VXSN active", "VXDET notifications disabled",
+                  "VXCH removed", "VXCH created", "VXCH reprobe 0", "VXRX drained",
+                  "VXOBS stale", "VXDET stop withheld"]
+        log = "\n".join(events)+"\n"
+        receipt_lab.check_rebind(log)
+        for bad in (log.replace("reprobe 0", "reprobe -1"), log.replace("stale", "write acknowledged"),
+                    log.replace("VXCH removed", "VXCH removed\nVXCH removed"),
+                    log.replace("VXCH reprobe 0\nVXRX drained", "VXRX drained\nVXCH reprobe 0")):
+            self.assertRaises(ValueError, receipt_lab.check_rebind, bad)
+        for i in range(len(events)):
+            self.assertRaises(ValueError, receipt_lab.check_rebind, "\n".join(events[:i]+events[i+1:])+"\n")
+
     def test_report(self):
         proof = record("ucsi-observer")
         self.assertEqual(proof["vendor_modules"], 89)
@@ -66,8 +78,13 @@ class UcsiStatus(unittest.TestCase):
             self.assertIs(proof[flag], False)
         baseline = record("drain-lab")
         self.assertEqual(proof["removal_order"], baseline["removal_order"])
-        self.assertEqual(set(proof["cases"]), set(baseline["cases"]) | {"no_ack"})
+        self.assertEqual(set(proof["cases"]), set(baseline["cases"]) | {"no_ack", "rebind"})
         for case, result in proof["cases"].items():
+            if case == "rebind":
+                self.assertEqual(result, dict(baseline["cases"]["refused"], driver_result="stale",
+                                              rx_drained=True, callback_overlap=True, endpoint_rebound=True,
+                                              notifications_disabled=True))
+                continue
             expected = baseline["cases"]["refused" if case == "no_ack" else case]
             status = {"no_ack": "timeout", "refused": "refused"}.get(case, "write acknowledged")
             self.assertEqual(result, dict(expected, driver_result=status, rx_drained=True,

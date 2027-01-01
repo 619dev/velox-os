@@ -204,6 +204,7 @@ static bool detach_ucsi(int fd) {
         !typec_empty() || !channel_valid(&fd) || !usb_quiet()) return false;
     if (!adsp_value(AT_FDCWD, mask, confirmed)) {
 #ifdef VELOX_UCSI_OBSERVER
+        if (adsp_value(AT_FDCWD, mask, "-116\n")) dprintf(1, "VXOBS stale\n");
         if (adsp_value(AT_FDCWD, mask, "-107\n")) dprintf(1, "VXOBS refused\n");
         if (adsp_value(AT_FDCWD, mask, "-110\n")) dprintf(1, "VXOBS timeout\n");
 #endif

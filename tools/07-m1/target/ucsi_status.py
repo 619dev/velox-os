@@ -169,14 +169,15 @@ def verify():
         require(modules[name]["vermagic"].split() == [record("strict-target")["release"],
                 *original["vermagic"].split()[1:]], "different module version")
     require(modules[DRIVER]["exported"] == original["exported"] and
-            set(modules[STATUS]["exported"]) == {"velox_ucsi_finish"} and
+            set(modules[STATUS]["exported"]) == {"velox_ucsi_finish", "velox_ucsi_disconnect"} and
+            "velox_ucsi_disconnect" in modules["pmic_glink"]["required"] and
             "velox_ucsi_finish" in modules[DRIVER]["required"], "incompatible observer")
     actual = dict(modules["pmic_glink"]["exported"])
     require(actual.pop("velox_pmic_sync_state", None) is not None and actual == exports and
             "velox_pmic_sync_state" in modules[DRIVER]["required"], "incompatible PMIC driver")
     loaded = set()
     for name in modules:
-        if name == DRIVER:
+        if name == "pmic_glink":
             loaded.add(STATUS)
             require(not compare(core, modules, loaded)["errors"], "status dependency missing")
         loaded.add(name)

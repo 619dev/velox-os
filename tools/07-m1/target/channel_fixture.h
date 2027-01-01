@@ -8,6 +8,7 @@
 struct test_channel {
     struct rpmsg_device dev;
     struct rpmsg_endpoint ept;
+    struct work_struct rebind;
     u8 scenario;
     unsigned int resets;
     u32 cci;
@@ -121,6 +122,18 @@ static int control(struct test_channel *ch, u8 cmd)
 static bool notifications_off;
 module_param(notifications_off, bool, 0444);
 
+// The transmitter holds rpdev_sem for reading. Reprobe on a worker so
+// the driver's remove callback can acquire it for writing after send returns.
+static void rebind_channel(struct work_struct *work)
+{
+    struct test_channel *ch = container_of(work, struct test_channel, rebind);
+    struct device *dev = &ch->dev.dev;
+    int err = device_reprobe(dev);
+
+    pr_info("VXCH reprobe %d\n", err);
+    put_device(dev);
+}
+
 static int reply(struct rpmsg_endpoint *ept, void *data, int len)
 {
     struct test_channel *ch = container_of(ept, struct test_channel, ept);
@@ -144,8 +157,14 @@ static int reply(struct rpmsg_endpoint *ept, void *data, int len)
 
             if (!ret && (msg[5] & 0xff) == 5 && current->pid == 1) {
                 WRITE_ONCE(notifications_off, disable);
-                if (disable)
+                if (disable) {
                     pr_info("VXDET notifications disabled\n");
+                    if (ch->scenario == 16) {
+                        get_device(&ch->dev.dev);
+                        if (!schedule_work(&ch->rebind))
+                            put_device(&ch->dev.dev);
+                    }
+                }
             }
             return ret;
         }
@@ -211,6 +230,7 @@ static int add_channel(struct rproc *rp)
 
     if (!ch)
         return -ENOMEM;
+    INIT_WORK(&ch->rebind, rebind_channel);
     ch->scenario = *(u8 *)rp->priv;
     if (ch->scenario >= 7) {
         int err = platform_driver_register(&switch_driver);

@@ -10,6 +10,13 @@ SOURCE = "c9b3235fee8af1e90ae7f8f32b42114ec4c666a36b57e41ada1a4eb17ed6693c"
 def patch(raw):
     require(hashlib.sha256(raw).hexdigest() == SOURCE, "unexpected PMIC source")
     code = raw.decode()
+    # Endpoint removal need not generate a UCSI state notification.
+    notify = "static void pmic_glink_notify_clients("
+    code = code.replace(notify, "extern void velox_ucsi_disconnect(void);\n\n" + notify, 1)
+    for event in ("atomic_set(&pgdev->state, 0);",
+                  "pmic_glink_notify_clients(pgdev, PMIC_GLINK_STATE_DOWN);"):
+        require(event in code, "missing PMIC disconnection")
+        code = code.replace(event, "velox_ucsi_disconnect();\n\t\t" + event)
     start = code.rindex("/**", 0, code.index("int pmic_glink_unregister_client("))
     code = code[:start] + """
 int velox_pmic_sync_state(struct pmic_glink_client *client);
