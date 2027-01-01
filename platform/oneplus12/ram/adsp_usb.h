@@ -14,12 +14,32 @@ enum adsp_usb_stage {
 _Static_assert(ELEMENTS(files) == 34 && ELEMENTS(transport_files) == 47 &&
                ELEMENTS(late_files) == 12, "unexpected ADSP/USB module boundary");
 
+struct adsp_watch {
+    const char *root;
+    int processor;
+    enum adsp_usb_stage failure;
+};
+
+static bool adsp_ready_now(void *context) {
+    struct adsp_watch *watch = context;
+    if (!adsp_suppliers_ready(watch->root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
+        watch->failure = ADSP_SUPPLIERS_MISSING;
+    else if (!adsp_matches(watch->processor, "running\n", true))
+        watch->failure = ADSP_CHANNEL_MISSING;
+    else if (!usb_wait_bound(watch->root, ELEMENTS(links), 1))
+        watch->failure = ADSP_USB_MISSING;
+    else if (typec_scan(ADSP_SYS "/class/typec", &links[UCSI_INDEX]) != TYPEC_BOUND)
+        watch->failure = ADSP_TYPEC_MISSING;
+    else return true;
+    return false;
+}
+
 // The running check must observe a bound, running remote processor and its
 // message channel. Only the optional caller callback can request a transition.
 // Optional session is caller-owned. Keep its descriptor through USB teardown;
 // release an owned reference only after dependent users have stopped.
 static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
-        bool (*load)(const char *const [], size_t), bool (*idle)(void),
+        bool (*load)(const char *const [], size_t), enum usb_sample (*sample)(void),
         struct remote_session *session, bool (*verified)(void)) {
     if (session && (session->phase != REMOTE_NEW || session->fd != -1 || !session->request ||
                     !verified || !verified())) return ADSP_START_FAILED;
@@ -79,11 +99,12 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         if (stage+1 < ELEMENTS(start) &&
             !load(late_files+start[stage], start[stage+1]-start[stage])) return ADSP_LOAD_FAILED;
     }
-    return idle() ? ADSP_PORT_READY : ADSP_PORT_BUSY;
+    struct adsp_watch watch = {root, expected, ADSP_PORT_BUSY};
+    return usb_wait_ready(attempts, sample, adsp_ready_now, &watch) ? ADSP_PORT_READY : watch.failure;
 }
 
 // Existing observation-only callers never request a state transition.
 static inline enum adsp_usb_stage adsp_usb_sequence(const char *root, unsigned attempts,
-        bool (*load)(const char *const [], size_t), bool (*idle)(void)) {
-    return adsp_usb_session(root, attempts, load, idle, NULL, NULL);
+        bool (*load)(const char *const [], size_t), enum usb_sample (*sample)(void)) {
+    return adsp_usb_session(root, attempts, load, sample, NULL, NULL);
 }

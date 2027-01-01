@@ -66,6 +66,7 @@ static ssize_t config_write(int fd, const void *buf, size_t n) {
 static int endpoint(void) { return dup(0); }
 int main(int argc, char **argv) {
     if (argc == 1) return waffle_port();
+    if (!strcmp(argv[1], "sample")) return waffle_startup();
     if (argc == 3) {
         int gadget = open("gadget", O_RDONLY|O_DIRECTORY);
         bool ok = board_acm_session(gadget, endpoint, argv[1]);
@@ -83,7 +84,12 @@ int main(int argc, char **argv) {
             def check(expected):
                 self.assertEqual(subprocess.run(["./probe"], cwd=root).returncode, expected)
 
+            def sample(expected):
+                self.assertEqual(subprocess.run(["./probe", "sample"], cwd=root).returncode, expected)
+
+            reject, ready, pending = range(3)
             invalid, absent, idle, configured = range(4)
+            sample(reject)
             check(invalid)
             ports = root/"sys/class/udc"
             ports.mkdir(parents=True)
@@ -93,6 +99,7 @@ int main(int argc, char **argv) {
             switches.mkdir()
             typec.mkdir()
             check(absent)
+            sample(pending)
             (switches/"orphan").mkdir()
             check(invalid)
             (switches/"orphan").rmdir()
@@ -144,15 +151,24 @@ int main(int argc, char **argv) {
             data.write_text("host [device]\n")
             power.write_text("source [sink]\n")
             check(idle)
+            sample(ready)
+            role.write_text("none\n")
+            sample(pending)
+            (port/"function").write_text("occupied\n")
+            sample(reject)
+            (port/"function").write_text("")
+            role.write_text("device\n")
             for attr, wrong in ((data, "[host] device"), (power, "[source] sink"),
                                 (role, "host"), (role, "none")):
                 saved = attr.read_text()
                 attr.write_text(wrong + "\n")
+                sample(pending if wrong == "none" else reject)
                 check(invalid)
                 attr.write_text(saved)
             for extra, target in ((switches/"duplicate", switches/"core"), (typec/"port1", connector),
                                   (switches/"core/role", role)):
                 extra.symlink_to(target)
+                sample(reject)
                 check(invalid)
                 extra.unlink()
             targets.extend([(switches/"core/device", core), (switches/"parent/device", parent),
@@ -180,6 +196,7 @@ int main(int argc, char **argv) {
             check(invalid)
             (port/"function").write_text("velox\n")
             check(configured)
+            sample(reject)
             self.check_receipt(root, role, power, partner)
             self.check_binding(root, port)
             role.write_text("host\n")

@@ -2,6 +2,7 @@
 // Include after the measured stages and regulator manifests.
 #pragma once
 #include "rail_check.h"
+#include "usb_startup.h"
 
 _Static_assert(EARLY_LINKS == 15 && ELEMENTS(links) == 18, "unexpected USB topology");
 _Static_assert(ELEMENTS(early_files) == 65 && ELEMENTS(late_files) == 12, "unexpected USB modules");
@@ -33,8 +34,13 @@ enum usb_stage {
     USB_SWITCH_MISSING, USB_DWC3_FAILED, USB_DWC3_MISSING, USB_NOT_IDLE, USB_IDLE
 };
 
+static bool usb_bound_now(void *context) {
+    const char *root = context;
+    return usb_wait_bound(root, ELEMENTS(links), 1);
+}
+
 static inline enum usb_stage board_driver_sequence(const char *regulators, unsigned attempts,
-        bool (*load)(const char *const [], size_t), bool (*idle)(void)) {
+        bool (*load)(const char *const [], size_t), enum usb_sample (*sample)(void)) {
     const size_t before_switch = ELEMENTS(late_files) - 2;
     if (!attempts || !load(early_files, ELEMENTS(early_files))) return USB_EARLY_FAILED;
     if (!usb_wait_bound(regulators, EARLY_LINKS, attempts)) return USB_SUPPLIERS_MISSING;
@@ -44,5 +50,5 @@ static inline enum usb_stage board_driver_sequence(const char *regulators, unsig
     if (!usb_wait_bound(regulators, EARLY_LINKS + 1, attempts)) return USB_SWITCH_MISSING;
     if (!load(late_files + before_switch + 1, 1)) return USB_DWC3_FAILED;
     if (!usb_wait_bound(regulators, ELEMENTS(links), attempts)) return USB_DWC3_MISSING;
-    return idle() ? USB_IDLE : USB_NOT_IDLE;
+    return usb_wait_ready(attempts, sample, usb_bound_now, (void *)regulators) ? USB_IDLE : USB_NOT_IDLE;
 }

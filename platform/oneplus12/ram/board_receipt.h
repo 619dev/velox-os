@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "board_udc.h"
+#include "usb_startup.h"
 #include "live_receipt.h"
 #include "acm_binding.h"
 #ifndef UCSI_INDEX
@@ -14,18 +15,23 @@
 #define VELOX_CLASS_ROOT "/sys/class"
 #endif
 
-static enum board_port waffle_peer(int *peer) {
+static enum board_port waffle_peer(int *peer, bool startup) {
     return board_udc(VELOX_CLASS_ROOT "/udc", VELOX_CLASS_ROOT "/usb_role",
                      VELOX_CLASS_ROOT "/typec", links[UCSI_INDEX].node,
-                     &links[EARLY_LINKS + 1], &links[EARLY_LINKS + 2], peer);
+                     &links[EARLY_LINKS + 1], &links[EARLY_LINKS + 2], peer, startup);
 }
 
 static enum board_port waffle_port(void) {
-    return waffle_peer(NULL);
+    return waffle_peer(NULL, false);
+}
+
+static inline enum usb_sample waffle_startup(void) {
+    enum board_port port = waffle_peer(NULL, true);
+    return port == PORT_IDLE ? USB_READY : port == PORT_PENDING ? USB_PENDING : USB_REJECT;
 }
 
 static bool same_connection(void *peer) {
-    return waffle_peer(peer) == PORT_CONFIGURED;
+    return waffle_peer(peer, false) == PORT_CONFIGURED;
 }
 
 static inline bool waffle_connected(void) {

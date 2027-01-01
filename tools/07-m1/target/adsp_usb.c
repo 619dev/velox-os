@@ -35,9 +35,9 @@ static bool load(const char *const paths[], size_t count) {
     return isolated();
 }
 
-static bool unexpected(void) {
+static enum usb_sample unexpected(void) {
     dprintf(1, "VXUSB unexpected callback\n");
-    return false;
+    return USB_REJECT;
 }
 
 static void probe(const char *mode) {

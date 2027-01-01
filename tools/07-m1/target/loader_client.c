@@ -71,6 +71,22 @@ static void snapshot(const char *phase) {
 #include <sys/wait.h>
 #include <signal.h>
 #include <time.h>
+#include "usb_startup.h"
+
+static bool channel_valid(void *context) {
+    return fixture(*(int *)context, "running\n") && bound_link(links) && bound_link(links+1);
+}
+
+static enum usb_sample usb_role_sample(void) {
+    const char *role = "/sys/class/usb_role/velox-role-switch/role";
+    enum typec_result port = typec_scan("/sys/class/typec", links+2);
+    if (port == TYPEC_EMPTY) return USB_PENDING;
+    if (port != TYPEC_BOUND) return USB_REJECT;
+    if (adsp_value(AT_FDCWD, role, "device\n")) return USB_READY;
+    if (!adsp_value(AT_FDCWD, role, "none\n")) return USB_REJECT;
+    dprintf(1, "VXWAIT port without device role\n");
+    return USB_PENDING;
+}
 
 // Keep the same remote processor and Type-C partner through the last frame.
 static int processor_fd, partner_fd;
@@ -96,10 +112,10 @@ static bool virtual_model(void) {
 #define VELOX_LIVE_UART_TEST
 #include "acm_lab.h"
 
-static bool deliver(int processor, int partner) {
+static bool deliver(int processor, int partner, bool ready) {
     processor_fd = processor;
     partner_fd = partner;
-    if (!virtual_model()) {
+    if (!ready || !virtual_model()) {
         dprintf(1, "VXUSB role unavailable\n");
         return true;
     }
@@ -147,7 +163,11 @@ void loader_lab_exercise(void) {
     if (!result) {
         dprintf(receipt, "<6>VXLD running\n");
 #ifdef VELOX_CHANNEL
+#ifdef VELOX_ROLE_RECEIPT
+        bool ready = usb_wait_ready(21, usb_role_sample, channel_valid, &fd);
+#else
         usleep(500000);
+#endif
         snapshot("active");
 #ifdef VELOX_ROLE
         int sw = open("/sys/class/usb_role/velox-role-switch", O_DIRECTORY|O_RDONLY|O_CLOEXEC);
@@ -162,7 +182,7 @@ void loader_lab_exercise(void) {
                 adsp_value(port, "power_role", "source [sink]\n"),
                 partner >= 0);
 #ifdef VELOX_ROLE_RECEIPT
-        if (!deliver(fd, partner)) return;
+        if (!deliver(fd, partner, ready)) return;
 #endif
         if (partner >= 0) close(partner);
         if (port >= 0) close(port);

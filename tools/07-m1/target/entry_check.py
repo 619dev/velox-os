@@ -125,14 +125,21 @@ def ramdisk(vendor, mode):
     return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
 
 
+def check_usb_binary(binary):
+    required = (b"reject USB suppliers", b"VX1 CLOSED %s %s\n", b"VX1 RELEASE ")
+    forbidden = (b"dummy_udc.0", b"VXUART", b"/sys/kernel/boot_adsp/boot")
+    require(all(marker in binary for marker in required) and
+            not any(marker in binary for marker in forbidden), "unexpected USB diagnostic profile")
+
+
 def run():
     report = json.loads(Path("report.json").read_text())
     vendor = Path("/vendor_boot.img").read_bytes()
     binary = Path("velox-init").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"]
             and digest(Path("Image").read_bytes()) == report["kernel_sha256"]
-            and digest(binary) == report["init_sha256"] and b"reject USB suppliers" in binary
-            and b"dummy_udc.0" not in binary and b"VXUART" not in binary, "wrong entry inputs")
+            and digest(binary) == report["init_sha256"], "wrong entry inputs")
+    check_usb_binary(binary)
     config = Path("derived.config").read_bytes()
     require(digest(config) == report["config_sha256"], "unexpected kernel configuration")
     builtin, = [json.loads(line.split("=", 1)[1]) for line in config.decode().splitlines()

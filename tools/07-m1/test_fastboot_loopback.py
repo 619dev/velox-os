@@ -6,6 +6,7 @@ import unittest
 from builtin.check import digest
 from fastboot_loopback import receive
 from rehearse import record
+from target.entry_check import check_usb_binary
 from target.image_v4 import arm64, encode, trial_payload
 from target.received_boot import receive as guest_input
 from test_image_v4 import image, flip
@@ -63,6 +64,15 @@ class Loopback(unittest.TestCase):
         for invalid in (stream[:-1], stream+b"x", flip(stream, 0), flip(stream, 32+44),
                         flip(stream, 32+1580), flip(stream, 32+4096), flip(stream, -1)):
             self.assertRaises(ValueError, guest_input, BytesIO(invalid), report)
+
+    def test_usb_profile_markers(self):
+        fields = (b"reject USB suppliers", b"VX1 CLOSED %s %s\n", b"VX1 RELEASE ")
+        binary = b"\0".join(fields)
+        check_usb_binary(binary)
+        for field in fields:
+            self.assertRaises(ValueError, check_usb_binary, binary.replace(field, b""))
+        for other in (b"dummy_udc.0", b"VXUART", b"/sys/kernel/boot_adsp/boot"):
+            self.assertRaises(ValueError, check_usb_binary, binary+other)
 
     def test_record(self):
         result = record("fastboot-loopback")

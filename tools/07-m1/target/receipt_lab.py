@@ -15,9 +15,9 @@ from acm.live import Stream, exchange, open_usb
 from device import require
 from target import loader_lab, poweroff, remote_lab, role_lab
 
-CASES = dict(role_lab.CASES, wrong_ack=role_lab.CASES["device"], wrong_close=role_lab.CASES["device"],
+CASES = dict(delayed_status=(13, 0), **role_lab.CASES, wrong_ack=role_lab.CASES["device"], wrong_close=role_lab.CASES["device"],
              wrong_release=role_lab.CASES["device"])
-ACTIVE = {"device", "late", "wrong_ack", "wrong_close", "wrong_release"}
+ACTIVE = {"delayed_status", "device", "late", "wrong_ack", "wrong_close", "wrong_release"}
 
 
 def transport(cmd, log, case):
@@ -66,7 +66,7 @@ def transport(cmd, log, case):
 
 
 def verify(log, case):
-    role = "device" if case.startswith("wrong") else case
+    role = "device" if case.startswith("wrong") or case == "delayed_status" else case
     start = log.index("VXROLE ")
     stop = log.index("VXLD scoped 0")
     segment = log[start:stop]
@@ -74,6 +74,10 @@ def verify(log, case):
             log.index("VXRP stop") < log.index("VXLD offline") and
             log.count("VXCH removed") == 1 and "VX1 " not in log and log.count("VXUSB ") == 1,
             "wrong receipt lifetime")
+    if case == "delayed_status":
+        require(log.count("VXCH status held") == 1 and
+                log.index("VXCH status held") < log.index("VXWAIT port without device role", log.index("VXCH status held")) <
+                log.index("VXCH command 18") < log.index("VXSW role 2") < start, "unobserved role delay")
     if case in ACTIVE:
         expected = usb_events(segment, True, case.startswith("wrong"))
         require(all(log.count(key) == 1 for key in expected) and
@@ -85,7 +89,10 @@ def verify(log, case):
     else:
         require("VXUSB role unavailable" in segment and not any(k in log for k in
                 ("dummy_hcd", "ttyACM", "ACM endpoint", "UDC ", "USB close confirmed")), "unexpected USB")
-    return dict(role_lab.verify(log, role), usb_closed=case in ("device", "late"))
+    result = dict(role_lab.verify(log, role), usb_closed=case in ("device", "late", "delayed_status"))
+    if case == "delayed_status":
+        result.update(port_before_device_role=True, status_delay_ms=250)
+    return result
 
 
 if __name__ == "__main__":

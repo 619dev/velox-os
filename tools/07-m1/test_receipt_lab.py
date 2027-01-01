@@ -16,9 +16,11 @@ class ReceiptLab(unittest.TestCase):
         for flag in ("physical_handshake_verified", "adsp_started", "native_boot_verified", "usb_verified"):
             self.assertIs(proof[flag], False)
         for case, result in proof["cases"].items():
-            role = "device" if case.startswith("wrong") else case
+            role = "device" if case.startswith("wrong") or case == "delayed_status" else case
             expected = record("role-lab")["cases"][role]
-            accepted = case in ("device", "late")
+            if case == "delayed_status":
+                expected = dict(expected, port_before_device_role=True, status_delay_ms=250)
+            accepted = case in ("device", "late", "delayed_status")
             exchange = {}
             if accepted:
                 exchange = dict(run_matched=True, challenge_matched=True, ack_confirmed=True, close_sent=True,
@@ -43,6 +45,11 @@ class ReceiptLab(unittest.TestCase):
         log = "\n".join(before + events + after)
         self.assertTrue(receipt_lab.verify(log, "late")["usb_closed"])
         roles.assert_called_once_with("\n".join(before + events[2:] + after), "late")
+        held = ["VXCH status held", "VXWAIT port without device role", "VXCH command 18", "VXSW role 2"]
+        delayed = "\n".join(held + [log])
+        self.assertTrue(receipt_lab.verify(delayed, "delayed_status")["port_before_device_role"])
+        for event in held:
+            self.assertRaises(ValueError, receipt_lab.verify, delayed.replace(event, ""), "delayed_status")
         for event in events + after + before:
             with self.subTest(event=event), self.assertRaises(ValueError):
                 receipt_lab.verify(log.replace(event, ""), "device")

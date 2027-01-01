@@ -14,6 +14,8 @@ from builtin.check import digest
 from device import require
 from rehearse import record
 from target import cmdline, download, loaded_images
+from target.check import kernel_inputs
+from target.entry_check import check_usb_binary
 from target.entry_payload import pack
 from target.image_v4 import trial_payload
 from usb_receive import CAPS, inspect, replay
@@ -135,7 +137,15 @@ def run(target, images, firmware):
     sample = record("usb-entry")
     parts = record("receipt")["partitions"]
     fast = record("fastboot")
-    payload, info = pack((images/"boot.img").read_bytes(), (target/"Image").read_bytes(), sample, fast, parts["boot"])
+    image = (target/"Image").read_bytes()
+    binary = (target/"velox-init").read_bytes()
+    config = (target/"derived.config").read_bytes()
+    require(digest(binary) == sample["init_sha256"] and digest(config) == sample["config_sha256"],
+            "different USB entry build")
+    check_usb_binary(binary)
+    kernel_inputs(image, config, (target/"initramfs_data.cpio").read_bytes(), binary,
+                  (target/"initramfs_inc_data").read_bytes())
+    payload, info = pack((images/"boot.img").read_bytes(), image, sample, fast, parts["boot"])
     require(info["untagged_sha256"] == sample["transport"]["untagged_sha256"], "wrong payload")
     cases = {}
     accepted = None

@@ -12,7 +12,7 @@ static bool role_same(int entry, const char *link, int expected) {
 }
 
 // With no controller the virtual board must also have no switches or ports.
-static bool role_class(const char *root, int core, int parent, const char *ucsi, int *peer) {
+static bool role_class(const char *root, int core, int parent, const char *ucsi, int *peer, bool *pending) {
     DIR *dir = opendir(root);
     if (!dir) return false;
     bool ok = false;
@@ -45,6 +45,10 @@ static bool role_class(const char *root, int core, int parent, const char *ucsi,
                 else if (partner >= 0) close(partner);
             } else if (role_same(fd, "device", parent)) {
                 if (udc_value(fd, "role", "device\n")) bit = 1;
+                else if (pending && udc_value(fd, "role", "none\n")) {
+                    *pending = true;
+                    bit = 1;
+                }
             } else if (role_same(fd, "device", core)) {
                 struct stat st;
                 if (fstatat(fd, "role", &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT) bit = 2;
@@ -60,6 +64,6 @@ static bool role_class(const char *root, int core, int parent, const char *ucsi,
 
 static bool board_roles(const char *switches, const char *ports, int core, int parent,
                         const char *ucsi, int *peer) {
-    return ucsi && role_class(switches, core, parent, NULL, NULL) &&
-           role_class(ports, core, parent, ucsi, peer);
+    return ucsi && role_class(switches, core, parent, NULL, NULL, NULL) &&
+           role_class(ports, core, parent, ucsi, peer, NULL);
 }

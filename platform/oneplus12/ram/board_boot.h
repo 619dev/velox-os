@@ -46,7 +46,7 @@ static bool board_publish(const char *run) {
 
 static int load_board_drivers(void) {
     if (close(log_fd) || !isolated() || waffle_port() != PORT_ABSENT) return -1;
-    return board_driver_sequence("/sys/class/regulator", 21, board_load, waffle_idle);
+    return board_driver_sequence("/sys/class/regulator", 21, board_load, waffle_startup);
 }
 
 static const char *board_usb_boot(void) {

@@ -30,7 +30,7 @@ static bool load_measured(const char *const files[], size_t count) {
     return true;
 }
 
-static bool never_idle(void) { return false; }
+static enum usb_sample never_idle(void) { return USB_REJECT; }
 
 static const char *measured_stop(void) {
     const char *root = "/sys/class/regulator";

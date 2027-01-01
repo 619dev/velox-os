@@ -27,7 +27,7 @@ static bool simulate(const char *const files[], size_t count) {
     }
     return true;
 }
-static bool idle(void) { return access("busy", F_OK) != 0; }
+static enum usb_sample idle(void) { return access("busy", F_OK) ? USB_READY : USB_REJECT; }
 int main(void) {
     return board_driver_sequence("sys/class/regulator", 1, simulate, idle);
 }

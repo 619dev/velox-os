@@ -36,7 +36,17 @@ static bool load(const char *const paths[], size_t count) {
     }
     return true;
 }
-static bool idle(void) { return access("busy", F_OK) != 0; }
+static enum usb_sample idle(void) {
+    static int calls;
+    if (!access("drop", F_OK)) {
+        unlink("sys/class/typec/port7/device");
+        return USB_PENDING;
+    }
+    if (!access("delayed", F_OK) && !calls++) return USB_PENDING;
+    if (!access("never", F_OK)) return USB_PENDING;
+    if (!access("busy", F_OK)) return calls++ ? USB_READY : USB_REJECT;
+    return USB_READY;
+}
 static bool verified(void) {
     static int checks;
     return ++checks == 1 ? access("bad", F_OK) != 0 : access("changed", F_OK) != 0;
@@ -56,7 +66,7 @@ static int request(int fd, bool start) {
 }
 int main(void) {
     const char *root = "sys/class/regulator";
-    if (access("session", F_OK)) return adsp_usb_sequence(root, 1, load, idle);
+    if (access("session", F_OK)) return adsp_usb_sequence(root, 2, load, idle);
     struct remote_session s = {REMOTE_NEW, -1, NULL, request};
     int result = adsp_usb_session(root, 1, load, idle, &s, verified);
     if (s.phase == REMOTE_OWNED && remote_release(&s)) return 90;
@@ -218,6 +228,11 @@ class Integrated(unittest.TestCase):
             (root/"detached").rename(port)
             (root/"pending").rename(link)
             (proc/"state").write_text("running\n")
+            for flag, stage in (("delayed", 5), ("never", 4), ("drop", 7)):
+                (root/flag).touch()
+                check(stage, 91)
+                (root/flag).unlink()
+            (port/"device").symlink_to(ucsi)
             for flag, stage, count in (("busy",4,91), ("fail",0,90), ("lost",2,89)):
                 (root/flag).touch()
                 check(stage, count)

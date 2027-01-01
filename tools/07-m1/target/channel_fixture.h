@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // No transport leaves the diskless guest. Model one dual-role port.
+#include <linux/delay.h>
 #include <linux/rpmsg.h>
 #include <linux/usb/role.h>
 #include "rpmsg_internal.h"
@@ -88,6 +89,10 @@ static int control(struct test_channel *ch, u8 cmd)
         ch->message[0] = 0x0304;
         break;
     case 0x12:
+        if (ch->scenario == 13) {
+            pr_info("VXCH status held\n");
+            msleep(250);
+        }
         ch->cci |= 9 << 8;
         // Flags start at byte 2. DFP with data, DFP power only, or UFP.
         if (ch->scenario >= 7 && ch->scenario != 12) {
@@ -191,7 +196,7 @@ static int add_channel(struct rproc *rp)
             return err;
         }
     }
-    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12) {
+    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12 || ch->scenario == 13) {
         int err = add_switch();
 
         if (err) {
