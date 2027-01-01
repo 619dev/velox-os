@@ -1,0 +1,62 @@
+{
+  "cases": {
+    "hold": {
+      "events": [
+        "opened",
+        "watching",
+        "down",
+        "result -4"
+      ],
+      "cancelled": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "tap": {
+      "events": [
+        "opened",
+        "watching",
+        "down",
+        "up",
+        "result -2"
+      ],
+      "cancelled": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "already-held": {
+      "events": [
+        "opened",
+        "already pressed",
+        "watching",
+        "result -2"
+      ],
+      "cancelled": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "release-hold": {
+      "events": [
+        "opened",
+        "already pressed",
+        "watching",
+        "up",
+        "down",
+        "result -4"
+      ],
+      "cancelled": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    },
+    "other-key": {
+      "events": [
+        "result 0"
+      ],
+      "cancelled": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown"
+    }
+  },
+  "virtual_hardware": true,
+  "native_boot_verified": false,
+  "hardware_long_press_verified": false
+}
