@@ -8,7 +8,7 @@ from graphlib import TopologicalSorter
 
 from builtin.check import digest
 from device import require
-from display_status import PANELS
+from panel_args import NAMES
 from target.fixture import COMMAND
 from target.interfaces import inspect_module, kernel_exports
 from target.panel_deps import BLOCKED, prepare, verify
@@ -36,8 +36,32 @@ def order(modules, names, core, *, suppliers=False):
     return sequence
 
 
+REJECT = ("bare", "duplicate", "missing-secondary", "wrong-secondary", "secondary-alias")
+
+
+def sample(modes):
+    # Synthetic inputs, deliberately different to detect crossed routes.
+    values = []
+    for role, cell, config in (("primary", 3, 1), ("secondary", 4, 0)):
+        group = modes[role]
+        timing, = [m for m in group["timings"] if m["cell"] == cell]
+        require(config < len(timing["topologies"]), "absent panel configuration")
+        values.append(NAMES[group["panel"]] + f":config{config}:timing{cell}")
+    return values
+
+
+def options(primary, secondary):
+    first = "msm_drm.dsi_display0=" + primary
+    second = "msm_drm.dsi_display1=" + secondary
+    pair = first + " " + second
+    return {"selected": pair, "missing-provider": pair, "unbound": pair,
+            "bare": first.split(":")[0] + " " + second, "duplicate": pair + " " + first,
+            "missing-secondary": first, "wrong-secondary": first + " msm_drm.dsi_display1=" + primary,
+            "secondary-alias": pair + " msm_drm.dsi-display1=" + secondary}
+
+
 def validate(log, files, case):
-    require(case in ("unbound", "selected", "bare", "duplicate", "missing-provider"), "unknown panel test")
+    require(case in ("unbound", "selected", "missing-provider", *REJECT), "unknown panel test")
     require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
             "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
             "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
@@ -46,12 +70,12 @@ def validate(log, files, case):
         expected = ["VXPANEL load " + name + " 0" for name in files] + [
             "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
             "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
-            "VXPANEL parameter matched", "VXPANEL no device"]
+            "VXPANEL matched port 0", "VXPANEL matched port 1", "VXPANEL no device"]
     elif case == "unbound":
         require(files and files[-1] == "/panel.ko", "missing panel")
         expected = ["VXPANEL load " + name + " 0" for name in files[:-1]] + [
             "VXPANEL unbound pdc", "VXPANEL rejected"]
-    elif case in ("bare", "duplicate"):
+    elif case in REJECT:
         expected = ["VXPANEL invalid selection", "VXPANEL rejected"]
     else:
         expected = ["VXPANEL load /panel.ko 2", "VXPANEL rejected"]
@@ -66,7 +90,8 @@ def validate(log, files, case):
             "incomplete or repeated virtual boot")
     return dict(loaded=sum(s.startswith("VXPANEL load ") and s.endswith(" 0") for s in lines),
                 registered=sum(s.startswith("VXPANEL registered ") for s in lines),
-                parameter_matched="VXPANEL parameter matched" in lines,
+                parameter_matched="VXPANEL matched port 0" in lines,
+                secondary_matched="VXPANEL matched port 1" in lines,
                 btf_mismatch=log.count("Kernel module BTF mismatch"),
                 bpf_type_warnings=log.count("BPF: Type tags don't precede modifiers"),
                 powered_down=True)
@@ -98,9 +123,10 @@ def run(*, suppliers=False):
     listing = subprocess.check_output(["bsdtar", "-tf", "-"], input=archive).decode().splitlines()
     paths = {module(name): "/"+name for name in listing if name.startswith("lib/modules/") and name.endswith(".ko")}
     files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
-    Path("panel_order.h").write_text(bindings + '#define PANEL_NAME "' + PANELS[report["panel"]] + '"\n'
-            '#define PANEL_VALUE PANEL_NAME ":config0:timing0"\n'
-            '#define PANEL_ARGS "dsi_display0=" PANEL_VALUE\n'
+    primary, secondary = sample(record("panel-modes"))
+    Path("panel_order.h").write_text(bindings + '#define PRIMARY_VALUE ' + json.dumps(primary) + '\n'
+            '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
+            '#define PANEL_ARGS "dsi_display0=" PRIMARY_VALUE " dsi_display1=" SECONDARY_VALUE\n'
             'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     "/project/platform/oneplus12/ram/panel_lab.c", "-o", "velox-init"], check=True)
@@ -109,18 +135,15 @@ def run(*, suppliers=False):
     extra = subprocess.check_output(["bsdtar", "--format", "newc", "-cf", "-", "velox-init", "panel.ko"])
     Path("test.initrd").write_bytes(extra + ram)
     cases = {}
-    for case in ["selected", "bare", "duplicate", "missing-provider"] + (["unbound"] if suppliers else []):
+    for case, option in options(primary, secondary).items():
+        if case == "unbound" and not suppliers:
+            continue
         log = Path("/proof") / (case + ".log")
-        option = "msm_drm.dsi_display0=" + PANELS[report["panel"]]
-        if case != "bare":
-            option += ":config0:timing0"
-        if case == "duplicate":
-            option += " " + option
         subprocess.run(COMMAND + ["-kernel", "/strict/Image", "-initrd", "test.initrd",
                        "-serial", "file:" + str(log), "-append", f"console=ttyAMA0 ro panic=1 CASE={case} {option}"],
                        check=True, timeout=90)
         cases[case] = validate(log.read_text(errors="replace"), files, case)
-    result = dict(cases=cases, stripped_bytes=Path("panel.ko").stat().st_size, load_order=sequence,
+    result = dict(cases=cases, synthetic_selectors=[primary, secondary], stripped_bytes=Path("panel.ko").stat().st_size, load_order=sequence,
                   virtual_hardware=True, physical_binding_verified=False, display_verified=False,
                   native_boot_verified=False)
     Path("/proof/report.json").write_text(json.dumps(result, indent=2, sort_keys=True)+"\n")

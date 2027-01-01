@@ -69,3 +69,15 @@ reboot: Power down
         self.assertEqual(stopped["registered"], 0)
         self.assertTrue(stopped["powered_down"])
         self.assertFalse(lab["physical_binding_verified"] or lab["native_boot_verified"] or lab["display_verified"])
+
+    def test_paired_selectors(self):
+        from target.panel_lab import REJECT, sample
+        for name in ("panel-lab", "panel-suppliers"):
+            lab = record(name)
+            self.assertEqual(lab["synthetic_selectors"], sample(record("panel-modes")))
+            for case in REJECT:
+                self.assertEqual(lab["cases"][case]["loaded"], 0)
+            for case, result in lab["cases"].items():
+                self.assertEqual(result["secondary_matched"], case == "selected")
+                self.assertEqual(result["parameter_matched"], case == "selected")
+                self.assertTrue(result["powered_down"])

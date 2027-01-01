@@ -23,7 +23,7 @@ static bool selection(void) {
     if (mount("proc", "/proc", "proc", MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_RDONLY, NULL)) return false;
     FILE *cmd = fopen("/proc/cmdline", "r");
     bool ok = cmd && fgets(line, sizeof(line), cmd) && strchr(line, '\n') &&
-              fgetc(cmd) == EOF && !ferror(cmd) && panel_selection(line, PANEL_VALUE);
+              fgetc(cmd) == EOF && !ferror(cmd) && panel_selection(line, PRIMARY_VALUE, SECONDARY_VALUE);
     if (cmd && fclose(cmd)) ok = false;
     return !umount("/proc") && ok;
 }
@@ -73,12 +73,18 @@ static bool load(void) {
             owner.st_ino != module.st_ino) return false;
         dprintf(1, "VXPANEL registered %s\n", drivers[i]);
     }
-    int fd = open("/sys/module/msm_drm/parameters/dsi_display0", O_RDONLY|O_CLOEXEC);
-    if (fd < 0) return false;
-    char data[256];
-    ssize_t n = read(fd, data, sizeof(data));
-    if (close(fd) || n != sizeof(PANEL_VALUE) || memcmp(data, PANEL_VALUE "\n", n)) return false;
-    dprintf(1, "VXPANEL parameter matched\n");
+    const char *params[] = {"/sys/module/msm_drm/parameters/dsi_display0",
+                            "/sys/module/msm_drm/parameters/dsi_display1"};
+    const char *values[] = {PRIMARY_VALUE "\n", SECONDARY_VALUE "\n"};
+    for (unsigned port = 0; port < 2; ++port) {
+        int fd = open(params[port], O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        if (fd < 0) return false;
+        char data[513];
+        ssize_t n = read(fd, data, sizeof(data));
+        if (close(fd) || n < 0 || (size_t)n != strlen(values[port]) ||
+            memcmp(data, values[port], (size_t)n)) return false;
+        dprintf(1, "VXPANEL matched port %u\n", port);
+    }
     DIR *drm = opendir("/sys/class/drm");
     if (!drm) return false;
     bool empty = false;

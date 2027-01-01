@@ -6,7 +6,8 @@
       "loaded": 0,
       "parameter_matched": false,
       "powered_down": true,
-      "registered": 0
+      "registered": 0,
+      "secondary_matched": false
     },
     "duplicate": {
       "bpf_type_warnings": 0,
@@ -14,7 +15,8 @@
       "loaded": 0,
       "parameter_matched": false,
       "powered_down": true,
-      "registered": 0
+      "registered": 0,
+      "secondary_matched": false
     },
     "missing-provider": {
       "bpf_type_warnings": 0,
@@ -22,7 +24,26 @@
       "loaded": 0,
       "parameter_matched": false,
       "powered_down": true,
-      "registered": 0
+      "registered": 0,
+      "secondary_matched": false
+    },
+    "missing-secondary": {
+      "bpf_type_warnings": 0,
+      "btf_mismatch": 0,
+      "loaded": 0,
+      "parameter_matched": false,
+      "powered_down": true,
+      "registered": 0,
+      "secondary_matched": false
+    },
+    "secondary-alias": {
+      "bpf_type_warnings": 0,
+      "btf_mismatch": 0,
+      "loaded": 0,
+      "parameter_matched": false,
+      "powered_down": true,
+      "registered": 0,
+      "secondary_matched": false
     },
     "selected": {
       "bpf_type_warnings": 10,
@@ -30,7 +51,8 @@
       "loaded": 65,
       "parameter_matched": true,
       "powered_down": true,
-      "registered": 2
+      "registered": 2,
+      "secondary_matched": true
     },
     "unbound": {
       "bpf_type_warnings": 10,
@@ -38,7 +60,17 @@
       "loaded": 64,
       "parameter_matched": false,
       "powered_down": true,
-      "registered": 0
+      "registered": 0,
+      "secondary_matched": false
+    },
+    "wrong-secondary": {
+      "bpf_type_warnings": 0,
+      "btf_mismatch": 0,
+      "loaded": 0,
+      "parameter_matched": false,
+      "powered_down": true,
+      "registered": 0,
+      "secondary_matched": false
     }
   },
   "display_verified": false,
@@ -112,5 +144,9 @@
   "native_boot_verified": false,
   "physical_binding_verified": false,
   "stripped_bytes": 6540440,
+  "synthetic_selectors": [
+    "qcom,mdss_dsi_panel_AA545_P_3_A0005_dsc_cmd:config1:timing3",
+    "qcom,mdss_dsi_panel_AA545_P_3_A0005_dsc_cmd_2nd:config0:timing4"
+  ],
   "virtual_hardware": true
 }
