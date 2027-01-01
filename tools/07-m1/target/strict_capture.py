@@ -15,6 +15,7 @@ from target.fixture import config_for, merged_board
 from target.image_v4 import PAGE, arm64, trial_args, trial_payload
 from target.measured_initrd import fixture
 from target.pmsg import receipt
+from target.pmsg_export import run as export
 from target.quiet import evidence
 from target.reentry import pair
 from target.usb_entry import record
@@ -40,7 +41,8 @@ def run():
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(vendor) == record("receipt")["partitions"]["vendor_boot"]["sha256"] and
             digest(Path("/derived.config").read_bytes()) == target["config_sha256"], "changed inputs")
-    poweroff.prepare(merged_board(record("boot-path")))
+    board = merged_board(record("boot-path"))
+    poweroff.prepare(board)
     config = config_for("board", bootconfig(vendor), record("boot-path"))
     window, data, _ = fixture(record("window"), record("initrd-range"), ramdisk(vendor, "board"), config)
     Path("Image").write_bytes(image)
@@ -56,7 +58,16 @@ def run():
     length = receipt(zone, token)
     cmdline.verify_guest(console, following)
     after = evidence(console, "board", following)
+    def tagged(case, *, request, receipt):
+        require(case in ("ota-shared", "ota-relocated", "ota-cleared") and request == receipt == "match",
+                "unexpected replay mode")
+        return first, token
+
+    result = export(window, tagged, properties(), record("boot-placement")["fdt_bytes"],
+                    record, board, captured=True)
+    recovery = {case: result[case]["current"] for case in ("shared", "relocated", "cleared")}
     return dict(first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
+                ota_kernel_receipt=recovery,
                 second_shutdown=after["shutdown"], external_init_executed=False,
                 usb_drivers_requested=False, android_return_verified=False, native_boot_verified=False)
 

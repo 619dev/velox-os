@@ -33,6 +33,8 @@ class StrictCaptureTests(unittest.TestCase):
         self.assertEqual(result["first_receipt_bytes"], 63)
         self.assertEqual(result["second_status"], "root-ro worker-ready")
         self.assertTrue(result["second_shutdown"])
+        self.assertEqual(result["ota_kernel_receipt"],
+                         dict(shared="match", cleared="missing", relocated="missing"))
         for field in ("usb_drivers_requested", "android_return_verified", "native_boot_verified",
                       "external_init_executed"):
             self.assertIs(result[field], False)

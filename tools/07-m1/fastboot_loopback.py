@@ -98,6 +98,8 @@ def simulate(token, captured, target, images, *, strict=False):
                          (Path("platform/oneplus12"), "/project/platform/oneplus12"),
                          (Path("tools/07-m1"), "/project/tools/07-m1")):
         cmd += ["-v", f"{source.resolve()}:{dest}:ro"]
+    if strict:
+        cmd += ["-v", f"{(images/'boot.img').resolve()}:/boot.img:ro"]
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
             "/project/tools/07-m1/target/" + ("strict_capture.py" if strict else "received_boot.py")]
     proc = subprocess.run(cmd, input=token.encode("ascii")+captured, stdout=subprocess.PIPE,

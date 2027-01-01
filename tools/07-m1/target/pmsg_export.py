@@ -38,7 +38,7 @@ def reader(folder, current, stale):
     script = "set -e\n"
     for key, label in (("current", current), ("stale", stale)):
         script += f'answer=$(\n{probe(label)}\n)\nprintf "VXREAD {key} %s\\n" "$answer"\n'
-    script += f'echo "VXCONSOLE begin"\n(\n{console_probe(current, restart=True)}\n)\necho "VXCONSOLE end"\n'
+    script += f'echo "VXCONSOLE begin"\n(\n{console_probe(current, restart=True, pmsg=True)}\n)\necho "VXCONSOLE end"\n'
     # Inspect the second kernel's exported console inside QEMU. Emit no log text.
     script += f"""if [ -f {CONSOLE} ]; then
     while IFS= read -r line || [ -n "$line" ]; do
@@ -83,7 +83,7 @@ def validate(log, shared, label, *, cleared=False):
             "unexpected OTA pstore export")
 
 
-def run(window, tagged, identity, size, record, board):
+def run(window, tagged, identity, size, record, board, *, captured=False):
     from target.image_v4 import original_payload
     boot = Path("/boot.img").read_bytes()
     require(digest(boot) == record("receipt")["partitions"]["boot"]["sha256"], "wrong OTA kernel")
@@ -95,13 +95,17 @@ def run(window, tagged, identity, size, record, board):
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        for key in ("shared", "relocated", "cleared", "cold", "warm"):
+        cases = ("shared", "relocated", "cleared")
+        if not captured:
+            cases += ("cold", "warm")
+        for key in cases:
             trace_mode = key if key in ("cold", "warm") else None
             shared = key == "shared" or trace_mode is not None
             cleared = key == "cleared"
             line, label = tagged("ota-" + key, request="match", receipt="match")
             require(line.endswith(" panic=1") and "console=ttyAMA0" not in line, "unexpected first command")
-            line = line.removesuffix(" panic=1") + " panic=0"
+            if not captured:
+                line = line.removesuffix(" panic=1") + " panic=0"
             if trace_mode:
                 # Only the disposable virtual DT gets fixed debug addresses.
                 # Never add these flags to the v4 payload or the OTA kernel.

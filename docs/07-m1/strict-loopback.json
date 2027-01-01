@@ -14,6 +14,11 @@
     "external_init_executed": false,
     "first_receipt_bytes": 63,
     "native_boot_verified": false,
+    "ota_kernel_receipt": {
+      "cleared": "missing",
+      "relocated": "missing",
+      "shared": "match"
+    },
     "second_shutdown": true,
     "second_status": "root-ro worker-ready",
     "usb_drivers_requested": false

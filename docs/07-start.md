@@ -10,7 +10,7 @@
 
 客户端退出码为 0，收到两次 OKAY。Fastboot 接口消失，客户端退出后约 15 秒观察到 ADB。Mac 未另发返回命令。原端口、设备、B 槽和 crDroid 系统清单复核通过，机主确认桌面和常用数据正常。前后六个启动分区均与私有备份相符，六个逻辑单元的 GPT 主备校验和差异检查均通过。相符只能证明采样时内容一致，不能排除中间写入。
 
-[返回原因检查](../tools/07-m1/trial_return.py) 观察到两项 reason 均为 bootloader，两项模式均为 normal。此前[主动重启返回](07-m1/bootloader-return.json)的两项模式为 reboot。日志中未找到可归属上一轮的故障证据。两个 pstore 文件均缺失，无法核验本轮编号。**已确认 Fastboot 接受请求并返回原系统，尚未确认实际运行的内核或 Velox PID 1。** 不能仅凭返回速度或属性排除加载器回退、内核提前复位或回执丢失。
+[返回原因检查](../tools/07-m1/trial_return.py) 观察到两项 reason 均为 bootloader，两项模式均为 normal。返回后的[标识检查](../tools/07-m1/trial_labels.py)在当前 cmdline 与 bootconfig 中均未发现三个试验参数。该检查只针对返回系统，不能回溯临时内核参数。此前[主动重启返回](07-m1/bootloader-return.json)的两项模式为 reboot。日志中未找到可归属上一轮的故障证据。两个 pstore 文件均缺失，无法核验本轮编号。**已确认 Fastboot 接受请求并返回原系统，尚未确认实际运行的内核或 Velox PID 1。** 不能仅凭返回速度或属性排除加载器回退、内核提前复位或回执丢失。
 
 ## B 槽启动分区的本地备份
 
