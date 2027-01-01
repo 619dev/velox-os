@@ -1,0 +1,27 @@
+{
+  "chosen": {
+    "length": 1639,
+    "chosen_at": 1,
+    "count": 1,
+    "start": 1321,
+    "size": 111,
+    "matching": 1,
+    "quoted_tokens": 0,
+    "separator": 0
+  },
+  "proc": {
+    "length": 1798,
+    "chosen_at": 160,
+    "count": 1,
+    "start": 1480,
+    "size": 111,
+    "matching": 1,
+    "quoted_tokens": 0,
+    "separator": 0
+  },
+  "outputs": [
+    "connected disabled",
+    "connected enabled"
+  ],
+  "native_boot_verified": false
+}
