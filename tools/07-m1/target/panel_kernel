@@ -3,7 +3,10 @@
 # Temporary copy of the pinned build. Do not export or install the resulting Image.
 set -euo pipefail
 export LOCALVERSION=-velox-target KBUILD_BUILD_TIMESTAMP='2026-07-03 00:00:00 UTC' KBUILD_BUILD_VERSION=1
-touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init vkms.ko panel.ko iris_probe.ko lib/firmware/*.fw
+touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init panel.ko lib/firmware/*.fw
+if [[ ${PANEL_BOARD_LAB:-} != 1 ]]; then
+    touch -d "$KBUILD_BUILD_TIMESTAMP" vkms.ko iris_probe.ko
+fi
 cd /work
 overlay=$(python3 -B -m target.pmsg_cache)
 guard=$(python3 -B -m target.strict_init)

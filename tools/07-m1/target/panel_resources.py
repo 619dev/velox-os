@@ -55,6 +55,9 @@ def inspect(tree):
 def expand(archive, panel, modules, core, base):
     tree = merged_board(record("boot-path"))
     routes, nodes = inspect(tree)
+    from target.panel_rails import parents
+    edges = parents(tree, routes)
+    nodes.update(edges.values())
 
     def read(name):
         return subprocess.check_output(["bsdtar", "-xOf", "-", "lib/modules/"+name], input=archive)
@@ -68,7 +71,7 @@ def expand(archive, panel, modules, core, base):
                 aliases.setdefault(compat, set()).add(module(driver))
     hints = {}
     for name, binary, keys in (
-        ("rpmh_regulator", read("rpmh-regulator.ko"), ("qcom,rpmh-regulator", "qcom,rpmh-vrm-regulator")),
+        ("rpmh_regulator", read("rpmh-regulator.ko"), ("qcom,rpmh-regulator", "qcom,rpmh-vrm-regulator", "qcom,rpmh-arc-regulator")),
         ("msm_drm", panel.read_bytes(), ("qcom,sde-kms", "qcom,dsi-display", "qcom,dsi-ctrl-hw-v2.8",
             "qcom,dsi-phy-v5.2", "pixelworks,iris", "pixelworks,iris-i2c", "pxlw,iris",
             "qcom,smmu_sde_unsec", "qcom,smmu_sde_sec"))):
@@ -88,7 +91,7 @@ def expand(archive, panel, modules, core, base):
     require(not BLOCKED.intersection(added) and not any("ufs" in k for k in added), "unsafe supplier")
     refs = compare(core, modules, set(base) | added)
     require(not refs["errors"], "incompatible panel provider")
-    return dict(routes=routes, candidates=matches, supplier_modules=sorted(roots),
+    return dict(routes=routes, rail_parents=edges, candidates=matches, supplier_modules=sorted(roots),
                 extra_modules=sorted(added), references=refs["matching_references"],
                 physical_binding_verified=False)
 

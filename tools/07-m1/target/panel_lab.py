@@ -157,7 +157,8 @@ def run(*, suppliers=False, iris=False):
     if board:
         require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
                 "unexpected board profile")
-        bindings += "#define SYNTHETIC_PANEL\n"
+        from target.panel_rails import header
+        bindings += "#define SYNTHETIC_PANEL\n" + header(audit)
     if embedded:
         size = record("modified-init")["init_bytes"]
         bindings += f"#define SPLIT_INIT_BYTES {size}\n"

@@ -8,6 +8,7 @@
 #include "board_card.h"
 #include "driver_guard.h"
 #include "panel_selection.h"
+#include "rail_check.h"
 #include "panel_order.h"
 #include "receipt_present.h"
 
@@ -70,15 +71,20 @@ static bool panel_show(void) {
 // same pass, and never retry loading a module or touch an unbound display.
 static bool panel_suppliers(void) {
     _Static_assert(sizeof(required)/sizeof(*required) == 5, "unexpected display dependencies");
+    _Static_assert(sizeof(panel_rails)/sizeof(*panel_rails) == 8, "unexpected display rails");
     unsigned missing = 0;
+    int rails = 0;
     for (unsigned attempt = 0; attempt <= 20; ++attempt) {
         if (!isolated()) return false;
         missing = 0;
         for (unsigned j = 0; j < 5; ++j)
             if (!bound_link(&required[j])) missing |= 1u << j;
-        if (!missing) return true;
+        rails = rail_count("/sys/class/regulator", panel_rails, 8);
+        if (rails < 0) return false;
+        if (!missing && rails == 8) return true;
         if (attempt < 20) usleep(50000);
     }
+    dprintf(1, "VXPANEL rails %d\n", rails);
     dprintf(1, "VXPANEL missing suppliers %02x\n", missing);
     return false;
 }

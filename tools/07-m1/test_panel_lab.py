@@ -47,7 +47,7 @@ reboot: Power down
         audit = record("panel-resources")
         pins, board = record("crdroid-pins"), record("crdroid-bindings")
         self.assertFalse(audit["physical_binding_verified"])
-        self.assertEqual(len(audit["candidates"]), 33)
+        self.assertEqual(len(audit["candidates"]), 34)
         for key in ("vddio", "vci", "vdd", "px_v18r"):
             self.assertEqual(audit["routes"][PRIMARY][key+"-supply"],
                              audit["routes"][SECONDARY][key+"-supply"])

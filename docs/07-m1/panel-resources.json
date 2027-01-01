@@ -178,6 +178,13 @@
       "module": "clk_rpmh",
       "node": "/soc/rsc@17a00000/drv@2/clock-controller"
     },
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-cxlvl/regulator-pm-v8-s8-mmcx-sup-level": {
+      "ancestor": true,
+      "compatible": "qcom,rpmh-arc-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-cxlvl"
+    },
     "/soc/rsc@17a00000/drv@2/rpmh-regulator-ldob11/regulator-pm-humu-l11": {
       "ancestor": true,
       "compatible": "qcom,rpmh-vrm-regulator",
@@ -215,17 +222,17 @@
     },
     "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl/regulator-pm-v8-s1-level": {
       "ancestor": true,
-      "compatible": "qcom,rpmh-rsc",
-      "evidence": "of_alias",
-      "module": "qcom_rpmh",
-      "node": "/soc/rsc@17a00000"
+      "compatible": "qcom,rpmh-arc-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl"
     },
     "/soc/rsc@17a00000/drv@2/rpmh-regulator-mxlvl/regulator-pm-v8-s3-level": {
       "ancestor": true,
-      "compatible": "qcom,rpmh-rsc",
-      "evidence": "of_alias",
-      "module": "qcom_rpmh",
-      "node": "/soc/rsc@17a00000"
+      "compatible": "qcom,rpmh-arc-regulator",
+      "evidence": "module_string",
+      "module": "rpmh_regulator",
+      "node": "/soc/rsc@17a00000/drv@2/rpmh-regulator-mxlvl"
     }
   },
   "extra_modules": [
@@ -247,6 +254,9 @@
     "socinfo"
   ],
   "physical_binding_verified": false,
+  "rail_parents": {
+    "/soc/rsc@17a00000/drv@2/rpmh-regulator-mmcxlvl/regulator-pm-v8-s1-level": "/soc/rsc@17a00000/drv@2/rpmh-regulator-cxlvl/regulator-pm-v8-s8-mmcx-sup-level"
+  },
   "references": {
     "kernel": 3330,
     "peer": 329

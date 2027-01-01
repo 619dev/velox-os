@@ -59,12 +59,12 @@ def project_result(text, case):
     markers = ["get smem size=136, size of ocdt=136", f"KE Project:{project},",
                f"get_project:{project},", "oplus project info loading finished"]
     if case == "project-match":
-        markers.append("VXPANEL missing suppliers 1f")
+        markers.extend(["VXPANEL rails 0", "VXPANEL missing suppliers 1f"])
     markers.append("VELOX07 waffle pid1 " + BOARD_CASES[case][0])
     require(all(text.count(marker) == 1 for marker in markers) and
             text.count("get smem size=") == text.count("KE Project:") == text.count("get_project:") == 1 and
             "unable to acquire smem SMEM_PROJECT entry" not in text and
-            text.count("VXPANEL missing suppliers") == int(case == "project-match"),
+            text.count("VXPANEL rails ") == text.count("VXPANEL missing suppliers") == int(case == "project-match"),
             "unexpected SMEM project probe")
     positions = [text.index(marker) for marker in markers]
     require(0 <= text.rfind("VXBOARD loaded ") < positions[0] and positions == sorted(positions),
@@ -87,7 +87,7 @@ def board_result(text, files, case, label):
     if case in panel_smem.PROJECTS:
         result.update(project_result(text, case))
     else:
-        require("VXPANEL missing suppliers" not in text, "unexpected supplier check")
+        require("VXPANEL rails " not in text and "VXPANEL missing suppliers" not in text, "unexpected supplier check")
     if case == "selected":
         result["project_lookup_failures"] = project_evidence(text)
     return result
