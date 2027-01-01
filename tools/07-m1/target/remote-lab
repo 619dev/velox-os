@@ -5,7 +5,7 @@ target=$(cd "${1:?strict build}" && pwd)
 umask 077
 mode=remote
 mounts=()
-if [[ ${2:-} == --loader || ${2:-} == --channel ]]; then
+if [[ ${2:-} == --loader || ${2:-} == --channel || ${2:-} == --role ]]; then
     mode=${2#--}
     images=$(cd "${3:?local images}" && pwd)
     for name in vendor_boot dtbo; do

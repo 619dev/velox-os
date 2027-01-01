@@ -44,9 +44,9 @@ static void snapshot(const char *phase) {
         {"ucsi", "/sys/bus/platform/drivers/ucsi_glink",
          "/sys/firmware/devicetree/base/velox-pmic/ucsi", "/sys/module/ucsi_glink"}
     };
+    enum typec_result port = typec_scan("/sys/class/typec", links+2);
     dprintf(receipt, "<6>VXSN %s %d %d %d %d %d\n", phase, bound_link(links),
-            bound_link(links+1), bound_link(links+2), typec_port_expected("/sys/class/typec", links+2),
-            typec_port_expected("/sys/class/typec", NULL));
+            bound_link(links+1), bound_link(links+2), port == TYPEC_BOUND, port == TYPEC_EMPTY);
 }
 #endif
 
@@ -68,6 +68,20 @@ static void exercise(void) {
 #ifdef VELOX_CHANNEL
         usleep(500000);
         snapshot("active");
+#ifdef VELOX_ROLE
+        int sw = open("/sys/class/usb_role/velox-role-switch", O_DIRECTORY|O_RDONLY|O_CLOEXEC);
+        int port = open("/sys/class/typec/port0", O_DIRECTORY|O_RDONLY|O_CLOEXEC);
+        int role = sw < 0 && port < 0 ? -1 :
+                   adsp_value(sw, "role", "device\n") ? 2 :
+                   adsp_value(sw, "role", "host\n") ? 1 :
+                   adsp_value(sw, "role", "none\n") ? 0 : -2;
+        dprintf(receipt, "<6>VXROLE %d %d %d %d\n", role,
+                adsp_value(port, "data_role", "host [device]\n"),
+                adsp_value(port, "power_role", "source [sink]\n"),
+                !access("/sys/class/typec/port0-partner", F_OK));
+        if (port >= 0) close(port);
+        if (sw >= 0) close(sw);
+#endif
 #endif
         if (remote_release(&s)) return;
 #ifdef VELOX_CHANNEL

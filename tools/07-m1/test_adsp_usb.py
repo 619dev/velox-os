@@ -26,6 +26,8 @@ SOURCE = r"""
 static bool load(const char *const paths[], size_t count) {
     for (size_t i=0; i<count; i++) {
         puts(paths[i]);
+        if (!strcmp(paths[i],"/lib/modules/dwc3-msm.ko") && !access("late", F_OK))
+            if (rename("waiting", "sys/class/typec/port7")) return false;
         if (!strcmp(paths[i],"/lib/modules/oplus_chg_v2.ko") && !access("unplug", F_OK))
             if (unlink("sys/class/typec/port7/device")) return false;
         if (!strcmp(paths[i],"/lib/modules/oplus_chg_v2.ko") && !access("lost", F_OK))
@@ -169,6 +171,11 @@ class Integrated(unittest.TestCase):
             (port/"device").unlink()
             ucsi = root/"devices"/CHANNEL["ucsi"][1][1:]
             (port/"device").symlink_to(ucsi)
+            port.rename(root/"waiting")
+            check(7, 91)  # no role switch ever creates a port
+            (root/"late").touch()
+            check(5, 91)  # creation only after dwc3-msm insertion
+            (root/"late").unlink()
             (port.parent/"port7-partner").mkdir()
             check(5, 91)
             other = port.parent/"port1"

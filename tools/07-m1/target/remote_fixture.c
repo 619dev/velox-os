@@ -7,7 +7,7 @@
 #include <linux/remoteproc.h>
 #ifdef VELOX_CHANNEL
 #include "channel_fixture.h"
-#define INPUT_LIMIT 6
+#define INPUT_LIMIT 12
 #else
 #define INPUT_LIMIT 1
 #endif

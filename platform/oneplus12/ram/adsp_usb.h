@@ -41,7 +41,7 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         if (!adsp_suppliers_ready(root, providers, ELEMENTS(providers), rails, ELEMENTS(rails)))
             return ADSP_SUPPLIERS_MISSING;
         if (!verified()) return ADSP_START_FAILED;
-        if (!typec_port_expected(ADSP_SYS "/class/typec", NULL)) return ADSP_TYPEC_STALE;
+        if (typec_scan(ADSP_SYS "/class/typec", NULL) != TYPEC_EMPTY) return ADSP_TYPEC_STALE;
         if (remote_acquire_wait(session, attempts)) return ADSP_START_FAILED;
     }
     int expected = session ? session->fd : -1;
@@ -51,6 +51,7 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         usleep(50000);
     }
     // The first two late files are already in transport_files.
+    bool port_seen = false;
     const size_t start[] = {2, 10, 11, 12};
     for (size_t stage = 0; stage < ELEMENTS(start); stage++) {
         size_t required = EARLY_LINKS + (stage > 1 ? stage-1 : 0);
@@ -59,9 +60,18 @@ static enum adsp_usb_stage adsp_usb_session(const char *root, unsigned attempts,
         if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         if (!usb_wait_bound(root, required, attempts)) return ADSP_USB_MISSING;
         if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
-        // Allow the initial asynchronous UCSI setup. A later loss is terminal.
-        for (unsigned i = 0; !typec_port_expected(ADSP_SYS "/class/typec", &links[UCSI_INDEX]); ++i) {
-            if (stage || i+1 == attempts) return ADSP_TYPEC_MISSING;
+        // The UCSI connector points to the role switch registered by dwc3-msm.
+        // Its driver can be bound while port creation waits for that last module.
+        const char *ports = ADSP_SYS "/class/typec";
+        for (unsigned i = 0; ; ++i) {
+            enum typec_result port = typec_scan(ports, &links[UCSI_INDEX]);
+            if (port == TYPEC_BOUND) {
+                port_seen = true;
+                break;
+            }
+            if (port_seen || port != TYPEC_EMPTY) return ADSP_TYPEC_MISSING;
+            if (stage+1 < ELEMENTS(start)) break;
+            if (i+1 == attempts) return ADSP_TYPEC_MISSING;
             usleep(50000);
             if (!adsp_matches(expected, "running\n", true)) return ADSP_CHANNEL_MISSING;
         }

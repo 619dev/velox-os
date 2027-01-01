@@ -1,15 +1,61 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// No transport leaves the diskless guest. Model one disconnected dual-role port.
+// No transport leaves the diskless guest. Model one dual-role port.
 #include <linux/rpmsg.h>
+#include <linux/usb/role.h>
 #include "rpmsg_internal.h"
 
 struct test_channel {
     struct rpmsg_device dev;
     struct rpmsg_endpoint ept;
     u8 scenario;
+    unsigned int resets;
     u32 cci;
     u32 message[4];
 };
+
+// The synthetic switch lives for the lifetime of the diskless guest.
+static int set_role(struct usb_role_switch *sw, enum usb_role role)
+{
+    pr_info("VXSW role %u\n", role);
+    return 0;
+}
+
+static struct device *switch_parent;
+
+static int switch_probe(struct platform_device *pdev)
+{
+    switch_parent = &pdev->dev;
+    pr_info("VXSW probed\n");
+    return 0;
+}
+
+static const struct of_device_id switch_match[] = {
+    { .compatible = "velox,role-switch" }, {}
+};
+
+static struct platform_driver switch_driver = {
+    .driver = { .name = "velox-role-switch", .of_match_table = switch_match },
+    .probe = switch_probe,
+};
+
+static int add_switch(void)
+{
+    struct usb_role_switch_desc desc = {
+        .name = "velox", .set = set_role,
+        .allow_userspace_control = true,
+    };
+    struct usb_role_switch *sw;
+
+    if (!switch_parent)
+        return -ENODEV;
+    desc.fwnode = dev_fwnode(switch_parent);
+    sw = usb_role_switch_register(switch_parent, &desc);
+
+    if (IS_ERR(sw))
+        return PTR_ERR(sw);
+    pr_info("VXSW registered\n");
+    return 0;
+}
 
 // UCSI 1.2 control at offset 8. Respond to the initialization subset only.
 static int control(struct test_channel *ch, u8 cmd)
@@ -22,7 +68,14 @@ static int control(struct test_channel *ch, u8 cmd)
     memset(ch->message, 0, sizeof(ch->message));
     ch->cci = BIT(31); // command complete
     switch (cmd) {
-    case 0x01: ch->cci = BIT(27); break; // reset complete
+    case 0x01:
+        if (ch->scenario == 11 && ++ch->resets == 2) {
+            ret = add_switch();
+            if (ret)
+                return ret;
+        }
+        ch->cci = BIT(27);
+        break;
     case 0x04: ch->cci = BIT(29); break; // acknowledgement
     case 0x05: break; // notification mask
     case 0x06: // capability, one connector
@@ -34,7 +87,18 @@ static int control(struct test_channel *ch, u8 cmd)
         ch->cci |= 2 << 8;
         ch->message[0] = 0x0304;
         break;
-    case 0x12: ch->cci |= 9 << 8; break; // disconnected
+    case 0x12:
+        ch->cci |= 9 << 8;
+        // Flags start at byte 2. DFP with data, DFP power only, or UFP.
+        if (ch->scenario >= 7 && ch->scenario != 12) {
+            u32 flags = BIT(3) | 1; // connected, default current
+
+            flags |= ch->scenario == 9 ? BIT(14) | BIT(4) : BIT(13);
+            if (ch->scenario != 8)
+                flags |= BIT(5);
+            ch->message[0] = flags << 16;
+        }
+        break;
     default:
         pr_err("VXCH unknown command %u\n", cmd);
         return -EINVAL;
@@ -54,7 +118,7 @@ static int reply(struct rpmsg_endpoint *ept, void *data, int len)
     u32 answer[16] = {32779, 1, 0x11};
 
     if (len == 64 && msg[0] == 32779 && msg[1] == 1 && msg[2] == 0x12) {
-        if (ch->scenario == 6)
+        if (ch->scenario >= 6)
             return control(ch, msg[5] & 0xff);
         pr_info("VXCH write refused\n");
         return -ENOTCONN;
@@ -71,7 +135,7 @@ static int reply(struct rpmsg_endpoint *ept, void *data, int len)
         answer[3] = 0x0120;
     answer[4] = ch->cci;
     memcpy(answer + 7, ch->message, sizeof(ch->message));
-    if (ch->scenario != 6)
+    if (ch->scenario < 6)
         pr_info("VXCH version %u\n", answer[3]);
     return ept->cb(ept->rpdev, answer, sizeof(answer), ept->priv, ept->rpdev->dst);
 }
@@ -119,6 +183,22 @@ static int add_channel(struct rproc *rp)
     if (!ch)
         return -ENOMEM;
     ch->scenario = *(u8 *)rp->priv;
+    if (ch->scenario >= 7) {
+        int err = platform_driver_register(&switch_driver);
+
+        if (err) {
+            kfree(ch);
+            return err;
+        }
+    }
+    if ((ch->scenario >= 7 && ch->scenario <= 9) || ch->scenario == 12) {
+        int err = add_switch();
+
+        if (err) {
+            kfree(ch);
+            return err;
+        }
+    }
     dev = &ch->dev;
     dev->dev.parent = &rp->dev;
     dev->dev.release = release_channel;
