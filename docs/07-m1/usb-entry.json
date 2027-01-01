@@ -1,0 +1,52 @@
+{
+  "cases": {
+    "baseline": {
+      "modules": 0,
+      "outcome": "board checks complete",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "board": {
+      "modules": 65,
+      "outcome": "reject USB suppliers",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "missing-usb": {
+      "modules": 0,
+      "outcome": "reject USB request",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "storage": {
+      "modules": 0,
+      "outcome": "reject storage",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "wrong-return": {
+      "modules": 0,
+      "outcome": "reject USB request",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "wrong-slot": {
+      "modules": 0,
+      "outcome": "reject slot",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
+    "wrong-usb": {
+      "modules": 0,
+      "outcome": "reject USB request",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    }
+  },
+  "config_sha256": "999883a401cad4e0be993fedd79d5e087c4627098cebbb68a56a9cd062d32fcb",
+  "init_sha256": "8e4a439b6889490ebd7fc6e11d9ca93df21f91228f7411639981b7b315fc2401",
+  "kernel_bytes": 35969536,
+  "kernel_sha256": "17a23ee454aa08a36aa0a0a16703211ba6bd76f329ee0a313a865a04c65c2d09",
+  "native_boot_verified": false,
+  "physical_usb_verified": false
+}

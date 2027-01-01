@@ -3,10 +3,25 @@
 #pragma once
 #ifdef VELOX_BOARD_SUPPLIER_TEST
 #define ACM_PATH "/run/usb_gadget/velox"
-#elif defined(VELOX_ACM_TEST) || defined(VELOX_BOARD_USB_TEST)
+#elif defined(VELOX_ACM_TEST) || defined(VELOX_BOARD_USB_TEST) || defined(VELOX_BOARD_USB_ENTRY)
 #define ACM_PATH "/run/cfg/usb_gadget/velox"
 #else
-#error Only virtual fixtures can create an ACM gadget
+#error Requires an explicit USB diagnostic profile
+#endif
+
+#ifndef VELOX_BOARD_SUPPLIER_TEST
+static bool attribute(const char *path, const char *value) {
+    int fd = open(path, O_WRONLY|O_NOFOLLOW);
+    if (fd < 0) return false;
+    ssize_t written = write(fd, value, strlen(value));
+    return !close(fd) && written == (ssize_t)strlen(value);
+}
+
+// Lab-only composite gadget IDs, not a production USB identity.
+static bool acm_identify(void) {
+    return attribute(ACM_PATH "/idVendor", "0x1d6b") &&
+           attribute(ACM_PATH "/idProduct", "0x0104");
+}
 #endif
 
 static bool acm_absent(const char *path) {

@@ -17,13 +17,6 @@
 #error Dummy USB must never be built into the board probe
 #endif
 
-static bool attribute(const char *path, const char *value) {
-    int fd = open(path, O_WRONLY|O_NOFOLLOW);
-    if (fd < 0) return false;
-    ssize_t written = write(fd, value, strlen(value));
-    return !close(fd) && written == (ssize_t)strlen(value);
-}
-
 static long now_ms(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts)) return -1;
@@ -155,8 +148,7 @@ static const char *acm_lab(const char *mode) {
     }
     const char *result = "reject gadget";
     struct acm_setup setup = {0};
-    if (acm_create(&setup) && attribute(ACM_PATH "/idVendor", "0x1d6b") &&
-        attribute(ACM_PATH "/idProduct", "0x0104") && acm_link(&setup) &&
+    if (acm_create(&setup) && acm_identify() && acm_link(&setup) &&
         isolated()) {
         int dir = open(ACM_PATH, O_RDONLY|O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC);
         struct acm_binding binding = {dir, "dummy_udc.0\n", dummy_idle, dummy_ready};

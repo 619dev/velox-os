@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Standalone early userspace exercise. QEMU only, no modules or Android init.
+// Standalone early userspace. Optional driver profiles are selected at build time.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -38,6 +38,9 @@ static bool supplier_fixture(void) { return virtual_model(); }
 #endif
 #ifdef VELOX_WAFFLE_PROBE
 #include "waffle.h"
+#ifdef VELOX_BOARD_USB_ENTRY
+#include "board_boot.h"
+#endif
 static int log_fd = -1;
 #endif
 
@@ -220,7 +223,9 @@ static const char *start(const char *entry) {
     return phy_lab(mode);
 #endif
 #ifdef VELOX_WAFFLE_PROBE
-#ifdef VELOX_BOARD_SUPPLIER_TEST
+#ifdef VELOX_BOARD_USB_ENTRY
+    if (board) return board_usb_boot();
+#elif defined(VELOX_BOARD_SUPPLIER_TEST)
     if (board) {
         if (!supplier_fixture()) return "reject supplier model";
 #ifdef VELOX_MEASURED_SUPPLIERS

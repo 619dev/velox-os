@@ -282,6 +282,16 @@ python3 -B tools/07-m1/acm/board_check.py "$STRICT" "$RUN/images" "$PROOF" --str
 
 另用独立的无磁盘虚拟机做[模块注册对照](07-m1/measured-phy.json)。执行 `tools/07-m1/target/phy "$STRICT" "$RUN/images" --measured` 可复现。3,882 个版本化符号引用匹配，其中内核提供 3,601 个，其他模块提供 281 个。staged 组加载了 77 个厂商模块并核对了 18 个驱动目录，未发现绑定的 USB 控制器。wait-board 组仅加载 65 个模块。日志保留了 BTF 不匹配、DebugSymbol 找不到节点、充电模块初始化及关机时的 feedback 空指针提示。实验没有验证真机上的供电、开关切换或 USB 枚举。
 
+### 内置 USB 诊断入口
+
+在已有严格版构建缓存的环境中执行 `tools/07-m1/target/run "$RUN/images" --usb-entry`。构建器只读挂载缓存，在临时副本里编译独立的严格版 Image。内置的 [Velox 首进程](../platform/oneplus12/ram/board_boot.h)直接调用分阶段加载和回执代码。默认构建不启用此功能。
+
+完成只读根目录和子进程检查后，只有 `VELOX_USB` 与当次 `VELOX_RUN` 相同才请求加载。可选的 `VELOX_RETURN` 也必须匹配。加载前要求控制器尚未出现，加载后要求设备模式且空闲。通过全部检查后才创建临时 ACM 接口，使用实验用标识 `1d6b:0104`。请求返回系统时，必须完成回执、解绑和清理才能走重启路径。未请求 USB 或检查失败时关机。
+
+[七组 ARM64 回放](07-m1/usb-entry.json)使用实测内存盘范围和按修改版 init 大小合成的占位文件，没有替换内置首进程或添加虚拟 USB 控制器。匹配请求加载了 65 个模块，日志中仍有 BPF 类型标签顺序提示。虚拟机无法满足前置设备及供电检查，按预期在充电模块之前停止。基线、缺少 USB 请求但要求重启、两种标识不匹配、错误槽位和检测到存储设备六组均未加载模块。七组均由客体发起关机。
+
+此结果尚未验证真机加载、USB 枚举、回执或返回 crDroid。下一步需核对该 Image 的启动镜像封装、内核占用范围与实际命令行传递，再评估临时启动测试。
+
 ### USB 供电节点与上级驱动
 
 [真机供电对照](07-m1/usb-rails.json)确认了上文 9 条没有直接驱动链接的依赖。它们都是 regulator 类设备。控制器和 SuperSpeed PHY 各引用一个 GDSC 节点，另外 7 条引用由 5 个 RPMh 节点提供。高速 PHY 的 vdda12 和 SuperSpeed PHY 的 core 共用一处，中继器的 vdd18 和 USB 开关的 vdd-usb-cp 共用另一处。两个上级模块 gdsc_regulator 和 rpmh_regulator 已在前置集合内。
