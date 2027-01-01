@@ -1,0 +1,48 @@
+{
+  "client": "fastboot version 36.0.0-13206524",
+  "device_restore_verified": false,
+  "firmware_erase_excluded": false,
+  "simulations": {
+    "missing": {
+      "download": {
+        "erase_requested": false,
+        "flash_requested": false,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      },
+      "flash": {
+        "erase_requested": false,
+        "flash_requested": true,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      },
+      "none": {
+        "erase_requested": false,
+        "flash_requested": true,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      }
+    },
+    "negative": {
+      "download": {
+        "erase_requested": false,
+        "flash_requested": false,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      },
+      "flash": {
+        "erase_requested": false,
+        "flash_requested": true,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      },
+      "none": {
+        "erase_requested": false,
+        "flash_requested": true,
+        "queries": 4,
+        "sparse_bytes_unchanged": true
+      }
+    }
+  },
+  "synthetic_bytes": 4148
+}
