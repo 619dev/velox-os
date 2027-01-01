@@ -5,6 +5,12 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
 extra=()
+if [[ ${4:-} == --replay-panel ]]; then
+    [[ $# == 6 && -f $6/session.json && -f $6/panel.envelope.img ]]
+    folder=$(cd "$6" && pwd)
+    extra+=(-v "$folder/session.json:/session.json:ro" -v "$folder/panel.envelope.img:/wrapped.img:ro" -e PANEL_REPLAY=1)
+    set -- "$1" "$2" "$3" --generic-panel "$5"
+fi
 if [[ ${4:-} == --generic-panel ]]; then
     [[ $# == 5 ]]
     extra+=(-e PANEL_BOARD_LAB=1 -e PANEL_CANDIDATE=1 -e PANEL_KEY_CANDIDATE=1 -e PANEL_REBIND=1)

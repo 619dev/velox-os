@@ -17,10 +17,14 @@ class Witness:
         self._expected = token[-4:]
 
     @classmethod
-    def from_generic(cls, folder):
+    def from_generic(cls, folder, *, replay=None):
         # Default init embeds the label. There is no boot command carrying it.
         from target.panel_session import load
-        token = load(folder)
+        if replay is None:
+            token = load(folder)
+        else:
+            from panel_envelope import verified
+            token = verified((folder/"panel.envelope.img").read_bytes(), folder, replay)
         require(run_suffix(token), "missing embedded request")
         witness = cls.__new__(cls)
         witness._expected = token[-4:]

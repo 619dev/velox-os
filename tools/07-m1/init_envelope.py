@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -58,8 +59,6 @@ def checked(path, entry):
 
 
 def build(tool, stock, backup, lab_path, output):
-    from boot_backup import private_file, read_manifest
-    from slot_metadata import metadata
     from rehearse import record
     proof = record("generic-lab")
     lab = checked(lab_path, dict(size=SIZE, sha256=proof["image_sha256"]))
@@ -67,6 +66,14 @@ def build(tool, stock, backup, lab_path, output):
     require(proof["cases"]["board"] == "board checks complete" and
             proof["ramdisk_bytes"] == struct.unpack_from("<I", lab, 12)[0]
             and not any(lab[end:]), "wrong lab source")
+    return _build(tool, stock, backup, lab, output)
+
+
+def _build(tool, stock, backup, lab, output):
+    from boot_backup import private_file, read_manifest
+    from slot_metadata import metadata
+    from rehearse import record
+    end = extent(lab)
     ota = checked(stock, record("receipt")["partitions"]["init_boot"])
     manifest = read_manifest(backup)["images"]
     for name in ("init_boot", "vbmeta"):
@@ -106,7 +113,7 @@ def build(tool, stock, backup, lab_path, output):
             stream.seek(PAGE)
             stream.write(bytes([data[PAGE]^1]))
         run("verify_image", success=False)
-    with output.open("xb") as stream:
+    with open(output, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
         require(stream.write(data) == SIZE, "incomplete output")
     require(output.read_bytes() == data, "changed output")
     return dict(image_sha256=hashlib.sha256(data).hexdigest(), image_bytes=SIZE, payload_bytes=end,

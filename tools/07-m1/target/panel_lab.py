@@ -242,7 +242,12 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
         firmware = prepare_iris()
         if board:
             import secrets
-            label = secrets.token_hex(16)
+            if os.environ.get("PANEL_REPLAY") == "1":
+                from target.outcomes import run_suffix
+                label = json.loads(Path("/session.json").read_text())["label"]
+                require(run_suffix(label), "invalid panel session")
+            else:
+                label = secrets.token_hex(16)
             frame.extend(["-DVELOX_GENERIC_INIT", '-DVELOX_GENERIC_PANEL_ID="'+label+'"'])
         frame.append("-DCHECK_STOCK_IRIS")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",

@@ -1,0 +1,13 @@
+{
+  "image_bytes": 8388608,
+  "payload_bytes": 3629056,
+  "modified_retains_stock_metadata": true,
+  "embedded_hash_verified": true,
+  "corruption_rejected": true,
+  "signed": false,
+  "matches_parent_descriptor": false,
+  "device_boot_verified": false,
+  "phone_contacted": false,
+  "payload_matches_panel_lab": true,
+  "session_matches": true
+}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Rehearse the default Velox display entry with the unmodified 12.11 kernel."""
 import json
+import os
 from pathlib import Path
 
 from boot_identity import properties
@@ -78,6 +79,15 @@ def run(vendor, files, options, firmware, label):
     placement = record("boot-placement")
     fragment = vendor[4096:4096+word(vendor, 24)]
     image, ram, sizes = build(program, panel, word(boot, 16), firmware)
+    replay = os.environ.get("PANEL_REPLAY") == "1"
+    if replay:
+        from init_envelope import validate
+        session = json.loads(Path("/session.json").read_text())
+        require(session == dict(label=label, image_sha256=digest(image)), "different rebuilt image")
+        wrapped = Path("/wrapped.img").read_bytes()
+        validate(wrapped, image)
+        image = wrapped
+        ram = image[4096:4096+word(image, 12)]
     results = {}
     for mode in CASES:
         current, payload = image, ram
@@ -119,6 +129,11 @@ def run(vendor, files, options, firmware, label):
     report = dict(sizes, entry="/init", kernel_source="12.11 boot", cases=results, virtual_hardware=True,
                   physical_binding_verified=False, display_verified=False, device_boot_verified=False,
                   signed=False, phone_contacted=False)
+    if replay:
+        report.update(rebuilt_payload_matches=True, envelope_verified=True)
+        Path("/proof/replay.json").write_text(json.dumps(dict(image_sha256=digest(image)))+"\n")
+        Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
+        return
     Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
     Path("/proof/init_boot.panel.lab.img").write_bytes(image)
     Path("/proof/session.json").write_text(json.dumps(dict(label=label, image_sha256=digest(image)))+"\n")

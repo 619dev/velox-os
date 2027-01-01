@@ -17,7 +17,21 @@ from slot_a_replay import cycle
 from target.generic_entry import SIZE
 
 
-def run(backup, gpt, image):
+def generic_profile(trial, proof):
+    profile = "generic-lab"
+    if trial["sha256"] != proof["image_sha256"]:
+        profile = "envelope-lab"
+        wrapped = record(profile)
+        require(wrapped.get("envelope_verified") is True and wrapped["cases"] == proof["cases"] and
+                wrapped["image_sha256"] == record("init-envelope")["image_sha256"], "wrong envelope lab")
+        proof = wrapped
+    require(trial["sha256"] == proof["image_sha256"] and
+            proof["cases"]["board"] == "board checks complete" and proof["entry"] == "/init"
+            and proof["rdinit_override"] is False, "unverified candidate")
+    return profile
+
+
+def run(backup, gpt, image, *, panel=None):
     version = subprocess.check_output([CLIENT, "--version"], timeout=5, text=True).splitlines()[0]
     require(version == record("fastboot-loopback")["client"], "unexpected SDK")
     manifest = read_manifest(backup)
@@ -34,16 +48,13 @@ def run(backup, gpt, image):
             "different init_boot size")
     raw = image.read_bytes()
     trial = dict(size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    profile = "generic-lab"
-    if trial["sha256"] != proof["image_sha256"]:
-        profile = "envelope-lab"
-        wrapped = record(profile)
-        require(wrapped.get("envelope_verified") is True and wrapped["cases"] == proof["cases"] and
-                wrapped["image_sha256"] == record("init-envelope")["image_sha256"], "wrong envelope lab")
-        proof = wrapped
-    require(trial["sha256"] == proof["image_sha256"] != original["sha256"] and
-            proof["cases"]["board"] == "board checks complete" and proof["entry"] == "/init"
-            and proof["rdinit_override"] is False, "unverified candidate")
+    require(trial["sha256"] != original["sha256"], "unchanged candidate")
+    if panel is None:
+        profile = generic_profile(trial, proof)
+    else:
+        from panel_envelope import verified
+        verified(raw, *panel)
+        profile = "panel-envelope-lab"
     with tempfile.TemporaryFile() as disk, tempfile.TemporaryDirectory() as scratch:
         disk.truncate(total)
         for lba, data in unit["chunks"].items():
@@ -65,5 +76,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("backup", "gpt", "image"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--panel", nargs=2, type=Path, metavar=("BUILD", "REPLAY"))
     args = parser.parse_args()
-    print(json.dumps(run(args.backup.resolve(), args.gpt.resolve(), args.image), indent=2))
+    print(json.dumps(run(args.backup.resolve(), args.gpt.resolve(), args.image, panel=args.panel), indent=2))

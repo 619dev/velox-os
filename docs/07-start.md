@@ -954,3 +954,21 @@ PYTHONPATH=tools/07-m1 python3 -B -m target.panel_session "$BUILD"
 ```
 
 [本机核对工具](../tools/07-m1/target/panel_session.py)检查完整镜像摘要、内嵌编号、程序、显示模块、六份固件及解压归档。只有核对通过后才能用 `Witness.from_generic` 对一次屏幕观察进行比对。四位编号只关联构建，不能鉴别同一镜像的重复启动。测试镜像与编号仅保存在本机，未接入刷写流程。
+
+## 内屏镜像封装与恢复演练
+
+[封装工具](../tools/07-m1/panel_envelope.py)核对上一节的构建编号、归档内容和九项结果后，在原目录新建仅机主可读写的 8 MiB 文件。[本次封装](07-m1/panel-envelope.json)保留了前 3629056 字节的 v4 头部和对齐内存盘。内嵌摘要能检出测试中的单比特损坏。镜像未签名，与现有顶层摘要不匹配。
+
+[复测](07-m1/panel-envelope-lab.json)从同一编号重新编译入口，重新提取驱动并打包。未封装镜像需匹配原构建摘要，头部和对齐内存盘需与封装件逐字节相同。八项测试从封装件取出内存盘，损坏固件的负例另外构造。九项结果均与封装前一致。正常项目号在第 67 个模块后因缺少实际硬件依赖停止，未点亮真机屏幕。
+
+[本地回环演练](07-m1/panel-envelope-replay.json)先将完整封装件的摘要和九项结果与复测记录核对，再用 SDK 在模拟磁盘上替换 init_boot_b 并还原 KernelSU Next 修改版。两次中断均检出，两次完整写入均通过读回校验，模拟分区外内容保持不变。只有本机目录保存构建编号和镜像摘要。使用 `Witness.from_generic(BUILD, replay=REPLAY)` 时也会核对同一封装件和复测记录。
+
+沿用上一节的输入及原系统备份。第二条命令打印的目录作为 `REPLAY`，最后一步只连接本机回环地址。
+
+```sh
+python3 -B tools/07-m1/panel_envelope.py "$AVBTOOL_PY" "$STOCK_INIT" "$BOOT_BACKUP" "$BUILD" "$BUILD/panel.envelope.img"
+tools/07-m1/target/panel-lab "$STRICT" "$IMAGES" "$RETAINED_MODULE" --replay-panel "$RETAINED_BIN" "$BUILD"
+python3 -B tools/07-m1/generic_replay.py "$BOOT_BACKUP" "$GPT_BACKUP" "$BUILD/panel.envelope.img" --panel "$BUILD" "$REPLAY"
+```
+
+**仅供离线实验。** 真机引导器是否接受、独立 Fastboot 入口下能否恢复修改版，以及真实屏幕是否显示编号仍待验证。当前 A 槽不可启动，更换 B 槽入口可能同时影响原系统和 Recovery。
