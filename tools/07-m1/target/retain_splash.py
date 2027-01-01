@@ -29,6 +29,12 @@ def patch(raw):
     return text
 
 
+def check_embedded(data, lab):
+    require(len(data) == lab["stripped_bytes"] and lab["memblock_free_imported"] is False and
+            digest(data) == "9ad84a97fc7e19c4f18062ee8e55d9ed15da03f02ab57e1c7eccb95662fadf97",
+            "different stripped retained module")
+
+
 if __name__ == "__main__":
     path = Path("msm/sde/sde_kms.c")
     path.write_text(patch(path.read_bytes()))

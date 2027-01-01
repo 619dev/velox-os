@@ -14,7 +14,18 @@ from target.iris import FILES
 from target.usb_entry import record
 
 NAME = "PJD110-panel-untagged.bin"
+RETAINED_NAME = "PJD110-retained-untagged.bin"
 REBIND_NAME = "PJD110-rebind-untagged.bin"
+
+
+def profile(key, rebind, retained):
+    require(not retained or rebind, "retained build needs rebind")
+    require(not rebind or key, "rebind needs GPIO cancellation")
+    if retained:
+        return "panel-retained", RETAINED_NAME
+    if rebind:
+        return "panel-rebind", REBIND_NAME
+    return ("panel-key" if key else "panel"), NAME
 
 
 def rebind_program(init, enabled):
@@ -104,9 +115,17 @@ def export(report, payload):
     rebind = os.environ.get("PANEL_REBIND") == "1"
     require(not rebind or key, "rebind needs GPIO cancellation")
     rebind_program(init, rebind)
-    name = REBIND_NAME if rebind else NAME
+    retained = os.environ.get("PANEL_RETAINED") == "1"
+    _, name = profile(key, rebind, retained)
+    if retained:
+        from target.retain_splash import check_embedded
+        check_embedded(Path("panel.ko").read_bytes(), record("panel-retained-lab"))
     info = archive(raw, init, Path("panel.ko").read_bytes(), firmware)
     info.update(kernel_offset=image.index(compressed), compressed_bytes=len(compressed))
+    if retained:
+        previous = record("panel-rebind-candidate")["embedded"]
+        require(info["pid1_sha256"] == previous["pid1_sha256"] and
+                info["module_sha256"] != previous["module_sha256"], "unexpected retained archive")
     proof = Path("/proof")
     temp = proof/(name+".partial")
     os.umask(0o077)
@@ -121,6 +140,8 @@ def export(report, payload):
         summary.update(profile="PJD110-panel-key", physical_key_verified=False)
     if rebind:
         summary.update(profile="PJD110-panel-rebind", allow_modeset=True, physical_handoff_verified=False)
+    if retained:
+        summary.update(profile="PJD110-panel-retained", retain_splash=True)
     with (proof/"candidate.json").open("x") as stream:
         json.dump(summary, stream, indent=2, sort_keys=True)
         stream.write("\n")

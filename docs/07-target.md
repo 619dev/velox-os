@@ -1298,3 +1298,20 @@ tools/07-m1/target/panel-lab "$STRICT" "$BACKUP" "$RETAINED_PANEL" --retain-spla
 ```
 
 第一步打印新目录，后两步用 RETAINED_PANEL 指向它。[独立模块](07-m1/panel-retained-build.json)的版本化导入从 724 项减到 723 项，只去掉 memblock_free，其他版本化导入、导出与 vermagic 相同。[八组虚拟对照](07-m1/panel-retained-lab.json)的启动结果与加载次序均与原版一致。正常选择组加载 65 个模块，两路选择参数匹配，仍记录 1 次 BTF 不匹配和 10 次 BPF 类型警告。虚拟机没有真实显示交接，未触发实机回收流程。新模块尚未打入手机镜像。
+
+## 保留启动画面页的独立候选
+
+[新候选](07-m1/panel-retained-candidate.json)将前述短时诊断模块打入独立 v4 镜像。文件名为 `PJD110-retained-untagged.bin`，共 37,941,248 字节，只保存于本机私有构建目录。与第三轮重关联版相比，内置归档中 14 个条目的类型、长度和内容摘要只有 panel.ko 发生变化，内核和完整载荷的摘要均已变更。两版长度相同，不能按长度选择。保留音量下取消、超时处理和原时序重关联逻辑。仍可能重新设置模式、改变硬件寄存器或在驱动内部阻塞。
+
+[模块检查](07-m1/panel-retained-modules.json)从实物文件重新取出归档，核对 68 项模块路径的唯一性与次序。解出的 panel.ko 与独立去除调试信息后的 6,539,792 字节文件摘要一致，未导入 memblock_free。此检查不能证明其他模块不会写入或系统一定能关机。新旧构建分别固定输入和预期记录，默认参数不自动选择新版。
+
+```sh
+tools/07-m1/target/iris-lab "$STRICT" "$BACKUP" "$OTA" "$RETAINED_PANEL" --retained-candidate
+tools/07-m1/target/panel-audit "$CANDIDATE" "$BACKUP" --retained
+python3 -B tools/07-m1/panel_offline.py "$CANDIDATE" "$BACKUP" "$GPT" "$BLOCK" "$ABL" --retained
+python3 -B tools/07-m1/panel_replay.py "$CANDIDATE" "$BACKUP" "$STRICT" --retained-local
+```
+
+第一步打印的目录为 CANDIDATE，RETAINED_PANEL 为上节的模块构建目录。第一步包含 11 组常规及异常输入和 4 组按键、驱动阻塞实验。[本机备份和传输检查](07-m1/panel-retained-offline.json)核验六份启动备份、六个逻辑单元的 GPT 和厂商块备份，并检查三种 SDK 模拟响应。旧版离线检查与旧版记录相同。
+
+[八核回放](07-m1/panel-retained-local.json)使用本机 SDK 回环实际接收到的请求和私有修改版 init_boot 的压缩段。四组均完成解包，唯一入口为 /velox-init，虚拟机主动关机。错误面板参数在选择阶段被拒绝。其余三组因缺少物理依赖，在加载最后一个显示模块前停止。上一节的独立模块加载实验覆盖加载和参数验证，两类回放均未验证真实屏幕接管或释放路径。本轮没有向手机发送请求。仅更换显示驱动无法区分故障是否发生在内核接管之前，不据此重试或刷写。

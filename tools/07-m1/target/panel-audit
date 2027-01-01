@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Only the pinned untagged payload and matching vendor and DTBO images are mounted.
 set -euo pipefail
-[[ $# == 2 || ( $# == 3 && ( $3 == --key || $3 == --rebind ) ) ]]
+[[ $# == 2 || ( $# == 3 && ( $3 == --key || $3 == --rebind || $3 == --retained ) ) ]]
 candidate=$(cd "$1" && pwd)/PJD110-panel-untagged.bin
 if [[ ${3:-} == --rebind ]]; then candidate=$(cd "$1" && pwd)/PJD110-rebind-untagged.bin; fi
+if [[ ${3:-} == --retained ]]; then candidate=$(cd "$1" && pwd)/PJD110-retained-untagged.bin; fi
 vendor=$(cd "$2" && pwd)/vendor_boot.img
 dtbo=$(cd "$2" && pwd)/dtbo.img
 test -f "$candidate" && test -f "$vendor" && test -f "$dtbo"

@@ -10,7 +10,7 @@ import sys
 
 from builtin.check import digest
 from device import require
-from target.panel_candidate import check_program, key_program, rebind_program
+from target.panel_candidate import check_program, key_program, profile, rebind_program
 from target.usb_entry import record
 from usb_report import module
 
@@ -123,10 +123,10 @@ def keys(payload, paths, sequence):
     return result
 
 
-def inspect(*, key_enabled=False, rebind=False):
+def inspect(*, key_enabled=False, rebind=False, retained=False):
     from elftools.elf.elffile import ELFFile
-    require(not rebind or key_enabled, "rebind requires key profile")
-    report = record("panel-rebind-candidate" if rebind else "panel-key-candidate" if key_enabled else "panel-candidate")
+    base, _ = profile(key_enabled, rebind, retained)
+    report = record(base+"-candidate")
     payload = Path("/candidate").read_bytes()
     vendor = Path("/vendor_boot.img").read_bytes()
     require(digest(payload) == report["transport"]["untagged_sha256"] and
@@ -146,6 +146,11 @@ def inspect(*, key_enabled=False, rebind=False):
     rebind_program(init, rebind)
     require(digest(init) == info["pid1_sha256"] and digest(Path("panel.ko").read_bytes()) ==
             info["module_sha256"], "wrong embedded files")
+    if retained:
+        from target.retain_splash import check_embedded
+        check_embedded(Path("panel.ko").read_bytes(), record("panel-retained-lab"))
+        require(report["retain_splash"] is True and info["pid1_sha256"] ==
+                record("panel-rebind-candidate")["embedded"]["pid1_sha256"], "changed guarded entry")
     paths = {}
     for path in Path("lib/modules").glob("*.ko"):
         key = module(path.name)
@@ -165,6 +170,8 @@ def inspect(*, key_enabled=False, rebind=False):
         path = paths[key]
         symbols = subprocess.check_output(["llvm-nm-19", "-uj", path], text=True).split()
         require(symbols and b"/dev/block/" not in path.read_bytes(), "empty imports or block path")
+        if retained and key == "msm_drm":
+            require("memblock_free" not in symbols, "release import in bundled driver")
         total += len(symbols)
         hits = inspect_imports(symbols)
         if hits:
@@ -172,12 +179,18 @@ def inspect(*, key_enabled=False, rebind=False):
     require("pm_power_off" in watched["pinctrl_msm"] and
             b"ps_hold\0" not in paths["pinctrl_pineapple"].read_bytes(), "review poweroff provider")
     disassembly = subprocess.check_output(["llvm-objdump-19", "-dr", "panel.ko"], text=True)
-    return dict(kernel_sha256=report["kernel_sha256"], module_table_verified=True,
+    result = dict(kernel_sha256=report["kernel_sha256"], module_table_verified=True,
                 keys=keys(payload, paths, sequence), modules=len(sequence), undefined_references=total, watched_imports=watched,
                 matched_storage_imports=0, pineapple_ps_hold_literal=False, display=shutdown(disassembly),
                 persistent_write_ruled_out=False, native_boot_verified=False)
 
+    if retained:
+        result.update(retained_module_verified=True, memblock_free_imported=False)
+    return result
+
 
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--key"], ["--rebind"]), "unknown candidate profile")
-    print(json.dumps(inspect(key_enabled=len(sys.argv) == 2, rebind=sys.argv[1:] == ["--rebind"]), sort_keys=True, indent=2))
+    require(sys.argv[1:] in ([], ["--key"], ["--rebind"], ["--retained"]), "unknown candidate profile")
+    retained = sys.argv[1:] == ["--retained"]
+    result = inspect(key_enabled=len(sys.argv) == 2, rebind=retained or sys.argv[1:] == ["--rebind"], retained=retained)
+    print(json.dumps(result, sort_keys=True, indent=2))

@@ -8,7 +8,7 @@ from builtin.check import digest
 from device import require
 from target.cmdline import vendor_args
 from target.image_v4 import PAGE, trial_args
-from target.panel_candidate import key_check, replay_check
+from target.panel_candidate import key_check, profile, replay_check
 from target.panel_lab import options, sample, synthetic_primary
 from target.panel_split import replay
 from target.panel_witness import rehearse
@@ -28,11 +28,13 @@ def unpack(token, captured, report, prefix):
 
 
 def run():
-    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"], ["--rebind-memory"], ["--local-init-boot"]), "unknown replay mode")
-    private = sys.argv[1:] == ["--local-init-boot"]
+    require(sys.argv[1:] in ([], ["--synthetic"], ["--rebind"], ["--rebind-memory"], ["--local-init-boot"], ["--retained-local"]), "unknown replay mode")
+    retained = sys.argv[1:] == ["--retained-local"]
+    private = retained or sys.argv[1:] == ["--local-init-boot"]
     memory = private or sys.argv[1:] == ["--rebind-memory"]
     rebind = memory or sys.argv[1:] == ["--rebind"]
-    report = record("panel-rebind-candidate" if rebind else "panel-key-candidate")
+    base, _ = profile(True, rebind, retained)
+    report = record(base+"-candidate")
     key_check(report)
     replay_check(report, record("panel-board"))
     require(digest(Path("/strict/derived.config").read_bytes()) == record("strict-target")["config_sha256"],

@@ -19,10 +19,12 @@ from rehearse import record
 from target import download
 from target.cmdline import vendor_args
 from target.image_v4 import decode, trial_args, trial_payload
-from target.panel_candidate import NAME, REBIND_NAME, key_check, replay_check
+from target.panel_candidate import key_check, profile as candidate_profile, replay_check
 
 
-def verify(payload, report, header, prefix, token, *, key=False, rebind=False):
+def verify(payload, report, header, prefix, token, *, key=False, rebind=False, retained=False):
+    require(retained == (report.get("retain_splash") is True) and (not retained or rebind),
+            "wrong splash release profile")
     transport = report["transport"]
     if key:
         key_check(report)
@@ -31,7 +33,7 @@ def verify(payload, report, header, prefix, token, *, key=False, rebind=False):
     if rebind:
         require(key and report.get("allow_modeset") is True and report.get("physical_handoff_verified") is False,
                 "invalid rebind profile")
-        profile = "PJD110-panel-rebind"
+        profile = "PJD110-panel-retained" if retained else "PJD110-panel-rebind"
     else:
         require("allow_modeset" not in report, "unexpected modeset capability")
     require(report["profile"] == profile and report["request_present"] is False and
@@ -73,22 +75,22 @@ def loopback(path, tagged, abl):
                 slot_metadata_update_possible=result["slot_metadata_update_possible"])
 
 
-def audit(folder, backup, gpt, vendor_block, abl, *, key=False, rebind=False):
-    require(not rebind or key, "missing key guard")
-    base = "panel-rebind" if rebind else "panel-key" if key else "panel"
+def audit(folder, backup, gpt, vendor_block, abl, *, key=False, rebind=False, retained=False):
+    base, name = candidate_profile(key, rebind, retained)
     report = record(base+"-candidate")
     replay_check(report, record("panel-board"))
-    path = folder/(REBIND_NAME if rebind else NAME)
+    path = folder/name
     require(private_file(path) == report["transport"]["payload_bytes"], "unexpected payload size")
     require(rehearse(backup) == record("boot-backup") and check(backup, panel=True) == record("boot-overlay"),
             "backup replay changed")
     script = Path(__file__).resolve().parent/"target/panel-audit"
-    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()] + (["--rebind"] if rebind else ["--key"] if key else []),
+    flags = ["--retained"] if retained else ["--rebind"] if rebind else ["--key"] if key else []
+    modules = json.loads(subprocess.check_output([script, folder.absolute(), backup.absolute()] + flags,
                                                 cwd=script.parents[3], timeout=90))
     require(modules == record(base+"-modules") and modules["kernel_sha256"] == report["kernel_sha256"],
             "different display module audit")
     with (backup/"boot.img").open("rb") as boot, (backup/"vendor_boot.img").open("rb") as vendor:
-        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16), key=key, rebind=rebind)
+        tagged = verify(path.read_bytes(), report, boot.read(4096), vendor_args(vendor.read(4096)), secrets.token_hex(16), key=key, rebind=rebind, retained=retained)
     tables = gpt_backup.replay(gpt)
     block = vendor_backup.rehearse(vendor_block)
     require(tables["units"] == 6 and tables["primary_and_backup_verified"] and tables["local_replay_verified"]
@@ -109,7 +111,8 @@ def audit(folder, backup, gpt, vendor_block, abl, *, key=False, rebind=False):
 
 
 if __name__ == "__main__":
-    rebind = sys.argv[6:] == ["--rebind"]
+    retained = sys.argv[6:] == ["--retained"]
+    rebind = retained or sys.argv[6:] == ["--rebind"]
     key = rebind or sys.argv[6:] == ["--key"]
     require(len(sys.argv) == 6 or key, "expected candidate, boot backups, GPT, vendor backup and ABL")
-    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:6]), key=key, rebind=rebind), indent=2))
+    print(json.dumps(audit(*(Path(p).absolute() for p in sys.argv[1:6]), key=key, rebind=rebind, retained=retained), indent=2))

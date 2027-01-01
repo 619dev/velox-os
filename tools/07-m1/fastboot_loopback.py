@@ -90,7 +90,8 @@ def capture(path, length, line, outcome, *, explicit=False):
 
 
 def simulate(token, captured, target, images, *, strict=False, warm=False, panel=False, synthetic=False, rebind=False,
-             memory=False, local_init=False):
+             memory=False, local_init=False, retained=False):
+    require(not retained or local_init, "retained replay requires private archive")
     require(not local_init or memory, "private archive requires memory replay")
     require(not memory or rebind, "memory lab needs rebind")
     require(not rebind or (panel and not synthetic), "rebind requires measured panel capture")
@@ -115,7 +116,7 @@ def simulate(token, captured, target, images, *, strict=False, warm=False, panel
     cmd += [Path("out/07m1/target/builder.id").read_text().strip(), "python3", "-B",
             "/project/tools/07-m1/target/" + ("panel_capture.py" if panel else "strict_capture.py" if strict else "received_boot.py")]
     if local_init:
-        cmd.append("--local-init-boot")
+        cmd.append("--retained-local" if retained else "--local-init-boot")
     elif rebind:
         cmd.append("--rebind-memory" if memory else "--rebind")
     if synthetic:

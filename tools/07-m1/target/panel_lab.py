@@ -132,9 +132,18 @@ def run(*, suppliers=False, iris=False, retain=False):
     prepare()
     panel = Path("/panel/msm_drm.ko")
     report = verify(panel)
-    require(report == record("panel-retained-build" if retain else "panel-build"), "changed display build")
+    retained_candidate = os.environ.get("PANEL_RETAINED") == "1"
+    if retained_candidate:
+        require(not retain and suppliers and iris and all(os.environ.get(k) == "1" for k in
+                ("EMBED_PANEL", "PANEL_BOARD_LAB", "PANEL_CANDIDATE", "PANEL_KEY_CANDIDATE", "PANEL_REBIND")),
+                "incomplete retained candidate profile")
+    require(report == record("panel-retained-build" if retain or retained_candidate else "panel-build"), "changed display build")
     modules = json.loads(Path("/tmp/panel.json").read_text())
     modules["msm_drm"] = inspect_module(panel)
+    if retained_candidate:
+        require("memblock_free" not in modules["msm_drm"]["required"] and
+                report["module_sha256"] == record("panel-retained-lab")["module_sha256"],
+                "unrehearsed display module")
     if retain:
         require(suppliers and not iris and os.environ.get("EMBED_PANEL") != "1"
                 and "memblock_free" not in modules["msm_drm"]["required"], "unexpected release profile")
