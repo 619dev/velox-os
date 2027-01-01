@@ -8,13 +8,16 @@ from boot_selection import application
 from builtin.check import digest
 from device import require
 from rehearse import record
-from target import dispatch
+from target import dispatch, late_size
 from target.image_v4 import PAGE, original_payload
 from target.placement import DT_GAP
 
 
 def run(abl, stock, strict, panel):
-    dispatch.review(application(abl.read_bytes()))
+    firmware = abl.read_bytes()
+    pe = application(firmware)
+    dispatch.review(pe)
+    late_size.review(pe)
     boot = stock.read_bytes()
     require(digest(boot) == record("receipt")["partitions"]["boot"]["sha256"], "wrong stock")
     original_payload(boot)
@@ -30,7 +33,8 @@ def run(abl, stock, strict, panel):
     kernel = int(window["kernel_base"], 16)
     start = int(window["ota"]["ramdisk_start"], 16) + record("initrd-range")["start_delta_bytes"]
     dtb = start - DT_GAP
-    return dict(images={n: dispatch.entry(data, kernel, dtb) for n, data in images.items()},
+    entries = {n: dispatch.entry(data, kernel, dtb) for n, data in images.items()}
+    return dict(images=entries, late_size=late_size.compare(firmware, window["window_bytes"], entries),
                 checked_words=sum(map(len, dispatch.SITES.values())), kernel_register="x20",
                 dtb_register="x0", zeroed=["x1", "x2", "x3"], conditional_on_raw_image_path=True,
                 physical_placement_verified=False, native_boot_verified=False, flash_ready=False)

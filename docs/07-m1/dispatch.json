@@ -24,6 +24,29 @@
     }
   },
   "kernel_register": "x20",
+  "late_size": {
+    "cache_effects_verified": false,
+    "dynamic": {
+      "beyond_placement_bytes": 0,
+      "requested_bytes": 268435456,
+      "return_before_exit_services": false,
+      "runtime_not_covered_bytes": 0
+    },
+    "dynamic_size_missing": {
+      "return_before_exit_services": true
+    },
+    "exit_services_observed": false,
+    "fallback_size_available": {
+      "beyond_placement_bytes": 178782208,
+      "requested_bytes": 268435456,
+      "return_before_exit_services": false,
+      "runtime_not_covered_bytes": 0
+    },
+    "fallback_size_missing": {
+      "return_before_exit_services": true
+    },
+    "late_read_observed": false
+  },
   "native_boot_verified": false,
   "physical_placement_verified": false,
   "zeroed": [
