@@ -252,7 +252,13 @@ def run(*, suppliers=False, iris=False, retain=False, stock=False):
         frame.append("-DCHECK_STOCK_IRIS")
     if os.environ.get("PANEL_RECOVERY_LAB") == "1":
         require(stock and board and candidate and not os.environ.get("PANEL_REPLAY"), "invalid recovery lab")
-        source = Path(__file__).with_name("recovery_init.c")
+        if os.environ.get("PANEL_ROUTE_CANDIDATE") == "1":
+            from target.route_candidate import generate
+            generate(record("receipt")["partitions"])
+            source = Path("/project/platform/oneplus12/ram/recovery_route.c")
+            frame.append("-lcrypto")
+        else:
+            source = Path(__file__).with_name("recovery_init.c")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     source, *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)

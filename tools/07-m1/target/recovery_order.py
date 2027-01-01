@@ -81,7 +81,7 @@ def verify(log, mode):
 
 
 def panel_route(program, panel, firmware):
-    # No output image. Run both branches with the exact same multiblock stream.
+    # Run both branches with the exact same multiblock stream.
     from ram.start import compress
     from layout import aligned
     from target.generic_entry import SIZE
@@ -104,13 +104,29 @@ def panel_route(program, panel, firmware):
     recovery = Path("/recovery.img").read_bytes()
     prefix = recovery[PAGE:PAGE+word(recovery, 12)]
     config = config_for("board", bootconfig(vendor), board)
-    data, _ = padded_ramdisk(boot, image, fragment+prefix+ram, config)
-    Path("ram").write_bytes(data+config)
     args = vendor[28:2076].split(b"\0", 1)[0].decode("ascii")+" console=ttyAMA0 ro panic=1"
-    log = Path("/proof/routed.log")
-    subprocess.run(COMMAND+["-kernel", "kernel", "-initrd", "ram", "-append", args,
-                           "-dtb", "board.dtb", "-serial", "file:"+str(log)], check=True, timeout=90)
-    outcome = verify(log.read_text(errors="replace"), "routed")
+
+    def run_case(name, middle=prefix, cfg=config, extra=""):
+        data, _ = padded_ramdisk(boot, image, fragment+middle+ram, cfg)
+        Path("ram").write_bytes(data+cfg)
+        log = Path("/proof", name+".log")
+        subprocess.run(COMMAND+["-kernel", "kernel", "-initrd", "ram", "-append", args+extra,
+                                "-dtb", "board.dtb", "-serial", "file:"+str(log)], check=True, timeout=90)
+        return verify(log.read_text(errors="replace"), "routed" if name == "routed" else "incomplete")
+
+    outcome = run_case("routed")
+    checks = {}
+    if os.environ.get("PANEL_ROUTE_CANDIDATE") == "1":
+        from target.route_candidate import corrupt
+        full = decode(prefix, limit=64 << 20)[1]
+        for name, changed in (("missing", rename(full, b"system/bin/recovery", b"system/bin/disabled")),
+                              ("changed", corrupt(full, b"system/bin/recovery"))):
+            run_case(name, subprocess.check_output(["lz4", "-l", "-c"], input=changed))
+            checks[name] = "rejected"
+        run_case("other-slot", cfg=config_for("wrong-slot", bootconfig(vendor), board))
+        checks["other-slot"] = "rejected"
+        run_case("selector", extra=" VELOX_RUN="+"1"*32)
+        checks["selector"] = "rejected"
     if os.environ.get("RECOVERY_PLACEMENT_LAB") == "1":
         from target.recovery_placement import replay
         report = replay(boot, vendor, recovery, image, merged)
@@ -120,7 +136,7 @@ def panel_route(program, panel, firmware):
         report = diagnose(boot, fragment, prefix, config, args, stock, image)
         Path("/proof/service.json").write_text(json.dumps(report, indent=2)+"\n")
     return image, ram, dict(archive_bytes=len(merged), compressed_bytes=len(ram), free_bytes=free,
-                            recovery_outcome=outcome, recovery_ui_verified=False, lz4_blocks=2)
+                            recovery_outcome=outcome, recovery_checks=checks, recovery_ui_verified=False, lz4_blocks=2)
 
 
 def run():

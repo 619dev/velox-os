@@ -62,7 +62,11 @@ def run(vendor, files, options, firmware, label):
     program = Path("velox-init").read_bytes()
     panel = Path("panel.ko").read_bytes()
     recovery = os.environ.get("PANEL_RECOVERY_LAB") == "1"
-    if recovery:
+    routed = os.environ.get("PANEL_ROUTE_CANDIDATE") == "1"
+    if routed:
+        require(recovery and b"VXRECOVERY rejected" in program and b"/orig\0" in program,
+                "missing B recovery route")
+    if recovery and not routed:
         require(b"linux,dummy-virt" in program and b"VXRECOVERY" in program, "not a virt router")
     else:
         check_program(program)
@@ -141,6 +145,12 @@ def run(vendor, files, options, firmware, label):
     report = dict(sizes, build_bound_checkpoints=True, entry="/init", kernel_source="12.11 boot", cases=results, virtual_hardware=True,
                   physical_binding_verified=False, display_verified=False, device_boot_verified=False,
                   signed=False, phone_contacted=False)
+    if routed:
+        report.update(recovery_pins=10, ota_first_stage=True, virtual_model_required=False)
+        for name, content in (("init_boot.route.lab.img", image),
+                              ("session.json", (json.dumps(dict(label=label, image_sha256=digest(image)))+"\n").encode())):
+            with os.fdopen(os.open("/proof/"+name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
+                f.write(content)
     if recovery:
         Path("/proof/report.json").write_text(json.dumps(report, indent=2)+"\n")
         return
