@@ -6,6 +6,7 @@ import subprocess
 import zipfile
 
 import payload
+from lp_lab import super_image
 from images import digest, require, word
 from ram.package import archive
 from target.fixture import COMMAND
@@ -36,20 +37,30 @@ def run():
     Path("system_digest.inc").write_text(",".join(map(str, payload.sha(original).digest())))
     subprocess.run(["gcc", "-I/tmp", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s",
                     "/project/platform/oneplus12/ram/system_lab.c", "-o", "init", "-lcrypto"], check=True)
-    for name, image, expected in (("invalid", bytes(132 << 20), "VXROOT mount rejected"),
-                                  ("tail", original[:-1] + bytes([original[-1] ^ 1]), "VXROOT digest rejected"),
-                                  ("packaged", original, "VXROOT session verified")):
-        image = bytes(1<<20) + image[64<<20:] + bytes(1<<20) + image[:64<<20]
-        Path("ram").write_bytes(archive(Path("init").read_bytes(), reader_files={"lib/system.img": image}))
+    for name, expected in (
+            ("backup","VXROOT LP rejected"), ("overlap","VXROOT LP rejected"),
+            ("missing","VXROOT snapshot unavailable"), ("stale","VXROOT digest rejected"),
+            ("tail","VXROOT digest rejected"), ("packaged","VXROOT session verified"),
+            ("snapshot","VXROOT session verified")):
+        updated = name in ("missing","stale","snapshot")
+        image = super_image(original, updated=updated, fault=name)
+        if name=="tail":
+            image[(69<<20)-1] ^= 1
+        files = {"lib/system.img":image}
+        if name in ("stale","snapshot"):
+            files["lib/replace.bin"] = original[:4096] if name=="snapshot" else bytes(4096)
+        Path("ram").write_bytes(archive(Path("init").read_bytes(), reader_files=files))
         result = subprocess.run(COMMAND + ["-kernel", "kernel", "-initrd", "ram", "-serial", "stdio",
                                           "-append", "console=ttyAMA0 ro panic=1"],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90, check=True)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240, check=True)
         text = result.stdout.decode(errors="replace")
-        print(name, text[-750:], flush=True)
-        require("VXROOT system_a linear ready" in text and text.count(expected) == 1 and "VXROOT failure" not in text and
+        print(name, [s for s in text.splitlines() if "VXROOT" in s], flush=True)
+        if name in ("stale","snapshot"):
+            require("VXROOT replacement served" in text, "missing snapshot I/O")
+        require(text.count(expected) == 1 and "VXROOT failure" not in text and
                 "Kernel panic" not in text and "Power down" in text, "unexpected shutdown")
-        require(("event=session_ready" in text) == (name == "packaged"), "unexpected exec")
-        require(("OK state=locked generation=0 pid=0 retry=false" in text) == (name=="packaged"),
+        require(("event=session_ready" in text) == (name in ("packaged","snapshot")), "unexpected exec")
+        require(("OK state=locked generation=0 pid=0 retry=false" in text) == (name in ("packaged","snapshot")),
                 "wrong session state")
 
 

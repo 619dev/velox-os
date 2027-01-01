@@ -19,7 +19,9 @@
 
 #define CHECK(x) do { if (!(x)) { dprintf(1,"VXROOT failure line=%d errno=%d\n",__LINE__,errno); return -1; } } while (0)
 
+#define OPENSSL_API_COMPAT 0x10100000L
 #include "system_linear_lab.h"
+#include "system_snapshot_lab.h"
 
 static int session(void) {
     CHECK(!mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NODEV|MS_NOEXEC, "size=1m"));
@@ -53,8 +55,7 @@ static int session(void) {
     return 0;
 }
 
-#define OPENSSL_API_COMPAT 0x10100000L
-#include <openssl/sha.h>
+
 
 static int verify_mapping(void) {
     static const unsigned char expected[] = {
@@ -90,7 +91,14 @@ static int run(void) {
     int loop=open("/dev/loop0",O_RDONLY|O_CLOEXEC);
     struct loop_config cfg={.fd=image,.info.lo_flags=LO_FLAGS_READ_ONLY|LO_FLAGS_AUTOCLEAR};
     CHECK(loop>=0 && !ioctl(loop,LOOP_CONFIGURE,&cfg));
-    CHECK(st.st_size == (134 << 20) && !create_linear());
+    struct vx_map map;
+    if (system_lp(image, st.st_size, 132u<<20, &map)) {
+        dprintf(1,"VXROOT LP rejected\n");
+        return -1;
+    }
+    CHECK(!create_linear(&map));
+    if (map.updated && snapshot_lab()) return -1;
+    if (verify_mapping()) return -1;
     CHECK(!mkdir("/system",0755));
     if (mount("/dev/system_a","/system","ext4",MS_RDONLY|MS_NODEV|MS_NOSUID,"noload")) {
         dprintf(1,"VXROOT mount rejected errno=%d\n",errno);
@@ -98,7 +106,6 @@ static int run(void) {
     }
     close(loop);
     close(image);
-    if (verify_mapping()) return -1;
     CHECK(!chdir("/system") && !chroot(".") && !chdir("/"));
     CHECK(open("/etc/os-release",O_WRONLY|O_CLOEXEC)==-1 && errno==EROFS);
     dprintf(1,"VXROOT read-only system\n");
