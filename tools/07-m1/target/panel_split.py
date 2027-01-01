@@ -187,3 +187,4 @@ def replay(files, options, vendor, *, board=False):
                   virtual_hardware=True, external_test_overlay=False, native_boot_verified=False,
                   display_verified=False)
     Path("/proof/report.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
+    return report, payload

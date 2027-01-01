@@ -10,6 +10,9 @@
 #include "panel_selection.h"
 #include "rail_check.h"
 #include "panel_order.h"
+#if defined(SYNTHETIC_PANEL) == defined(VELOX_PANEL_CANDIDATE)
+#error Select exactly one display environment
+#endif
 #include "iris_links.h"
 #include "receipt_present.h"
 

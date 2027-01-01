@@ -102,9 +102,14 @@ static const char *split_inputs(unsigned long flags, bool board) {
     if (lstat("/init", &st))
         return board && errno == ENOENT ? "reject missing init" : "reject split inputs";
     // Shape check only. Neither size authenticates Android init or permits executing it.
+#ifdef VELOX_PANEL_CANDIDATE
+    _Static_assert(SPLIT_INIT_BYTES == 603072, "unexpected modified init");
+    bool known_init = board && st.st_size == SPLIT_INIT_BYTES;
+#else
     bool known_init = st.st_size == 3436376;
 #ifdef VELOX_WAFFLE_PROBE
     if (board && st.st_size == 603072) known_init = true; // observed modified init_boot_b
+#endif
 #endif
     if (!S_ISREG(st.st_mode) || !known_init ||
         lstat("/velox-init", &st) || !S_ISREG(st.st_mode)) return "reject split inputs";
@@ -133,7 +138,12 @@ static const char *split_inputs(unsigned long flags, bool board) {
 static const char *start(const char *entry) {
     const unsigned long flags = MS_NODEV|MS_NOSUID|MS_NOEXEC;
     if (mount("sysfs", "/sys", "sysfs", flags|MS_RDONLY, NULL)) return "reject platform";
+#ifdef VELOX_PANEL_CANDIDATE
+    // Force the strict device path even if the caller supplies a lab CASE.
+    const bool board = true;
+#else
     bool board = !lab();
+#endif
 #ifdef VELOX_WAFFLE_PROBE
     if (board && (strcmp(entry, "/velox-init") || !pineapple_v2())) return "reject platform";
 #else
@@ -271,6 +281,7 @@ int main(int argc, char **argv) {
         if (!confirmed) result = "reject live receipt";
     }
 #endif
+#ifndef VELOX_PANEL_CANDIDATE
     // Opt-in, single-download diagnostic. Never select a slot or a boot mode.
     // Any rejected input (including log failure) keeps the normal poweroff.
     const char *trial = getenv("VELOX_RUN");
@@ -280,6 +291,7 @@ int main(int argc, char **argv) {
         waffle_run_valid(trial) && !strcmp(trial, request) && isolated() &&
         (!receipt || (!strcmp(receipt, trial) && waffle_receipt(trial))))
         reboot(RB_AUTOBOOT);
+#endif
 #endif
     reboot(RB_POWER_OFF);
     for (;;) pause();

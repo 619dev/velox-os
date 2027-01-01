@@ -32,6 +32,7 @@ static bool isolated(void) {
     return safe;
 }
 
+#ifndef VELOX_PANEL_CANDIDATE
 static bool lab(void) {
     char buf[64];
     static const char expected[] = "linux,dummy-virt";
@@ -41,3 +42,4 @@ static bool lab(void) {
     close(fd);
     return n == sizeof expected && !memcmp(buf, expected, sizeof expected);
 }
+#endif

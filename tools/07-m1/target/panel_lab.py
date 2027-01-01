@@ -161,13 +161,16 @@ def run(*, suppliers=False, iris=False):
         if not board:
             files.insert(-1, "/iris_probe.ko")
     embedded = iris and os.environ.get("EMBED_PANEL") == "1"
+    candidate = os.environ.get("PANEL_CANDIDATE") == "1"
+    require(not candidate or board, "candidate requires board profile")
     if board:
         require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
                 "unexpected board profile")
         from panel_iris import header as iris_header
         bindings += iris_header(audit["candidates"], record("panel-iris-links"), panel.read_bytes())
         from target.panel_rails import header
-        bindings += "#define SYNTHETIC_PANEL\n" + header(audit)
+        bindings += ("" if candidate else "#define SYNTHETIC_PANEL\n")
+        bindings += header(audit)
     if embedded:
         size = record("modified-init")["init_bytes"]
         bindings += f"#define SPLIT_INIT_BYTES {size}\n"
@@ -187,6 +190,8 @@ def run(*, suppliers=False, iris=False):
     if board:
         source = "/project/platform/oneplus12/ram/start.c"
         frame = ["-DVELOX_BOARD_PANEL_ENTRY", "-DVELOX_WAFFLE_PROBE", "-I/usr/include/libdrm", "-ldrm"]
+    if candidate:
+        frame.append("-DVELOX_PANEL_CANDIDATE")
     subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
                     source, *frame, "-o", "velox-init"], check=True)
     subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
@@ -195,7 +200,7 @@ def run(*, suppliers=False, iris=False):
     if embedded:
         from target.panel_embedded import build
         inputs = options(synthetic_primary(primary), secondary)
-        build(files, inputs, vendor, board=board)
+        build(files, inputs, vendor, board=board, candidate=candidate)
         return
 
     def pack(missing=False):
