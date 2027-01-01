@@ -39,9 +39,18 @@ def receipt(text, case, label, config_bytes):
     return result
 
 
-BOARD_CASES = {"selected": ("reject panel suppliers", 64), "missing-secondary": ("reject panel selection", 0),
+BOARD_CASES = {"selected": ("reject panel project", 64), "bad-id": ("reject panel selection", 0),
+               "missing-secondary": ("reject panel selection", 0),
                "wrong-init": ("reject split inputs", 0), "no-request": ("reject panel request", 0),
                "driver-stall": ("reject driver timeout", 10)}
+
+
+def project_evidence(text):
+    failure = "unable to acquire smem SMEM_PROJECT entry"
+    last = text.rfind("VXBOARD loaded ")
+    stop = text.find("VELOX07 waffle pid1 reject panel project")
+    require(0 <= last < text.find(failure, last) < stop, "missing project lookup evidence")
+    return text.count(failure, last, stop)
 
 
 def board_result(text, files, case, label):
@@ -55,7 +64,10 @@ def board_result(text, files, case, label):
             "unexpected board display sequence")
     if case == "driver-stall":
         timeout_evidence(text)
-    return dict(outcome=expected, loaded=count, display_committed=False)
+    result = dict(outcome=expected, loaded=count, display_committed=False)
+    if case == "selected":
+        result["project_lookup_failures"] = project_evidence(text)
+    return result
 
 
 def replay(files, options, vendor, *, board=False):

@@ -11,18 +11,26 @@
 #include "panel_order.h"
 #include "receipt_present.h"
 
-enum { PANEL_INPUT, PANEL_LOAD, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
+enum { PANEL_INPUT, PANEL_LOAD, PANEL_PROJECT, PANEL_BIND, PANEL_DRIVER, PANEL_CARD, PANEL_FRAME, PANEL_DONE };
 
-static bool panel_value(const char *path, const char *expected) {
+static bool panel_value(const char *path, const char *expected, bool newline) {
     int fd = open(path, O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
     if (fd < 0) return false;
     char buf[514];
     ssize_t count = read(fd, buf, sizeof buf);
-    return !close(fd) && count > 0 && (size_t)count == strlen(expected) &&
-           !memcmp(buf, expected, count);
+    size_t length = strlen(expected);
+    return !close(fd) && count > 0 && (size_t)count == length + newline &&
+           !memcmp(buf, expected, length) && (!newline || buf[length] == '\n');
 }
 
-static bool panel_inputs(void) {
+// The DSI driver calls is_project(), which uses SMEM rather than bootconfig.
+static bool panel_project(void) {
+    if (mount("proc", "/proc", "proc", MS_NODEV|MS_NOEXEC|MS_NOSUID|MS_RDONLY, NULL)) return false;
+    bool ok = panel_value("/proc/oplusVersion/prjName", "22825", false);
+    return !umount("/proc") && ok;
+}
+
+static bool panel_inputs(char values[2][512]) {
 #ifdef SYNTHETIC_PANEL
     // The board identity fixture retains QEMU's model and peripherals.
     int fd = open("/sys/firmware/devicetree/base/model", O_RDONLY|O_CLOEXEC);
@@ -36,7 +44,7 @@ static bool panel_inputs(void) {
     FILE *f = fopen("/proc/cmdline", "r");
     char line[4096];
     bool ok = f && fgets(line, sizeof line, f) && strchr(line, '\n') && fgetc(f) == EOF &&
-              !ferror(f) && panel_selection(line, PRIMARY_VALUE, SECONDARY_VALUE);
+              !ferror(f) && panel_pair(line, PRIMARY_VALUE, SECONDARY_VALUE, values);
     if (f && fclose(f)) ok = false;
     return !umount("/proc") && ok;
 }
@@ -59,23 +67,29 @@ static bool panel_show(void) {
 }
 
 static int panel_worker(void) {
-    if (close(log_fd) || !isolated() || !panel_inputs()) return PANEL_INPUT;
+    char values[2][512], args[1052];
+    if (close(log_fd) || !isolated() || !panel_inputs(values)) return PANEL_INPUT;
+    int length = snprintf(args, sizeof args, "dsi_display0=%s dsi_display1=%s", values[0], values[1]);
+    if (length < 0 || (size_t)length >= sizeof args) return PANEL_INPUT;
     for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
         bool final = i+1 == sizeof(files)/sizeof(*files);
         if (final != !strcmp(files[i], "/panel.ko") || !isolated()) return PANEL_LOAD;
         if (final) {
+            if (!panel_project()) return PANEL_PROJECT;
             for (size_t j = 0; j < sizeof(required)/sizeof(*required); ++j)
                 if (!bound_link(&required[j])) return PANEL_BIND;
         }
         int fd = open(files[i], O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
         if (fd < 0) return PANEL_LOAD;
-        int rc = syscall(SYS_finit_module, fd, final ? PANEL_ARGS : "", 0);
+        int rc = syscall(SYS_finit_module, fd, final ? args : "", 0);
         if (close(fd) || rc || !isolated()) return PANEL_LOAD;
         dprintf(1, "VXBOARD loaded %s\n", files[i]);
     }
-    if (!panel_value("/sys/module/msm_drm/parameters/dsi_display0", PRIMARY_VALUE "\n") ||
-        !panel_value("/sys/module/msm_drm/parameters/dsi_display1", SECONDARY_VALUE "\n"))
-        return PANEL_DRIVER;
+    for (unsigned i = 0; i < 2; ++i) {
+        char path[64];
+        snprintf(path, sizeof path, "/sys/module/msm_drm/parameters/dsi_display%u", i);
+        if (!panel_value(path, values[i], true)) return PANEL_DRIVER;
+    }
     for (int i = 0; i < 50; ++i) {
         if (board_card()) return panel_show() ? PANEL_DONE : PANEL_FRAME;
         usleep(100000);
@@ -90,7 +104,8 @@ static const char *board_panel_boot(void) {
         return "reject panel request";
     int stage = guarded_load(panel_worker, PANEL_DONE, 30000);
     static const char *const status[] = {
-        "reject panel selection", "reject panel modules", "reject panel suppliers",
+        "reject panel selection", "reject panel modules", "reject panel project",
+        "reject panel suppliers",
         "reject panel parameters", "reject panel card", "reject panel frame", "panel committed"
     };
     if (stage == DRIVER_TIMEOUT) return "reject driver timeout";

@@ -66,9 +66,19 @@ class PanelCard(unittest.TestCase):
         self.assertFalse(report["native_boot_verified"] or report["display_verified"])
         self.assertEqual(report["external_bytes"], record("initrd-range")["initrd_bytes"])
         self.assertEqual(set(report["cases"]), set(BOARD_CASES))
+        self.assertGreater(report["cases"]["selected"]["project_lookup_failures"], 0)
         for key, (expected, count) in BOARD_CASES.items():
             case = report["cases"][key]
             self.assertEqual((case["outcome"], case["loaded"]), (expected, count))
             self.assertFalse(case["display_committed"])
             self.assertTrue(case["terminal_psci_smc"])
             self.assertEqual(case["qmp_reason"], "guest-shutdown")
+
+    def test_missing_project(self):
+        from target.panel_split import project_evidence
+        last = "VXBOARD loaded /last.ko"
+        error = "unable to acquire smem SMEM_PROJECT entry"
+        stop = "VELOX07 waffle pid1 reject panel project"
+        self.assertEqual(project_evidence("\n".join([last, error, error, stop])), 2)
+        for wrong in ([last, stop], [error, last, stop], [last, stop, error], [error, stop]):
+            self.assertRaises(ValueError, project_evidence, "\n".join(wrong))

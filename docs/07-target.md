@@ -987,6 +987,12 @@ tools/07-m1/target/panel-lab "$STRICT_BUILD" "$BACKUP" "$PANEL_BUILD"
 
 运行 `tools/07-m1/target/iris-lab "$STRICT_BUILD" "$BACKUP" "$OTA_ABSOLUTE_PATH" "$PANEL_BUILD" --board-lab`。该配置用 [start.c](../platform/oneplus12/ram/start.c) 编译严格入口，在完成设备树、B 槽启动配置、存储隔离、只读根目录和降权工作进程检查之后，才进入[板级显示分支](../platform/oneplus12/ram/board_panel.h)。只接受 v4 头中与本轮编号一致的显示请求，拒绝同时请求 USB、重启或 pmsg。当前生成器使用合成面板选择，并额外要求 QEMU 的设备树型号。内置归档不带 VKMS 和 Iris 实验探针，实验不导出手机镜像。
 
-驱动子进程共用 30 秒时限。先核对两路启动参数，加载 64 个前置模块，逐个核对 PDC、TLMM、GCC、SMMU 和显示时钟的绑定。仅全部通过才加载 msm_drm 并回读两路驱动参数。随后最多轮询 50 次，每次间隔 100 毫秒。[显示卡检查](../platform/oneplus12/ram/board_card.h)要求唯一的 card0、设备号 226:0、字符设备反向链接、目标 MDP 节点及唯一的 msm_drm 驱动回链。设备节点仅在临时内存文件系统中创建。提交成功后保留描述符五秒，最后请求关机。成功状态只表示驱动接受提交。若内核卡住，超时保护无法保证关机。
+驱动子进程共用 30 秒时限。先核对两路启动参数，加载 64 个前置模块，复核厂商项目号，再逐个核对 PDC、TLMM、GCC、SMMU 和显示时钟的绑定。仅全部通过才加载 msm_drm 并回读两路驱动参数。随后最多轮询 50 次，每次间隔 100 毫秒。[显示卡检查](../platform/oneplus12/ram/board_card.h)要求唯一的 card0、设备号 226:0、字符设备反向链接、目标 MDP 节点及唯一的 msm_drm 驱动回链。设备节点仅在临时内存文件系统中创建。提交成功后保留描述符五秒，最后请求关机。成功状态只表示驱动接受提交。若内核卡住，超时保护无法保证关机。
 
-[五组板级回放](07-m1/panel-board.json)保留虚拟机硬件，模拟目标机身份和外部内存盘布局。完整输入停在硬件绑定检查，缺少副路参数、外部 init 长度错误、未请求显示均在加载模块前停止。模拟第 11 个模块阻塞时由首进程判定超时。虚拟机无法验证真实绑定，未运行后续面板硬件初始化或提交画面。单独授权后可在 crDroid 上用 [只读检查](../tools/07-m1/panel_card.py) 比较显示卡路径，不打开 DRM 设备。
+[六组板级回放](07-m1/panel-board.json)保留虚拟机硬件，模拟目标机身份和外部内存盘布局。完整输入在最后一个前置模块加载后出现两条无法取得 SMEM_PROJECT 的内核记录，随后停在厂商项目号检查。面板 ID 格式错误、缺少副路参数、外部 init 长度错误、未请求显示均在加载模块前停止。模拟第 11 个模块阻塞时由首进程判定超时。虚拟机无法验证真实绑定，未运行后续面板硬件初始化或提交画面。单独授权后可在 crDroid 上用 [只读检查](../tools/07-m1/panel_card.py) 比较显示卡路径，不打开 DRM 设备。
+
+### 区分引导器项目号和显示驱动项目号
+
+厂商 `dsi_display.c` 在选择 Iris 节点时调用 `is_project`。配套 `oplus_projectinfo/qcom/oplus_project.c` 中该函数通过 `get_project` 读取 SMEM，未取得共享内存时可返回 0。启动配置中的 `androidboot.prjname` 和模块插入成功均不能证明这个值。[构建检查](../tools/07-m1/target/panel_deps.py)比对 msm_drm 到项目号模块的 `is_project` 接口以及后者到 smem 的 `qcom_smem_get` 接口。运行时在加载 msm_drm 前只读挂载 proc，检查同一模块提供的 `/proc/oplusVersion/prjName` 恰为五字节 22825，然后卸载。挂载、读取、比较或卸载失败均停止，拒绝标记不单独区分这些原因。
+
+厂商驱动还解析 `PanelID-0x` 后的八位十六进制数。[模板生成器](../tools/07-m1/panel_args.py)只接受两路启动参数和模块参数一致、面板与已审核设备树匹配、时序编号和拓扑存在的记录。可选 ID 字段保留所在顺序，模板只含八个占位符。[运行时检查](../platform/oneplus12/ram/panel_selection.h)只在该位置接受八位十六进制数，其余字符须逐字相同。模块参数由已检查的两路值重新组成，插入后逐路回读。当前板级回放仍使用虚构 ID 和合成时序，未取得实机的完整选择格式。Velox 检查工具不导出面板 ID，厂商驱动本身可能将其写入内核日志，不能公开原始日志。

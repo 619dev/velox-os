@@ -22,6 +22,21 @@ class PanelImports(unittest.TestCase):
         modules["unused"]["exported"]["notify"] = 2
         self.assertRaises(ValueError, closure, modules, {"core": 3})
 
+    def test_project_provider(self):
+        from target.panel_deps import project_provider
+        modules = {"msm_drm": node({"is_project": 1}, {}),
+                   "oplus_bsp_boot_projectinfo": node({"qcom_smem_get": 2}, {"is_project": 1}),
+                   "smem": node({}, {"qcom_smem_get": 2})}
+        project_provider(modules)
+        for module in modules.values():
+            for symbols in module.values():
+                for key, value in list(symbols.items()):
+                    symbols.pop(key)
+                    self.assertRaises(ValueError, project_provider, modules)
+                    symbols[key] = value+1
+                    self.assertRaises(ValueError, project_provider, modules)
+                    symbols[key] = value
+
     def test_panel_build(self):
         report = record("panel-build")
         live = record("display-status")

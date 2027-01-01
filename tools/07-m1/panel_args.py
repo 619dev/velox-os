@@ -57,6 +57,32 @@ def analyze(raw):
     return report
 
 
+def patterns(report, modes):
+    """Create strict module templates from redacted, matching DSI observations."""
+    require(set(report) == {"0", "1"}, "missing DSI port")
+    result = []
+    for key, role in (("0", "primary"), ("1", "secondary")):
+        observed, group = report[key], modes[role]
+        require(observed["param_matches"] is True and observed["panel"] == group["panel"],
+                "different display selection")
+        parts, indices = [NAMES[group["panel"]]], {}
+        for field in observed["fields"]:
+            if field == "id8":
+                require("id8" not in indices, "ambiguous panel ID")
+                indices["id8"] = True
+                parts.append("PanelID-0x########")
+                continue
+            match = re.fullmatch(r"(config|timing)(0|[1-9][0-9]?)", field)
+            require(match and match[1] not in indices, "invalid display override")
+            indices[match[1]] = int(match[2])
+            parts.append(field)
+        timings = [m for m in group["timings"] if m["cell"] == indices.get("timing")]
+        require(len(timings) == 1 and "config" in indices and
+                indices["config"] < len(timings[0]["topologies"]), "unreviewed display mode")
+        result.append(":".join(parts))
+    return result
+
+
 def observe(run=adb):
     shell = usb_shell(run)
     check_identity(shell)

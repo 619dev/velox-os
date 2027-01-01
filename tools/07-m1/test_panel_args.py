@@ -26,3 +26,51 @@ class PanelArgs(unittest.TestCase):
                                                fields=["config0", "timing1", "id8"]))
             self.assertEqual(report["1"], dict(panel="AA545_P3_second", param_matches=False, fields=["unknown"]))
             self.assertRaises(ValueError, analyze, raw.replace("id8", "ABCD1234"))
+
+    def test_reviewed_templates(self):
+        from panel_args import patterns
+        from rehearse import record
+        modes = record("panel-modes")
+        pair = "AA545_P3 equal config1 id8 timing3\nAA545_P3_second equal config0 timing4"
+        self.assertEqual(patterns(analyze(pair), modes),
+                         [NAMES["AA545_P3"]+":config1:PanelID-0x########:timing3",
+                          NAMES["AA545_P3_second"]+":config0:timing4"])
+        for source, replacement in (("id8", "id8 id8"), ("timing3", "timing4"), ("timing3", "timing03"),
+                                    ("config1", "config2"), ("id8", "unknown"), ("equal", "different"),
+                                    ("config0", "config0 config1"), ("timing4", ""), ("_second", "")):
+            self.assertRaises(ValueError, patterns, analyze(pair.replace(source, replacement)), modes)
+
+    def test_runtime_ids(self):
+        include = Path(__file__).resolve().parents[2] / "platform/oneplus12/ram"
+        code = r"""
+#include <assert.h>
+#include <stdio.h>
+#include "panel_selection.h"
+#define FIRST "panel:config1:PanelID-0x########:timing3"
+#define SECOND "secondary:timing4:config0:PanelID-0x########"
+int main(void) {
+    char line[4096], pair[2][512];
+    while (fgets(line, sizeof line, stdin)) {
+        if (!panel_pair(line, FIRST, SECOND, pair)) { puts("rejected"); continue; }
+        assert(!strcmp(pair[0], "panel:config1:PanelID-0xAB12cd34:timing3"));
+        assert(!strcmp(pair[1], "secondary:timing4:config0:PanelID-0x01234567"));
+        puts("ok");
+    }
+    return 0;
+}
+"""
+        first = "msm_drm.dsi_display0=panel:config1:PanelID-0xAB12cd34:timing3"
+        second = "msm_drm.dsi_display1=secondary:timing4:config0:PanelID-0x01234567"
+        pair = first + " " + second
+        valid = [pair, second+" "+first, pair+" -- "+second]
+        invalid = [pair.replace("AB12cd34", s) for s in (
+            "AB12cd3Z", "AB12cd3", "AB12cd345", "########", "AB12cd34:sim-swte", "AB12cd34 x=y")]
+        invalid += [first, second, first+" -- "+second, pair+" "+second,
+                    pair.replace("config1", "config0"), pair.replace("timing4", "timing3"),
+                    pair.replace("01234567", "0123456!"), pair+" msm-drm.dsi_display0=bad"]
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp)/"selection"
+            subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", "-I", str(include), "-x", "c",
+                            "-", "-o", str(program)], input=code, text=True, check=True)
+            rows = subprocess.check_output([str(program)], input="\n".join(valid+invalid)+"\n", text=True)
+        self.assertEqual(rows.splitlines(), ["ok"]*len(valid)+["rejected"]*len(invalid))

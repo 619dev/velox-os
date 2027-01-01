@@ -1,5 +1,12 @@
 {
   "cases": {
+    "bad-id": {
+      "display_committed": false,
+      "loaded": 0,
+      "outcome": "reject panel selection",
+      "qmp_reason": "guest-shutdown",
+      "terminal_psci_smc": true
+    },
     "driver-stall": {
       "display_committed": false,
       "loaded": 10,
@@ -24,7 +31,8 @@
     "selected": {
       "display_committed": false,
       "loaded": 64,
-      "outcome": "reject panel suppliers",
+      "outcome": "reject panel project",
+      "project_lookup_failures": 2,
       "qmp_reason": "guest-shutdown",
       "terminal_psci_smc": true
     },
@@ -40,7 +48,7 @@
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "kernel_bytes": 37935616,
-  "kernel_sha256": "b8adc91c0df803acb4473f635f3c06c17680d7473336be745a8f3ee6c612ce57",
+  "kernel_sha256": "0ecef3662627f6996ed2edd4522e654158dd10fc6cdeca3a3be78466a5c39393",
   "native_boot_verified": false,
   "synthetic_generic": true,
   "synthetic_zero_bytes": 995,
@@ -54,7 +62,7 @@
     "payload_bytes": 37941248,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38600704,
-    "untagged_sha256": "496416ecda5e66cd3ee6a41663a763bacc04d63674ab859dcc1e6908f6bbd2da"
+    "untagged_sha256": "97a29ec15264ed8826bd37ee9861bc893cd1507aa4cc1803aa0ac276247f2d42"
   },
   "virtual_hardware": true
 }

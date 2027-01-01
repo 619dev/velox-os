@@ -44,6 +44,14 @@ def closure(modules, core):
     return seen, audit["matching_references"]
 
 
+def project_provider(modules):
+    for consumer, symbol, owner in (("msm_drm", "is_project", "oplus_bsp_boot_projectinfo"),
+                                    ("oplus_bsp_boot_projectinfo", "qcom_smem_get", "smem")):
+        need = modules[consumer]["required"].get(symbol)
+        require(need is not None and modules[owner]["exported"].get(symbol) == need,
+                "unexpected display project source")
+
+
 def verify(path):
     from builtin.check import digest
     from target.fixture import merged_board
@@ -63,6 +71,7 @@ def verify(path):
     require(panel["vermagic"].split()[0] == target["release"], "different module release")
     require(panel["required"].items() <= old["required"].items(), "non-OTA interface")
     modules["msm_drm"] = panel
+    project_provider(modules)
     built, refs = closure(modules, core)
     require(not (built & BLOCKED) and built < stock, "unexpected USB, storage or display dependencies")
     board = merged_board(record("boot-path"))

@@ -9,7 +9,7 @@ from graphlib import TopologicalSorter
 
 from builtin.check import digest
 from device import require
-from panel_args import NAMES
+from panel_args import patterns
 from target.fixture import COMMAND
 from target.interfaces import inspect_module, kernel_exports
 from target.panel_deps import BLOCKED, prepare, verify
@@ -40,15 +40,15 @@ def order(modules, names, core, *, suppliers=False):
 REJECT = ("bare", "duplicate", "missing-secondary", "wrong-secondary", "secondary-alias")
 
 
-def sample(modes):
+def sample(modes, *, board=False):
     # Synthetic inputs, deliberately different to detect crossed routes.
-    values = []
-    for role, cell, config in (("primary", 3, 1), ("secondary", 4, 0)):
-        group = modes[role]
-        timing, = [m for m in group["timings"] if m["cell"] == cell]
-        require(config < len(timing["topologies"]), "absent panel configuration")
-        values.append(NAMES[group["panel"]] + f":config{config}:timing{cell}")
-    return values
+    report = {
+        "0": dict(panel="AA545_P3", param_matches=True, fields=["config1", "timing3"]),
+        "1": dict(panel="AA545_P3_second", param_matches=True, fields=["config0", "timing4"]),
+    }
+    if board:
+        report["0"]["fields"].append("id8")
+    return patterns(report, modes)
 
 
 def options(primary, secondary):
@@ -161,7 +161,7 @@ def run(*, suppliers=False, iris=False):
     if embedded:
         size = record("modified-init")["init_bytes"]
         bindings += f"#define SPLIT_INIT_BYTES {size}\n"
-    primary, secondary = sample(record("panel-modes"))
+    primary, secondary = sample(record("panel-modes"), board=board)
     Path("panel_order.h").write_text(bindings + '#define PRIMARY_VALUE ' + json.dumps(primary) + '\n'
             '#define SECONDARY_VALUE ' + json.dumps(secondary) + '\n'
             '#define PANEL_ARGS "dsi_display0=" PRIMARY_VALUE " dsi_display1=" SECONDARY_VALUE\n'
@@ -179,7 +179,10 @@ def run(*, suppliers=False, iris=False):
 
     if embedded:
         from target.panel_embedded import build
-        build(files, options(primary, secondary), vendor, board=board)
+        inputs = options(primary.replace("########", "AB12cd34"), secondary)
+        if board:
+            inputs["bad-id"] = inputs["selected"].replace("AB12cd34", "AB12cd3Z")
+        build(files, inputs, vendor, board=board)
         return
 
     def pack(missing=False):
