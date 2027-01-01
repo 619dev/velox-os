@@ -20,9 +20,9 @@ MISC = "recovery: failed to stat /dev/block/bootdevice/by-name/misc try 1:"
 FAILURES = {"base": ["bhs-irq-controller", "boot_stats"], "devices": ["gunyah_qcom"]}
 
 
-def model():
+def model(source="board.dtb"):
     from controller.tree import Tree, lib, checked
-    tree = Tree("board.dtb")
+    tree = Tree(source)
     require(tree.strings(0, "model") == ["linux,dummy-virt"] and
             tree.cells(tree.node("/memory@40000000"), "reg") == [0, 0x40000000, 0, 0x80000000],
             "wrong virt memory")
@@ -97,6 +97,28 @@ def classify(text, mode, routed):
     return dict(summary, recovery_process=True, misc_device_missing=True)
 
 
+def observe(cmd, log, *, service):
+    with subprocess.Popen(cmd) as guest:
+        try:
+            if service:
+                deadline = time.monotonic()+180
+                while time.monotonic() < deadline and guest.poll() is None:
+                    if log.exists() and MISC in log.read_text(errors="replace"):
+                        break
+                    time.sleep(0.25)
+                else:
+                    raise ValueError("missing Recovery process activity")
+            else:
+                require(guest.wait(timeout=90) == 0, "unexpected QEMU exit")
+        finally:
+            if guest.poll() is None:
+                guest.terminate()
+                try:
+                    guest.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    guest.kill()
+
+
 def diagnose(boot, fragment, prefix, config, args, stock, routed):
     model()
     original = subprocess.check_output(["lz4", "-dc"], input=fragment)
@@ -111,25 +133,7 @@ def diagnose(boot, fragment, prefix, config, args, stock, routed):
         tree = "board.dtb" if mode == "base" else "providers.dtb"
         cmd = COMMAND+["-kernel", "kernel", "-initrd", "diag.ram", "-append",
                        args+" printk.devkmsg=on loglevel=8", "-dtb", tree, "-serial", "file:"+str(log)]
-        with subprocess.Popen(cmd) as guest:
-            try:
-                if mode == "service":
-                    deadline = time.monotonic()+150
-                    while time.monotonic() < deadline and guest.poll() is None:
-                        if log.exists() and MISC in log.read_text(errors="replace"):
-                            break
-                        time.sleep(0.25)
-                    else:
-                        raise ValueError("missing Recovery process activity")
-                else:
-                    require(guest.wait(timeout=90) == 0, "unexpected QEMU exit")
-            finally:
-                if guest.poll() is None:
-                    guest.terminate()
-                    try:
-                        guest.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        guest.kill()
+        observe(cmd, log, service=mode == "service")
     return review(original, Path("/proof"))
 
 

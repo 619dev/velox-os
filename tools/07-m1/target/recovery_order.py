@@ -111,6 +111,10 @@ def panel_route(program, panel, firmware):
     subprocess.run(COMMAND+["-kernel", "kernel", "-initrd", "ram", "-append", args,
                            "-dtb", "board.dtb", "-serial", "file:"+str(log)], check=True, timeout=90)
     outcome = verify(log.read_text(errors="replace"), "routed")
+    if os.environ.get("RECOVERY_PLACEMENT_LAB") == "1":
+        from target.recovery_placement import replay
+        report = replay(boot, vendor, recovery, image, merged)
+        Path("/proof/placement.json").write_text(json.dumps(report, indent=2)+"\n")
     if os.environ.get("RECOVERY_SERVICE_LAB") == "1":
         from target.recovery_service import diagnose
         report = diagnose(boot, fragment, prefix, config, args, stock, image)

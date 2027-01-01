@@ -5,6 +5,11 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
 extra=()
+if [[ ${4:-} == --recovery-placement ]]; then
+    [[ $# == 6 ]]
+    extra+=(-e RECOVERY_PLACEMENT_LAB=1)
+    set -- "$1" "$2" "$3" --recovery-panel "$5" "$6"
+fi
 if [[ ${4:-} == --recovery-service ]]; then
     [[ $# == 6 ]]
     extra+=(-e RECOVERY_SERVICE_LAB=1)
