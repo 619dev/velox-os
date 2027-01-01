@@ -1,0 +1,92 @@
+{
+  "pairs": 42,
+  "phases": {
+    "a": {
+      "boot_flags": {
+        "slot": "a",
+        "lun_matches": false,
+        "active_mismatches": 82,
+        "type_mismatches": 72
+      },
+      "ufs": {
+        "slot": "a",
+        "lun_matches": true,
+        "active_mismatches": 82,
+        "type_mismatches": 72
+      },
+      "types": {
+        "slot": "a",
+        "lun_matches": true,
+        "active_mismatches": 82,
+        "type_mismatches": 0
+      },
+      "active": {
+        "slot": "a",
+        "lun_matches": true,
+        "active_mismatches": 0,
+        "type_mismatches": 0
+      },
+      "setter_failed": {
+        "slot": "a",
+        "lun_matches": false,
+        "active_mismatches": 0,
+        "type_mismatches": 0
+      }
+    },
+    "b": {
+      "boot_flags": {
+        "slot": "b",
+        "lun_matches": false,
+        "active_mismatches": 82,
+        "type_mismatches": 72
+      },
+      "ufs": {
+        "slot": "b",
+        "lun_matches": true,
+        "active_mismatches": 82,
+        "type_mismatches": 72
+      },
+      "types": {
+        "slot": "b",
+        "lun_matches": true,
+        "active_mismatches": 82,
+        "type_mismatches": 0
+      },
+      "active": {
+        "slot": "b",
+        "lun_matches": true,
+        "active_mismatches": 0,
+        "type_mismatches": 0
+      },
+      "setter_failed": {
+        "slot": "b",
+        "lun_matches": false,
+        "active_mismatches": 0,
+        "type_mismatches": 0
+      }
+    }
+  },
+  "changed_after_return": [
+    "boot_a",
+    "boot_b"
+  ],
+  "synthetic_a_retry_states": 8,
+  "setter_failure_can_leave_same_gpt": true,
+  "returned_b_successful": false,
+  "returned_b_retries": 7,
+  "returned_a_unbootable": false,
+  "assumes_complete_pair_swaps": true,
+  "assumes_successful_callbacks": true,
+  "automatic_fallback_verified": false,
+  "phone_contacted": false,
+  "device_restore_verified": false,
+  "sdk_loopback": {
+    "client": "fastboot version 36.0.0-13206524",
+    "queries": [
+      "getvar:slot-count"
+    ],
+    "command": "set_active:b",
+    "explicit_rejection_detected": true,
+    "automatic_readback": false
+  }
+}

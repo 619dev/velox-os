@@ -15,7 +15,7 @@ OLD_PE = "c9cc9f3dd295b5cb8bef9539e12f95ded5a311875568957992aacb2dfe8f2c78"
 GROUPS = {1: [8, 9], 3: [24, 16], 5: [40, 25, 32, 33]}
 
 
-def review(ota, parts):
+def applications(ota, parts):
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(ota) as archive:
         unpack(archive, parts, Path(tmp), firmware=("abl", "uefi"))
         uefi = (Path(tmp)/"uefi.img").read_bytes()
@@ -26,6 +26,11 @@ def review(ota, parts):
     volume = decoder.decompress(raw[4216:], max_length=880841)
     pe = volume[184:]
     require(decoder.eof and hashlib.sha256(pe).hexdigest() == OLD_PE, "unreviewed 11.7 application")
+    return pe, uefi
+
+
+def review(ota, parts):
+    pe, uefi = applications(ota, parts)
     for pc, key in ((0x45040, b"project"), (0x45054, b"hw"), (0x45068, b"region")):
         require(pe.startswith(b"oplus,"+key+b"-id\0", address(pe, pc, pc+4, 2)), "changed property")
     checks = {
