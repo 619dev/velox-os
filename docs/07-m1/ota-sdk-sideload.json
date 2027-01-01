@@ -1,0 +1,18 @@
+{
+  "unique_blocks": 29595,
+  "block_bytes": 65536,
+  "final_bytes": 48745,
+  "received_bytes": 1939569874,
+  "package_bytes": 1939521129,
+  "repeated_blocks": 1,
+  "sdk_loopback": true,
+  "byte_match": true,
+  "offline_signatures": {
+    "whole_zip": true,
+    "metadata": true,
+    "payload": true
+  },
+  "physical_usb_transfer": false,
+  "recovery_acceptance_verified": false,
+  "installable": false
+}
