@@ -8,6 +8,7 @@ import tempfile
 
 from device import require
 from layout import parse
+from target.slot_score import rank
 
 MSM = [557, 131072]
 FIELDS = ("qcom,msm-id", "qcom,board-id", "oplus,project-id", "oplus,hw-id")
@@ -51,6 +52,9 @@ def inventory(src, dest, pins, entries):
     rows = []
     for i in range(entries):
         overlay = Tree(dest/f"board{i}.dtbo")
+        if entries == 12:
+            require(set(overlay.properties(0)) == set(FIELDS) | {"compatible", "model"},
+                    "unreviewed A overlay selector")
         row = [overlay.cells(0, k) for k in FIELDS]
         if row[0][:2] == MSM:
             require("qcom,pineapple" in overlay.strings(0, "compatible") and
@@ -65,7 +69,7 @@ def resolve(pins):
         return json.loads(Path("/record", name+".json").read_text())
 
     observed = record("boot-path")
-    for name in ("vendor_boot", "dtbo"):
+    for name in ("vendor_boot", "dtbo", "abl"):
         pair = record("slot-extents")["pairs"][name]
         require((pair["a"], pair["b"]) == ("11.7", "12.11"), "unverified slot mapping")
     with tempfile.TemporaryDirectory() as ad, tempfile.TemporaryDirectory() as bd:
@@ -78,7 +82,9 @@ def resolve(pins):
                 "board model changed")
         merged = Tree(Path(ad)/"base2.dtb")
         merged.apply(overlay)
-        report = dict(a_entries=len(a), b_entries=len(b), b_index=observed["reported_overlay"],
+        score = rank(a, record("slot-pcb"), pins["score"])
+        require(identity["reported_overlay"] == score["conditional_index"], "inconsistent rank")
+        report = dict(score=score, a_entries=len(a), b_entries=len(b), b_index=observed["reported_overlay"],
                       a_index=identity["reported_overlay"], matched_fields=list(FIELDS),
                       a_project_at_b_index=a[observed["reported_overlay"]][2],
                       physical_a_selection_verified=False)

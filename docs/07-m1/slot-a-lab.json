@@ -6,6 +6,25 @@
     "reported_project": 22825
   },
   "mapping": {
+    "score": {
+      "conditional_index": 5,
+      "tested_group_members": 4,
+      "vendor_scores": {
+        "1": 8,
+        "3": 8,
+        "5": 12,
+        "7": 4,
+        "9": 0,
+        "11": 0
+      },
+      "project_only_ties": [
+        "1",
+        "3",
+        "5"
+      ],
+      "higher_bits_assumed_equal": true,
+      "abl_hardware_value_verified": false
+    },
     "a_entries": 12,
     "b_entries": 24,
     "b_index": 11,
