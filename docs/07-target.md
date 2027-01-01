@@ -116,6 +116,8 @@ tools/07-m1/acm/run "$TARGET"
 
 绑定后最多轮询 200 次，间隔 20 毫秒。只有 function 与本次创建的 velox 名称一致、state 为 configured、速度为 high-speed 或 super-speed，才打开串口。实验还复查此时空闲检查会拒绝再次使用控制器。解除绑定后再次读取 function 确认已经释放。虚拟机日志分别记录 `UDC configured busy` 和 `UDC released`。控制器配置完成和主机串口出现可能先后互换，Mac 等到两者均出现才处理握手。
 
+[B 槽 crDroid 实测](07-m1/udc-owner.json)中，唯一的控制器 a600000.dwc3 已被占用，function 与唯一绑定的 ConfigFS 目录名相同。检查前后均为 configured 和 high-speed。
+
 经机主授权后可用 `python3 -B tools/07-m1/udc_owner.py` 只读核对 crDroid 的 function 是否与绑定的 ConfigFS 目录名一致。脚本在手机端比较名称，只返回状态、速度和判断结果。该观察不能验证 Velox 能否在一加 12 上独立绑定或释放硬件。
 
 ## 关机前向 Mac 报告就绪状态

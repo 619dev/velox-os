@@ -1,0 +1,8 @@
+{
+  "udc": "a600000.dwc3",
+  "state": "configured",
+  "speed": "high-speed",
+  "busy": true,
+  "function_matches_binding": true,
+  "native_boot_verified": false
+}
