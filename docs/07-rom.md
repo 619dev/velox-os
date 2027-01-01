@@ -109,3 +109,9 @@ python3 -B tools/07-rom/first_boot.py "$PRIVATE_BOOT_BACKUP" "$AVBTOOL" "$PRIVAT
 ```
 
 该工具仅做静态检查和临时文件演练，不导出 B 槽签名文件，不调用手机通信工具。
+
+### B 槽原版入口的专用 Recovery 对照
+
+`tools/07-rom/first-boot-lab "$REFERENCE_IMAGES"` 只接受已核验的 crDroid 12.11 原版内核、init_boot、vendor_boot、dtbo 和对照 Recovery。专用 Recovery 必须与本地工程包中回放的分区逐字节一致。脚本不传入手机备份，测试入口在虚拟机启动前核对原版摘要。容器断网、只读，工作目录和来宾日志均留在临时内存中。
+
+[首次引导对照结果](07-m1/ota-first-boot-lab.json)使用 B 槽、设备树 2 和叠加层 11，启动配置按已记录的长度合成。仅在虚拟环境补充模拟设备并略过 gunyah_qcom.ko。两份 Recovery 均加载 372 个模块，进入第二阶段并启动 Recovery 进程。测试在尝试访问缺失的 misc 分区时结束，未验证菜单、USB 或安装。这里的原版入口与手机当前入口不同。KernelSU Next 修改版仅参与静态检查，不在该实验中执行。

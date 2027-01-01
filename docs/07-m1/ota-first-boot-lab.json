@@ -1,0 +1,24 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "reference": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true
+    },
+    "dedicated": {
+      "loaded": 372,
+      "no_device": [],
+      "recovery_process": true,
+      "misc_device_missing": true
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

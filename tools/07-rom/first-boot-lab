@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+base=$(cd "${1:?reference images}" && pwd)
+[[ $# == 1 ]]
+PYTHONPATH=tools/07-rom python3 -B - <<'PY'
+from recovery_check import OUT, RECOVERY, NAME, read_partition, require
+require(read_partition(OUT / NAME, "recovery", 100 << 20) == (OUT / RECOVERY).read_bytes(), "candidate")
+PY
+docker run --rm --network none --pull never --read-only --tmpfs /tmp:size=1024m \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --ulimit core=0 \
+  -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -e PYTHONPATH=/project/tools/07-m1 \
+  -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+  -v "$PWD/tools/07-rom/first_boot_lab.py:/lab.py:ro" -v "$PWD/docs/07-m1:/record:ro" \
+  -v "$base/boot.img:/boot.img:ro" -v "$base/vendor_boot.img:/vendor_boot.img:ro" \
+  -v "$base/dtbo.img:/dtbo.img:ro" -v "$base/recovery.img:/recovery.img:ro" \
+  -v "$base/init_boot.img:/init_boot.img:ro" -v "$PWD/out/07rom/recovery.ENGINEERING-NOT-FOR-INSTALL.img:/candidate.img:ro" \
+  -w /tmp "$(cat out/07m1/target/builder.id)" python3 -B /lab.py
