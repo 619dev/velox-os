@@ -8,16 +8,18 @@ test -f "$ota"
 entry=0
 embedded_observer=0
 sealed_entry=0
+sealed_receipt=0
 mounts=(-v "$PWD/docs/07-m1:/record:ro")
 case "${3:-}" in
     "") probe=adsp_probe ;;
     --guard) probe=adsp_guard ;;
-    --entry|--observer|--sealed-entry)
-        if [[ $3 == --sealed-entry ]]; then
+    --entry|--observer|--sealed-entry|--sealed-receipt)
+        if [[ $3 == --sealed-receipt ]]; then sealed_receipt=1; fi
+        if [[ $3 == --sealed-entry || $sealed_receipt == 1 ]]; then
             embedded_observer=1
             sealed_entry=1
         fi
-        if [[ $3 == --observer ]]; then
+        if [[ $3 == --observer || $sealed_receipt == 1 ]]; then
             embedded_observer=1
             modules=$(cd "${5:?strict dummy USB modules}" && pwd)
             mounts+=(-v "$modules:/modules:ro")
@@ -37,7 +39,7 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
     -v velox-lab-f870a38a2536-690cda35:/cache:ro -v "$ota:/rom.zip:ro" \
     -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" \
     -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$target:/strict:ro" -v "$d:/proof" \
-    "${mounts[@]}" -e entry="$entry" -e sealed_entry="$sealed_entry" -e embedded_observer="$embedded_observer" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
+    "${mounts[@]}" -e entry="$entry" -e sealed_receipt="$sealed_receipt" -e sealed_entry="$sealed_entry" -e embedded_observer="$embedded_observer" -e probe="$probe" -w /tmp -e PYTHONPATH=/project/tools/07-m1 "$(cat out/07m1/target/builder.id)" \
     bash -euc '
         export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
         mkdir -p /work
@@ -77,6 +79,18 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
             python3 -B -m target.ucsi_status check
             touch -d "2026-07-03 00:00:00 UTC" "${drivers[@]}"
         fi
+        if [[ $sealed_receipt == 1 ]]; then
+            export VELOX_DETACH_TEST=observer mode=receipt
+            mkdir fixture
+            (cd fixture && bash "$scripts/firmware_probe_build" remote_fixture)
+            cp fixture/remote_fixture.ko .
+            python3 -B -m target.receipt_lab stage
+            python3 -B -m target.sealed_receipt stage
+            gcc -DVELOX_LOADER_TEST -DVELOX_SEALED_RECEIPT -I/tmp -I"$board" -Os -static -s -Wall -Wextra -Werror \
+                -Wl,--build-id=none "$board/start.c" "$scripts/loader_client.c" -o velox-init
+            drivers+=(remote_fixture.ko dummy_hcd.ko cdc-acm.ko)
+            touch -d "2026-07-03 00:00:00 UTC" "${drivers[@]}"
+        fi
         export LOCALVERSION=-velox-target KBUILD_BUILD_VERSION=1
         export KBUILD_BUILD_TIMESTAMP="2026-07-03 00:00:00 UTC"
         touch -d "$KBUILD_BUILD_TIMESTAMP" velox-init "$probe.ko" lib/firmware/*
@@ -96,7 +110,9 @@ docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new
         cmp target/.config /strict/derived.config
         cmp target/vmlinux.symvers /strict/vmlinux.symvers
         cd /tmp
-        if [[ $entry == 1 ]]; then
+        if [[ $sealed_receipt == 1 ]]; then
+            python3 -B -m target.sealed_receipt run
+        elif [[ $entry == 1 ]]; then
             python3 -B -m target.adsp_entry
             if [[ $embedded_observer == 1 && $sealed_entry == 0 ]]; then
                 export VELOX_DETACH_TEST=observer mode=receipt

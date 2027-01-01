@@ -24,7 +24,7 @@ def space(memory, measured):
             for key, window, offset in (("fallback", 0x5600000, 0x80000), ("dynamic_256m", 1 << 28, 0))}
 
 
-def embedded(kernel, probe="adsp_probe.ko", extra=()):
+def embedded(kernel, probe="adsp_probe.ko", extra=(), *, fixture=False):
     usr = Path("/work/target/usr")
     compressed = (usr/"initramfs_inc_data").read_bytes()
     raw = (usr/"initramfs_data.cpio").read_bytes()
@@ -32,6 +32,11 @@ def embedded(kernel, probe="adsp_probe.ko", extra=()):
             "embedded archive mismatch")
     archive = entries(raw, metadata={})
     files = sorted(Path("lib/firmware").iterdir())
+    if fixture:
+        scenario = Path("lib/firmware/velox-fixture.bin")
+        require(scenario.read_bytes() == bytes([7]), "wrong fixture scenario")
+        files.remove(scenario)
+        extra = (*extra, str(scenario))
     require(len(files) == 56 and len(archive) == 64 + len(extra), "unexpected archive size")
     for path in files + [Path(probe), Path("velox-init"), *map(Path, extra)]:
         mode = 0o100500 if path.name == "velox-init" else 0o100400

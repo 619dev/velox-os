@@ -1,0 +1,203 @@
+{
+  "virtual_hardware": true,
+  "virtual_uart_relay": true,
+  "physical_handshake_verified": false,
+  "native_boot_verified": false,
+  "adsp_started": false,
+  "image_exported": false,
+  "external_test_init": false,
+  "verified_files": 97,
+  "unchanged_initrd_cases": [
+    "device",
+    "cut_release",
+    "missing_ack",
+    "wrong_close"
+  ],
+  "embedded_kernel_sha256": "e8cea1c44e1de5496e4d028f2c15dd0a1590f43f4d34e1b9505c56c77bfd2eb7",
+  "archive": {
+    "files": 56,
+    "compressed_bytes": 28571260,
+    "archive_bytes": 44352512
+  },
+  "cases": {
+    "device": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": true,
+      "consumers_quiescent": true,
+      "ucsi_removed": true,
+      "notifications_disabled": true,
+      "stop_requested": true,
+      "driver_result": "write acknowledged",
+      "callback_overlap": false,
+      "rx_drained": true,
+      "missing_charger_topics": 3,
+      "feedback_null": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "run_matched": true,
+        "challenge_matched": true,
+        "ack_confirmed": true,
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": true
+      }
+    },
+    "cut_release": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "ucsi_removed": true,
+      "notifications_disabled": true,
+      "stop_requested": true,
+      "disconnected_before": "RELEASE",
+      "cleanup_within_one_second": true,
+      "driver_result": "write acknowledged",
+      "callback_overlap": false,
+      "rx_drained": true,
+      "missing_charger_topics": 3,
+      "feedback_null": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": true,
+        "close_accepted": true,
+        "release_sent": false
+      }
+    },
+    "missing_ack": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "ucsi_removed": true,
+      "notifications_disabled": true,
+      "stop_requested": true,
+      "driver_result": "write acknowledged",
+      "callback_overlap": false,
+      "rx_drained": true,
+      "missing_charger_topics": 3,
+      "feedback_null": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true
+      }
+    },
+    "wrong_close": {
+      "worker_ready": true,
+      "sysfs_readonly": true,
+      "scoped_opens": 2,
+      "write_accepted": true,
+      "running": true,
+      "callbacks": [
+        "VXRP load",
+        "VXRP start",
+        "VXRP stop"
+      ],
+      "final_state": "offline",
+      "kernel_errno": 0,
+      "btf_warning": true,
+      "switch": "device",
+      "typec_device": true,
+      "sink": true,
+      "partner": true,
+      "deferred": false,
+      "port_created": true,
+      "usb_closed": false,
+      "consumers_quiescent": true,
+      "ucsi_removed": true,
+      "notifications_disabled": true,
+      "stop_requested": true,
+      "driver_result": "write acknowledged",
+      "callback_overlap": false,
+      "rx_drained": true,
+      "missing_charger_topics": 3,
+      "feedback_null": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {
+        "rejected": true,
+        "ack_confirmed": true,
+        "close_sent": true
+      }
+    },
+    "changed-init": {
+      "vendor_modules": 0,
+      "pid1_executed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "changed-controller": {
+      "vendor_modules": 0,
+      "pid1_executed": false,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    },
+    "changed-firmware": {
+      "firmware_rejected": true,
+      "vendor_modules": 0,
+      "pid1_executed": true,
+      "terminal_psci_smc": true,
+      "qmp_reason": "guest-shutdown",
+      "exchange": {}
+    }
+  }
+}

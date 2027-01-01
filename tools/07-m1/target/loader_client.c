@@ -251,6 +251,9 @@ bool loader_lab_mount(void) {
 }
 
 void loader_lab_exercise(void) {
+#ifdef VELOX_SEALED_RECEIPT
+    if (!lab() || !isolated() || insert_phy("/adsp_guard.ko")) return;
+#endif
     if (!lab() || !isolated() || insert_phy("/remote_fixture.ko")) return;
     int fd = open("/sys/class/remoteproc/remoteproc0", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     if (fd < 0 || !fixture(fd, "offline\n")) return;

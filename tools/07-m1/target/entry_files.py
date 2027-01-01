@@ -9,18 +9,23 @@ from rehearse import record
 from target.loader_lab import modules
 
 
-def paths():
+FIXTURE = ("remote_fixture.ko", "dummy_hcd.ko", "cdc-acm.ko")
+
+
+def paths(*, fixture=False):
     names = ["/velox-init", "/adsp_guard.ko", *modules(True)]
     names += ["/lib/modules/"+name+".ko" for name in record("adsp-usb")["order"][81:]]
     require(len(names) == len(set(names)) == 94 and
             sum(name.startswith("/lib/modules/") for name in names) == 89,
             "unexpected diagnostic load list")
+    if fixture:
+        names.extend("/"+name for name in FIXTURE)
     return names
 
 
-def render(files):
+def render(files, *, fixture=False):
     rows = []
-    for name in paths():
+    for name in paths(fixture=fixture):
         require(re.fullmatch(r"/(?:lib/modules/)?[a-zA-Z0-9_.-]+", name) and
                 name in files and 0 < len(files[name]) < 1 << 26, "invalid diagnostic input")
         data = files[name]
@@ -30,10 +35,10 @@ def render(files):
     return template.replace("    /* GENERATED_INPUTS */", "\n".join(rows))
 
 
-def seal(text):
+def seal(text, *, fixture=False):
     from target.interfaces import inventory
     vendor = Path("/vendor_boot.img").read_bytes()
-    selected = set(paths())
+    selected = set(paths(fixture=fixture))
     files = {name: (Path("/tmp")/name[1:]).read_bytes() for name in selected if name.count("/") == 1}
 
     def collect(path):
@@ -45,7 +50,7 @@ def seal(text):
     declaration = "static int __ref kernel_init(void *unused)"
     call = "if (ramdisk_execute_command) {"
     require(text.count(declaration) == text.count(call) == 1, "ambiguous PID 1 check")
-    return text.replace(declaration, render(files)+"\n"+declaration).replace(
+    return text.replace(declaration, render(files, fixture=fixture)+"\n"+declaration).replace(
         call, "if (ramdisk_execute_command && velox_inputs_valid()) {")
 
 
@@ -60,8 +65,8 @@ def replacements():
     return cases
 
 
-def check_rejected(text, name):
-    index = paths().index("/"+name.decode())
+def check_rejected(text, name, *, fixture=False):
+    index = paths(fixture=fixture).index("/"+name.decode())
     markers = ["CPU: All CPU(s) started at EL2", "Protected nVHE mode initialized successfully",
                f"VXFILES reject {index}\n", "Velox PID 1 unavailable, refusing fallback", "reboot: Power down"]
     require(text.count("VXFILES ") == 1 and all(text.count(k) == 1 for k in markers)

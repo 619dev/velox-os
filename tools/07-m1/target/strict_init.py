@@ -33,7 +33,7 @@ def generate(source, folder):
     text = patch(raw.decode())
     if os.getenv("sealed_entry") == "1":
         from target.entry_files import seal
-        text = seal(text)
+        text = seal(text, fixture=os.getenv("sealed_receipt") == "1")
     dest = folder / ("velox-init-" + hashlib.sha256(text.encode()).hexdigest())
     dest.mkdir(exist_ok=True)
     replacement = dest / "main.c"
