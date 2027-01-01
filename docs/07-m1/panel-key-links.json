@@ -1,0 +1,15 @@
+{
+  "gpio_events": 1,
+  "driver_matches": 1,
+  "volume_down_only": 1,
+  "device_matches": 1,
+  "unique": true,
+  "input_opened": false,
+  "native_boot_verified": false,
+  "providers": {
+    "spmi_pmic_arb": 1,
+    "qcom_spmi_pmic": 1,
+    "pinctrl_spmi_gpio": 1
+  },
+  "route_matches": true
+}
