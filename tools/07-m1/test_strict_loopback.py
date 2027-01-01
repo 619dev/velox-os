@@ -32,6 +32,13 @@ class StrictCaptureTests(unittest.TestCase):
             self.assertRaises(ValueError, command_budget, config, line + bad)
         self.assertRaises(ValueError, command_budget, config.replace("EXTEND=y", "FORCE=y"), line)
 
+    def test_strict_reset_fallback(self):
+        traces = record("strict-loopback")["virtual_boot"]["virtual_reset"]
+        for mode in ("cold", "warm"):
+            self.assertEqual(traces[mode], dict(linux_mode=mode, request="SYSTEM_RESET",
+                             system_reset2_advertised=False, warm_fallback=mode == "warm",
+                             virtual_hardware=True, physical_warm_reset_verified=False))
+
     def test_offline_only(self):
         proof = record("strict-loopback")
         self.assertEqual(proof["payload_bytes"], record("strict-v4")["payload_bytes"])

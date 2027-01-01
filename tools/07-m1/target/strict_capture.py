@@ -95,14 +95,15 @@ def run():
     cmdline.verify_guest(console, following)
     after = evidence(console, "board", following)
     def tagged(case, *, request, receipt):
-        require(case in ("ota-shared", "ota-relocated", "ota-cleared") and request == receipt == "match",
+        require(case in ("ota-shared", "ota-relocated", "ota-cleared", "ota-cold", "ota-warm") and request == receipt == "match",
                 "unexpected replay mode")
         return modeled, token
 
     result = export(window, tagged, properties(), record("boot-placement")["fdt_bytes"],
                     record, board, captured=True)
     recovery = {case: result[case]["current"] for case in ("shared", "relocated", "cleared")}
-    return dict(first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
+    traces = {mode: result[mode]["events"]["psci"] for mode in ("cold", "warm")}
+    return dict(virtual_reset=traces, first_receipt_bytes=length, events=events, second_status=after["pid1_status"],
                 ota_kernel_receipt=recovery, ota_command=budget,
                 second_shutdown=after["shutdown"], external_init_executed=False,
                 usb_drivers_requested=False, android_return_verified=False, native_boot_verified=False)

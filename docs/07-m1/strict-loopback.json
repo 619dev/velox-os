@@ -27,6 +27,24 @@
     },
     "second_shutdown": true,
     "second_status": "root-ro worker-ready",
-    "usb_drivers_requested": false
+    "usb_drivers_requested": false,
+    "virtual_reset": {
+      "cold": {
+        "linux_mode": "cold",
+        "physical_warm_reset_verified": false,
+        "request": "SYSTEM_RESET",
+        "system_reset2_advertised": false,
+        "virtual_hardware": true,
+        "warm_fallback": false
+      },
+      "warm": {
+        "linux_mode": "warm",
+        "physical_warm_reset_verified": false,
+        "request": "SYSTEM_RESET",
+        "system_reset2_advertised": false,
+        "virtual_hardware": true,
+        "warm_fallback": true
+      }
+    }
   }
 }

@@ -95,9 +95,7 @@ def run(window, tagged, identity, size, record, board, *, captured=False):
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        cases = ("shared", "relocated", "cleared")
-        if not captured:
-            cases += ("cold", "warm")
+        cases = ("shared", "relocated", "cleared", "cold", "warm")
         for key in cases:
             trace_mode = key if key in ("cold", "warm") else None
             shared = key == "shared" or trace_mode is not None
