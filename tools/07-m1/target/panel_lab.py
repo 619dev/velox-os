@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Insert only the internal display module closure on a diskless ARM64 virt guest."""
+import json
+from pathlib import Path
+import subprocess
+from graphlib import TopologicalSorter
+
+from builtin.check import digest
+from device import require
+from display_status import PANELS
+from target.fixture import COMMAND
+from target.interfaces import inspect_module, kernel_exports
+from target.panel_deps import BLOCKED, prepare, verify
+from target.usb_entry import record
+from usb_report import module
+
+
+def order(modules, names, core):
+    require("msm_drm" in names and not BLOCKED.intersection(names), "unexpected module set")
+    owners = {}
+    for key in sorted(names):
+        for symbol in modules[key]["exported"]:
+            require(symbol not in owners and symbol not in core, "ambiguous export")
+            owners[symbol] = key
+    graph = {}
+    for key in sorted(names):
+        imports = modules[key]["required"]
+        require(all(s in core or s in owners for s in imports), "missing provider")
+        graph[key] = sorted({owners[s] for s in imports if s in owners})
+    sequence = list(TopologicalSorter(graph).static_order())
+    require(sequence[-1] == "msm_drm", "unexpected final module")
+    return sequence
+
+
+def validate(log, files, case):
+    require(case in ("selected", "bare", "duplicate", "missing-provider"), "unknown panel test")
+    require(not any(x in log for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:",
+            "Decoding failed", "disagrees about version", "CFI failure", "module verification failed",
+            "oplus_chg_modules_init", "kernel_fw_update_init")), "kernel failure")
+    expected = []
+    if case == "selected":
+        expected = ["VXPANEL load " + name + " 0" for name in files] + [
+            "VXPANEL registered /sys/bus/platform/drivers/msm_drm",
+            "VXPANEL registered /sys/bus/platform/drivers/msm-dsi-display",
+            "VXPANEL parameter matched", "VXPANEL no device"]
+    elif case in ("bare", "duplicate"):
+        expected = ["VXPANEL invalid selection", "VXPANEL rejected"]
+    else:
+        expected = ["VXPANEL load /panel.ko 2", "VXPANEL rejected"]
+    lines = [line for line in log.splitlines() if line.startswith("VXPANEL ")]
+    require(lines == expected and ("Unknown symbol" in log) == (case == "missing-provider"),
+            "wrong display sequence")
+    sequence = ["Linux version 6.1.174-velox-target ", "Machine model: linux,dummy-virt",
+                "Load bootconfig: 232 bytes", "Run /velox-init as init process",
+                *expected, "reboot: Power down"]
+    require(log.count(" as init process") == 1 and all(log.count(s) == 1 for s in sequence)
+            and [log.index(s) for s in sequence] == sorted(log.index(s) for s in sequence),
+            "incomplete or repeated virtual boot")
+    return dict(loaded=sum(s.startswith("VXPANEL load ") and s.endswith(" 0") for s in lines),
+                registered=sum(s.startswith("VXPANEL registered ") for s in lines),
+                parameter_matched="VXPANEL parameter matched" in lines,
+                btf_mismatch=log.count("Kernel module BTF mismatch"),
+                bpf_type_warnings=log.count("BPF: Type tags don't precede modifiers"),
+                powered_down=True)
+
+
+def run():
+    prepare()
+    panel = Path("/panel/msm_drm.ko")
+    report = verify(panel)
+    require(report == record("panel-build"), "changed display build")
+    modules = json.loads(Path("/tmp/panel.json").read_text())
+    modules["msm_drm"] = inspect_module(panel)
+    sequence = order(modules, report["target_modules"], kernel_exports(Path("/strict/vmlinux.symvers").read_text()))
+    ram = Path("/strict/normal.initrd").read_bytes()
+    require(digest(ram) == record("strict-target")["external_initrd_sha256"], "wrong vendor ramdisk")
+    vendor = Path("/vendor_boot.img").read_bytes()
+    size = int.from_bytes(vendor[24:28], "little")
+    archive = subprocess.check_output(["lz4", "-dc"], input=vendor[4096:4096+size])
+    listing = subprocess.check_output(["bsdtar", "-tf", "-"], input=archive).decode().splitlines()
+    paths = {module(name): "/"+name for name in listing if name.startswith("lib/modules/") and name.endswith(".ko")}
+    files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
+    Path("panel_order.h").write_text('#define PANEL_NAME "' + PANELS[report["panel"]] + '"\n'
+            '#define PANEL_VALUE PANEL_NAME ":config0:timing0"\n'
+            '#define PANEL_ARGS "dsi_display0=" PANEL_VALUE\n'
+            'static const char *const files[] = {' + ','.join(map(json.dumps, files)) + '};\n')
+    subprocess.run(["gcc", "-Wall", "-Wextra", "-Werror", "-static", "-Os", "-s", "-I.",
+                    "/project/platform/oneplus12/ram/panel_lab.c", "-o", "velox-init"], check=True)
+    subprocess.run(["llvm-strip-19", "--strip-debug", "-o", "panel.ko", panel], check=True)
+    require(inspect_module(Path("panel.ko")) == modules["msm_drm"], "changed stripped interfaces")
+    extra = subprocess.check_output(["bsdtar", "--format", "newc", "-cf", "-", "velox-init", "panel.ko"])
+    Path("test.initrd").write_bytes(extra + ram)
+    cases = {}
+    for case in ("selected", "bare", "duplicate", "missing-provider"):
+        log = Path("/proof") / (case + ".log")
+        option = "msm_drm.dsi_display0=" + PANELS[report["panel"]]
+        if case != "bare":
+            option += ":config0:timing0"
+        if case == "duplicate":
+            option += " " + option
+        subprocess.run(COMMAND + ["-kernel", "/strict/Image", "-initrd", "test.initrd",
+                       "-serial", "file:" + str(log), "-append", f"console=ttyAMA0 ro panic=1 CASE={case} {option}"],
+                       check=True, timeout=90)
+        cases[case] = validate(log.read_text(errors="replace"), files, case)
+    result = dict(cases=cases, stripped_bytes=Path("panel.ko").stat().st_size, load_order=sequence,
+                  virtual_hardware=True, physical_binding_verified=False, display_verified=False,
+                  native_boot_verified=False)
+    Path("/proof/report.json").write_text(json.dumps(result, indent=2, sort_keys=True)+"\n")
+
+
+if __name__ == "__main__":
+    run()

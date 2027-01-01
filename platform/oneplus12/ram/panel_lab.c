@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Disposable ARM64 virt only. No physical board, modeset, MMIO or storage.
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include "isolation.h"
+#include "panel_order.h"
+#include "panel_selection.h"
+
+static bool selection(void) {
+    char line[4096];
+    if (mount("proc", "/proc", "proc", MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_RDONLY, NULL)) return false;
+    FILE *cmd = fopen("/proc/cmdline", "r");
+    bool ok = cmd && fgets(line, sizeof(line), cmd) && strchr(line, '\n') &&
+              fgetc(cmd) == EOF && !ferror(cmd) && panel_selection(line, PANEL_VALUE);
+    if (cmd && fclose(cmd)) ok = false;
+    return !umount("/proc") && ok;
+}
+
+static bool load(void) {
+    if (!lab() || !isolated()) return false;
+    const char *mode = getenv("CASE");
+    if (!mode) return false;
+    if (!selection()) {
+        dprintf(1, "VXPANEL invalid selection\n");
+        return false;
+    }
+    if (strcmp(mode, "selected") && strcmp(mode, "missing-provider")) return false;
+    for (size_t i = 0; i < sizeof(files)/sizeof(files[0]); ++i) {
+        if (!strcmp(mode, "missing-provider") && strcmp(files[i], "/panel.ko")) continue;
+        int fd = open(files[i], O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0) return false;
+        bool panel = !strcmp(files[i], "/panel.ko");
+        int err = syscall(SYS_finit_module, fd, panel ? PANEL_ARGS : "", 0) ? errno : 0;
+        dprintf(1, "VXPANEL load %s %d\n", files[i], err);
+        if (close(fd) || err || !isolated()) return false;
+    }
+    const char *drivers[] = {"/sys/bus/platform/drivers/msm_drm",
+                             "/sys/bus/platform/drivers/msm-dsi-display"};
+    for (size_t i = 0; i < sizeof(drivers)/sizeof(drivers[0]); ++i) {
+        struct stat st;
+        if (lstat(drivers[i], &st) || !S_ISDIR(st.st_mode)) return false;
+        char link[160];
+        int len = snprintf(link, sizeof(link), "%s/module", drivers[i]);
+        struct stat owner, module;
+        if (len < 0 || (size_t)len >= sizeof(link) || stat(link, &owner) ||
+            stat("/sys/module/msm_drm", &module) || owner.st_dev != module.st_dev ||
+            owner.st_ino != module.st_ino) return false;
+        dprintf(1, "VXPANEL registered %s\n", drivers[i]);
+    }
+    int fd = open("/sys/module/msm_drm/parameters/dsi_display0", O_RDONLY|O_CLOEXEC);
+    if (fd < 0) return false;
+    char data[256];
+    ssize_t n = read(fd, data, sizeof(data));
+    if (close(fd) || n != sizeof(PANEL_VALUE) || memcmp(data, PANEL_VALUE "\n", n)) return false;
+    dprintf(1, "VXPANEL parameter matched\n");
+    DIR *drm = opendir("/sys/class/drm");
+    if (!drm) return false;
+    bool empty = false;
+    for (;;) {
+        errno = 0;
+        struct dirent *e = readdir(drm);
+        if (!e) { empty = !errno; break; }
+        if (numbered(e->d_name, "card")) break;
+    }
+    return !closedir(drm) && empty && isolated();
+}
+
+int main(void) {
+    if (getpid() != 1 || mount("sysfs", "/sys", "sysfs",
+            MS_NODEV|MS_NOSUID|MS_NOEXEC|MS_RDONLY, NULL)) return 1;
+    bool ok = load();
+    if (umount("/sys")) ok = false;
+    dprintf(1, "VXPANEL %s\n", ok ? "no device" : "rejected");
+    reboot(RB_POWER_OFF);
+    for (;;) pause();
+}
