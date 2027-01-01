@@ -16,7 +16,9 @@
         "ucsi",
         "repeater",
         "hs",
-        "ss"
+        "ss",
+        "sdam",
+        "eud"
       ],
       "partial_cleanup": true,
       "controller_absent_verified": true,

@@ -43,6 +43,7 @@ class UsbSuppliers(unittest.TestCase):
         lines = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules]
         lines.append("PHY SDAM and EUD registered")
         lines.extend("WAIT " + key for key in prior["unbound"])
+        lines.extend(["WAIT sdam", "WAIT eud"])
         lines.append("PHY USB rails 0/7 bound")
         lines.extend(["ACM controller absent", "ACM partial setup released",
                       "ACM port 0 unbound released", "ACM port 0 reused released"])

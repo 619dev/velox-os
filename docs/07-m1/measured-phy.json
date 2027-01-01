@@ -1,0 +1,57 @@
+{
+  "native_boot_verified": false,
+  "physical_usb_verified": false,
+  "controller_bound": false,
+  "matching_references": {
+    "kernel": 3601,
+    "peer": 281
+  },
+  "cases": {
+    "staged": {
+      "result": "VELOX07 staged unbound no-udc",
+      "loaded": 77,
+      "registered_checks": 18,
+      "missing_checks": 0,
+      "diagnostics": [
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node",
+        "[ERROR]: OPLUS_CHGoplus_optiga_driver_init: start",
+        "feedback: cmd pointer is null."
+      ]
+    },
+    "wait-board": {
+      "result": "VELOX07 stopped before charger",
+      "loaded": 65,
+      "registered_checks": 0,
+      "missing_checks": 15,
+      "diagnostics": [
+        "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "BPF: Type tags don't precede modifiers",
+        "DebugSymbol: cannot get compatible node"
+      ]
+    }
+  }
+}

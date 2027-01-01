@@ -1,0 +1,24 @@
+{
+  "system": "crDroid",
+  "matches": {
+    "pdc": 1,
+    "tlmm": 1,
+    "gcc": 1,
+    "tcsr": 1,
+    "smmu": 1,
+    "gpi": 1,
+    "qup": 1,
+    "i2c": 1,
+    "pmic": 1,
+    "ucsi": 1,
+    "repeater": 1,
+    "hs": 1,
+    "ss": 1,
+    "switch": 1,
+    "controller": 1,
+    "core": 1,
+    "sdam": 1,
+    "eud": 1
+  },
+  "native_boot_verified": false
+}

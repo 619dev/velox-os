@@ -9,7 +9,7 @@ from ram.package import archive
 from ram.start import compress
 from ram.verify import require
 from target.fixture import COMMAND
-from target.stages import CHECKS, PINS, header, plan
+from target.stages import CHECKS, PINS, header, measured_plan, plan
 
 
 MODULES = ("phy-msm-ssusb-qmp", "repeater", "repeater-qti-pmic-eusb2", "gh_arm_drv",
@@ -33,7 +33,7 @@ DRIVERS = {"phy-msm-ssusb-qmp": "msm-usb-ssphy-qmp",
            "repeater-qti-pmic-eusb2": "eusb2-repeater", "phy-msm-snps-eusb2": "msm_eusb2_phy"}
 
 
-def validate(log, name, mode, *, end="reboot: Power down"):
+def validate(log, name, mode, *, end="reboot: Power down", measured=None):
     release = {"stock": "6.1.174-gf870a38a2536", "target": "6.1.174-velox-target"}[name]
     sequence = ["Linux version " + release + " ", "Machine model: linux,dummy-virt",
                 "Load bootconfig: 232 bytes", "Run /velox-init as init process"]
@@ -45,16 +45,20 @@ def validate(log, name, mode, *, end="reboot: Power down"):
     require(not warnings or name == "target", "unexpected stock BTF warning")
     if mode in ("staged", "wait-board"):
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
+        checks = CHECKS
+        if measured is not None:
+            early = measured_plan(early, measured)
+            checks += ("sdam", "eud")
         require(not files and "Unknown symbol" not in log, "unexpected stage diagnostics")
         sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in early)
         if mode == "wait-board":
             require("oplus_chg_modules_init" not in log and "kernel_fw_update_init" not in log,
                     "late initialization before binding")
-            sequence.extend(f"WAIT {key}\n" for key in CHECKS)
+            sequence.extend(f"WAIT {key}\n" for key in checks)
             sequence.append("VELOX07 stopped before charger\n")
         else:
             sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in CONTROLLER)
-            sequence.extend(f"DRIVER {key} registered\n" for key in CHECKS + ("switch", "controller", "core"))
+            sequence.extend(f"DRIVER {key} registered\n" for key in checks + ("switch", "controller", "core"))
             sequence.append("VELOX07 staged unbound no-udc\n")
         require([s for s in log.splitlines() if s.startswith(("DRIVER ", "WAIT "))] ==
                 [s.strip() for s in sequence if s.startswith(("DRIVER ", "WAIT "))], "bad binding events")
@@ -136,7 +140,7 @@ def frontier(modules, group):
     return dict(remaining_including_controller=len(remaining), missing_direct_providers=result)
 
 
-def prepare(restart=False):
+def prepare(restart=False, *, measured=None):
     from target.interfaces import inventory, compare, kernel_exports
     modules, groups = inventory(Path("/vendor_boot.img").read_bytes())
     core = kernel_exports(Path("/target/vmlinux.symvers").read_text())
@@ -187,10 +191,24 @@ def prepare(restart=False):
         require(not compare(core, modules, loaded)["errors"], "staged order mismatch " + m)
     require(loaded == extended | {m.replace("-", "_") for m in PINS}, "staged set differs")
     pins = json.loads(Path("/record/crdroid-pins.json").read_text())
-    Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit, pins))
+    evidence = None
+    if measured is not None:
+        early = measured_plan(early, measured)
+        evidence = tuple(json.loads(Path("/record/" + name + ".json").read_text())
+                         for name in ("controller-trees", "usb-bindings"))
+        loaded.clear()
+        for m in early + CONTROLLER:
+            key = m.replace("-", "_")
+            require(key not in loaded and key in modules, "invalid measured module " + m)
+            refs = compare(core, modules, loaded | {key})
+            require(not refs["errors"], "measured order mismatch " + m)
+            loaded.add(key)
+        report["matching_references"] = refs["matching_references"]
+    Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit, pins, measured=evidence))
     report["staged_module_count"] = len(loaded)
     report["early_order"] = early
-    record = json.loads(Path("/record/target.json").read_text())
+    profile = "strict-target" if measured is not None else "target"
+    record = json.loads(Path("/record/" + profile + ".json").read_text())
     boot = Path("/boot.img").read_bytes()
     parts = json.loads(Path("/record/receipt.json").read_text())["partitions"]
     require(digest(boot) == parts["boot"]["sha256"], "wrong OTA boot")

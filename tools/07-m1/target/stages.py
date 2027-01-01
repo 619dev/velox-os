@@ -25,7 +25,16 @@ def plan(modules, providers, suppliers, controller):
     return early
 
 
-def header(early, controller, bindings, audit, pins):
+def extra_nodes(trees):
+    usb = trees["topology"]["usb2"]
+    require(usb["switch_mode_cell"].endswith("/usb-mode@50") and
+            usb["extcon"] == trees["topology"]["paths"]["extcon"], "unexpected USB routing")
+    return {"sdam": ("platform", "qcom,spmi-sdam", usb["switch_mode_cell"].rsplit("/", 1)[0],
+                     "nvmem_qcom_spmi_sdam"),
+            "eud": ("platform", "msm-eud", usb["extcon"], "eud")}
+
+
+def header(early, controller, bindings, audit, pins, *, measured=None):
     owners = bindings["driver_modules"]
     drivers = bindings["drivers"]
     require(bindings["system"] == "crDroid" and set(owners) == set(drivers) == set(NODES),
@@ -58,6 +67,19 @@ def header(early, controller, bindings, audit, pins):
                 "resource owner mismatch " + name)
     dma = audit["resources"]["switch_bus"]["dmas"]
     require(all(dma[k][0]["path"] == NODES["gpi"][2] for k in ("tx", "rx")), "DMA path changed")
+    checks = CHECKS
+    if measured is not None:
+        trees, observed = measured
+        extra = extra_nodes(trees)
+        checks += tuple(extra)
+        require(observed["system"] == "crDroid" and
+                observed["matches"] == dict.fromkeys(checks + ("switch", "controller", "core"), 1),
+                "incomplete or ambiguous board bindings")
+        require(len(controller) == 12 and tuple(controller[-3:]) ==
+                ("oplus_chg_v2", "wcd_usbss_i2c", "dwc3-msm"), "changed late stages")
+        for key, (bus, driver, path, owner) in extra.items():
+            nodes[key] = (bus, None, path)
+            drivers[key], owners[key] = driver, owner
     lines = []
     for group, values in (("early", early), ("late", controller)):
         require(all(re.fullmatch("[a-zA-Z0-9_-]+", n) for n in values), "invalid module")
@@ -65,20 +87,20 @@ def header(early, controller, bindings, audit, pins):
         lines.extend('    "/lib/modules/' + n + '.ko",' for n in values)
         lines.append("};")
     lines.append("static const struct link_check links[] = {")
-    for key in CHECKS + ("switch", "controller", "core"):
+    for key in checks + ("switch", "controller", "core"):
         bus, _, path = nodes[key]
         driver = drivers[key]
-        require(driver and re.fullmatch("[a-zA-Z0-9_.-]+", driver), "invalid driver name")
+        require(driver and re.fullmatch("[a-zA-Z0-9_,.-]+", driver), "invalid driver name")
         owner = owners[key]
         if key in ("core", "qup"):
             require(owner is None, "unexpected module link")
         else:
-            pool = early if key in CHECKS else controller
+            pool = early if key in checks else controller
             require(owner in {m.replace("-", "_") for m in pool}, "wrong stage " + key)
         fields = (key, f"/sys/bus/{bus}/drivers/{driver}", "/sys/firmware/devicetree/base" + path,
                   "/sys/module/" + owner if owner else "")
         lines.append("    {" + ", ".join(map(json.dumps, fields)) + "},")
-    lines.extend(["};", f"#define EARLY_LINKS {len(CHECKS)}",
+    lines.extend(["};", f"#define EARLY_LINKS {len(checks)}",
                   f"#define UCSI_INDEX {CHECKS.index('ucsi')}"])
     return "\n".join(lines) + "\n"
 

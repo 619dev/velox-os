@@ -24,7 +24,12 @@ static bool bound_device(const struct link_check *check, int expected) {
     int fd = dirfd(dir);
     bool ok = false;
     unsigned matches = 0;
-    if (*check->owner && !same_node(fd, "module", check->owner)) goto done;
+    if (*check->owner) {
+        if (!same_node(fd, "module", check->owner)) goto done;
+    } else {
+        struct stat owner;
+        if (!fstatat(fd, "module", &owner, AT_SYMLINK_NOFOLLOW) || errno != ENOENT) goto done;
+    }
     for (;;) {
         errno = 0;
         struct dirent *entry = readdir(dir);

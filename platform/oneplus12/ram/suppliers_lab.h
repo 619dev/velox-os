@@ -15,6 +15,35 @@ static bool load_stage(const char *const files[], size_t count) {
 }
 
 #define ELEMENTS(array) (sizeof(array) / sizeof((array)[0]))
+#ifdef VELOX_MEASURED_SUPPLIERS
+#include "board_drivers.h"
+
+// The diskless negative control may insert only the measured early set.
+static bool load_measured(const char *const files[], size_t count) {
+    if (files != early_files || count != ELEMENTS(early_files) || !load_stage(files, count))
+        return false;
+    if (!same_node(AT_FDCWD, "/sys/bus/platform/drivers/qcom,spmi-sdam/module",
+                   "/sys/module/nvmem_qcom_spmi_sdam") ||
+        !same_node(AT_FDCWD, "/sys/bus/platform/drivers/msm-eud/module", "/sys/module/eud"))
+        return false;
+    dprintf(1, "PHY SDAM and EUD registered\n");
+    return true;
+}
+
+static bool never_idle(void) { return false; }
+
+static const char *measured_stop(void) {
+    const char *root = "/sys/class/regulator";
+    if (board_driver_sequence(root, 21, load_measured, never_idle) != USB_SUPPLIERS_MISSING)
+        return "reject unexpected driver stage";
+    struct usb_snapshot state = usb_snapshot(root, EARLY_LINKS);
+    for (size_t i = 0; i < EARLY_LINKS; ++i)
+        if (state.missing & (1u << i)) dprintf(1, "WAIT %s\n", links[i].key);
+    dprintf(1, "PHY USB rails %d/%zu bound\n", state.rails, ELEMENTS(usb_rails));
+    return state.missing == (1u << EARLY_LINKS) - 1 && state.rails == 0 && isolated()
+           ? "stopped before charger" : "reject partial binding";
+}
+#else
 static const char *wait_suppliers(void) {
     // No physical board is present. Exercise the stop before any late modules.
     unsigned missing = 0;
@@ -26,13 +55,9 @@ static const char *wait_suppliers(void) {
                 if (attempt == 20) dprintf(1, "WAIT %s\n", links[i].key);
             }
         }
-#ifdef VELOX_MEASURED_SUPPLIERS
-        int present = rail_count("/sys/class/regulator", usb_rails, ELEMENTS(usb_rails));
-        if (present != 0) return "reject unexpected regulator topology";
-        if (attempt == 20) dprintf(1, "PHY USB rails %d/%zu bound\n", present, ELEMENTS(usb_rails));
-#endif
         if (!missing) return "reject unexpected hardware";
         if (attempt < 20) usleep(50000);
     }
     return missing == EARLY_LINKS && isolated() ? "stopped before charger" : "reject partial binding";
 }
+#endif

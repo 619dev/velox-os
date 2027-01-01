@@ -24,6 +24,8 @@ def supplier_events(text, mode, measured=False):
         order = order + ["nvmem_qcom-spmi-sdam", "eud"]
     modules = order if mode == "board" else []
     nodes = "pdc tlmm gcc tcsr smmu gpi qup i2c pmic ucsi repeater hs ss".split() if modules else []
+    if measured and modules:
+        nodes.extend(["sdam", "eud"])
     expected = [f"PHY /lib/modules/{m}.ko errno=0" for m in modules] + ["WAIT " + k for k in nodes]
     if measured and modules:
         expected.insert(len(modules), "PHY SDAM and EUD registered")

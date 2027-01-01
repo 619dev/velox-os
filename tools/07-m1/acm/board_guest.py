@@ -45,14 +45,16 @@ def launch(mode, token, profile):
         from target.stages import plan, header
         early = plan(MODULES, PROVIDERS, SUPPLIERS, CONTROLLER)
         require(list(early) == record("phy")["early_order"], "changed supplier set")
+        measured = None
         if profile == "strict-suppliers":
+            measured = record("controller-trees"), record("usb-bindings")
             from target.stages import measured_plan
             from usb_rails import rail_header
             Path("rails.h").write_text(rail_header(record("usb-resources"), record("usb-rails")))
             early = measured_plan(early, record("usb-suppliers"))
             flags.append("-DVELOX_MEASURED_SUPPLIERS")
         Path("stages.h").write_text(header(early, CONTROLLER, record("crdroid-bindings"),
-                                          record("usb-resources"), record("crdroid-pins")))
+                                          record("usb-resources"), record("crdroid-pins"), measured=measured))
         flags += ["-DVELOX_BOARD_SUPPLIER_TEST", "-I/tmp"]
     elif mode == "wrong-model" and not usb:
         raise ValueError("virtual module control only")
