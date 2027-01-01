@@ -2,7 +2,7 @@
 
 [中文](../plan-0.7.md) · [0.6 baseline](06-final.md) · [Hardware](hardware.md)
 
-**[M1 is active](07-m1.md).** Target the owner's only OnePlus 12 (waffle), running crDroid 12.11. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. Preserve that installation and user data. Keep QEMU for regressions and Android L2 for comparison. [M0](07-m0.md) is an archived PinePhone experiment. Its boot files and rescue card procedure do not apply.
+**[M1 is active](07-m1.md).** Target the dedicated OnePlus 12 test device (waffle), running crDroid 12.11. The bootloader reports unlocked. Slot B is active and slot A is marked unbootable. A verified recovery path remains required. Preserving on-device user data is no longer an acceptance criterion. [Slot comparison](../07-m1/slot-compare.json) found identical full images only for recovery among ten pairs. All six boot-related images on B matched their backups. Keep QEMU for regressions and Android L2 for comparison. [M0](07-m0.md) is an archived PinePhone experiment. Its boot files and rescue card procedure do not apply.
 
 **H1 consecutive returns are at [3 of 3](../07-m1/h1-03.json).** Backup restoration and temporary boot safety remain separate checks.
 
