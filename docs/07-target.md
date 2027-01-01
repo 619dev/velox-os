@@ -1191,3 +1191,15 @@ GPIO 键盘驱动内置，PM8941 按键与 QCOM PON 驱动均为模块。首进�
 ```sh
 python3 -B tools/07-m1/dispatch_review.py "$ABL" "$BACKUP/boot.img" "$STRICT/Image" "$PANEL/PJD110-rebind-untagged.bin"
 ```
+
+## 第三次返回后的引导日志接口
+
+[一加 12 实测](07-m1/abl-log-03.json)在机主确认仍是第三轮返回的系统后，核对了 PJD110、B 槽、系统版本和开机完成状态。`/proc/bootloader_log` 未通过可读且非符号链接的检查。[采集程序](../tools/07-m1/abl_log.py)在打开文件前退出。未获得任何错误计数，不能把接口不可用解读为没有错误。即使出现退出引导服务的提示，它也发生在调用前，不能证明交接成功。
+
+合并后的设备树中，`/soc/bootloader_log` 引用 64 KiB 的内存保留区。[安装包检查](07-m1/abl-log-driver.json)发现 `vendor_dlkm` 中有 `bootloader_log.ko`，其名称没有出现在该分区的 `modules.load` 中。尚未核实其他加载途径或运行时绑定。未尝试手动加载、改变权限或访问原始内存。
+
+驱动的 `bootloader_log_proc_show` 在输出前对缓冲区末字节写零。访问这个接口需要单独告知机主内存副作用并获得授权。以下命令仅在电脑上[检查安装包](../tools/07-m1/abl_log_driver.py)，不访问手机。
+
+```sh
+python3 -B tools/07-m1/abl_log_driver.py "$OTA"
+```

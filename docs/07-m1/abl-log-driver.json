@@ -1,0 +1,7 @@
+{
+  "module_in_vendor_dlkm": true,
+  "listed_in_vendor_dlkm_modules_load": false,
+  "proc_show_stores_final_nul": true,
+  "runtime_binding_verified": false,
+  "manual_module_load_performed": false
+}
