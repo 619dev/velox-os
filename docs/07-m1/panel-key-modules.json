@@ -13,21 +13,44 @@
     ],
     "shutdown_calls_lastclose": true
   },
-  "kernel_sha256": "7e31c158719aa542e120e30fc4c66f9fcbeff3a6e8d49d6b524f3122b578fde6",
+  "kernel_sha256": "c0a087f0f1efc37da165f4fe748334388fb89434681a629ac1e5633760bc7c1e",
   "keys": {
+    "crdroid_route_matches": true,
+    "effects": {
+      "direct_regmap_write_sites": {
+        "pmic_gpio_config_set": 8,
+        "pmic_gpio_set_mux": 5,
+        "pmic_gpio_write": 1
+      },
+      "pmic_child_population": true,
+      "register_changes_possible": true
+    },
     "gpio_volume_down": 114,
     "hardware_long_press_verified": false,
     "pmic_power": 116,
     "pmic_volume_up": 115,
-    "power_key_modules_loaded": false
+    "power_key_modules_loaded": false,
+    "route": {
+      "active_low": true,
+      "added_modules": [
+        "qti_regmap_debugfs",
+        "qcom_spmi_pmic",
+        "pinctrl_spmi_gpio"
+      ],
+      "controller": "pm8550",
+      "debounce_ms": 15,
+      "hardware_binding_verified": false,
+      "interrupt_provider": "qcom_pdc",
+      "pin": 6
+    }
   },
   "matched_storage_imports": 0,
   "module_table_verified": true,
-  "modules": 65,
+  "modules": 68,
   "native_boot_verified": false,
   "persistent_write_ruled_out": false,
   "pineapple_ps_hold_literal": false,
-  "undefined_references": 3594,
+  "undefined_references": 3682,
   "watched_imports": {
     "arm_smmu": [
       "qcom_scm_io_writel"
@@ -74,6 +97,9 @@
       "pm_power_off",
       "qcom_scm_io_writel",
       "register_restart_handler"
+    ],
+    "pinctrl_spmi_gpio": [
+      "regmap_write"
     ],
     "qcom_dma_heaps": [
       "qcom_scm_assign_mem"

@@ -60,7 +60,7 @@
     },
     "project-match": {
       "display_committed": false,
-      "loaded": 64,
+      "loaded": 67,
       "outcome": "reject panel suppliers",
       "project_bytes": 136,
       "qmp_reason": "guest-shutdown",
@@ -70,7 +70,7 @@
     },
     "project-other": {
       "display_committed": false,
-      "loaded": 64,
+      "loaded": 67,
       "outcome": "reject panel project",
       "project_bytes": 136,
       "qmp_reason": "guest-shutdown",
@@ -80,7 +80,7 @@
     },
     "selected": {
       "display_committed": false,
-      "loaded": 64,
+      "loaded": 67,
       "outcome": "reject panel project",
       "project_lookup_failures": 2,
       "qmp_reason": "guest-shutdown",
@@ -101,28 +101,49 @@
       "terminal_psci_smc": true
     }
   },
+  "clock_stall": {
+    "display_committed": false,
+    "loaded": 56,
+    "outcome": "reject driver timeout",
+    "qmp_reason": "guest-shutdown",
+    "terminal_psci_smc": true
+  },
   "display_verified": false,
   "embedded": {
-    "archive_sha256": "cbfa0c27d173197a976f6c55009f684738ed597f0d8f7a5c4633add82ffd1ea8",
-    "compressed_bytes": 2276431,
+    "archive_sha256": "64f564f1415b3375dc82ecbe6028ec5f44730f0148df94bb6379def666931088",
+    "compressed_bytes": 2276118,
     "entries": 14,
     "firmware": 6,
     "kernel_offset": 33406092,
     "module_sha256": "57b3c12035d23a7ba0a4e55a62d1d5d36c5dcdb5c41ffc18dc72408874e84614",
-    "pid1_sha256": "c227e7fd05ff9e5880c69ab245609547027d39c69778739b1094341cfb13d799"
+    "pid1_sha256": "ee56d9f5131bb4d098c2b6a5fa5d1af246217290dfbc9ddbd2d7f8cfc01c4269"
   },
   "external_bytes": 20709664,
   "external_test_overlay": false,
   "flashable": false,
-  "gpio_stop": {
+  "gpio_stall": {
     "display_committed": false,
-    "loaded": 64,
+    "loaded": 56,
     "outcome": "stop volume down",
     "qmp_reason": "guest-shutdown",
     "terminal_psci_smc": true
   },
+  "gpio_stop": {
+    "display_committed": false,
+    "loaded": 67,
+    "outcome": "stop volume down",
+    "qmp_reason": "guest-shutdown",
+    "terminal_psci_smc": true
+  },
+  "gpio_wrong": {
+    "display_committed": false,
+    "loaded": 67,
+    "outcome": "reject panel suppliers",
+    "qmp_reason": "guest-shutdown",
+    "terminal_psci_smc": true
+  },
   "kernel_bytes": 37935616,
-  "kernel_sha256": "7e31c158719aa542e120e30fc4c66f9fcbeff3a6e8d49d6b524f3122b578fde6",
+  "kernel_sha256": "c0a087f0f1efc37da165f4fe748334388fb89434681a629ac1e5633760bc7c1e",
   "native_boot_verified": false,
   "physical_key_verified": false,
   "physical_recovery_verified": false,
@@ -140,7 +161,7 @@
     "payload_bytes": 37941248,
     "physical_forwarding_verified": false,
     "runtime_bytes": 38600704,
-    "untagged_sha256": "0f56143dd8882507a2d009558ec4d47dee2d397ad7e2eea6fb3426daac9e108c"
+    "untagged_sha256": "add1682fe79ad3bb667ff48fd9fcf0a1ea90a953f8f3c3b2d7bba2ba7e9fcc40"
   },
   "virtual_hardware": true
 }

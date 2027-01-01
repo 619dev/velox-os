@@ -166,6 +166,22 @@ def run(*, suppliers=False, iris=False):
     if board:
         require(embedded and len(files) == 65 and sequence == record("panel-suppliers")["load_order"],
                 "unexpected board profile")
+        if os.environ.get("PANEL_KEY_CANDIDATE") == "1":
+            from target.panel_gpio import route, sequence as with_gpio
+            from target.fixture import merged_board
+            from target.interfaces import compare
+
+            def read(key):
+                return subprocess.check_output(["bsdtar", "-xOf", "-", paths[key][1:]], input=archive)
+
+            route(merged_board(record("boot-path")), read, Path("/strict/derived.config").read_text())
+            sequence = with_gpio(sequence)
+            require(not compare(core, modules, sequence)["affected_modules"], "GPIO module mismatch")
+            available = set(core)
+            for key in sequence:
+                require(set(modules[key]["required"]) <= available, "GPIO provider ordered too late")
+                available.update(modules[key]["exported"])
+            files = [paths[key] for key in sequence[:-1]] + ["/panel.ko"]
         from panel_iris import header as iris_header
         bindings += iris_header(audit["candidates"], record("panel-iris-links"), panel.read_bytes())
         from target.panel_rails import header
@@ -195,6 +211,8 @@ def run(*, suppliers=False, iris=False):
         frame.append("-DVELOX_PANEL_STOP")
     if os.environ.get("PANEL_KEY_CANDIDATE") == "1":
         require(candidate, "physical key requires candidate profile")
+        require(files[55:57] == ["/lib/modules/pinctrl-spmi-gpio.ko", "/lib/modules/clk-qcom.ko"],
+                "unexpected early GPIO boundary")
         frame.append("-DVELOX_PANEL_STOP")
     if candidate:
         frame.append("-DVELOX_PANEL_CANDIDATE")

@@ -84,6 +84,14 @@ class DriverGuard(unittest.TestCase):
         self.assertTrue(stat.S_ISFIFO(blocked[path][0]))
         self.assertNotIn(path, regular)
 
+    def test_clock_stall_is_separate(self):
+        path = b"lib/modules/clk-qcom.ko"
+        base = entries(inert_archive(8192, 64))
+        fault = entries(inert_archive(8192, 64, stall_clock=True))
+        self.assertEqual(fault.keys() - base.keys(), {path})
+        self.assertTrue(stat.S_ISFIFO(fault[path][0]))
+        self.assertRaises(ValueError, inert_archive, 8192, 64, stall_driver=True, stall_clock=True)
+
     def test_stall_record(self):
         cases = record("usb-entry")["cases"]
         self.assertEqual(cases["driver-stall"], dict(driver_deadline_ms=30000, modules=1,

@@ -3,7 +3,7 @@ import struct
 import unittest
 
 from rehearse import record
-from target.panel_audit import inspect_imports, key_profile, shutdown, verify_table
+from target.panel_audit import gpio_effects, inspect_imports, key_profile, shutdown, verify_table
 
 
 class ModuleAudit(unittest.TestCase):
@@ -22,6 +22,15 @@ class ModuleAudit(unittest.TestCase):
         self.assertRaises(ValueError, verify_table, raw+table, [(0, len(raw), 0x4000)], paths)
         self.assertRaises(ValueError, verify_table, raw+table, segments*2, paths)
         self.assertRaises(ValueError, verify_table, raw+table, segments, paths[:-1])
+
+    def test_pmic_writes(self):
+        parent = "00 <pmic_spmi_probe>:\n  R_AARCH64_CALL26 devm_of_platform_populate\n"
+        gpio = "00 <pmic_gpio_probe>:\n  R_AARCH64_CALL26 gpiochip_add_data_with_key\n"
+        for name, n in (("set_mux", 5), ("write", 1), ("config_set", 8)):
+            gpio += f"00 <pmic_gpio_{name}>:\n" + "  R_AARCH64_CALL26 regmap_write\n"*n
+        self.assertTrue(gpio_effects(parent, gpio)["register_changes_possible"])
+        self.assertRaises(ValueError, gpio_effects, parent, gpio+"  R_AARCH64_CALL26 regmap_write\n")
+        self.assertRaises(ValueError, gpio_effects, "", gpio)
 
     def test_storage(self):
         self.assertEqual(inspect_imports(["panic", "module_layout", "regmap_write"]), ["panic", "regmap_write"])

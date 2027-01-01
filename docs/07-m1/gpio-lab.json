@@ -1,4 +1,33 @@
 {
+  "active_low": {
+    "debounce_ms": 15,
+    "cases": {
+      "already-held": {
+        "events": [
+          "opened",
+          "already pressed",
+          "watching",
+          "result -2"
+        ],
+        "cancelled": false,
+        "terminal_psci_smc": true,
+        "qmp_reason": "guest-shutdown"
+      },
+      "release-hold": {
+        "events": [
+          "opened",
+          "already pressed",
+          "watching",
+          "up",
+          "down",
+          "result -4"
+        ],
+        "cancelled": true,
+        "terminal_psci_smc": true,
+        "qmp_reason": "guest-shutdown"
+      }
+    }
+  },
   "cases": {
     "hold": {
       "events": [

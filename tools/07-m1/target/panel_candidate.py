@@ -50,7 +50,10 @@ def archive(raw, program, module, firmware):
 
 
 def replay_check(report, reference):
-    require(report["cases"] == reference["cases"] and len(report["cases"]) == 11 and
+    expected = reference["cases"]
+    if "gpio_stop" in report:
+        expected = {k: dict(v, loaded=67) if v.get("loaded") == 64 else v for k, v in expected.items()}
+    require(report["cases"] == expected and len(report["cases"]) == 11 and
             report["virtual_hardware"] is True and report["synthetic_generic"] is True and
             report["external_test_overlay"] is False and report["native_boot_verified"] is False and
             report["display_verified"] is False and report["kernel_sha256"] != reference["kernel_sha256"] and
@@ -59,13 +62,17 @@ def replay_check(report, reference):
 
 
 def key_check(report):
-    require(report.get("gpio_stop") == dict(outcome="stop volume down", loaded=64,
-            display_committed=False, terminal_psci_smc=True, qmp_reason="guest-shutdown"),
-            "missing GPIO cancellation evidence")
+    for name, count, expected in (
+        ("gpio_stop", 67, "stop volume down"), ("gpio_stall", 56, "stop volume down"),
+        ("clock_stall", 56, "reject driver timeout"), ("gpio_wrong", 67, "reject panel suppliers")
+    ):
+        require(report.get(name) == dict(outcome=expected, loaded=count,
+                display_committed=False, terminal_psci_smc=True, qmp_reason="guest-shutdown"),
+                "missing GPIO cancellation evidence for " + name)
 
 
 def key_program(init, key):
-    markers = (b"stop volume down\0", b"/sys/class/input\0", b"gpio-keys/input0")
+    markers = (b"stop volume down\0", b"/sys/class/input\0", b"gpio-keys/input0", b"VXPANEL key early")
     require(all((s in init) == key for s in markers) and b"key-stop" not in init,
             "wrong key profile or synthetic trigger")
 

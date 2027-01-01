@@ -13,7 +13,7 @@ from target import poweroff
 from target.usb_entry import record
 
 
-def tree(code):
+def tree(code, *, active_low=False):
     from controller.tree import Tree, checked, lib
     t = Tree("virt.dtb")
     controller, pin, flags = t.cells(t.node("/gpio-keys/poweroff"), "gpios")
@@ -31,7 +31,9 @@ def tree(code):
     keys = checked(lib.fdt_add_subnode(t.buf, soc, b"gpio_keys"))
     prop(keys, b"compatible", b"gpio-keys\0")
     button = checked(lib.fdt_add_subnode(t.buf, keys, b"vol_up"))
-    prop(button, b"gpios", struct.pack(">III", controller, pin, flags))
+    prop(button, b"gpios", struct.pack(">III", controller, pin, int(active_low)))
+    if active_low:
+        prop(button, b"debounce-interval", struct.pack(">I", 15))
     prop(button, b"linux,code", struct.pack(">I", code))
     checked(lib.fdt_pack(t.buf))
     Path("keys.dtb").write_bytes(t.buf.raw[:int.from_bytes(t.buf[4:8], "big")])
@@ -74,15 +76,19 @@ def wait_for(proc, condition):
         time.sleep(.02)
 
 
-def run(case):
+def run(case, *, active_low=False):
     held = case in ("already-held", "release-hold")
-    tree(115 if case == "other-key" else 114)
+    require(not active_low or held, "active-low test starts with an asserted line")
+    tree(115 if case == "other-key" else 114, active_low=active_low)
     Path("console").unlink(missing_ok=True)
     args = "console=ttyAMA0 ro panic=1"+(" HELD=1" if held else "")
     cmd = poweroff.command()+["-kernel", "/Image", "-initrd", "test.initrd", "-dtb", "keys.dtb",
         "-append", args, "-serial", "file:console"]
 
-    def exercise(marker, drive):
+    def exercise(marker, line):
+        def drive(pressed):
+            line(pressed ^ int(active_low))
+
         if held:
             marker("opened")
             drive(1)
@@ -135,9 +141,9 @@ def inject(cmd, log, prefix, exercise):
     return poweroff.check_exit(messages, Path("trace").read_bytes()[-4096:].decode(errors="replace"))
 
 
-def cancel(cmd, log):
+def cancel(cmd, log, *, early=False):
     def hold(marker, drive):
-        marker("key ready")
+        marker("key early" if early else "key ready")
         time.sleep(.3)
         drive(1)
     return inject(cmd, log, "VXPANEL ", hold)
@@ -145,5 +151,7 @@ def cancel(cmd, log):
 
 if __name__ == "__main__":
     prepare()
-    print(json.dumps(dict(cases={name: run(name) for name in CASES}, virtual_hardware=True,
+    inverted = {name: run(name, active_low=True) for name in ("already-held", "release-hold")}
+    print(json.dumps(dict(active_low=dict(debounce_ms=15, cases=inverted),
+                          cases={name: run(name) for name in CASES}, virtual_hardware=True,
                           native_boot_verified=False, hardware_long_press_verified=False), indent=2))

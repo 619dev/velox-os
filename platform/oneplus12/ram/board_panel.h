@@ -113,6 +113,9 @@ static int panel_worker(void) {
     int length = snprintf(args, sizeof args, "dsi_display0=%s%s%s", values[0],
                           values[1][0] ? " dsi_display1=" : "", values[1]);
     if (length < 0 || (size_t)length >= sizeof args) return PANEL_INPUT;
+#if defined(VELOX_PANEL_STOP) && defined(VELOX_PANEL_CANDIDATE)
+    bool watching = false;
+#endif
     for (size_t i = 0; i < sizeof(files)/sizeof(*files); ++i) {
         bool final = i+1 == sizeof(files)/sizeof(*files);
         if (final != !strcmp(files[i], "/panel.ko") || !isolated()) return PANEL_LOAD;
@@ -123,7 +126,9 @@ static int panel_worker(void) {
         if (final) {
             if (!panel_project()) return PANEL_PROJECT;
 #if defined(VELOX_PANEL_STOP) && defined(VELOX_PANEL_CANDIDATE)
-            if (!panel_watch(panel_key_open())) return PANEL_BIND;
+            // Probe completion may trail module insertion. Require a valid
+            // observer before the final driver even if the early probe missed.
+            if (!watching && !panel_watch(panel_key_open())) return PANEL_BIND;
             dprintf(1, "VXPANEL key ready\n");
 #endif
             if (!panel_suppliers()) return PANEL_BIND;
@@ -136,6 +141,16 @@ static int panel_worker(void) {
         int rc = syscall(SYS_finit_module, fd, final ? args : "", 0);
         if (close(fd) || rc || !isolated()) return PANEL_LOAD;
         dprintf(1, "VXBOARD loaded %s\n", files[i]);
+#if defined(VELOX_PANEL_STOP) && defined(VELOX_PANEL_CANDIDATE)
+        if (!strcmp(files[i], "/lib/modules/pinctrl-spmi-gpio.ko")) {
+            int key = panel_key_open();
+            if (key >= 0) {
+                if (!panel_watch(key)) return PANEL_BIND;
+                watching = true;
+                dprintf(1, "VXPANEL key early\n");
+            }
+        }
+#endif
     }
     for (unsigned i = 0; i < 2; ++i) {
         char path[64];

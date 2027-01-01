@@ -23,7 +23,7 @@ class Candidate(unittest.TestCase):
             self.assertRaises(ValueError, check_program, altered)
 
     def test_key_program(self):
-        code = b"stop volume down\0/sys/class/input\0gpio-keys/input0\0"
+        code = b"stop volume down\0/sys/class/input\0gpio-keys/input0\0VXPANEL key early\n"
         key_program(code, True)
         key_program(b"", False)
         for bad in (b"", code[1:], code[:-3], code+b"key-stop"):
@@ -35,6 +35,11 @@ class Candidate(unittest.TestCase):
         replay_check(report, record("panel-board"))
         key_check(report)
         self.assertFalse(report["physical_key_verified"])
+        for name in ("gpio_stop", "gpio_stall", "clock_stall", "gpio_wrong"):
+            missing = report.copy()
+            missing.pop(name)
+            self.assertRaises(ValueError, key_check, missing)
+        self.assertRaises(ValueError, key_check, dict(report, gpio_stall=report["clock_stall"]))
         self.assertNotEqual(report["embedded"]["pid1_sha256"], record("panel-candidate")["embedded"]["pid1_sha256"])
         self.assertRaises(ValueError, key_check, record("panel-candidate"))
         for field, value in dict(loaded=10, display_committed=True, terminal_psci_smc=False,
@@ -57,7 +62,8 @@ class Candidate(unittest.TestCase):
         verify(payload, *args)
         self.assertRaises(ValueError, verify, payload, *args, key=True)
         keyed = dict(report, profile="PJD110-panel-key", physical_key_verified=False,
-                     gpio_stop=record("panel-key-candidate")["gpio_stop"])
+                     **{name: case for name, case in record("panel-key-candidate").items()
+                        if name.startswith("gpio_") or name == "clock_stall"})
         verify(payload, keyed, *args[1:], key=True)
         self.assertRaises(ValueError, verify, payload, keyed, *args[1:])
         for offset in (0, 44, 1579, 4096+512, len(payload)-1):

@@ -23,8 +23,8 @@ WATCH = {"panic", "pm_power_off", "register_restart_handler", "qcom_scm_io_write
          "regmap_write", "rpmh_write", "mipi_dsi_dcs_write", "qcom_scm_assign_mem"}
 
 
-def verify_table(raw, segments, paths):
-    require(len(paths) == len(set(paths)) == 65 and paths[-1] == "/panel.ko" and
+def verify_table(raw, segments, paths, *, gpio=False):
+    require(len(paths) == len(set(paths)) == (68 if gpio else 65) and paths[-1] == "/panel.ko" and
             all(re.fullmatch(r"/lib/modules/[\w.-]+\.ko", p) for p in paths[:-1]),
             "wrong panel path list")
     addresses = []
@@ -36,7 +36,7 @@ def verify_table(raw, segments, paths):
                    if start <= offset and offset+len(key) <= start+length]
         require(len(matches) == 1, "unmapped module path")
         addresses.append(matches[0])
-    table = struct.pack("<65Q", *addresses)
+    table = struct.pack(f"<{len(paths)}Q", *addresses)
     require(raw.count(table) == 1 and any(start <= raw.index(table) and
             raw.index(table)+len(table) <= start+length for start, length, _ in segments),
             "unexpected PID 1 module sequence")
@@ -47,7 +47,7 @@ def inspect_imports(symbols):
     return sorted(WATCH.intersection(symbols))
 
 
-def shutdown(disassembly):
+def call_sites(disassembly):
     current = None
     calls = {}
     for line in disassembly.splitlines():
@@ -59,6 +59,24 @@ def shutdown(disassembly):
                 r"R_AARCH64_(?:CALL26|JUMP26)\s+(\w+)$", line)
             if call:
                 calls.setdefault(current, []).append(call[1])
+    return calls
+
+
+def gpio_effects(parent, pins):
+    pmic = call_sites(parent)
+    gpio = call_sites(pins)
+    require("devm_of_platform_populate" in pmic.get("pmic_spmi_probe", []) and
+            "gpiochip_add_data_with_key" in gpio.get("pmic_gpio_probe", []),
+            "unexpected PMIC child enumeration")
+    writes = {k: v.count("regmap_write") for k, v in gpio.items() if "regmap_write" in v}
+    require(writes == {"pmic_gpio_set_mux": 5, "pmic_gpio_write": 1, "pmic_gpio_config_set": 8},
+            "review GPIO register accesses")
+    return dict(pmic_child_population=True, direct_regmap_write_sites=writes,
+                register_changes_possible=True)
+
+
+def shutdown(disassembly):
+    calls = call_sites(disassembly)
     require("msm_lastclose" in calls.get("msm_pdev_shutdown", []), "changed DRM shutdown")
     close = calls.get("msm_lastclose", [])
     waits = {key: close.count(key) for key in ("del_timer_sync", "__flush_workqueue", "kthread_flush_worker")}
@@ -93,7 +111,16 @@ def keys(payload, paths, sequence):
             require(compatible.encode()+b"\0" in paths[driver].read_bytes(), "missing key match")
         codes[name] = t.cells(t.node(path), "linux,code")
     config = payload.split(b"IKCFG_ST", 1)[1].split(b"IKCFG_ED", 1)[0]
-    return key_profile(codes, gzip.decompress(config).decode(), sequence)
+    config = gzip.decompress(config).decode()
+    result = key_profile(codes, config, sequence)
+    if "pinctrl_spmi_gpio" in sequence:
+        from target.panel_gpio import check_links, route
+        check_links(record("panel-key-links"))
+        result["crdroid_route_matches"] = True
+        result["route"] = route(t, lambda k: paths[k].read_bytes(), config)
+        result["effects"] = gpio_effects(*(subprocess.check_output(
+            ["llvm-objdump-19", "-dr", paths[k]], text=True) for k in ("qcom_spmi_pmic", "pinctrl_spmi_gpio")))
+    return result
 
 
 def inspect(*, key_enabled=False):
@@ -124,10 +151,13 @@ def inspect(*, key_enabled=False):
         paths[key] = path
     paths["msm_drm"] = Path("panel.ko")
     sequence = record("panel-suppliers")["load_order"]
+    if key_enabled:
+        from target.panel_gpio import sequence as with_gpio
+        sequence = with_gpio(sequence)
     with Path("velox-init").open("rb") as stream:
         segments = [(s["p_offset"], s["p_filesz"], s["p_vaddr"]) for s in ELFFile(stream).iter_segments()
                     if s["p_type"] == "PT_LOAD"]
-    verify_table(init, segments, ["/"+str(paths[key]) for key in sequence])
+    verify_table(init, segments, ["/"+str(paths[key]) for key in sequence], gpio=key_enabled)
     watched, total = {}, 0
     for key in sequence:
         path = paths[key]

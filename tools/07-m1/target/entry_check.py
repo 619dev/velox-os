@@ -120,7 +120,7 @@ def ramdisk(vendor, mode):
             "unexpected generic geometry")
     raw = inert_archive(overlay["generic_unpacked_bytes"], sample["init_bytes"] + (mode == "wrong-init"),
                         log_node={"wrong-kmsg": "regular", "wrong-minor": "wrong-minor"}.get(mode, "normal"),
-                        stall_driver=mode == "driver-stall")
+                        stall_driver=mode == "driver-stall", stall_clock=mode == "clock-stall")
     generic = legacy_block(raw, length)
     return vendor[4096:4096+size] + generic.ljust(aligned(length), b"\0")
 

@@ -6,7 +6,7 @@
   "untagged_verified": true,
   "request_in_memory_only": true,
   "module_table_verified": true,
-  "audited_modules": 65,
+  "audited_modules": 68,
   "persistent_write_ruled_out": false,
   "bounded_shutdown_verified": false,
   "phone_contacted": false,
@@ -18,6 +18,6 @@
   "native_boot_verified": false,
   "flashable": false,
   "profile": "PJD110-panel-key",
-  "kernel_sha256": "7e31c158719aa542e120e30fc4c66f9fcbeff3a6e8d49d6b524f3122b578fde6",
+  "kernel_sha256": "c0a087f0f1efc37da165f4fe748334388fb89434681a629ac1e5633760bc7c1e",
   "physical_key_verified": false
 }

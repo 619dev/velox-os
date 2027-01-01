@@ -76,23 +76,39 @@ def project_result(text, case):
 
 def board_result(text, files, case, label):
     from target.entry_check import evidence, timeout_evidence
-    if case == "gpio-stop":
-        expected, count = "stop volume down", 64
-        require(text.count("VXPANEL key ready") == 1 and
+    if case in ("gpio-stall", "clock-stall"):
+        expected = "stop volume down" if case == "gpio-stall" else "reject driver timeout"
+        count = 56
+        require(files[55:57] == ["/lib/modules/pinctrl-spmi-gpio.ko", "/lib/modules/clk-qcom.ko"] and
+                text.count("VXPANEL key early") == 1 and "VXPANEL key ready" not in text and
+                0 <= text.rfind("VXBOARD loaded ") < text.find("VXPANEL key early") <
+                text.find("VELOX07 waffle pid1 " + expected), "missing early GPIO observer")
+    elif case == "gpio-wrong":
+        expected, count = "reject panel suppliers", 67
+        require("VXPANEL key " not in text and
+                0 <= text.rfind("VXBOARD loaded ") < text.find("get_project:22825,") <
+                text.find("VELOX07 waffle pid1 reject panel suppliers"), "wrong key accepted")
+    elif case == "gpio-stop":
+        expected, count = "stop volume down", 67
+        require(text.count("VXPANEL key ready") == text.count("VXPANEL key early") == 1 and
+                text.index("VXBOARD loaded "+files[55]) < text.index("VXPANEL key early") <
+                text.index("VXBOARD loaded "+files[56]) and
                 0 <= text.rfind("VXBOARD loaded ") < text.find("get_project:22825,") <
                 text.find("VXPANEL key ready") < text.find("VELOX07 waffle pid1 stop volume down"),
                 "missing or unordered GPIO monitor")
     else:
         expected, count = ("stop volume down", 10) if case == "key-stop" else BOARD_CASES[case]
+        if count == 64 and len(files) == 68:
+            count = 67
     evidence(text, label, expected, [])
     loads = [line for line in text.splitlines() if "VXBOARD" in line]
-    require(len(files) == 65 and files[-1] == "/panel.ko" and
+    require(len(files) in (65, 68) and files[-1] == "/panel.ko" and
             loads == ["VXBOARD loaded "+name for name in files[:count]] and
             not any(k in text for k in ("VXFRAME", "VXIRIS", "Initialized vkms", "panel committed")),
             "unexpected board display sequence")
-    if case in ("key-stop", "gpio-stop"):
+    if case in ("key-stop", "gpio-stop", "gpio-stall"):
         timeout_evidence(text, "VELOX07 waffle pid1 stop volume down", 2)
-    if case == "driver-stall":
+    if case in ("driver-stall", "clock-stall"):
         timeout_evidence(text)
     result = dict(outcome=expected, loaded=count, display_committed=False)
     if case in panel_smem.PROJECTS:
@@ -142,19 +158,24 @@ def replay(files, options, vendor, *, board=False):
         Path("smc.dtb").rename("virt.dtb")
         gpio_lab.tree(114)
         Path("keys.dtb").rename("smc.dtb")
-        cases = ("gpio-stop", *cases)
+        cases = ("gpio-stall", "gpio-stop", "clock-stall", *cases, "gpio-wrong")
     for case in cases:
+        if case == "gpio-wrong":
+            gpio_lab.tree(115)
+            Path("keys.dtb").replace("smc.dtb")
         quiet = case in QUIET
-        smem = case in panel_smem.PROJECTS or quiet or case == "gpio-stop"
+        matched = quiet or case in ("gpio-stop", "gpio-wrong")
+        smem = matched or case in panel_smem.PROJECTS
         data, mode = external, QUIET[case][0] if quiet else case
-        if case in ("wrong-init", "driver-stall", "key-stop"):
+        fault = {"key-stop": "driver-stall", "gpio-stall": "clock-stall"}.get(case, case)
+        if fault in ("wrong-init", "driver-stall", "clock-stall"):
             _, wrong, _ = fixture(record("window"), record("initrd-range"),
-                                  ramdisk(vendor, "driver-stall" if case == "key-stop" else case), config)
+                                  ramdisk(vendor, fault), config)
             require(wrong != external and len(wrong) == len(external), "invalid negative fixture")
             data, mode = wrong, "selected"
         if case != "selected":
             require(place_initrd(window, data) == (kernel, dtb, start, end), "changed replay layout")
-        if case in ("no-request", "gpio-stop") or case in panel_smem.PROJECTS:
+        if case in ("no-request", "gpio-stop", "gpio-wrong") or case in panel_smem.PROJECTS:
             mode = "selected"
         suffix = "loglevel=7 init=/init ro panic=1 console=ttyAMA0 CASE=" + mode + " " + options[mode]
         if case == "key-stop":
@@ -175,7 +196,7 @@ def replay(files, options, vendor, *, board=False):
             raw = reserve(raw)
         if smem:
             raw = panel_smem.attach(raw, kernel)
-            Path("smem.bin").write_bytes(panel_smem.heap(22825 if quiet or case == "gpio-stop" else panel_smem.PROJECTS[case]))
+            Path("smem.bin").write_bytes(panel_smem.heap(22825 if matched else panel_smem.PROJECTS[case]))
         tree = expand_tree(raw, record("boot-placement")["fdt_bytes"])
         gaps = entry_payload.headroom(kernel, transport["runtime_bytes"], dtb, len(tree), start)
         require(transport.setdefault("gaps", gaps) == gaps, "inconsistent placement")
@@ -193,7 +214,10 @@ def replay(files, options, vendor, *, board=False):
             outcome = panel_command.verify(console.decode(errors="replace"), builtin+" "+args, label, QUIET[case][1])
             results[case] = dict(outcome, **budget, **shutdown)
             continue
-        shutdown = gpio_lab.cancel(cmd, log) if case == "gpio-stop" else poweroff.observe(cmd)
+        if case in ("gpio-stop", "gpio-stall"):
+            shutdown = gpio_lab.cancel(cmd, log, early=case == "gpio-stall")
+        else:
+            shutdown = poweroff.observe(cmd)
         text = log.read_text(errors="replace")
         poweroff.check_start(text)
         entry_payload.check_command(text, builtin, args)
@@ -208,6 +232,7 @@ def replay(files, options, vendor, *, board=False):
                   virtual_hardware=True, external_test_overlay=False, native_boot_verified=False,
                   display_verified=False)
     if key:
-        report["gpio_stop"] = results.pop("gpio-stop")
+        for case in ("gpio-stop", "gpio-stall", "clock-stall", "gpio-wrong"):
+            report[case.replace("-", "_")] = results.pop(case)
     Path("/proof/report.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
     return report, payload

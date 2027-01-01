@@ -11,6 +11,9 @@ class GPIOTest(unittest.TestCase):
         self.assertTrue(report["virtual_hardware"])
         self.assertFalse(report["native_boot_verified"] or report["hardware_long_press_verified"])
         self.assertEqual(set(report["cases"]), {"hold", "tap", "already-held", "release-hold", "other-key"})
+        self.assertEqual(report["active_low"]["debounce_ms"], 15)
+        self.assertEqual(report["active_low"]["cases"],
+                         {name: report["cases"][name] for name in ("already-held", "release-hold")})
         for name, result in report["cases"].items():
             self.assertEqual(result["events"], CASES[name])
             self.assertEqual(result["cancelled"], name in ("hold", "release-hold"))

@@ -9,7 +9,7 @@ DEVICES = {b"dev/console": (5, 1), b"dev/kmsg": (1, 11), b"dev/null": (1, 3), b"
 DIRS = (b"proc", b"sys", b"dev")
 
 
-def inert_archive(total, size, *, log_node="normal", stall_driver=False):
+def inert_archive(total, size, *, log_node="normal", stall_driver=False, stall_clock=False):
     require(0 < size <= 1 << 20 and size < total <= 8 << 20 and total % 4 == 0, "invalid archive size")
 
     def entry(name, mode=0, length=0, dev=(0, 0)):
@@ -30,10 +30,11 @@ def inert_archive(total, size, *, log_node="normal", stall_driver=False):
                 dev = (1, 3)
             entry(name, stat.S_IFCHR | 0o755, dev=dev)
     entry(b"init", stat.S_IFREG | 0o755, size)
-    if stall_driver:
-        # QEMU only. Replace the second module with a FIFO without a writer.
-        # The unmodified diagnostic loader will block in open after module 1.
-        entry(b"lib/modules/gh_arm_drv.ko", stat.S_IFIFO | 0o600)
+    require(not (stall_driver and stall_clock), "ambiguous stall target")
+    if stall_driver or stall_clock:
+        # QEMU only. A FIFO without a writer blocks the original loader in open().
+        name = b"clk-qcom.ko" if stall_clock else b"gh_arm_drv.ko"
+        entry(b"lib/modules/"+name, stat.S_IFIFO | 0o600)
     # Account for all other files with one inert, zero-filled regular file.
     filler = total - len(data) - 120 - 124
     require(filler >= 0, "archive too small")
