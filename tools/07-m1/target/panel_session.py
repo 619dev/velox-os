@@ -31,7 +31,7 @@ def check(image, session):
     init = files.get(b"init", b"")
     module = files.get(b"panel.ko", b"")
     require(fmt == "legacy-lz4" and init.count(session["label"].encode()+b"\0") == 1 and
-            b"reject Iris firmware\0" in init and
+            b"reject Iris firmware\0" in init and b"VELOX07 panel stage %s run=%s" in init and
             digest(module) == record("panel-retained-candidate")["embedded"]["module_sha256"],
             "wrong display entry or driver")
     check_program(init)

@@ -12,6 +12,7 @@ from target import direct, gpio_lab, panel_smem, poweroff, quiet
 from target.fixture import config_for, merged_board
 from target.generic_direct import command, full_config, layout
 from target.handoff import word
+from target.outcomes import run_suffix
 from target.image_v4 import arm64
 from target.init_boot import padded_ramdisk
 from target.panel_candidate import check_program, key_program, rebind_program
@@ -25,9 +26,9 @@ CASES = {"project-match": "reject panel suppliers", "gpio-stop": "stop volume do
          "wrong-slot": "reject slot", "storage": "reject storage", "silent": "reject panel suppliers"}
 
 
-def verify(text, mode, files):
+def verify(text, mode, files, label=None):
     expected = CASES[mode]
-    marker = "VELOX07 waffle pid1 "+expected
+    marker = "VELOX07 waffle pid1 "+expected+run_suffix(label)
     require(text.count("VELOX07 waffle pid1 ") == text.count(marker+"\n") == 1 and
             text.count("reboot: Power down") == 1 and text.index(marker) < text.index("reboot: Power down")
             and not any(x in text for x in ("Kernel panic", "Oops:", "BUG:", "WARNING:", "Decoding failed",
@@ -124,9 +125,12 @@ def run(vendor, files, options, firmware, label):
             cmd = poweroff.command()+["-serial", "file:"+str(log)]+load
             status = gpio_lab.cancel(cmd, log) if mode == "gpio-stop" else poweroff.observe(cmd)
             console = log.read_bytes()
-        count = verify(console.decode(errors="replace").replace("\r", ""), mode, files)
+        text = console.decode(errors="replace").replace("\r", "")
+        count = verify(text, mode, files, label)
+        from target.panel_trace import exercise
+        exercise(text, mode, label, CASES[mode])
         results[mode] = dict(status, outcome=CASES[mode], observed_loads=count)
-    report = dict(sizes, entry="/init", kernel_source="12.11 boot", cases=results, virtual_hardware=True,
+    report = dict(sizes, build_bound_checkpoints=True, entry="/init", kernel_source="12.11 boot", cases=results, virtual_hardware=True,
                   physical_binding_verified=False, display_verified=False, device_boot_verified=False,
                   signed=False, phone_contacted=False)
     if replay:

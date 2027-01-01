@@ -1,7 +1,8 @@
 {
   "archive_bytes": 8181760,
-  "compressed_bytes": 3624867,
-  "free_bytes": 4759552,
+  "compressed_bytes": 3625179,
+  "free_bytes": 4755456,
+  "build_bound_checkpoints": true,
   "entry": "/init",
   "kernel_source": "12.11 boot",
   "cases": {

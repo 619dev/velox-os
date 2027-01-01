@@ -200,6 +200,9 @@ static const char *start(const char *entry) {
     // Report isolation failures even without a serial console. Only open
     // the checked kernel log device after the platform and storage probes.
     if (board && (log_fd = waffle_log()) < 0) return "reject log device";
+#ifdef VELOX_GENERIC_PANEL_ID
+    panel_checkpoint(log_fd, "platform");
+#endif
 #ifdef VELOX_GENERIC_USB_ID
     // The build selects the session. Never accept command-line substitution.
     if (getenv("VELOX_RUN") || getenv("VELOX_USB") || getenv("VELOX_RETURN") ||
@@ -284,6 +287,9 @@ static const char *start(const char *entry) {
 #endif
 #ifdef VELOX_WAFFLE_PROBE
 #ifdef VELOX_BOARD_PANEL_ENTRY
+#ifdef VELOX_GENERIC_PANEL_ID
+    panel_checkpoint(log_fd, "worker");
+#endif
     if (board) return board_panel_boot();
 #elif defined(VELOX_BOARD_USB_ENTRY)
     if (board) return board_usb_boot();

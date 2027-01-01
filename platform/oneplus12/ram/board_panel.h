@@ -205,6 +205,9 @@ static const char *board_panel_boot(void) {
 #endif
 #ifdef VELOX_PANEL_STOP
     if (pipe2(panel_stop_pipe, O_CLOEXEC|O_NONBLOCK)) return "reject stop pipe";
+#ifdef VELOX_GENERIC_PANEL_ID
+    panel_checkpoint(log_fd, "dispatch");
+#endif
     int stage = guarded_until(panel_worker, PANEL_DONE, 30000, panel_stop_pipe[0]);
     close(panel_stop_pipe[0]);
     close(panel_stop_pipe[1]);

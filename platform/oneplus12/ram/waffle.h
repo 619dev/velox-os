@@ -82,11 +82,30 @@ static bool waffle_run_valid(const char *id) {
     return !id || (strlen(id) == 32 && strspn(id, "0123456789abcdef") == 32);
 }
 
+#ifdef VELOX_GENERIC_PANEL_ID
+// PID 1 owns these best-effort checkpoints. A missing console must never
+// enable a driver, change the shutdown path or substitute a caller's label.
+static void panel_checkpoint(int fd, const char *stage) {
+    if (!waffle_run_valid(VELOX_GENERIC_PANEL_ID)) return;
+    char msg[96];
+    int n = snprintf(msg, sizeof msg, "<5>VELOX07 panel stage %s run=%s\n",
+                     stage, VELOX_GENERIC_PANEL_ID);
+    if (n > 0 && (size_t)n < sizeof msg) {
+        ssize_t written = write(fd, msg, (size_t)n);
+        (void)written;
+    }
+}
+#endif
+
 static bool waffle_marker(int fd, const char *result) {
     const char *status = result;
     if (!strcmp(result, "board checks complete")) status = "root-ro worker-ready";
     if (!strcmp(result, "reject missing init")) status = "missing external init";
+#ifdef VELOX_GENERIC_PANEL_ID
+    const char *id = VELOX_GENERIC_PANEL_ID;
+#else
     const char *id = getenv("VELOX_RUN");
+#endif
     if (!waffle_run_valid(id)) id = NULL;
     char msg[128];
     int len = snprintf(msg, sizeof msg, "<5>VELOX07 waffle pid1 %s%s%s\n",
