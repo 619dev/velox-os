@@ -3,6 +3,8 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import recovery_config
 import zipfile
 
 import audit
@@ -10,6 +12,25 @@ import payload
 import rom
 from payload import field, selected, sha
 from verify_rom import ranges, replay
+
+
+class TrustInputs(unittest.TestCase):
+    def bundle(self, contents):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as z:
+            for i, entry in enumerate(contents):
+                z.writestr(str(i), entry)
+        return data
+
+    @patch("recovery_config.public", side_effect=lambda c: c)
+    @patch("recovery_config.certificate", side_effect=lambda c: c)
+    def test_exact_set(self, *_):
+        expected = [b"stock", b"engineering"]
+        recovery_config.check_bundle(self.bundle(expected[::-1]), expected)
+        for wrong in ([b"stock"], [b"stock", b"stock"], [b"stock", b"other"],
+                      expected + [b"other"]):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                recovery_config.check_bundle(self.bundle(wrong), expected)
 
 
 class FullUpdate(unittest.TestCase):

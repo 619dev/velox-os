@@ -45,3 +45,27 @@ python3 -B tools/07-rom/audit.py "$RECOVERY_IMG"
 [本次对照](07-m1/ota-signatures.json)中，原包对 Recovery 证书三项通过，工程包对本地证书三项通过，工程包对 Recovery 证书三项失败。这是离线签名验证，未运行手机上的安装程序。单独重签外层 ZIP 仍会留下两个不匹配的载荷签名。
 
 保持现有 Recovery 信任配置时，需要由它已信任的签名方授权并签署这三个区域。不要向项目发送私钥。若无法获得签名服务，另一条路线是独立构建信任 Velox 发布证书的 Recovery，需要单独评估和授权，当前未更换手机 Recovery。即使签名匹配，也仍需进行安装与启动验收。
+
+## 备用的专用 Recovery 构建
+
+机主已同意离线开发这条路线。仍以 Recovery 菜单中的 Apply from ADB 为安装入口。按照 [AOSP 的 Recovery 专用证书配置](https://source.android.com/docs/core/ota/sign_builds#signatures-and-sideloading)，在单独构建的一加 12 产品中使用 `PRODUCT_EXTRA_RECOVERY_KEYS`。不修改当前手机的信任配置，不关闭验证。
+
+```sh
+python3 -B tools/07-rom/recovery_config.py "$OTA_12_11" "$RECOVERY_IMG"
+```
+
+命令生成 `out/07rom/recovery-source/vendor/velox/waffle/`，仅含两个公开 X.509 证书和 [recovery.mk](../platform/oneplus12/recovery.mk)。在独立的 crDroid 源码工作区保持上述 vendor 相对路径，在 waffle 产品定义中引入 `include vendor/velox/waffle/recovery.mk`。不要将工程证书用于正式发布。
+
+[本轮测试](07-m1/ota-recovery-config.json)验证两套构建输入分别能核对相应包的全部签名。未编译专用 Recovery。构建完成后须从实际 Recovery 镜像解出 `system/etc/security/otacerts.zip`，给上述命令追加 `--built-otacerts "$BUILT_CERTS"`。若原构建引入其他证书、遗漏证书或出现重复项，检查会失败。还要独立确认载荷验证使用的信任来源、AVB 链及 Recovery 启动。当前工程包仍携带原版 recovery 分区，尚未解决更新后的专用 Recovery 保留问题。
+
+## 原内核只读系统演练
+
+`tools/07-rom/system-lab "$BOOT_IMG"` 首先核对工程包三层签名，从 ZIP 重放 system 分区，用 12.11 原内核在 QEMU 中运行独立测试入口。将 132 MiB 镜像分成 64 和 68 MiB 两段，反序放在内存盘并留出间隙。通过内核 device-mapper 创建只读 system_a，挂载 ext4 后、执行文件前核对整个映射的 SHA-256。测试由临时运行目录提供服务通知接口。
+
+| 输入 | 原内核观察结果 |
+| --- | --- |
+| 全零分区 | ext4 拒绝挂载，未执行会话程序 |
+| 最后一字节改变 | 挂载成功，完整性核对拒绝执行 |
+| 工程包原始内容 | 只读挂载成功，收到就绪通知、心跳和锁定状态，正常关机 |
+
+该测试入口只允许 QEMU 设备模型和内存盘，不在真机 init_boot 内。尚未解析真机 super 表项、处理更新快照、接通实际显示或持久运行桌面。测试中的全分区核对不能替代设备上的 AVB 和 dm-verity。

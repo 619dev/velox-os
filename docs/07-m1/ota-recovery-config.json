@@ -1,0 +1,17 @@
+{
+  "planned_signers": {
+    "crdroid-12-11": {
+      "whole_zip": true,
+      "metadata": true,
+      "payload": true
+    },
+    "velox-engineering": {
+      "whole_zip": true,
+      "metadata": true,
+      "payload": true
+    }
+  },
+  "built_cert_bundle_checked": false,
+  "recovery_boot_verified": false,
+  "sideload_verified": false
+}

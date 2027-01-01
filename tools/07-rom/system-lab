@@ -1,0 +1,18 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+boot=$(cd "$(dirname "${1:?12.11 boot.img}")" && pwd)/$(basename "$1")
+cd "$(dirname "$0")/../.."
+PYTHONPATH=tools/07-rom python3 -B - <<'PYTHON'
+from images import OUT, require
+from rom import NAME
+from trust import verify_regions
+require(all(verify_regions(OUT / NAME, (OUT / "keys/ota.crt").read_bytes()).values()),
+        "engineering package failed local signature check")
+PYTHON
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$PWD/tools/07-rom:/project/tools/07-rom:ro" \
+  -v "$boot:/boot.img:ro" \
+  -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/docs/07-m1/receipt.json:/receipt.json:ro" \
+  -v "$PWD/out/07rom/VeloxOS-0.7-waffle-ENGINEERING-NOT-FOR-INSTALL.zip:/rom.zip:ro" \
+  -w /tmp "$(cat out/07m1/target/builder.id)" python3 -B /project/tools/07-rom/system_lab.py
