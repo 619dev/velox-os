@@ -4,7 +4,7 @@ import unittest
 
 from modified_init import entries
 from ram.package import archive
-from target.route_candidate import ONLY, SHARED, corrupt, pins
+from target.route_candidate import EXTRA, ONLY, SHARED, corrupt, pins
 
 
 class RouteCandidateTests(unittest.TestCase):
@@ -20,6 +20,16 @@ class RouteCandidateTests(unittest.TestCase):
         self.assertIn('"/orig", 0100750, 23, {0,1,2,3,', header.splitlines()[-1])
         for path, line in zip(ONLY + SHARED, header.splitlines()[1:]):
             self.assertIn('"/'+path.decode()+'"', line)
+
+    def test_dedicated_recovery_pins(self):
+        files = {**self.recovery, **dict.fromkeys(EXTRA, self.row)}
+        header = pins({}, files, self.generic, EXTRA)
+        self.assertEqual(len(header.splitlines()), 13)
+        for path in EXTRA:
+            self.assertIn('"/' + path.decode() + '"', header)
+            missing = files.copy()
+            del missing[path]
+            self.assertRaises(ValueError, pins, {}, missing, self.generic, EXTRA)
 
     def test_collision_and_missing(self):
         for key in ONLY + (b"orig",):

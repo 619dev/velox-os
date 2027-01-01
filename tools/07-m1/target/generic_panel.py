@@ -153,7 +153,7 @@ def run(vendor, files, options, firmware, label):
                   physical_binding_verified=False, display_verified=False, device_boot_verified=False,
                   signed=False, phone_contacted=False)
     if routed:
-        report.update(recovery_pins=10, ota_first_stage=True, virtual_model_required=False)
+        report.update(recovery_pins=12 if Path("/velox-recovery.img").exists() else 10, ota_first_stage=True, virtual_model_required=False)
     if ota:
         report.update(ota_target_slot="a", ota_overlay=11)
     if routed and not replay:

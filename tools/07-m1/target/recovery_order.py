@@ -105,7 +105,8 @@ def panel_route(program, panel, firmware, *, label=None):
         from target.generic_panel import wrapped_payload
         require(os.environ.get("PANEL_ROUTE_CANDIDATE") == "1" and label, "invalid route replay")
         image, ram = wrapped_payload(image, label)
-    recovery = Path("/recovery.img").read_bytes()
+    dedicated = Path("/velox-recovery.img")
+    recovery = (dedicated if dedicated.exists() else Path("/recovery.img")).read_bytes()
     prefix = recovery[PAGE:PAGE+word(recovery, 12)]
     from target.fixture import slot_config
     slot = "a" if os.environ.get("VELOX_OTA_SLOT_A") == "1" else "b"
@@ -129,6 +130,11 @@ def panel_route(program, panel, firmware, *, label=None):
                               ("changed", corrupt(full, b"system/bin/recovery"))):
             run_case(name, subprocess.check_output(["lz4", "-l", "-c"], input=changed))
             checks[name] = "rejected"
+        if dedicated.exists():
+            from target.route_candidate import EXTRA
+            for name, key in zip(("certificates", "updater"), EXTRA):
+                run_case(name, subprocess.check_output(["lz4", "-l", "-c"], input=corrupt(full, key)))
+                checks[name] = "rejected"
         run_case("other-slot", cfg=slot_config("wrong-slot", bootconfig(vendor), board, slot))
         checks["other-slot"] = "rejected"
         run_case("selector", extra=" VELOX_RUN="+"1"*32)

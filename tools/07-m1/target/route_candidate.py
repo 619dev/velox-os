@@ -11,12 +11,15 @@ ONLY = (b"system/bin/init", b"system/bin/recovery", b"system/bin/fastbootd", b"s
 SHARED = (b"system/bin/linker64", b"system/lib64/libc.so")
 
 
-def pins(vendor, recovery, generic):
+EXTRA = (b"system/etc/security/otacerts.zip", b"system/bin/update_engine_sideload")
+
+
+def pins(vendor, recovery, generic, extra=()):
     require(not set(ONLY).intersection(vendor) and not set(ONLY).intersection(generic)
             and not set(SHARED).intersection(generic) and b"orig" not in vendor and b"orig" not in recovery
             and b"orig" not in generic, "ambiguous route")
     lines = [f"#define RECOVERY_ONLY {len(ONLY)}"]
-    for name in ONLY + SHARED + (b"orig",):
+    for name in ONLY + SHARED + extra + (b"orig",):
         row = generic.get(b"init") if name == b"orig" else recovery.get(name)
         require(row is not None and row[0] in (0o100750, 0o100755, 0o100644) and row[1] > 0
                 and len(row[2]) == 32, "missing or invalid route file")
@@ -31,7 +34,16 @@ def generate(receipt):
         require(hashlib.sha256(image).hexdigest() == receipt[name]["sha256"], "different OTA input")
         size = word(image, 24 if name == "vendor_boot" else 12)
         return entries(decode(image[4096:4096+size], limit=64 << 20)[1])
-    Path("route_files.inc").write_text(pins(files("vendor_boot"), files("recovery"), files("init_boot")))
+    recovery = files("recovery")
+    extra = ()
+    path = Path("/velox-recovery.img")
+    if path.exists():
+        image = path.read_bytes()
+        custom = entries(decode(image[4096:4096+word(image, 12)], limit=64 << 20)[1])
+        require(set(custom) == set(recovery) and
+                [k for k in custom if custom[k] != recovery[k]] == [EXTRA[0]], "unexpected Recovery files")
+        recovery, extra = custom, EXTRA
+    Path("route_files.inc").write_text(pins(files("vendor_boot"), recovery, files("init_boot"), extra))
 
 
 def corrupt(raw, name):

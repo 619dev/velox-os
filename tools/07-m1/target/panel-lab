@@ -5,6 +5,12 @@ target=$(cd "${1:?strict build}" && pwd)
 images=$(cd "${2:?backup directory}" && pwd)
 panel=$(cd "${3:?panel build}" && pwd)
 extra=()
+if [[ ${4:-} == --velox-recovery-a ]]; then
+    [[ $# == 7 && -f $7 ]]
+    extra+=(-v "$(cd "$(dirname "$7")" && pwd)/$(basename "$7"):/velox-recovery.img:ro"
+            -e RECOVERY_SERVICE_LAB=1)
+    set -- "$1" "$2" "$3" --ota-route-a "$5" "$6"
+fi
 if [[ ${4:-} == --ota-route-a ]]; then
     [[ $# == 6 ]]
     extra+=(-e VELOX_OTA_SLOT_A=1)
