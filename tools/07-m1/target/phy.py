@@ -33,7 +33,7 @@ DRIVERS = {"phy-msm-ssusb-qmp": "msm-usb-ssphy-qmp",
            "repeater-qti-pmic-eusb2": "eusb2-repeater", "phy-msm-snps-eusb2": "msm_eusb2_phy"}
 
 
-def validate(log, name, mode, *, end="reboot: Power down", measured=None):
+def validate(log, name, mode, *, end="reboot: Power down", measured=None, adsp=False):
     release = {"stock": "6.1.174-gf870a38a2536", "target": "6.1.174-velox-target"}[name]
     sequence = ["Linux version " + release + " ", "Machine model: linux,dummy-virt",
                 "Load bootconfig: 232 bytes", "Run /velox-init as init process"]
@@ -49,6 +49,10 @@ def validate(log, name, mode, *, end="reboot: Power down", measured=None):
         if measured is not None:
             early = measured_plan(early, measured)
             checks += ("sdam", "eud")
+        if adsp:
+            from target.adsp_route import EXTRA
+            require(mode == "wait-board" and measured is not None, "invalid ADSP fixture")
+            early += EXTRA
         require(not files and "Unknown symbol" not in log, "unexpected stage diagnostics")
         sequence.extend(f"PHY /lib/modules/{m}.ko errno=0\n" for m in early)
         if mode == "wait-board":
@@ -140,7 +144,7 @@ def frontier(modules, group):
     return dict(remaining_including_controller=len(remaining), missing_direct_providers=result)
 
 
-def prepare(restart=False, *, measured=None):
+def prepare(restart=False, *, measured=None, adsp=False):
     from target.interfaces import inventory, compare, kernel_exports
     modules, groups = inventory(Path("/vendor_boot.img").read_bytes())
     core = kernel_exports(Path("/target/vmlinux.symvers").read_text())
@@ -204,6 +208,10 @@ def prepare(restart=False, *, measured=None):
             require(not refs["errors"], "measured order mismatch " + m)
             loaded.add(key)
         report["matching_references"] = refs["matching_references"]
+    if adsp:
+        from target.adsp_route import audit_route
+        require(measured is not None and not restart, "ADSP is diskless stop-only")
+        report["adsp"] = audit_route(core, modules, early)
     Path("stages.h").write_text(header(early, CONTROLLER, bindings, audit, pins, measured=evidence))
     report["staged_module_count"] = len(loaded)
     report["early_order"] = early
@@ -217,6 +225,8 @@ def prepare(restart=False, *, measured=None):
     ram = Path("/target/normal.initrd").read_bytes()
     require(digest(ram) == record["external_initrd_sha256"], "wrong vendor ramdisk")
     flags = ["-DVELOX_RETURN_TEST"] if restart else []
+    if adsp:
+        flags.append("-DVELOX_ADSP_LAB")
     subprocess.run(["gcc", *flags, "-I/proof", "-DVELOX_PHY_TEST", "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-Os", "-static", "-s", "-Wl,--build-id=none", "/board/start.c", "-o", "probe"],
                    check=True)

@@ -48,6 +48,9 @@ static bool supplier_fixture(void) { return lab(); }
 static const char *phy_lab(const char *mode) {
     static const char repeater[] = "/lib/modules/repeater-qti-pmic-eusb2.ko";
     if (!lab() || !isolated()) return "reject phy platform";
+#ifdef VELOX_ADSP_LAB
+    if (strcmp(mode, "wait-board")) return "reject ADSP mode";
+#endif
     if (!strcmp(mode, "staged") || !strcmp(mode, "wait-board"))
         return staged_lab(!strcmp(mode, "wait-board"));
     if (!strcmp(mode, "no-pmic")) {

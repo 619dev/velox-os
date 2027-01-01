@@ -1,0 +1,47 @@
+{
+  "route": {
+    "channel": "PMIC_RTR_ADSP_APPS",
+    "transport": "smem",
+    "subsystem": "lpass",
+    "endpoint": "/soc/remoteproc-adsp@03000000/glink-edge/qcom,pmic_glink_rpmsg"
+  },
+  "additions": [
+    "qcom-ipcc",
+    "smp2p",
+    "mdt_loader",
+    "qcom_pil_info",
+    "qcom_ramdump",
+    "qcom_sysmon",
+    "buildvariant",
+    "snd_event_dlkm",
+    "q6_pdr_dlkm",
+    "qcom_q6v5",
+    "oplus_bsp_boot_projectinfo",
+    "q6_notifier_dlkm",
+    "qcom_q6v5_pas",
+    "gpr_dlkm",
+    "spf_core_dlkm",
+    "adsp_loader_dlkm"
+  ],
+  "matching_references": {
+    "kernel": 3284,
+    "peer": 290
+  },
+  "missing_in_vendor_ramdisk": [
+    "adsp.mdt",
+    "adsp_dtb.mdt"
+  ],
+  "terminal_psci_smc": true,
+  "qmp_reason": "guest-shutdown",
+  "loaded": 81,
+  "missing_checks": 15,
+  "result": "VELOX07 stopped before charger",
+  "diagnostics": {
+    "Kernel module BTF mismatch detected, BTF debug info may be unavailable for some modules": 1,
+    "BPF: Type tags don't precede modifiers": 15,
+    "DebugSymbol: cannot get compatible node": 1
+  },
+  "adsp_started": false,
+  "physical_usb_verified": false,
+  "native_boot_verified": false
+}
