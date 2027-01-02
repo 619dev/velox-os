@@ -70,6 +70,16 @@ class StorageTests(unittest.TestCase):
         _,_,header=plan(self.parts)
         self.assertEqual(table(header)["system_a"],[(8*M,M)])
 
+    def test_shared_origin_and_forbidden_cow_overlap(self):
+        from storage_check import shared_ranges
+        b={"system_b":[(M,M),(4*M,M)]}
+        a={"system_a":[(M,4096),(3*M,M+8192)],"system_a-cow":[(5*M,M)]}
+        self.assertEqual(shared_ranges(a,b),{"system_a":12288})
+        self.assertEqual(shared_ranges({"system_a":[(2*M,2*M)]},b),{})
+        for start in (M+4096,3*M,4*M+8192):
+            with self.assertRaises(ValueError):
+                shared_ranges({**a,"system_a-cow":[(start,4096)]},b)
+
     def test_kernel_cow(self):
         import io
         from storage_check import kernel_cow

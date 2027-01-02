@@ -22,6 +22,7 @@
 #define OPENSSL_API_COMPAT 0x10100000L
 #include "system_linear_lab.h"
 #include "system_snapshot_lab.h"
+#include "system_kernel_cow_lab.h"
 
 static int session(void) {
     CHECK(!mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NODEV|MS_NOEXEC, "size=1m"));
@@ -102,7 +103,11 @@ static int run(void) {
         return -1;
     }
     CHECK(!create_linear(&map));
-    if (map.updated && snapshot_lab()) return -1;
+    if (map.updated) {
+        if (access("/lib/system.cow",F_OK)==0) {
+            if (kernel_snapshot_lab()) return -1;
+        } else if (snapshot_lab()) return -1;
+    }
     if (verify_mapping()) return -1;
     CHECK(!mkdir("/system",0755));
     if (mount("/dev/system_a","/system","ext4",MS_RDONLY|MS_NODEV|MS_NOSUID,"noload")) {

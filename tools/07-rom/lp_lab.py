@@ -23,7 +23,7 @@ def metadata(tables, counts):
     return seal(h,12)+data
 
 
-def super_image(image, *, updated=False, fault=None):
+def super_image(image, *, updated=False, fault=None, preserve_base=False):
     if len(image) != 132*M:
         raise ValueError("unexpected system length")
     # Rotate the split to ensure no fixed offsets can satisfy both layouts.
@@ -58,6 +58,6 @@ def super_image(image, *, updated=False, fault=None):
         prefix[12288+4*65536+256]^=1
     if fault=="backup":
         prefix[12288+3*65536+256]^=1
-    if updated:
+    if updated and not preserve_base:
         image=bytes(4096)+image[4096:]
     return prefix+image[split*M:]+bytes([0x5a])*M+image[:split*M]

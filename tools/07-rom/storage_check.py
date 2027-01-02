@@ -109,6 +109,24 @@ def effective_spans(origin, cow, chunk, mapping):
     return result
 
 
+def shared_ranges(a, b):
+    """Measure potential merge writes into B, even when all B bytes still match."""
+    protected=[(start,start+size) for spans in b.values() for start,size in spans]
+    shared={}
+    occupied=[]
+    for name,spans in a.items():
+        overlap=0
+        for start,size in spans:
+            end=start+size
+            require(all(end<=lo or start>=hi for lo,hi in occupied),"aliased A extents")
+            occupied.append((start,end))
+            overlap+=sum(max(0,min(end,hi)-max(start,lo)) for lo,hi in protected)
+        if overlap:
+            require(name in {part+"_a" for part in DYNAMIC},"snapshot storage aliases B")
+            shared[name]=overlap
+    return shared
+
+
 def audit_disk(f,parts):
     volumes=layout(parts)
     base=volumes["super"][0]
@@ -126,6 +144,7 @@ def audit_disk(f,parts):
             require(all(read(f,pos+i,M)==zero for i in range(0,size,M)), "B static data changed")
     require(lp(0)==lp(3),"A LP copies differ")
     a=table(lp(0))
+    shared=shared_ranges(a,table(lp(1)))
     static=dynamic=0
     for name,info in parts.items():
         if name in DYNAMIC:
@@ -147,7 +166,8 @@ def audit_disk(f,parts):
                 chunk=unpack_from("<I",read(f,store[0][0],16),12)[0]*512
                 effective=effective_spans(origin,store,chunk,mapping)
                 verified+=matches(f,effective,parts[name[:-6]])
-    return dict(snapshot_verified=verified,kernel_cow_headers=len(kernel),kernel_cow_exceptions=sum(kernel),gpt_match=True, b_static_match=True,b_dynamic_match=True,b_lp_match=True,
+    return dict(shared_base_bytes=shared,merge_may_overwrite_b=bool(shared),
+                merge_verified=False,slot_switch_verified=False,snapshot_verified=verified,kernel_cow_headers=len(kernel),kernel_cow_exceptions=sum(kernel),gpt_match=True, b_static_match=True,b_dynamic_match=True,b_lp_match=True,
                 a_lp_mirrors_match=True,a_logical_count=sum(name+"_a" in a for name in DYNAMIC),
                 a_static_verified=static,a_dynamic_base_verified=dynamic,
                 cow_allocated_bytes=sum(n for _,n in cow),
