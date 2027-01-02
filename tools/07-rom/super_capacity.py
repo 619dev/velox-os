@@ -36,7 +36,16 @@ def capacity(data,parts):
         pos=12288+i*TABLE
         block=data[pos:pos+TABLE]
         require(block==data[pos+3*TABLE:pos+4*TABLE],"LP mirror mismatch")
+        if i!=1 and not any(block):
+            views.append({})
+            continue
         views.append(table(block))
+    require(views[1].get("system_b"),"missing active B system")
+    for view in views:
+        prev=M
+        for start,size in sorted(span for spans in view.values() for span in spans):
+            require(start>=prev,"overlapping extents within LP table")
+            prev=start+size
     occupied=0
     end=M
     for start,size in sorted(span for v in views for spans in v.values() for span in spans):
@@ -44,7 +53,9 @@ def capacity(data,parts):
         end=max(end,start+size)
     required=sum((parts[name]["size"]+M-1)//M*M for name in DYNAMIC)
     tail=SUPER-((end+M-1)//M*M)
-    return dict(super_bytes=SUPER,logical_tables=3,mirrors_match=True,
+    return dict(super_bytes=SUPER,logical_tables=sum(bool(v) for v in views),
+                empty_mirrors=sum(not v for v in views),mirrors_match=True,
+                active_b_bytes=sum(n for spans in views[1].values() for _,n in spans),
                 occupied_union_bytes=occupied,aligned_tail_bytes=tail,
                 aligned_private_bytes=required,tail_fits_private_copy=tail>=required,
                 includes_new_cow_space=False,safe_to_flash=False)

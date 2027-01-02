@@ -4,6 +4,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/loop.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
 #include <stdio.h>
 #include <stddef.h>
 #include <string.h>
@@ -98,6 +100,25 @@ static int run(void) {
     CHECK(!lstat("/lib/system.img",&view) && S_ISREG(view.st_mode) && view.st_size==(140u<<20));
     CHECK(!truncate("/lib/system.img",16ULL<<30));
 #endif
+#ifdef VX_PRIVATE_SUPER
+    const char *modules[]={"/lib/virtio_mmio.ko","/lib/virtio_blk.ko"};
+    for (unsigned i=0;i<2;i++) {
+        int mod=open(modules[i],O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        CHECK(mod>=0 && !syscall(SYS_finit_module,mod,"",0));
+        close(mod);
+    }
+    for (unsigned i=0;i<100 && access("/sys/block/vda/dev",F_OK);i++) usleep(50000);
+    FILE *number=fopen("/sys/block/vda/dev","r");
+    unsigned maj,min;
+    CHECK(number && fscanf(number,"%u:%u",&maj,&min)==2);
+    fclose(number);
+    dev_t backing=makedev(maj,min);
+    CHECK(!mknod("/dev/vda",S_IFBLK|0400,backing));
+    int image=open("/dev/vda",O_RDONLY|O_CLOEXEC|O_NOFOLLOW), ro=0;
+    uint64_t bytes=0;
+    CHECK(image>=0 && !ioctl(image,BLKROGET,&ro) && ro==1 &&
+          !ioctl(image,BLKGETSIZE64,&bytes) && bytes==(16ULL<<30));
+#else
     int image=open("/lib/system.img",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     struct stat st;
     CHECK(image>=0 && !fstat(image,&st) && S_ISREG(st.st_mode));
@@ -105,12 +126,19 @@ static int run(void) {
     int loop=open("/dev/loop0",O_RDONLY|O_CLOEXEC);
     struct loop_config cfg={.fd=image,.info.lo_flags=LO_FLAGS_READ_ONLY|LO_FLAGS_AUTOCLEAR};
     CHECK(loop>=0 && !ioctl(loop,LOOP_CONFIGURE,&cfg));
+    dev_t backing=makedev(7,0);
+    uint64_t bytes=st.st_size;
+#endif
     struct vx_map map;
-    if (system_lp(image, st.st_size, 132u<<20, &map)) {
+    if (system_lp(image, bytes, 132u<<20, &map)) {
         dprintf(1,"VXROOT LP rejected\n");
         return -1;
     }
-    CHECK(!create_linear(&map));
+#ifdef VX_PRIVATE_SUPER
+    CHECK(!map.updated && access("/lib/system.cow",F_OK)<0 && errno==ENOENT);
+    dprintf(1,"VXROOT private super read-only\n");
+#endif
+    CHECK(!create_linear(&map,backing));
     if (map.updated) {
         if (access("/lib/system.cow",F_OK)==0) {
             if (kernel_snapshot_lab()) return -1;
@@ -122,7 +150,9 @@ static int run(void) {
         dprintf(1,"VXROOT mount rejected errno=%d\n",errno);
         return -1;
     }
+#ifndef VX_PRIVATE_SUPER
     close(loop);
+#endif
     close(image);
 #ifdef VX_DESKTOP
     keyboard=portrait();

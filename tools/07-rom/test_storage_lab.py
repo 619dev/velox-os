@@ -204,3 +204,53 @@ VXSTORE finished failure
             bad[offset]^=1
             with self.assertRaises(ValueError):
                 capacity(bad,self.parts)
+
+    def test_only_inactive_lp_pairs_can_be_empty(self):
+        from super_capacity import capacity
+        for i in range(3):
+            data=bytearray(baseline()[:99*4096])
+            for slot in (i,i+3):
+                pos=12288+slot*TABLE
+                data[pos:pos+TABLE]=bytes(TABLE)
+            if i==1:
+                with self.assertRaises(ValueError):
+                    capacity(data,self.parts)
+            else:
+                result=capacity(data,self.parts)
+                self.assertEqual((result["logical_tables"],result["empty_mirrors"]),(2,1))
+                self.assertEqual(result["active_b_bytes"],7*M)
+                self.assertEqual(result["occupied_union_bytes"],7*M)
+            for slot in (i,i+3):
+                data[12288+slot*TABLE]=1
+            with self.assertRaises(ValueError):
+                capacity(data,self.parts)
+
+    def test_compact_sharing_requires_equal_targets(self):
+        import compact_lab as compact
+        parts={p:dict(size=M,sha256="a"*64) for p in DYNAMIC}
+        old,new,used=compact.plan(parts,parts,3*M)
+        self.assertEqual(used,3*M)
+        for name in DYNAMIC:
+            self.assertEqual(old[name]==new[name],name in compact.SHARED)
+        for name in compact.SHARED:
+            bad={**parts,name:dict(size=M,sha256="b"*64)}
+            with self.assertRaises(ValueError):
+                compact.plan(parts,bad,900*M)
+        for budget in (0,2*M,3*M-1,SUPER-4*M):
+            with self.assertRaises(ValueError):
+                compact.plan(parts,parts,budget)
+
+    def test_device_comparison_allowlist(self):
+        from shared_check import compare
+        reference=dict(size=M,sha256="a"*64)
+        for name in ("odm","system_dlkm","vendor","vendor_dlkm"):
+            script=compare(name,reference)
+            self.assertIn("/dev/block/mapper/"+name+"_b",script)
+            self.assertLess(script.index("blockdev --getsize64"),script.index("sha256sum"))
+            self.assertNotIn("echo $sum",script)
+        for name in ("system","userdata","vendor_b","super","boot"):
+            with self.assertRaises(ValueError):
+                compare(name,reference)
+        for invalid in (dict(size=0),dict(size=1<<31),dict(sha256="bad")):
+            with self.assertRaises(ValueError):
+                compare("vendor",{**reference,**invalid})

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Boot verified boot_a and the system_a snapshot view in a fresh diskless guest."""
+"""Boot verified boot_a and the system_a snapshot view in a fresh virtual guest."""
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -52,27 +52,51 @@ def run(*,desktop=False):
 
 
 def boot_snapshot(boot,system,store,digest,count, *, desktop=False):
+    require(store and count,"missing snapshot input")
+    return _boot(boot,digest,count,desktop,system=system,store=store)
+
+
+def boot_private(source,shadow,parts):
+    offset=layout(parts)["boot_a"][0]
+    boot=read(source,offset,parts["boot"]["size"])
+    pin=json.loads(Path("/record/receipt.json").read_text())["partitions"]["boot"]["sha256"]
+    require(sha256(boot).hexdigest()==parts["boot"]["sha256"]==pin,"unexpected boot_a")
+    shadow.flush()
+    path=Path(shadow.name).resolve()
+    require(path.parent==Path("media").resolve() and path.name.startswith("private-") and
+            path.is_file() and path.stat().st_size==16<<30,"unexpected virtual super")
+    return _boot(boot,bytes.fromhex(parts["system"]["sha256"]),0,True,private=path)
+
+
+def _boot(boot,digest,count,desktop,*,system=None,store=None,private=None):
     # Use an isolated directory so no active Recovery guest inputs are replaced.
     with tempfile.TemporaryDirectory(dir="/tmp") as temp:
         work=Path(temp)
         (work/"kernel").write_bytes(boot[4096:4096+word(boot,8)])
         (work/"system_digest.inc").write_text(",".join(map(str,digest)))
-        subprocess.run(["gcc",*(["-DVX_DESKTOP"] if desktop else []),"-I.","-Wall","-Wextra","-Werror","-static","-Os","-s",
+        subprocess.run(["gcc",*(["-DVX_PRIVATE_SUPER"] if private else []),*(["-DVX_DESKTOP"] if desktop else []),"-I.","-Wall","-Wextra","-Werror","-static","-Os","-s",
                         "/project/platform/oneplus12/ram/system_lab.c","-o","init","-lcrypto"],
                        cwd=work,check=True)
-        image=super_image(system,updated=True,preserve_base=True)
-        files={"lib/system.img":image,"lib/system.cow":store}
+        drive=[]
+        if private:
+            files={"lib/"+name:Path(name).read_bytes() for name in ("virtio_mmio.ko","virtio_blk.ko")}
+            drive=["-drive",f"file={private},format=raw,if=none,id=super,readonly=on",
+                   "-device","virtio-blk-device,drive=super"]
+            marker="VXROOT private super read-only"
+        else:
+            files={"lib/system.img":super_image(system,updated=True,preserve_base=True),"lib/system.cow":store}
+            marker="VXROOT kernel snapshot active"
         if desktop:
             files["lib/portrait.ko"]=Path("portrait.ko").read_bytes()
         (work/"ram").write_bytes(archive((work/"init").read_bytes(),reader_files=files))
         del files
-        del image,system,boot
-        result=subprocess.run(COMMAND+["-kernel","kernel","-initrd","ram","-serial","stdio",
+        del system,boot
+        result=subprocess.run(COMMAND+drive+["-kernel","kernel","-initrd","ram","-serial","stdio",
                                        "-append","console=ttyAMA0 ro panic=1"],cwd=work,timeout=240,
                               stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=True)
         text=result.stdout.decode(errors="replace")
         require("VXROOT failure" not in text and "Kernel panic" not in text and
-                all(marker in text for marker in ("VXROOT kernel snapshot active","VXROOT read-only system","event=session_ready",
+                all(marker in text for marker in (marker,"VXROOT read-only system","event=session_ready",
                     "OK state=locked generation=0 pid=0 retry=false","VXROOT session verified",
                     "Power down")), "snapshot session failed")
         if desktop:
@@ -80,7 +104,7 @@ def boot_snapshot(boot,system,store,digest,count, *, desktop=False):
                     "M3 protected output 720x1440" in text and "VXROOT desktop alive" in text and
                     "desktop page=Home" in text.partition("desktop page=Locked")[2],"missing desktop")
     return dict(boot_a_matched=True,system_a_matched=True,system_exception_count=count,
-                kernel_dm_snapshot=True,ram_copy=True,synthetic_lp=True,session_ready=True,packaged_init_boot=False,
+                private_super=bool(private),kernel_dm_snapshot=not private,ram_copy=not private,synthetic_lp=True,session_ready=True,packaged_init_boot=False,
                 desktop_verified=desktop,physical_device=False)
 
 

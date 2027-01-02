@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Rehearse out-of-place consolidation in a second sparse super, never the source."""
 from struct import pack, unpack_from
-from tempfile import TemporaryFile
+from tempfile import NamedTemporaryFile
 
 from device import require
 from storage_check import effective_spans, kernel_cow, matches, read, shared_ranges, table
@@ -41,7 +41,7 @@ def rehearse(source,base,parts):
             "unexpected source partitions")
     require(max(x+n for spans in b.values() for x,n in spans)<=8*M,"not the virtual B model")
     saved=read(source,base,8*M)
-    with TemporaryFile(dir="media") as shadow:
+    with NamedTemporaryFile(dir="media",prefix="private-") as shadow:
         shadow.truncate(SUPER)
         shadow.write(saved)
         for part in DYNAMIC:
@@ -73,7 +73,10 @@ def rehearse(source,base,parts):
             for slot in (1,4):
                 require(read(shadow,pos+slot*TABLE,TABLE)==b_header,"bad B mirror")
             require(read(shadow,M,7*M)==saved[M:],"changed B bytes")
+            if header==private:
+                from snapshot_boot import boot_private
+                desktop=boot_private(source,shadow,parts)
         require(read(shadow,0,len(saved))==saved,"LP rollback failed")
-    return dict(verified_private_targets=len(output),shared_bytes_after_copy=0,
+    return dict(private_boot=desktop,verified_private_targets=len(output),shared_bytes_after_copy=0,
                 b_sentinels_preserved=True,shadow_headers_restored=True,
                 in_place_merge=False,physical_rollback_verified=False)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Two extents of the RAM-only loop0 image. Never map a physical device.
+// QEMU loop0 or read-only virtual super. Never map a physical device.
 #pragma once
 #include <linux/dm-ioctl.h>
 #include "system_lp.h"
@@ -21,7 +21,7 @@ static void prepare(struct request *r, const char *name) {
     r->io.flags = DM_READONLY_FLAG;
 }
 
-static int create_linear(const struct vx_map *map) {
+static int create_linear(const struct vx_map *map, dev_t backing) {
     CHECK(!mknod("/dev/dm-control", S_IFCHR|0600, makedev(10,236)));
     int fd = open("/dev/dm-control", O_RDWR|O_CLOEXEC);
     CHECK(fd >= 0);
@@ -41,7 +41,7 @@ static int create_linear(const struct vx_map *map) {
         spec->length = map->parts[i].length;
         logical += spec->length;
         strcpy(spec->target_type,"linear");
-        int n = snprintf((char *)(spec+1), 32, "7:0 %llu", (unsigned long long)map->parts[i].start);
+        int n = snprintf((char *)(spec+1), 32, "%u:%u %llu", major(backing), minor(backing), (unsigned long long)map->parts[i].start);
         CHECK(n > 0 && n < 32);
         spec->next = (sizeof *spec + n + 8) & ~(size_t)7;
         pos += spec->next;

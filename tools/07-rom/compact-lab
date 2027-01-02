@@ -1,0 +1,38 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+[[ $# == 1 && -f $1 && ! -L $1 ]]
+stock=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+umask 077
+temp=$(mktemp -d "$PWD/out/07rom/compact.XXXXXXXX")
+trap 'rm -f "$temp/received.zip" "$temp/result.json" && rmdir "$temp"' EXIT
+PYTHONPATH=tools/07-rom python3 -B - "$stock" "$temp" <<'PY'
+import sys
+from pathlib import Path
+from images import OUT,digest,record,require
+from rom import NAME
+from trust import verify_regions
+require(digest(Path(sys.argv[1]))==record("receipt")["zip_sha256"],"unexpected 12.11 source")
+from sideload_lab import run_sdk
+import json
+temp=Path(sys.argv[2])
+received=temp/"received.zip"
+report=run_sdk(OUT/NAME,received)
+require(digest(received)==digest(OUT/NAME),"sideload bytes changed")
+signatures=verify_regions(received,(OUT/"keys/ota.crt").read_bytes())
+require(all(signatures.values()),"ROM signature")
+(temp/"result.json").write_text(json.dumps(dict(report,sdk_loopback=True,offline_signatures=signatures)))
+PY
+docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+  --read-only --tmpfs /tmp:size=2g --tmpfs /tmp/target:exec,size=256m -v /tmp/media \
+  -v velox-lab-f870a38a2536-690cda35:/work:ro -v "$stock:/stock.zip:ro" \
+  -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -e PYTHONPATH=/project/tools/07-m1 \
+  -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" \
+  -v "$PWD/tools/07-rom:/recipe:ro" -v "$PWD/tools/07-rom:/project/tools/07-rom:ro" \
+  -v "$PWD/docs/07-m1:/record:ro" -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" \
+  -v "$temp/received.zip:/input/rom.zip:ro" -v "$temp/result.json:/transport.json:ro" \
+  -w /tmp "$(cat out/07m1/target/builder.id)" bash -ec '
+    bash /recipe/virtual-display --compact-package >&2
+    bash /recipe/portrait-vkms >&2
+    exec python3 -B /project/tools/07-rom/compact_lab.py'

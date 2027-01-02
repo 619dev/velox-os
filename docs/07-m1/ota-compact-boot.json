@@ -1,0 +1,50 @@
+{
+  "virtual_only": true,
+  "transport": {
+    "unique_blocks": 29604,
+    "block_bytes": 65536,
+    "final_bytes": 9509,
+    "received_bytes": 1940081226,
+    "package_bytes": 1940071717,
+    "repeated_blocks": 1,
+    "sdk_loopback": true,
+    "offline_signatures": {
+      "whole_zip": true,
+      "metadata": true,
+      "payload": true
+    }
+  },
+  "simulated_headers_restored": true,
+  "boot": {
+    "boot_a_matched": true,
+    "system_a_matched": true,
+    "system_exception_count": 0,
+    "private_super": true,
+    "kernel_dm_snapshot": false,
+    "ram_copy": false,
+    "synthetic_lp": true,
+    "session_ready": true,
+    "packaged_init_boot": false,
+    "desktop_verified": true,
+    "physical_device": false
+  },
+  "private_bytes": 163577856,
+  "budget_bytes": 943718400,
+  "shared_read_only": [
+    "odm",
+    "system_dlkm",
+    "vendor",
+    "vendor_dlkm"
+  ],
+  "private_targets": [
+    "product",
+    "system",
+    "system_ext"
+  ],
+  "a_verified": 7,
+  "b_verified_before_and_after": 7,
+  "b_mirrors_unchanged": true,
+  "recovery_install": false,
+  "slot_switch_verified": false,
+  "safe_to_flash": false
+}
