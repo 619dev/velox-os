@@ -64,6 +64,9 @@ def classify(text, stock=False):
 
 def run(cmd, log, original, stock, usb=False, storage=False):
     from target import recovery_service as service
+    if storage and usb:
+        # Keep the four-CPU DT and serialize their emulation for dummy_hcd.
+        cmd[cmd.index("-accel")+1]="tcg,thread=single"
     drive = "file=media/guest.img" if storage else "readonly=on,file=media/ota.img"
     cmd += ["-drive", "if=none,id=ota,format=raw,"+drive,
             "-device", "virtio-blk-device,drive=ota"]

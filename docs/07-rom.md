@@ -249,3 +249,9 @@ tools/07-rom/first-boot-lab "$reference" --bcb
 仅在虚拟机型号和 RAM 盘检查通过后，测试程序使用 Recovery 自带的 make_f2fs 初始化虚拟磁盘的第二个分区。还要建立 /metadata/ota 和 snapshots 子目录。空白文件系统缺少前者时，本版快照管理器会因无法获取共享锁而卸载 metadata，随后尝试覆盖目标。测试观察到这种回退时停止虚拟机，无法保证回退发生前没有写入。
 
 读回程序核对合成 GPT、B 槽两份 LP 元数据、静态区和动态标记数据，并按 12.11 内核 dm-snap-persistent.c 的 disk_header 和 disk_exception 解析快照。按线性区间拼接 COW 设备，使用替换块和未覆盖的原始块计算目标摘要。Android [用户态快照格式](https://android.googlesource.com/platform/system/core/+/refs/tags/android-14.0.0_r3/fs_mgr/libsnapshot/include/libsnapshot/cow_format.h)仅识别文件头，未实现压缩快照解码。
+
+### 从 Recovery 写出的快照读取系统
+
+[本地文件路径的快照启动记录](07-m1/ota-snapshot-boot.json)来自专用 Recovery 写入的虚拟磁盘。测试在 system_a 完整写入后读取其 LP 元数据和内核快照映射，重建 33,792 个替换块。所得 132 MiB 文件系统和 boot_a 分别匹配载荷清单，内核还匹配 12.11 参考记录。新虚拟机在内存中重新建立测试分区布局，只读挂载后启动 Velox 会话服务，确认锁定状态和看门狗心跳。这一步可在其他分区仍在更新时独立进行，不能证明完整安装、原始 init_boot 分流、桌面或快照合并成功。
+
+[多线程 CPU 模拟对照](07-m1/ota-storage-usb-smp.json)中，虚拟 USB 旁加载进入快照映射阶段后内核崩溃。已确认 7 个内核快照头，尚无持久块映射。为单独观察传输，后续 USB 可写卷测试保留四个虚拟 CPU，使用单线程 TCG 调度。该设置仅用于虚拟机。

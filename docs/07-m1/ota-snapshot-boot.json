@@ -1,0 +1,10 @@
+{
+  "boot_a_matched": true,
+  "system_a_matched": true,
+  "system_exception_count": 33792,
+  "reconstructed_in_memory": true,
+  "session_ready": true,
+  "packaged_init_boot": false,
+  "desktop_verified": false,
+  "physical_device": false
+}

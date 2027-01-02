@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Boot verified boot_a and the system_a snapshot view in a fresh diskless guest."""
+from hashlib import sha256
+from pathlib import Path
+import json
+import subprocess
+import tempfile
+
+from images import require, word
+from lp_lab import super_image
+from ram.package import archive
+from storage_check import effective_spans, kernel_cow, read, table
+from storage_layout import TABLE, layout
+from storage_lab import DISK, targets
+from target.fixture import COMMAND
+
+
+def read_view(disk, parts):
+    volumes=layout(parts)
+    offset=volumes["super"][0]+12288
+    primary=read(disk,offset,TABLE)
+    require(primary==read(disk,offset+3*TABLE,TABLE),"A metadata changed")
+    partitions=table(primary)
+
+    def ranges(name):
+        return [(volumes["super"][0]+p,n) for p,n in partitions[name]]
+
+    base=ranges("system_a")
+    cow=ranges("system_a-cow")
+    mapping=kernel_cow(disk,cow)
+    require(mapping and sum(n for _,n in base)==parts["system"]["size"]==132<<20,
+            "missing system snapshot")
+    chunk=int.from_bytes(read(disk,cow[0][0]+12,4),"little")*512
+    spans=effective_spans(base,cow,chunk,mapping)
+    data=b"".join(read(disk,pos,n) for pos,n in spans)
+    require(sha256(data).hexdigest()==parts["system"]["sha256"],"incomplete system snapshot")
+    boot=read(disk,volumes["boot_a"][0],parts["boot"]["size"])
+    expected=json.loads(Path("/record/receipt.json").read_text())["partitions"]["boot"]["sha256"]
+    require(sha256(boot).hexdigest()==parts["boot"]["sha256"]==expected,"unexpected boot_a")
+    return boot,data,len(mapping)
+
+
+def run():
+    parts=targets()
+    with DISK.open("rb") as disk:
+        boot,system,count=read_view(disk,parts)
+    # Use an isolated directory so no active Recovery guest inputs are replaced.
+    with tempfile.TemporaryDirectory(dir="/tmp") as temp:
+        work=Path(temp)
+        (work/"kernel").write_bytes(boot[4096:4096+word(boot,8)])
+        (work/"system_digest.inc").write_text(",".join(map(str,sha256(system).digest())))
+        subprocess.run(["gcc","-I.","-Wall","-Wextra","-Werror","-static","-Os","-s",
+                        "/project/platform/oneplus12/ram/system_lab.c","-o","init","-lcrypto"],
+                       cwd=work,check=True)
+        image=super_image(system)
+        (work/"ram").write_bytes(archive((work/"init").read_bytes(),reader_files={"lib/system.img":image}))
+        del image,system,boot
+        result=subprocess.run(COMMAND+["-kernel","kernel","-initrd","ram","-serial","stdio",
+                                       "-append","console=ttyAMA0 ro panic=1"],cwd=work,timeout=240,
+                              stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=True)
+        text=result.stdout.decode(errors="replace")
+        require("VXROOT failure" not in text and "Kernel panic" not in text and
+                all(marker in text for marker in ("VXROOT read-only system","event=session_ready",
+                    "OK state=locked generation=0 pid=0 retry=false","VXROOT session verified",
+                    "Power down")), "snapshot session failed")
+    return dict(boot_a_matched=True,system_a_matched=True,system_exception_count=count,
+                reconstructed_in_memory=True,session_ready=True,packaged_init_boot=False,
+                desktop_verified=False,physical_device=False)
+
+
+if __name__=="__main__":
+    print(json.dumps(run(),indent=2))

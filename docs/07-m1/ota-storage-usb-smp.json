@@ -1,0 +1,45 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "storage": {
+      "snapshot_verified": 0,
+      "kernel_cow_headers": 7,
+      "kernel_cow_exceptions": 0,
+      "gpt_match": true,
+      "b_static_match": true,
+      "b_dynamic_match": true,
+      "b_lp_match": true,
+      "a_lp_mirrors_match": true,
+      "a_logical_count": 7,
+      "a_static_verified": 4,
+      "a_dynamic_base_verified": 0,
+      "cow_allocated_bytes": 2637127680,
+      "cow_header_count": 0,
+      "virtual_only": true,
+      "local_file": false,
+      "metadata_mounted": true,
+      "kernel_snapshots": true,
+      "mapped_events": 7,
+      "usb_blocks_confirmed": 32,
+      "usb_complete": false,
+      "kernel_panic": true,
+      "checkpoint_errors": 13,
+      "downloaded": false,
+      "engine_verified": false,
+      "install_confirmed": false,
+      "safe_to_flash": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko",
+    "coresight-tmc.ko",
+    "dwc3-msm.ko",
+    "msm_drm.ko",
+    "usb_f_gsi.ko",
+    "usb_f_qdss.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

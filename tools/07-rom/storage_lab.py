@@ -7,7 +7,7 @@ import zipfile
 
 import payload
 from device import require
-from storage_layout import M, baseline, gpt, layout
+from storage_layout import DYNAMIC, M, baseline, gpt, layout
 
 DISK = Path("media/guest.img")
 
@@ -77,4 +77,8 @@ def report(text):
     from storage_check import audit_disk
     with DISK.open("rb") as f:
         disk=audit_disk(f,targets())
-    return classify(text,disk,Path("/input/rom.zip").stat().st_size)
+    result=classify(text,disk,Path("/input/rom.zip").stat().st_size)
+    if disk["snapshot_verified"]==len(DYNAMIC) and disk["a_static_verified"]==33:
+        import snapshot_boot
+        result["snapshot_boot"]=snapshot_boot.run()
+    return result
