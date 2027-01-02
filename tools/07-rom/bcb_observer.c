@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Virtual fixture only. Only VX_PACKAGE seeds a simulated misc on RAM disk 15.
 #include <fcntl.h>
+#include <errno.h>
 #include <stdio.h>
+#include <sys/wait.h>
+#include <sys/mount.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -42,6 +45,29 @@ int main(void) {
         struct stat disk;
         if (dst<0 || fstat(dst,&disk) || !S_ISBLK(disk.st_mode) || disk.st_rdev!=makedev(1,15) || write(dst,buf,sizeof buf)!=sizeof buf) return 12;
         close(dst);
+#ifdef VX_STORAGE
+        FILE *part=fopen("/sys/block/vda/vda2/size","r");
+        unsigned sectors;
+        if (!part || fscanf(part,"%u",&sectors)!=1 || sectors!=262144 ||
+            access("/sys/block/vda/device/driver",F_OK)) return 15;
+        fclose(part);
+        pid_t mk=fork();
+        if (!mk) {
+            execl("/system/bin/make_f2fs","make_f2fs","-f","/dev/block/vda2",NULL);
+            _exit(127);
+        }
+        int status=-1;
+        if (mk<0 || waitpid(mk,&status,0)!=mk || status ||
+            mount("/dev/block/vda2","/metadata","f2fs",MS_NOSUID|MS_NODEV|MS_NOATIME,NULL)) {
+            dprintf(k,"<5>VXSTORE failed format=%d mount=%d\n",status,errno);
+            return 16;
+        }
+        if (mkdir("/metadata/ota",0700) || mkdir("/metadata/ota/snapshots",0700)) {
+            dprintf(k,"<5>VXSTORE failed mkdir\n");
+            return 17;
+        }
+        dprintf(k,"<5>VXSTORE mounted\n");
+#endif
         close(open("/dev/vx-media-ready",O_CREAT|O_EXCL|O_WRONLY,0600));
     }
 #else
@@ -75,6 +101,23 @@ int main(void) {
             char *line = log, *end;
             while ((end = strchr(line, '\n'))) {
                 *end = 0;
+#ifdef VX_STORAGE
+                if (strstr(line,"Update failed") || strstr(line,"Installation aborted") ||
+                    strstr(line,"Update attempt failed"))
+                    dprintf(k,"<5>VXSTORE finished failure\n");
+                if (strstr(line,"Update successfully applied") || strstr(line,"Update successful"))
+                    dprintf(k,"<5>VXSTORE finished success\n");
+                if (strstr(line,"Using legacy Virtual A/B (dm-snapshot)"))
+                    dprintf(k,"<5>VXSTORE kernel_snapshots\n");
+                if (strstr(line," as snapshot device at "))
+                    dprintf(k,"<5>VXSTORE mapped\n");
+                if (strstr(line,"Failed to submit transaction in checkpointing"))
+                    dprintf(k,"<5>VXSTORE checkpoint_failure\n");
+                if (strstr(line,"finished DownloadAction with code ErrorCode::kSuccess"))
+                    dprintf(k,"<5>VXSTORE downloaded\n");
+                if (strstr(line,"finished FilesystemVerifierAction with code ErrorCode::kSuccess"))
+                    dprintf(k,"<5>VXSTORE verified\n");
+#endif
                 static const struct { const char *match, *label; } events[] = {
                     {"ro.boot.slot_suffix=_b", "boot_b"},
                     {"I:Installing package /tmp/ota/rom.zip with fuse", "local_fuse"},

@@ -55,3 +55,65 @@ class StorageTests(unittest.TestCase):
             self.parts["system"]["size"]=invalid
             with self.assertRaises(ValueError):
                 plan(self.parts)
+
+    def test_lp_checksums_and_b_sentinels(self):
+        from storage_check import table
+        initial=baseline()[12288:12288+TABLE]
+        mapping=table(initial)
+        self.assertEqual(len(mapping),7)
+        self.assertEqual(mapping["odm_b"],[(M,M)])
+        for index in (0,13,45,80,256,300):
+            corrupt=bytearray(initial)
+            corrupt[index]^=1
+            with self.assertRaises(ValueError):
+                table(corrupt)
+        _,_,header=plan(self.parts)
+        self.assertEqual(table(header)["system_a"],[(8*M,M)])
+
+    def test_kernel_cow(self):
+        import io
+        from storage_check import kernel_cow
+        disk=bytearray(4*4096)
+        struct.pack_into("<IIII",disk,0,0x70416e53,1,1,8)
+        struct.pack_into("<QQ",disk,4096,17,2)
+        self.assertEqual(kernel_cow(io.BytesIO(disk),[(0,len(disk))]),{17:2})
+        for old,new in ((17,3),(19,2),(20,4),(27,1)):
+            struct.pack_into("<QQ",disk,4112,old,new)
+            with self.assertRaises(ValueError):
+                kernel_cow(io.BytesIO(disk),[(0,len(disk))])
+
+    def test_snapshot_view(self):
+        from storage_check import effective_spans
+        origin=[(0,4*4096)]
+        cow=[(50000,5*4096)]
+        self.assertEqual(effective_spans(origin,cow,4096,{1:2,2:3}),
+                         [(0,4096),(58192,8192),(12288,4096)])
+        for bad in ({4:2},{1:5}):
+            with self.assertRaises(ValueError):
+                effective_spans(origin,cow,4096,bad)
+
+    def test_verdict_requires_all_evidence(self):
+        from storage_lab import classify
+        evidence = """VXPKG boot_b
+VXSTORE mounted
+VXMENU sideload_banner
+VXUSB open size=131073
+VXPKG engine
+VXPKG full
+VXUSB done requests=3 unique=3
+VXSTORE downloaded
+VXSTORE verified
+VXSTORE kernel_snapshots
+VXSTORE finished success
+"""
+        disk=dict(snapshot_verified=7,a_static_verified=33)
+        self.assertTrue(classify(evidence,disk,131073)["install_confirmed"])
+        for missing in ("VXSTORE downloaded","VXSTORE verified","VXSTORE finished success","VXUSB done requests=3 unique=3"):
+            self.assertFalse(classify(evidence.replace(missing,""),disk,131073)["install_confirmed"])
+        for key in disk:
+            self.assertFalse(classify(evidence,{**disk,key:0},131073)["install_confirmed"])
+        for outcome in ("VXPKG stopped","Kernel panic","VXUSB error=17"):
+            self.assertFalse(classify(evidence+outcome,disk,131073)["install_confirmed"])
+        for outcome in ("VXPKG fallback","VXPKG target_b","VXPKG metadata_missing"):
+            with self.assertRaises(ValueError):
+                classify(evidence+outcome,disk,131073)

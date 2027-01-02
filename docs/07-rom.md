@@ -241,3 +241,11 @@ tools/07-rom/first-boot-lab "$reference" --bcb
 `python3 -B tools/07-rom/slot_replay.py "$reference/recovery.img"` 在本机回环地址接收 SDK 客户端发送的完整 ZIP，核对字节和三层签名后，以独占方式创建临时稀疏磁盘。按载荷中的目标顺序解码和写入，逐项核对目标摘要，最后写入 A 槽 LP 备用表和主表。B 槽的 33 个静态分区为空白占位，7 个动态分区各有 1 MiB 标记数据。前后核对这些范围、B 槽主备 LP 表和整套 GPT。
 
 [独立回放记录](07-m1/ota-slot-replay.json)覆盖 29,595 个块、1,667 项操作及 40 个目标。启动测试从回放磁盘读取 boot_a 及 super 前 140 MiB，包含两槽元数据、B 槽标记和 system_a。其余区域在内存中按稀疏空间处理。虚拟机用测试入口挂载 system_a，启动会话服务并验证锁定状态和心跳。此路径没有执行 Recovery 更新引擎、打包的 init_boot 或桌面，未验证真实快照或机主的 B 槽。
+
+### Recovery 的可写虚拟磁盘
+
+`first-boot-lab "$reference" --storage-package` 使用专用 Recovery、菜单按键和 dummy_hcd 旁加载。`--local-storage-package` 使用同一套布局和本地文件入口，以隔离 USB 问题。两者均使用自动删除的 Docker 匿名卷和新建的稀疏文件。每次新建 69 个 GPT 表项，分别供 ZIP 卷、128 MiB 的 F2FS metadata、16 GiB 的 super 和两槽各 33 个静态分区使用。未提供用户数据分区。尺寸和 B 槽占位内容是测试输入，并不代表实机容量和数据。
+
+仅在虚拟机型号和 RAM 盘检查通过后，测试程序使用 Recovery 自带的 make_f2fs 初始化虚拟磁盘的第二个分区。还要建立 /metadata/ota 和 snapshots 子目录。空白文件系统缺少前者时，本版快照管理器会因无法获取共享锁而卸载 metadata，随后尝试覆盖目标。测试观察到这种回退时停止虚拟机，无法保证回退发生前没有写入。
+
+读回程序核对合成 GPT、B 槽两份 LP 元数据、静态区和动态标记数据，并按 12.11 内核 dm-snap-persistent.c 的 disk_header 和 disk_exception 解析快照。按线性区间拼接 COW 设备，使用替换块和未覆盖的原始块计算目标摘要。Android [用户态快照格式](https://android.googlesource.com/platform/system/core/+/refs/tags/android-14.0.0_r3/fs_mgr/libsnapshot/include/libsnapshot/cow_format.h)仅识别文件头，未实现压缩快照解码。

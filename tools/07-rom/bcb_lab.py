@@ -47,7 +47,7 @@ def member(ino, name, mode, data):
     return header+bytes(-len(header) % 4)+data+bytes(-len(data) % 4)
 
 
-def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False):
+def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False, storage=False):
     original = list(entries(raw))
     before = dict(original)
     reserved = {b"vx-misc", b"vx-observer", b"vx-vkms.ko", b"velox-init", b"vx-usb.ko"}
@@ -61,10 +61,15 @@ def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False):
     if package:
         import package_lab
         require(vkms and mode == "once", "bad package fixture")
-        setup = (package_lab.SETUP + setup.replace(b"/vx-misc ",package_lab.MISC+b" ")
-                 + b"    symlink /vx-absent-a /dev/block/bootdevice/by-name/boot_a\n"
-                 + b"    symlink /vx-absent-b /dev/block/bootdevice/by-name/boot_b\n"
-                 + b"    wait /dev/vx-media-ready 5\n")
+        setup = setup.replace(b"/vx-misc ",package_lab.MISC+b" ")
+        if storage:
+            import storage_lab
+            setup = setup.replace(b"    start vx-observer",storage_lab.setup()+b"    start vx-observer")
+        else:
+            setup = (package_lab.SETUP + setup
+                     + b"    symlink /vx-absent-a /dev/block/bootdevice/by-name/boot_a\n"
+                     + b"    symlink /vx-absent-b /dev/block/bootdevice/by-name/boot_b\n")
+        setup += b"    wait /dev/vx-media-ready 5\n"
     script = rc.replace(b"\non boot\n", b"\non boot\n"+setup) + OBSERVER
     name, = (m.start() for m in re.finditer(re.escape(RC+b"\0"), raw)
              if raw[m.start()-110:m.start()-104] == b"070701")

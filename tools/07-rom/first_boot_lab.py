@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Diskless B-slot Recovery control and candidate. No host log export."""
+"""Isolated B-slot Recovery control and candidate, with optional disposable media."""
 import hashlib
 import json
 from pathlib import Path
@@ -38,29 +38,38 @@ def simulate():
     reports = {}
     dedicated = Path("/candidate.img").read_bytes()
     cases = {"reference": source("recovery"), "dedicated": dedicated}
-    usb = sys.argv[1:] == ["--usb-package"]
+    local = sys.argv[1:] == ["--local-storage-package"]
+    storage = local or sys.argv[1:] == ["--storage-package"]
+    usb = (storage and not local) or sys.argv[1:] == ["--usb-package"]
     menu = usb or sys.argv[1:] == ["--menu"]
     stock = sys.argv[1:] == ["--stock-package"]
-    package = usb or stock or sys.argv[1:] == ["--package"]
+    package = storage or usb or stock or sys.argv[1:] == ["--package"]
     display = package or menu or sys.argv[1:] == ["--display"]
     simulate_bcb = display or sys.argv[1:] == ["--bcb"]
     if simulate_bcb:
         import bcb_lab
         subprocess.run(["gcc", "-static", "-Wall", "-Wextra", "-Werror", "-Os", "-s",
+                        *(["-DVX_STORAGE"] if storage else []),
                         *(["-DVX_USB_PACKAGE"] if usb else []),
                         *(["-DVX_PACKAGE"] if package else []),
                         "/recipe/bcb_observer.c", "-o", "observer"], check=True)
         cases = dict.fromkeys(bcb_lab.MODES, dedicated)
     if display:
         subprocess.run(["bash", "/recipe/virtual-display", sys.argv[1]], check=True)
-        if usb:
+        if storage:
+            cases = {"local_storage" if local else "storage": dedicated}
+        elif usb:
             # Reuse the same read-only ZIP volume in two fresh guests.
             cases = {"usb_package": dedicated, "stock_usb_package": source("recovery")}
         else:
             cases = {"once": source("recovery") if stock else dedicated}
     if package:
         import package_lab
-        package_lab.media()
+        if storage:
+            import storage_lab
+            storage_lab.create()
+        else:
+            package_lab.media()
     if menu:
         adjusted = bcb_lab.virtual_usb(adjusted)
         import struct
@@ -73,9 +82,9 @@ def simulate():
         prefix = recovery[4096:4096+word(recovery, 12)]
         if simulate_bcb:
             raw = subprocess.check_output(["lz4", "-dc"], input=prefix)
-            test = bcb_lab.fixture(raw, "once" if usb else name, Path("observer").read_bytes(),
+            test = bcb_lab.fixture(raw, "once" if usb or storage else name, Path("observer").read_bytes(),
                                    Path("vkms.ko").read_bytes() if display else None,
-                                   Path("dummy.ko").read_bytes() if menu else None, package=package)
+                                   Path("dummy.ko").read_bytes() if menu else None, package=package, storage=storage)
             prefix = subprocess.check_output(["lz4", "-l", "-c"], input=test)
         combined = virtual + prefix + generic[4096:4096+word(generic, 12)]
         data, _ = padded_ramdisk(boot, generic, combined, cfg)
@@ -85,8 +94,8 @@ def simulate():
                          args+" console=ttyAMA0 ro panic=1 printk.devkmsg=on loglevel=8",
                          "-dtb", "providers.dtb", "-serial", "file:"+str(log)]
         if package:
-            case = name if usb else ("stock_package" if stock else "local_package")
-            reports[case] = package_lab.run(cmd, log, original, case.startswith("stock_"), usb)
+            case = name if usb or storage else ("stock_package" if stock else "local_package")
+            reports[case] = package_lab.run(cmd, log, original, case.startswith("stock_"), usb, storage)
             continue
         if simulate_bcb:
             reports[name] = bcb_lab.run_case(cmd, log, original, name, display, menu)

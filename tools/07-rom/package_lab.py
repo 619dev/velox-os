@@ -62,19 +62,25 @@ def classify(text, stock=False):
                 installed=False, safe_to_install=False)
 
 
-def run(cmd, log, original, stock, usb=False):
+def run(cmd, log, original, stock, usb=False, storage=False):
     from target import recovery_service as service
-    cmd += ["-drive", "if=none,id=ota,format=raw,readonly=on,file=media/ota.img",
+    drive = "file=media/guest.img" if storage else "readonly=on,file=media/ota.img"
+    cmd += ["-drive", "if=none,id=ota,format=raw,"+drive,
             "-device", "virtio-blk-device,drive=ota"]
     terminal = ("VXUSB error", "VXPKG target_b", "VXPKG bad_signature",
                 "VXPKG bad_zip", "VXBCB done", "Kernel panic")
     with subprocess.Popen(cmd) as guest:
         try:
-            deadline = time.monotonic()+900
+            deadline = time.monotonic()+(7200 if storage else 900)
             while guest.poll() is None and time.monotonic() < deadline:
                 if log.exists():
                     text = log.read_text(errors="replace")
+                    if storage and any(m in text for m in ("VXSTORE failed", "VXUSB rejected", "VXUSB done", "VXSTORE finished")):
+                        time.sleep(2)
+                        break
                     if "VXPKG stopped" in text and (not usb or "VXUSB rejected" in text or "VXUSB done" in text):
+                        break
+                    if storage and "VXPKG fallback" in text:
                         break
                     if any(m in text for m in terminal):
                         break
@@ -87,8 +93,13 @@ def run(cmd, log, original, stock, usb=False):
     if usb:
         import bcb_lab
         bcb_lab.check_usb_modules(original, text)
+    else:
+        service.check_modules(original, text)
+    if storage:
+        import storage_lab
+        return storage_lab.report(text)
+    if usb:
         return classify_usb(text, Path("/input/rom.zip").stat().st_size, stock)
-    service.check_modules(original, text)
     return classify(text, stock)
 
 
