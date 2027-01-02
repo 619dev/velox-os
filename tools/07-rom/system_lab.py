@@ -41,15 +41,17 @@ def run():
             ("backup","VXROOT LP rejected"), ("overlap","VXROOT LP rejected"),
             ("backup_b","VXROOT LP rejected"), ("alias_b","VXROOT LP rejected"),
             ("missing","VXROOT snapshot unavailable"), ("stale","VXROOT digest rejected"),
-            ("tail","VXROOT digest rejected"), ("packaged","VXROOT session verified"),
+            ("handoff","VXROOT handoff rejected"), ("tail","VXROOT digest rejected"), ("packaged","VXROOT session verified"),
             ("snapshot","VXROOT session verified")):
-        updated = name in ("missing","stale","snapshot")
+        updated = name in ("missing","stale","snapshot","handoff")
         image = super_image(original, updated=updated, fault=name)
         if name=="tail":
             image[(69<<20)-1] ^= 1
         files = {"lib/system.img":image}
-        if name in ("stale","snapshot"):
-            files["lib/replace.bin"] = original[:4096] if name=="snapshot" else bytes(4096)
+        if name=="handoff":
+            files["lib/no-handoff"] = b"1"
+        if name in ("stale","snapshot","handoff"):
+            files["lib/replace.bin"] = bytes(4096) if name=="stale" else original[:4096]
         Path("ram").write_bytes(archive(Path("init").read_bytes(), reader_files=files))
         result = subprocess.run(COMMAND + ["-kernel", "kernel", "-initrd", "ram", "-serial", "stdio",
                                           "-append", "console=ttyAMA0 ro panic=1"],
@@ -57,7 +59,12 @@ def run():
         text = result.stdout.decode(errors="replace")
         print(name, [s for s in text.splitlines() if "VXROOT" in s], flush=True)
         if name in ("stale","snapshot"):
-            require("VXROOT replacement served" in text, "missing snapshot I/O")
+            steps = ("VXROOT early block served", "VXROOT handoff ready", "VXROOT replacement served", expected)
+            require(all(text.count(step)==1 for step in steps) and
+                    sorted(steps,key=text.index)==list(steps), "missing snapshot I/O after handoff")
+        if name=="handoff":
+            require("VXROOT early block served" in text and "VXROOT replacement served" not in text
+                    and "VXROOT read-only system" not in text, "continued after handoff failure")
         require(text.count(expected) == 1 and "VXROOT failure" not in text and
                 "Kernel panic" not in text and "Power down" in text, "unexpected shutdown")
         require(("event=session_ready" in text) == (name in ("packaged","snapshot")), "unexpected exec")
