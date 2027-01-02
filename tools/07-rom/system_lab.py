@@ -39,6 +39,7 @@ def run():
                     "/project/platform/oneplus12/ram/system_lab.c", "-o", "init", "-lcrypto"], check=True)
     for name, expected in (
             ("backup","VXROOT LP rejected"), ("overlap","VXROOT LP rejected"),
+            ("backup_b","VXROOT LP rejected"), ("alias_b","VXROOT LP rejected"),
             ("missing","VXROOT snapshot unavailable"), ("stale","VXROOT digest rejected"),
             ("tail","VXROOT digest rejected"), ("packaged","VXROOT session verified"),
             ("snapshot","VXROOT session verified")):
