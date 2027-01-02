@@ -39,7 +39,12 @@ static int handshake(int fd, int k) {
     dprintf(k,"<5>VXMENU interface\n");
     char banner[]="host::";
     const uint32_t cnxn=0x4e584e43;
-    uint32_t h[]={cnxn,0x01000000,4096,sizeof banner,0,~cnxn};
+#ifdef VX_STORAGE
+    const unsigned window=65536;
+#else
+    const unsigned window=4096;
+#endif
+    uint32_t h[]={cnxn,0x01000000,window,sizeof banner,0,~cnxn};
     for (unsigned i=0; i<sizeof banner; i++) h[4]+=banner[i];
     if (bulk(fd,out,h,sizeof h)!=sizeof h || bulk(fd,out,banner,sizeof banner)!=sizeof banner)
         return -2;
@@ -51,7 +56,7 @@ static int handshake(int fd, int k) {
     if (sum!=h[4] || memcmp(body,"sideload::",10)) return -4;
     dprintf(k,"<5>VXMENU sideload_banner\n");
 #ifdef VX_USB_PACKAGE
-    return virtual_transfer(fd,in,out,h[2]<4096 ? h[2] : 4096,k);
+    return virtual_transfer(fd,in,out,h[2]<window ? h[2] : window,k);
 #else
     return 0;
 #endif

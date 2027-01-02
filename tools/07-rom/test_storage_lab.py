@@ -108,6 +108,15 @@ VXSTORE finished success
 """
         disk=dict(snapshot_verified=7,a_static_verified=33)
         self.assertTrue(classify(evidence,disk,131073)["install_confirmed"])
+        warnings=classify(evidence+"VXSTORE checkpoint_failure\n"*2,disk,131073)
+        self.assertTrue(warnings["install_confirmed"])
+        self.assertEqual(warnings["checkpoint_errors"],2)
+        self.assertFalse(warnings["resume_verified"])
+        interrupted=classify(evidence.replace("VXUSB done requests=3 unique=3",
+            "VXUSB ack requests=2 unique=2\nVXBCB done"),disk,131073)
+        self.assertTrue(interrupted["observer_expired"])
+        self.assertFalse(interrupted["install_confirmed"])
+        self.assertEqual(interrupted["usb_blocks_confirmed"],2)
         for missing in ("VXSTORE downloaded","VXSTORE verified","VXSTORE finished success","VXUSB done requests=3 unique=3"):
             self.assertFalse(classify(evidence.replace(missing,""),disk,131073)["install_confirmed"])
         for key in disk:

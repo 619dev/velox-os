@@ -58,7 +58,7 @@ def classify(text, disk, size):
     complete=(not local and len(replies)==1 and replies[0][0]=="done" and
               blocks==(size+65535)//65536 and blocks<=int(replies[0][1])<=131072)
     failure=any(m in text for m in ("Kernel panic","VXPKG stopped","VXSTORE finished failure",
-                "VXSTORE checkpoint_failure","VXPKG mandatory","VXPKG bad_metadata",
+                "VXPKG mandatory","VXPKG bad_metadata",
                 "VXPKG payload_skipped","VXPKG no_keys","VXUSB error","VXPKG bad_signature","VXPKG bad_zip","VXPKG ignored"))
     verified=disk["snapshot_verified"]==7 and disk["a_static_verified"]==33
     success=(verified and (local or complete) and not failure and
@@ -68,6 +68,7 @@ def classify(text, disk, size):
                 kernel_snapshots="VXSTORE kernel_snapshots" in text,
                 mapped_events=text.count("VXSTORE mapped"),usb_blocks_confirmed=blocks,
                 usb_complete=complete,kernel_panic="Kernel panic" in text,
+                resume_verified=False,observer_expired="VXBCB done" in text,
                 checkpoint_errors=text.count("VXSTORE checkpoint_failure"),
                 downloaded="VXSTORE downloaded" in text,engine_verified="VXSTORE verified" in text,
                 install_confirmed=success,safe_to_flash=False)

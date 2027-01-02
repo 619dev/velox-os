@@ -76,7 +76,14 @@ int main(void) {
     int menu = access("/vx-usb.ko", F_OK) == 0;
     int input = menu ? keys(k) : -1, clear = -1;
     if (menu && input < 0) return 4;
-    for (int i = 0; i < (package ? 8000 : menu ? 500 : display ? 400 : 160); ++i) {
+    // Storage installs are bounded by the outer guest deadline. The old
+    // 800-second observation window ended in the middle of larger updates.
+#ifdef VX_STORAGE
+    const int samples=72000;
+#else
+    const int samples=package ? 8000 : menu ? 500 : display ? 400 : 160;
+#endif
+    for (int i = 0; i < samples; ++i) {
         int fd = open(package ? "/dev/block/ram15" : "/vx-misc", O_RDONLY|O_NOFOLLOW);
         struct stat st;
         if (fd < 0 || fstat(fd,&st) ||
