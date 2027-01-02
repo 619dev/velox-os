@@ -307,3 +307,9 @@ tools/07-rom/first-boot-lab "$reference" --bcb
 [无按键对照](07-m1/ota-compact-no-key.json)和[菜单确认实验](07-m1/ota-compact-recovery.json)使用同一份 1,940,153,835 字节的工程包。对照组写完 36 个目标、复用四个目标并发布布局后，虚拟 USB 主机等待结束回执超时，启动消息仍为恢复请求。实验组仅在发布后约 12 秒且启动消息仍为恢复请求时模拟一次电源键。随后主机收到 `DONEDONE`，覆盖 29,605 个不同的 64 KiB 块（末块不足 64 KiB），Recovery 记录状态 0，启动消息归零。该现象只说明这一虚拟环境中的确认有效，未确定当时屏幕上的具体选项，不应在手机上按时模拟按键。
 
 报告中 `cases.storage.recovery_complete` 表示虚拟 Recovery 已完成本次暂存。顶层 `sideload_verified`、`device_boot_verified` 仍为假，真机未安装此包。启动前从最终 ZIP 重新取出 init_boot 和 Recovery，核对 A 槽入口中的证书包与更新程序摘要，并确认更新程序与 12.11 原版相同。该检查可防止误将虚拟机替换过的安装程序当作已配对的发布组件。
+
+## 一加 12 存储驱动核对
+
+`python3 -B tools/07-rom/ufs_plan.py` 从工程 ZIP 读回 vendor_boot，核对 12.11 原版摘要、模块别名、硬依赖、前置软依赖、加载和禁用清单。以 Pineapple UFS PHY 和主控制器为起点，得到 [34 个模块的依赖顺序](07-m1/ota-ufs-plan.json)。它仅描述模块之间的依赖，不能据此直接驱动硬件。
+
+机主单次授权后，`ufs_binding.py` 在 crDroid 的 B 槽只读核对。16 GiB 的 super 设备归属于预期控制器，34 个模块目录均可见，匹配到一个目标 PHY。控制器的 19 条 supplier 链接中，只有 1 条的直接驱动模块落在上述清单。其余 18 条尚未归类，不能视作缺少 18 个模块。后续需按设备树、上级设备和供电驱动补齐对应关系。本轮未读取分区内容、加载模块、切换槽位或重启。
