@@ -80,11 +80,12 @@ static int serve_rom(struct vx_link link, int k, int file, uint64_t size) {
             if (receive_frame(&link,NULL)) return 19;
             start+=chunk;
         }
-        if (!seen[idx]) { seen[idx]=1; ++unique; }
+        int fresh=!seen[idx];
+        if (fresh) { seen[idx]=1; ++unique; }
         int edge=(!idx && !first) || (pos+n==size && !last);
         first|=!idx;
         last|=pos+n==size;
-        if (edge || count<=32 || count%256==0 || unique==(size+block-1)/block)
+        if (edge || count<=32 || count%256==0 || (fresh && unique==(size+block-1)/block))
             dprintf(k,"<5>VXUSB ack requests=%u unique=%u first=%u last=%u\n",count,unique,first,last);
     }
     return 18;

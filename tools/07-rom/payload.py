@@ -98,7 +98,7 @@ def replacement(path, out):
     return result
 
 
-def rewrite(stream, manifest, values, changed, out):
+def rewrite(stream, manifest, values, changed, out, *, compact=False):
     body = bytearray()
     stream.seek(24 + len(manifest) + SIG)
     cursor = 0
@@ -109,12 +109,17 @@ def rewrite(stream, manifest, values, changed, out):
             row += replacement(changed[name], out)
         else:
             row += field(7, p[7])
-        for op, _ in operations(part):
+        for op, length in operations(part):
             require(op[2] == cursor, "non-contiguous source")
             blob = read_blob(stream, op)
             cursor += len(blob)
             if name not in changed:
-                row += operation(out, op[1], op[6], blob)
+                kind = op[1]
+                if compact and kind == 1 and name not in ("odm","vendor","system_dlkm","vendor_dlkm"):
+                    raw = decode(kind, blob, length)
+                    packed = lzma.compress(raw, check=lzma.CHECK_CRC32, preset=1)
+                    kind, blob = (8, packed) if len(packed) < length else (0, raw)
+                row += operation(out, kind, op[6], blob)
         if 17 in p:
             row += field(17, p[17])
         body.extend(field(13, row))

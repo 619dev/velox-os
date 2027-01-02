@@ -62,7 +62,7 @@ def classify(text, stock=False):
                 installed=False, safe_to_install=False)
 
 
-def run(cmd, log, original, stock, usb=False, storage=False):
+def run(cmd, log, original, stock, usb=False, storage=False, *, compact=False):
     from target import recovery_service as service
     if storage and usb:
         # Keep the four-CPU DT and serialize their emulation for dummy_hcd.
@@ -83,6 +83,9 @@ def run(cmd, log, original, stock, usb=False, storage=False):
                         if any(m in text for m in ("VXSTORE failed","VXUSB rejected","VXSTORE finished failure")):
                             break
                         engine="VXSTORE finished success" in text
+                        if compact:
+                            engine=("VXSTORE status_zero" in text and
+                                    "VXBCB state=0" in text.partition("VXBCB state=3")[2])
                         reply="VXUSB done" in text
                         if engine and (reply or not usb):
                             break
@@ -109,6 +112,9 @@ def run(cmd, log, original, stock, usb=False, storage=False):
         bcb_lab.check_usb_modules(original, text)
     else:
         service.check_modules(original, text)
+    if compact:
+        import compact_recovery
+        return compact_recovery.report(text)
     if storage:
         import storage_lab
         return storage_lab.report(text)

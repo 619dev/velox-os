@@ -12,7 +12,7 @@ clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLIN
 cp /work/target/vmlinux.symvers /tmp/target/Module.symvers
 bash /project/tools/07-m1/target/vkms_module >&2
 cp /work/target/arch/arm64/boot/Image kernel
-if [[ ${1:-} == --menu || ${1:-} == --usb-package || ${1:-} == --storage-package ]]; then
+if [[ ${1:-} == --menu || ${1:-} == --usb-package || ${1:-} == --compact-storage-package || ${1:-} == --storage-package ]]; then
     mkdir usb
     cp /work/linux/drivers/usb/gadget/udc/dummy_hcd.c usb/
     echo 'obj-m := dummy_hcd.o' > usb/Makefile

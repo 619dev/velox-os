@@ -77,7 +77,7 @@ def sign(path, key, cert):
         f.write(struct.pack("<H", size) + prefix + der + struct.pack("<HHH", len(der)+6, 65535, size))
 
 
-def build(source, route, tool, work, *, dedicated=False, defer_slot=False):
+def build(source, route, tool, work, *, dedicated=False, defer_slot=False, compact=False):
     require(digest(source) == record("receipt")["zip_sha256"], "wrong firmware package")
     avb, key, cert = images.keys()
     output = work / NAME
@@ -87,7 +87,7 @@ def build(source, route, tool, work, *, dedicated=False, defer_slot=False):
         payload.extract_inputs(stream, meta[24:], work)
         changed = images.build(work, route, tool.resolve(), avb, original, dedicated=dedicated)
         with tempfile.TemporaryFile(dir=work) as blobs, zipfile.ZipFile(output, "x") as z:
-            updated = payload.rewrite(stream, meta[24:], values, changed, blobs)
+            updated = payload.rewrite(stream, meta[24:], values, changed, blobs,compact=compact)
             with z.open("payload.bin", "w") as dest:
                 props = payload.write(dest, updated, blobs, key)
             if defer_slot:
@@ -110,6 +110,8 @@ if __name__ == "__main__":
     parser.add_argument("--dedicated-recovery", action="store_true")
     parser.add_argument("--defer-slot", action="store_true",
                         help="Ask update_engine to leave the new slot inactive (virtual staging test)")
+    parser.add_argument("--compact-codecs",action="store_true",
+                        help="Recompress BZip2 operations for the virtual compact installer")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
-        build(args.source, args.route, args.avbtool, Path(folder), dedicated=args.dedicated_recovery, defer_slot=args.defer_slot)
+        build(args.source, args.route, args.avbtool, Path(folder), dedicated=args.dedicated_recovery, defer_slot=args.defer_slot, compact=args.compact_codecs)

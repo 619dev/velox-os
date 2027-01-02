@@ -81,7 +81,7 @@ int main(void) {
 #ifdef VX_STORAGE
     const int samples=72000;
 #ifdef VX_USB_PACKAGE
-    int finish=-1, prompt=0;
+    int finish=-1, prompt=0, published=-1;
 #endif
 #else
     const int samples=package ? 8000 : menu ? 500 : display ? 400 : 160;
@@ -131,6 +131,15 @@ int main(void) {
                 }
                 if (strstr(line,"ErrorCode::kUpdatedButNotActive"))
                     dprintf(k,"<5>VXSTORE inactive\n");
+                if (strstr(line,"Install from ADB complete (status: 0)") ||
+                    strstr(line,"Install completed with status 0."))
+                    dprintf(k,"<5>VXSTORE status_zero\n");
+                const char *stage=strstr(line,"VXCOMPACT ");
+                if (stage) dprintf(k,"<5>%.60s\n",stage);
+#ifdef VX_USB_PACKAGE
+                if (stage && !strcmp(stage,"VXCOMPACT published") && published<0)
+                    published=i;
+#endif
                 if (strstr(line,"Install from ADB complete"))
                     dprintf(k,"<5>VXSTORE adb_complete\n");
                 if (strstr(line,"Using legacy Virtual A/B (dm-snapshot)"))
@@ -174,7 +183,9 @@ int main(void) {
             scanned += line - log;
 #if defined(VX_USB_PACKAGE) && defined(VX_STORAGE)
             // Disposable QEMU only: test the default post-install menu selection once.
-            if (prompt && finish>=0 && i==finish+120 && state==3 && !menu && input>=0) {
+            int confirm=prompt && finish>=0 && i==finish+120;
+            if (published>=0) confirm=i==published+120;
+            if (confirm && state==3 && !menu && input>=0) {
                 dprintf(k,"<5>VXSTORE post_install_key\n");
                 if (press(input,KEY_POWER)) return 18;
             }

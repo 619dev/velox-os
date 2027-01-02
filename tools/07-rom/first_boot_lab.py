@@ -39,7 +39,8 @@ def simulate():
     dedicated = Path("/candidate.img").read_bytes()
     cases = {"reference": source("recovery"), "dedicated": dedicated}
     local = sys.argv[1:] == ["--local-storage-package"]
-    storage = local or sys.argv[1:] == ["--storage-package"]
+    compact = sys.argv[1:] == ["--compact-storage-package"]
+    storage = compact or local or sys.argv[1:] == ["--storage-package"]
     usb = (storage and not local) or sys.argv[1:] == ["--usb-package"]
     menu = usb or sys.argv[1:] == ["--menu"]
     stock = sys.argv[1:] == ["--stock-package"]
@@ -68,7 +69,11 @@ def simulate():
         if storage:
             import storage_lab
             subprocess.run(["bash","/recipe/portrait-vkms"],check=True,stdout=sys.stderr)
-            storage_lab.create()
+            if compact:
+                import compact_recovery
+                compact_recovery.prepare()
+            else:
+                storage_lab.create()
         else:
             package_lab.media()
     if menu:
@@ -83,6 +88,8 @@ def simulate():
         prefix = recovery[4096:4096+word(recovery, 12)]
         if simulate_bcb:
             raw = subprocess.check_output(["lz4", "-dc"], input=prefix)
+            if compact:
+                raw=compact_recovery.inject(raw)
             test = bcb_lab.fixture(raw, "once" if usb or storage else name, Path("observer").read_bytes(),
                                    Path("vkms.ko").read_bytes() if display else None,
                                    Path("dummy.ko").read_bytes() if menu else None, package=package, storage=storage)
@@ -96,7 +103,7 @@ def simulate():
                          "-dtb", "providers.dtb", "-serial", "file:"+str(log)]
         if package:
             case = name if usb or storage else ("stock_package" if stock else "local_package")
-            reports[case] = package_lab.run(cmd, log, original, case.startswith("stock_"), usb, storage)
+            reports[case] = package_lab.run(cmd, log, original, case.startswith("stock_"), usb, storage,compact=compact)
             continue
         if simulate_bcb:
             reports[name] = bcb_lab.run_case(cmd, log, original, name, display, menu)

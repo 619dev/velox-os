@@ -3,16 +3,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 base=$(cd "${1:?reference images}" && pwd)
-[[ $# -le 2 ]]
+if [[ ${2:-} == --compact-storage-package ]]; then
+  [[ $# == 3 && -f $3 && ! -L $3 ]]
+  stock=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+  set -- "$base" "$2"
+else
+  [[ $# -le 2 ]]
+fi
 case "${2:-}" in
-  ""|--bcb|--display|--menu|--package|--stock-package|--usb-package|--storage-package|--local-storage-package) ;;
+  ""|--bcb|--display|--menu|--package|--stock-package|--usb-package|--storage-package|--local-storage-package|--compact-storage-package) ;;
   *) exit 2 ;;
 esac
-PYTHONPATH=tools/07-rom python3 -B - "$base" "${2:-}" <<'PY'
+PYTHONPATH=tools/07-rom python3 -B - "$base" "${2:-}" "${stock:-}" <<'PY'
 import sys
 from pathlib import Path
 from recovery_check import OUT, RECOVERY, NAME, read_partition, require
 if sys.argv[2].endswith("-package"):
+    if sys.argv[2]=="--compact-storage-package":
+        from images import digest, record
+        require(digest(Path(sys.argv[3]))==record("receipt")["zip_sha256"],"unexpected 12.11 source")
     from package_lab import preflight
     preflight(Path(sys.argv[1]) / "recovery.img")
 else:
@@ -23,6 +32,9 @@ if [[ ${2:-} == --display || ${2:-} == --menu || ${2:-} == *-package ]]; then
   mounts=(--tmpfs /tmp/target:exec,size=256m -v velox-lab-f870a38a2536-690cda35:/work:ro)
 fi
 if [[ ${2:-} == *-package ]]; then
+  if [[ ${2:-} == --compact-storage-package ]]; then
+    mounts+=(-v "$stock:/stock.zip:ro")
+  fi
   mounts+=(-v "$PWD/out/07rom/VeloxOS-0.7-waffle-ENGINEERING-NOT-FOR-INSTALL.zip:/input/rom.zip:ro")
   if [[ $2 == *-storage-package ]]; then
     mounts+=(-v /tmp/media)

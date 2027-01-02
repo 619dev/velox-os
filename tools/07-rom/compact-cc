@@ -1,0 +1,7 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+set -euo pipefail
+mkdir -p include/linux
+cp /work/linux/include/linux/xz.h include/linux/
+gcc -Os -Iinclude -I/recipe -c /work/linux/lib/xz/{xz_crc32,xz_dec_lzma2,xz_dec_stream}.c
+gcc -Os -Iinclude -I. -Wall -Wextra -Werror -static -s /recipe/compact_install.c xz_*.o -lcrypto -o compact-install
