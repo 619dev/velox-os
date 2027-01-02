@@ -1,0 +1,42 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "local_package": {
+      "snapshot_verified": 7,
+      "kernel_cow_headers": 7,
+      "kernel_cow_exceptions": 641313,
+      "gpt_match": true,
+      "b_static_match": true,
+      "b_dynamic_match": true,
+      "b_lp_match": true,
+      "a_lp_mirrors_match": true,
+      "a_logical_count": 7,
+      "a_static_verified": 33,
+      "a_dynamic_base_verified": 0,
+      "cow_allocated_bytes": 2637127680,
+      "cow_header_count": 0,
+      "events": [
+        "VXSTORE mounted",
+        "VXPKG boot_b",
+        "VXPKG local_fuse",
+        "VXPKG engine",
+        "VXPKG certs",
+        "VXPKG full",
+        "VXPKG certs",
+        "VXSTORE finished success"
+      ],
+      "usb_used": false,
+      "engine_reported_success": true,
+      "slot_switch_verified": false,
+      "merge_verified": false,
+      "safe_to_flash": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}
