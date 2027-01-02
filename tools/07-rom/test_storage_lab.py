@@ -143,3 +143,64 @@ VXSTORE finished success
         for outcome in ("VXPKG fallback","VXPKG target_b","VXPKG metadata_missing"):
             with self.assertRaises(ValueError):
                 classify(evidence+outcome,disk,131073)
+
+    def test_private_copy_avoids_active_views(self):
+        from private_snapshot import destinations
+        from storage_check import table,shared_ranges
+        a={"system_a":[(M,4*M)],"system_a-cow":[(45*M,5*M)]}
+        b={"system_b":[(M,M)],"vendor_b":[(60*M,M)]}
+        private=table(destinations(a,b,self.parts))
+        self.assertEqual(len(private),7)
+        self.assertEqual(private["odm_a"],[(61*M,M)])
+        self.assertFalse(shared_ranges(private,b))
+        for used in (SUPER, SUPER-6*M):
+            with self.assertRaises(ValueError):
+                destinations(a,{"system_b":[(M,used-M)]},self.parts)
+
+    def test_ufs_partition_labels(self):
+        from storage_lab import partition_contexts
+        raw=b"/dev/block/platform/soc/1d84000.ufshc/by-name/boot_[ab] u:object_r:boot_block_device:s0\n"
+        names=("vxota","metadata","super","boot_a","boot_b")
+        result=partition_contexts(raw,names)
+        self.assertIn(b"/dev/block/vda4 u:object_r:boot_block_device:s0",result)
+        self.assertIn(b"/dev/block/vda5 u:object_r:boot_block_device:s0",result)
+        self.assertNotIn(b"/dev/block/vda3",result)
+        for bad in (b"",raw+raw.replace(b"boot_block",b"other_block")):
+            with self.assertRaises(ValueError):
+                partition_contexts(bad,names)
+
+    def test_done_is_not_activation(self):
+        from storage_lab import classify
+        text="""VXPKG boot_b
+VXSTORE mounted
+VXMENU sideload_banner
+VXUSB open size=131073
+VXPKG engine
+VXPKG full
+VXSTORE downloaded
+VXSTORE verified
+VXSTORE kernel_snapshots
+bootcontrolhal: failed to get disk info for xbl_a
+bootcontrolhal: set_active_boot_slot: Failed to set active slot
+VXUSB done requests=4 unique=3
+VXSTORE finished failure
+"""
+        report=classify(text,dict(snapshot_verified=7,a_static_verified=33),131073)
+        self.assertTrue(report["usb_complete"])
+        self.assertTrue(report["slot_activation_failed"])
+        self.assertTrue(report["xbl_disk_error"])
+        self.assertFalse(report["install_confirmed"])
+        self.assertFalse(report["safe_to_flash"])
+
+    def test_super_capacity_rejects_bad_mirrors(self):
+        from super_capacity import capacity
+        data=baseline()[:99*4096]
+        stats=capacity(data,self.parts)
+        self.assertEqual(stats["occupied_union_bytes"],7*M)
+        self.assertEqual(stats["aligned_tail_bytes"],SUPER-8*M)
+        self.assertFalse(stats["safe_to_flash"])
+        for offset in (4096,8192,12288,12288+5*TABLE):
+            bad=bytearray(data)
+            bad[offset]^=1
+            with self.assertRaises(ValueError):
+                capacity(bad,self.parts)

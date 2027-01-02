@@ -67,6 +67,7 @@ def simulate():
         import package_lab
         if storage:
             import storage_lab
+            subprocess.run(["bash","/recipe/portrait-vkms"],check=True,stdout=sys.stderr)
             storage_lab.create()
         else:
             package_lab.media()

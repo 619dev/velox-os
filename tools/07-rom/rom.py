@@ -77,7 +77,7 @@ def sign(path, key, cert):
         f.write(struct.pack("<H", size) + prefix + der + struct.pack("<HHH", len(der)+6, 65535, size))
 
 
-def build(source, route, tool, work, *, dedicated=False):
+def build(source, route, tool, work, *, dedicated=False, defer_slot=False):
     require(digest(source) == record("receipt")["zip_sha256"], "wrong firmware package")
     avb, key, cert = images.keys()
     output = work / NAME
@@ -90,12 +90,14 @@ def build(source, route, tool, work, *, dedicated=False):
             updated = payload.rewrite(stream, meta[24:], values, changed, blobs)
             with z.open("payload.bin", "w") as dest:
                 props = payload.write(dest, updated, blobs, key)
+            if defer_slot:
+                props+=b"SWITCH_SLOT_ON_REBOOT=0\n"
             z.writestr(PROPS, props)
             z.writestr(CERT, cert.read_bytes())
             directory(z, values, len(updated) + payload.SIG)
     sign(output, key, cert)
     from verify_rom import verify
-    report = verify(output, cert, work, original, changed, values)
+    report = verify(output, cert, work, original, changed, values, defer_slot=defer_slot)
     output.replace(OUT / NAME)
     print(json.dumps(report, indent=2))
 
@@ -106,6 +108,8 @@ if __name__ == "__main__":
     for arg in ("source", "route", "avbtool"):
         parser.add_argument(arg, type=Path)
     parser.add_argument("--dedicated-recovery", action="store_true")
+    parser.add_argument("--defer-slot", action="store_true",
+                        help="Ask update_engine to leave the new slot inactive (virtual staging test)")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
-        build(args.source, args.route, args.avbtool, Path(folder), dedicated=args.dedicated_recovery)
+        build(args.source, args.route, args.avbtool, Path(folder), dedicated=args.dedicated_recovery, defer_slot=args.defer_slot)

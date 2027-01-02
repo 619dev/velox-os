@@ -62,7 +62,7 @@ def replay(src, manifest, expected, signed):
     return cursor, count
 
 
-def verify(path, cert, work, original, changed, values):
+def verify(path, cert, work, original, changed, values, *, defer_slot=False):
     bundle = work / "engineering.zip"
     with zipfile.ZipFile(bundle, "w") as z:
         z.write(cert, "local.pem")
@@ -73,6 +73,8 @@ def verify(path, cert, work, original, changed, values):
     for name, image in changed.items():
         expected[name] = dict(size=image.stat().st_size, sha256=digest(image))
     with zipfile.ZipFile(path) as z:
+        require(pairs(z,PROPS).get("SWITCH_SLOT_ON_REBOOT")==("0" if defer_slot else None),
+                "unexpected slot switch property")
         require(z.read(CERT) == cert.read_bytes(), "wrong certificate")
         found, _ = inspect(z, {"ro.product.device": "OP5929L1", "ro.product.vendor.device": "OP595DL1",
                                "ro.build.fingerprint": BUILD, "ro.build.date.utc": str(values[14]),
@@ -91,5 +93,5 @@ def verify(path, cert, work, original, changed, values):
             verify_sig(src.read(payload.SIG), signed.digest(), pub, work)
             require(not src.read(1), "trailing payload")
     return dict(partitions=len(expected), replaced=sorted(changed), operations=count,
-                zip_bytes=path.stat().st_size, full_readback=True, local_signatures=True,
+                defer_slot_requested=defer_slot, zip_bytes=path.stat().st_size, full_readback=True, local_signatures=True,
                 recovery_acceptance_verified=False, desktop_boot_verified=False, installable=False)

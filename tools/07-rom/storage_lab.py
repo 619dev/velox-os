@@ -65,7 +65,16 @@ def classify(text, disk, size):
     success=(verified and (local or complete) and not failure and
              all(item in text for item in ("VXSTORE finished success","VXSTORE downloaded",
                                             "VXSTORE verified","VXSTORE kernel_snapshots")))
-    return dict(disk,package_bytes=size,expected_blocks=(size+65535)//65536,
+    return dict(disk,slot_activation_failed="Failed to set active slot" in text,
+                boot_control_seen="bootcontrolhal:" in text,
+                xbl_disk_error="get disk info for xbl_" in text.lower(),
+                inactive_result_seen="VXSTORE inactive" in text,
+                boot_stat_denials=sum("bootcontrolhal:" in line and "Permission denied" in line
+                                            for line in text.splitlines()),
+                post_install_key="VXSTORE post_install_key" in text,
+                reboot_prompt_logged="VXSTORE prompt" in text,
+                adb_complete_logged="VXSTORE adb_complete" in text,
+                package_bytes=size,expected_blocks=(size+65535)//65536,
                 usb_errors=list(map(int,errors)),
                 receive_codes=list(map(int,re.findall(r"VXUSB receive=(-?\d+)",text))),
                 usb_requests=int(replies[0][1]) if len(replies)==1 else None,
@@ -86,7 +95,38 @@ def report(text):
     with DISK.open("rb") as f:
         disk=audit_disk(f,targets())
     result=classify(text,disk,Path("/input/rom.zip").stat().st_size)
+    with zipfile.ZipFile("/input/rom.zip") as package:
+        result["defer_slot_requested"]=b"SWITCH_SLOT_ON_REBOOT=0" in package.read("payload_properties.txt").splitlines()
     if disk["snapshot_verified"]==len(DYNAMIC) and disk["a_static_verified"]==33:
         import snapshot_boot
-        result["snapshot_boot"]=snapshot_boot.run()
+        result["snapshot_boot"]=snapshot_boot.run(desktop=True)
+        from private_snapshot import rehearse
+        parts=targets()
+        with DISK.open("rb") as source:
+            result["private_copy"]=rehearse(source,layout(parts)["super"][0],parts)
     return result
+
+
+def partition_contexts(raw, volumes):
+    """Reuse the vendor UFS partition types on the test disk, without policy changes."""
+    labels={}
+    for line in raw.decode().splitlines():
+        fields=line.split()
+        if len(fields)!=2:
+            continue
+        path=fields[0].replace(r"\.",".")
+        if not path.startswith("/dev/block/platform/soc/1d84000.ufshc/by-name/"):
+            continue
+        key=path.rsplit("/",1)[1]
+        if key not in {n[:-1]+"[ab]" for n in volumes if n.endswith(("_a","_b"))}:
+            continue
+        require(key not in labels or labels[key]==fields[1],"ambiguous partition type")
+        labels[key]=fields[1]
+    extra=[]
+    for i,name in enumerate(volumes,1):
+        if not name.endswith(("_a","_b")):
+            continue
+        label=labels.get(name[:-1]+"[ab]","")
+        require(re.fullmatch(r"u:object_r:[a-z0-9_]+:s0",label),"missing UFS type: "+name)
+        extra.append(f"/dev/block/vda{i} {label}\n")
+    return raw+b"\n"+"".join(extra).encode()

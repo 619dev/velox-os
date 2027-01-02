@@ -80,6 +80,9 @@ int main(void) {
     // 800-second observation window ended in the middle of larger updates.
 #ifdef VX_STORAGE
     const int samples=72000;
+#ifdef VX_USB_PACKAGE
+    int finish=-1, prompt=0;
+#endif
 #else
     const int samples=package ? 8000 : menu ? 500 : display ? 400 : 160;
 #endif
@@ -113,7 +116,23 @@ int main(void) {
                     strstr(line,"Update attempt failed"))
                     dprintf(k,"<5>VXSTORE finished failure\n");
                 if (strstr(line,"Update successfully applied") || strstr(line,"Update successful"))
+                {
                     dprintf(k,"<5>VXSTORE finished success\n");
+#ifdef VX_USB_PACKAGE
+                    if (finish<0) finish=i;
+#endif
+                }
+                if (strstr(line,"Do you want to reboot to recovery now?"))
+                {
+#ifdef VX_USB_PACKAGE
+                    prompt=1;
+#endif
+                    dprintf(k,"<5>VXSTORE prompt\n");
+                }
+                if (strstr(line,"ErrorCode::kUpdatedButNotActive"))
+                    dprintf(k,"<5>VXSTORE inactive\n");
+                if (strstr(line,"Install from ADB complete"))
+                    dprintf(k,"<5>VXSTORE adb_complete\n");
                 if (strstr(line,"Using legacy Virtual A/B (dm-snapshot)"))
                     dprintf(k,"<5>VXSTORE kernel_snapshots\n");
                 if (strstr(line," as snapshot device at "))
@@ -153,6 +172,13 @@ int main(void) {
                 line = end + 1;
             }
             scanned += line - log;
+#if defined(VX_USB_PACKAGE) && defined(VX_STORAGE)
+            // Disposable QEMU only: test the default post-install menu selection once.
+            if (prompt && finish>=0 && i==finish+120 && state==3 && !menu && input>=0) {
+                dprintf(k,"<5>VXSTORE post_install_key\n");
+                if (press(input,KEY_POWER)) return 18;
+            }
+#endif
             if (!menu) { usleep(100000); continue; }
 #else
             ssize_t n=read(fd,log,sizeof log-1);

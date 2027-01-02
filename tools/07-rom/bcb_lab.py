@@ -82,6 +82,19 @@ def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False, storag
     misc = MODES[mode].ljust(1<<20, b"\0")
     if package:
         image = package_lab.virtual_context(image, before)
+        if storage:
+            path=b"vendor_file_contexts"
+            old=before[path]
+            new=storage_lab.partition_contexts(old,storage_lab.layout(storage_lab.targets()))
+            require(image.count(old)==1,"unexpected contexts")
+            pos=image.index(old)
+            header=pos-((110+len(path)+4)&~3)
+            require(image[header:header+6]==b"070701" and
+                    int(image[header+54:header+62],16)==len(old),"contexts member")
+            image=(image[:header+54]+b"%08x" % len(new)+image[header+62:pos]+new+
+                   bytes(-len(new)%4)+image[(pos+len(old)+3)&~3:])
+            before[path]=new
+            trailer=image.rindex(b"TRAILER!!!\0")-110
         if not dummy:
             misc = package_lab.MESSAGE.ljust(1<<20, b"\0")
         for ino, (path, data) in enumerate(package_lab.modules(), 900006):
