@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// USB host side of the diskless dummy_hcd loop. No ADB OPEN or package data.
+// USB host side of the diskless dummy_hcd loop. Only VX_USB_PACKAGE sends data.
 #include <stdint.h>
 #include <linux/usbdevice_fs.h>
 
 static int bulk(int fd, unsigned ep, void *data, unsigned len) {
-    struct usbdevfs_bulktransfer req = {.ep=ep,.len=len,.timeout=3000,.data=data};
+    // Recovery can spend tens of seconds preparing the update between reads.
+#ifdef VX_USB_PACKAGE
+    const unsigned timeout=180000;
+#else
+    const unsigned timeout=3000;
+#endif
+    struct usbdevfs_bulktransfer req = {.ep=ep,.len=len,.timeout=timeout,.data=data};
     return ioctl(fd, USBDEVFS_BULK, &req);
 }
+
+#ifdef VX_USB_PACKAGE
+#include "usb_package.h"
+#endif
 
 static int handshake(int fd, int k) {
     unsigned char desc[512];
@@ -40,7 +50,11 @@ static int handshake(int fd, int k) {
     for (unsigned i=0;i<h[3];i++) sum+=body[i];
     if (sum!=h[4] || memcmp(body,"sideload::",10)) return -4;
     dprintf(k,"<5>VXMENU sideload_banner\n");
+#ifdef VX_USB_PACKAGE
+    return virtual_transfer(fd,in,out,h[2]<4096 ? h[2] : 4096,k);
+#else
     return 0;
+#endif
 }
 
 static int probe_usb(int k) {
