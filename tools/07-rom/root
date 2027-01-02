@@ -20,9 +20,15 @@ for app in compositor desktop taskd counter ime velox-sessiond veloxctl; do
 done
 cp -L /lib/ld-linux-aarch64.so.1 "$root/lib/"
 cp -R /usr/share/X11 "$root/usr/share/"
+for file in /usr/share/fonts/truetype/dejavu/DejaVuSans{,-Bold}.ttf /usr/share/doc/fonts-dejavu-core/copyright; do
+    install -Dm644 "$file" "$root$file"
+done
 truncate -s 128M /tmp/system.img
 mke2fs -q -t ext4 -F -b 4096 -O ^has_journal -m 0 -L velox-system -d "$root" /tmp/system.img
 e2fsck -fn /tmp/system.img
+for file in /usr/share/fonts/truetype/dejavu/DejaVuSans{,-Bold}.ttf /usr/share/doc/fonts-dejavu-core/copyright; do
+    debugfs -R "cat $file" /tmp/system.img 2>/dev/null | cmp - "$file"
+done
 for app in compositor desktop taskd counter ime velox-sessiond veloxctl; do
     debugfs -R "cat /usr/lib/velox/$app" /tmp/system.img 2>/dev/null | cmp - "/proof/target/release/$app"
 done

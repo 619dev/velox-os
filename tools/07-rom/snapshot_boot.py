@@ -44,24 +44,28 @@ def read_view(disk, parts):
     return boot,origin,store,sha256(data).digest(),len(mapping)
 
 
-def run():
+def run(*,desktop=False):
     parts=targets()
     with DISK.open("rb") as disk:
         inputs=read_view(disk,parts)
-    return boot_snapshot(*inputs)
+    return boot_snapshot(*inputs,desktop=desktop)
 
 
-def boot_snapshot(boot,system,store,digest,count):
+def boot_snapshot(boot,system,store,digest,count, *, desktop=False):
     # Use an isolated directory so no active Recovery guest inputs are replaced.
     with tempfile.TemporaryDirectory(dir="/tmp") as temp:
         work=Path(temp)
         (work/"kernel").write_bytes(boot[4096:4096+word(boot,8)])
         (work/"system_digest.inc").write_text(",".join(map(str,digest)))
-        subprocess.run(["gcc","-I.","-Wall","-Wextra","-Werror","-static","-Os","-s",
+        subprocess.run(["gcc",*(["-DVX_DESKTOP"] if desktop else []),"-I.","-Wall","-Wextra","-Werror","-static","-Os","-s",
                         "/project/platform/oneplus12/ram/system_lab.c","-o","init","-lcrypto"],
                        cwd=work,check=True)
         image=super_image(system,updated=True,preserve_base=True)
-        (work/"ram").write_bytes(archive((work/"init").read_bytes(),reader_files={"lib/system.img":image,"lib/system.cow":store}))
+        files={"lib/system.img":image,"lib/system.cow":store}
+        if desktop:
+            files["lib/portrait.ko"]=Path("portrait.ko").read_bytes()
+        (work/"ram").write_bytes(archive((work/"init").read_bytes(),reader_files=files))
+        del files
         del image,system,boot
         result=subprocess.run(COMMAND+["-kernel","kernel","-initrd","ram","-serial","stdio",
                                        "-append","console=ttyAMA0 ro panic=1"],cwd=work,timeout=240,
@@ -71,9 +75,13 @@ def boot_snapshot(boot,system,store,digest,count):
                 all(marker in text for marker in ("VXROOT kernel snapshot active","VXROOT read-only system","event=session_ready",
                     "OK state=locked generation=0 pid=0 retry=false","VXROOT session verified",
                     "Power down")), "snapshot session failed")
+        if desktop:
+            require("event=unlocked generation=1" in text and "desktop keyboard focus acquired" in text and
+                    "M3 protected output 720x1440" in text and "VXROOT desktop alive" in text and
+                    "desktop page=Home" in text.partition("desktop page=Locked")[2],"missing desktop")
     return dict(boot_a_matched=True,system_a_matched=True,system_exception_count=count,
                 kernel_dm_snapshot=True,ram_copy=True,synthetic_lp=True,session_ready=True,packaged_init_boot=False,
-                desktop_verified=False,physical_device=False)
+                desktop_verified=desktop,physical_device=False)
 
 
 if __name__=="__main__":

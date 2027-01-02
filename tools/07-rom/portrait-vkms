@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Additional display for the second, diskless virtual machine only.
+set -euo pipefail
+export ARCH=arm64 LLVM=-19 KBUILD_BUILD_USER=velox KBUILD_BUILD_HOST=target
+mkdir /tmp/portrait
+cp -a /work/linux/drivers/gpu/drm/vkms /tmp/portrait/
+python3 - <<'PY'
+from pathlib import Path
+p=Path("/tmp/portrait/vkms/vkms_output.c")
+old="count = drm_add_modes_noedid(connector, XRES_MAX, YRES_MAX);"
+s=p.read_text()
+if s.count(old)!=1:
+    raise ValueError("unknown VKMS")
+p.write_text(s.replace(old, """struct drm_display_mode *portrait = drm_cvt_mode(connector->dev,
+            720, 1440, 60, false, false, false);
+    if (!portrait)
+        return 0;
+    drm_mode_probed_add(connector, portrait);
+    count = 1 + drm_add_modes_noedid(connector, XRES_MAX, YRES_MAX);"""))
+PY
+make -C /work/linux O=/tmp/target M=/tmp/portrait/vkms CONFIG_DRM_VKMS=m -j4 modules
+llvm-strip-19 --strip-debug -o portrait.ko portrait/vkms/vkms.ko

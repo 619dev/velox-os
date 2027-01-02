@@ -24,6 +24,11 @@
 #include "system_snapshot_lab.h"
 #include "system_kernel_cow_lab.h"
 
+#ifdef VX_DESKTOP
+#include "system_desktop_lab.h"
+static int keyboard;
+#endif
+
 static int session(void) {
     CHECK(!mount("tmpfs", "/run", "tmpfs", MS_NOSUID|MS_NODEV|MS_NOEXEC, "size=1m"));
     CHECK(!mkdir("/run/velox",0700));
@@ -50,6 +55,9 @@ static int session(void) {
     }
     int status;
     CHECK(waitpid(ctl,&status,0)==ctl && WIFEXITED(status) && !WEXITSTATUS(status));
+#ifdef VX_DESKTOP
+    CHECK(!desktop(keyboard,notify));
+#endif
     CHECK(!kill(pid,SIGTERM) && waitpid(pid,&status,0)==pid);
     close(notify);
     dprintf(1,"VXROOT session verified\n");
@@ -116,6 +124,10 @@ static int run(void) {
     }
     close(loop);
     close(image);
+#ifdef VX_DESKTOP
+    keyboard=portrait();
+    CHECK(keyboard>=0);
+#endif
     CHECK(!chdir("/system") && !chroot(".") && !chdir("/"));
     CHECK(open("/etc/os-release",O_WRONLY|O_CLOEXEC)==-1 && errno==EROFS);
     dprintf(1,"VXROOT read-only system\n");
