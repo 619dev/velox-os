@@ -12,14 +12,14 @@ clang-19 --target=aarch64-linux-gnu -E -P -x c -D__KERNEL__ -D__ASSEMBLY__ -DLIN
 cp /work/target/vmlinux.symvers /tmp/target/Module.symvers
 bash /project/tools/07-m1/target/vkms_module >&2
 cp /work/target/arch/arm64/boot/Image kernel
-if [[ ${1:-} == --menu ]]; then
+if [[ ${1:-} == --menu || ${1:-} == --usb-package ]]; then
     mkdir usb
     cp /work/linux/drivers/usb/gadget/udc/dummy_hcd.c usb/
     echo 'obj-m := dummy_hcd.o' > usb/Makefile
     make -C /work/linux O=/tmp/target M=/tmp/usb -j4 modules >&2
     llvm-strip-19 --strip-debug -o dummy.ko usb/dummy_hcd.ko
 fi
-if [[ ${1:-} == --package || ${1:-} == --stock-package ]]; then
+if [[ ${1:-} == *-package ]]; then
     mkdir disk
     cp /work/linux/drivers/virtio/virtio_mmio.c /work/linux/drivers/block/virtio_blk.c disk/
     echo 'obj-m := virtio_mmio.o virtio_blk.o' > disk/Makefile

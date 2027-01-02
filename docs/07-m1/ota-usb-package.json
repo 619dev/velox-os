@@ -1,0 +1,75 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "usb_package": {
+      "virtual_usb": true,
+      "recovery": "dedicated",
+      "package_bytes": 1939521129,
+      "blocks": 29595,
+      "acknowledged_unique": 7,
+      "requests": 7,
+      "first_and_last_acknowledged": true,
+      "sideload_reply": "DONEDONE",
+      "events": [
+        "boot_b",
+        "engine",
+        "certs",
+        "full",
+        "metadata_missing",
+        "fallback",
+        "source_b_missing",
+        "target_a",
+        "stopped"
+      ],
+      "source": "b",
+      "target": "a",
+      "overwrite_fallback_attempted": true,
+      "snapshot_prepared": false,
+      "payload_fully_verified": false,
+      "whole_zip_verification_observed": false,
+      "installed": false,
+      "safe_to_install": false
+    },
+    "stock_usb_package": {
+      "virtual_usb": true,
+      "recovery": "stock",
+      "package_bytes": 1939521129,
+      "blocks": 29595,
+      "acknowledged_unique": 7,
+      "requests": 7,
+      "first_and_last_acknowledged": true,
+      "sideload_reply": "DONEDONE",
+      "events": [
+        "boot_b",
+        "engine",
+        "certs",
+        "full",
+        "metadata_missing",
+        "fallback",
+        "source_b_missing",
+        "target_a",
+        "stopped"
+      ],
+      "source": "b",
+      "target": "a",
+      "overwrite_fallback_attempted": true,
+      "snapshot_prepared": false,
+      "payload_fully_verified": false,
+      "whole_zip_verification_observed": false,
+      "installed": false,
+      "safe_to_install": false
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko",
+    "coresight-tmc.ko",
+    "dwc3-msm.ko",
+    "msm_drm.ko",
+    "usb_f_gsi.ko",
+    "usb_f_qdss.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

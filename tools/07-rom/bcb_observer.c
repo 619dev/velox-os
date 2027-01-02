@@ -50,10 +50,12 @@ int main(void) {
     int menu = access("/vx-usb.ko", F_OK) == 0;
     int input = menu ? keys(k) : -1, clear = -1;
     if (menu && input < 0) return 4;
-    for (int i = 0; i < (package ? 2000 : menu ? 500 : display ? 400 : 160); ++i) {
-        int fd = open("/vx-misc", O_RDONLY|O_NOFOLLOW);
+    for (int i = 0; i < (package ? 8000 : menu ? 500 : display ? 400 : 160); ++i) {
+        int fd = open(package ? "/dev/block/ram15" : "/vx-misc", O_RDONLY|O_NOFOLLOW);
         struct stat st;
-        if (fd < 0 || fstat(fd,&st) || !S_ISREG(st.st_mode) || read(fd,buf,sizeof buf)!=sizeof buf) return 3;
+        if (fd < 0 || fstat(fd,&st) ||
+            (package ? (!S_ISBLK(st.st_mode) || st.st_rdev!=makedev(1,15)) : !S_ISREG(st.st_mode)) ||
+            read(fd,buf,sizeof buf)!=sizeof buf) return 3;
         close(fd);
         int state = !memcmp(buf, empty, sizeof buf) ? 0 :
                     !memcmp(buf, once, sizeof buf) ? 1 :
@@ -84,6 +86,9 @@ int main(void) {
                     {"No metadata slot B in /dev/block/bootdevice/by-name/super", "source_b_missing"},
                     {"Unable to initialize partition metadata for slot A", "target_a"},
                     {"Unable to initialize partition metadata for slot B", "target_b"},
+                    {"whole-file signature verified against", "zip_verified"},
+                    {"Payload signature verification skipped", "payload_skipped"},
+                    {"No public keys found for verification.", "no_keys"},
                     {"failed to verify whole-file signature", "bad_zip"},
                     {"Failed to validate metadata signature", "bad_metadata"},
                     {"Ignoring metadata signature validation failures", "ignored"},
@@ -98,8 +103,7 @@ int main(void) {
                 line = end + 1;
             }
             scanned += line - log;
-            usleep(100000);
-            continue;
+            if (!menu) { usleep(100000); continue; }
 #else
             ssize_t n=read(fd,log,sizeof log-1);
             close(fd);
@@ -138,11 +142,22 @@ int main(void) {
             if (state==2) return 6;
             if (dt==125) {
                 if (state!=3) return 7;
+#ifdef VX_USB_PACKAGE
+                pid_t host=fork();
+                if (host<0) return 8;
+                if (!host) {
+                    int rc=probe_usb(k);
+                    if (rc) dprintf(k,"<5>VXUSB error=%d\n",rc);
+                    _exit(rc!=0);
+                }
+                menu=0;
+#else
                 int result=probe_usb(k);
                 if (result) return 8;
                 usleep(1500000);
                 dprintf(k,"<5>VXMENU cancel\n");
                 if (press(input,KEY_POWER)) return 9;
+#endif
             }
             if (dt==25 || dt==45 || dt==80) {
                 if (state != (dt==80 ? 3 : 0)) return 10;

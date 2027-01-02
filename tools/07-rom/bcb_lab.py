@@ -60,7 +60,7 @@ def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False):
         setup = b"    insmod /vx-usb.ko\n" + setup + b"    wait /dev/vx-ready 3\n"
     if package:
         import package_lab
-        require(not dummy and vkms and mode == "once", "bad package fixture")
+        require(vkms and mode == "once", "bad package fixture")
         setup = (package_lab.SETUP + setup.replace(b"/vx-misc ",package_lab.MISC+b" ")
                  + b"    symlink /vx-absent-a /dev/block/bootdevice/by-name/boot_a\n"
                  + b"    symlink /vx-absent-b /dev/block/bootdevice/by-name/boot_b\n"
@@ -77,7 +77,8 @@ def fixture(raw, mode, observer, vkms=None, dummy=None, *, package=False):
     misc = MODES[mode].ljust(1<<20, b"\0")
     if package:
         image = package_lab.virtual_context(image, before)
-        misc = package_lab.MESSAGE.ljust(1<<20, b"\0")
+        if not dummy:
+            misc = package_lab.MESSAGE.ljust(1<<20, b"\0")
         for ino, (path, data) in enumerate(package_lab.modules(), 900006):
             require(path not in before, "module collision")
             before[path] = data
@@ -118,11 +119,7 @@ def run_case(cmd, log, original, name, display=False, menu=False):
                 guest.wait(timeout=10)
     text = log.read_text(errors="replace")
     if menu:
-        names = set(dict(entries(original))[service.MODULES].decode().split())
-        expected = names - USB_OMITTED - {"gunyah_qcom.ko", "llcc_perfmon.ko"}
-        loaded = re.findall(r"init: Loaded kernel module /lib/modules/([\w.-]+\.ko)", text)
-        require(len(loaded) == text.count("init: Loaded kernel module ") == 367
-                and set(loaded) == expected, "unexpected virtual USB module set")
+        check_usb_modules(original, text)
         return classify_menu(text)
     service.check_modules(original, text)
     return classify(text, name, display)
@@ -184,3 +181,11 @@ def classify_menu(text):
                   usb_sideload_handshake=True, cancel_cleared_message=True,
                   usb_reconfigured=True, package_sent=False)
     return report
+
+
+def check_usb_modules(original, text):
+    names = set(dict(entries(original))[service.MODULES].decode().split())
+    expected = names - USB_OMITTED - {"gunyah_qcom.ko", "llcc_perfmon.ko"}
+    loaded = re.findall(r"init: Loaded kernel module /lib/modules/([\w.-]+\.ko)", text)
+    require(len(loaded) == text.count("init: Loaded kernel module ") == 367
+            and set(loaded) == expected, "unexpected virtual USB module set")
