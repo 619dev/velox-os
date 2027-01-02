@@ -71,3 +71,17 @@ class CompactRecovery(unittest.TestCase):
         with self.assertRaises(ValueError):
             payload.rewrite(io.BytesIO(prefix + bytes(source.tell())), manifest, values,
                             {}, io.BytesIO(), compact=True)
+
+    def test_packaged_entry_requires_original_updater_and_pins(self):
+        from target.route_candidate import EXTRA
+        cert, updater = EXTRA
+        files = {cert: b"two certificates", updater: b"original"}
+        program = b'androidboot.slot_suffix = "_a"\n'
+        for name, raw in files.items():
+            program += b"/" + name + b"\0" + lab.sha256(raw).digest()
+        lab.check_pair(program, files, b"original")
+        for name in files:
+            with self.assertRaises(ValueError):
+                lab.check_pair(program, {**files, name: b"modified"}, b"original")
+        with self.assertRaises(ValueError):
+            lab.check_pair(program, files, b"other")

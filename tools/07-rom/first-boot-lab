@@ -24,6 +24,9 @@ if sys.argv[2].endswith("-package"):
         require(digest(Path(sys.argv[3]))==record("receipt")["zip_sha256"],"unexpected 12.11 source")
     from package_lab import preflight
     preflight(Path(sys.argv[1]) / "recovery.img")
+    if sys.argv[2]=="--compact-storage-package":
+        from compact_recovery import check_package_pair
+        check_package_pair(Path(sys.argv[1]) / "recovery.img")
 else:
     require(read_partition(OUT / NAME, "recovery", 100 << 20) == (OUT / RECOVERY).read_bytes(), "candidate")
 PY

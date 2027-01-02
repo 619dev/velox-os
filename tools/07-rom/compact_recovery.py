@@ -91,6 +91,28 @@ def prepare():
             require(matches(f,[(base+x,n)],stock[name]),"reference B readback")
 
 
+def check_pair(program, files, stock_updater):
+    from target.route_candidate import EXTRA
+    certs, updater = EXTRA
+    require(b'androidboot.slot_suffix = "_a"\n' in program and
+            b'androidboot.slot_suffix = "_b"\n' not in program, "expected A entry")
+    for name in (certs, updater):
+        require(b"/" + name + b"\0" in program and
+                sha256(files[name]).digest() in program, "unpaired Recovery")
+    require(files[updater] == stock_updater, "unexpected packaged installer")
+
+
+def check_package_pair(stock):
+    """Check the real A route before substituting any virtual test component."""
+    from recovery_check import read_partition, OUT, NAME, RECOVERY
+    from recovery_image import ramdisk
+    image = read_partition(OUT / NAME, "recovery", 100*M)
+    require(image == (OUT / RECOVERY).read_bytes(), "Recovery differs from ZIP")
+    program = dict(entries(ramdisk(read_partition(OUT / NAME, "init_boot", 8*M))))[b"init"]
+    original = dict(entries(ramdisk(stock.read_bytes())))
+    check_pair(program, dict(entries(ramdisk(image))), original[b"system/bin/update_engine_sideload"])
+
+
 def inject(raw):
     name=b"system/bin/update_engine_sideload"
     files=dict(entries(raw))

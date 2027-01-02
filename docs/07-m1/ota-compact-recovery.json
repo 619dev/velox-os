@@ -1,0 +1,54 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "storage": {
+      "virtual_only": true,
+      "usb_complete": true,
+      "unique_blocks": 29605,
+      "package_bytes": 1940153835,
+      "usb_reply": "done",
+      "usb_receive_timeout": false,
+      "post_install_key": true,
+      "backend_verified": true,
+      "package_pin_verified": true,
+      "shared_verified": true,
+      "recovery_status_zero": true,
+      "boot_message_cleared": true,
+      "recovery_complete": true,
+      "failure_seen": false,
+      "slot_switch_verified": false,
+      "safe_to_flash": false,
+      "gpt_unchanged": true,
+      "b_dynamic_verified": 7,
+      "b_static_blank_verified": 33,
+      "layout_published": true,
+      "a_verified": 40,
+      "private_bytes": 163577856,
+      "boot": {
+        "boot_a_matched": true,
+        "system_a_matched": true,
+        "system_exception_count": 0,
+        "private_super": true,
+        "kernel_dm_snapshot": false,
+        "ram_copy": false,
+        "synthetic_lp": true,
+        "session_ready": true,
+        "packaged_init_boot": false,
+        "desktop_verified": true,
+        "physical_device": false
+      }
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko",
+    "coresight-tmc.ko",
+    "dwc3-msm.ko",
+    "msm_drm.ko",
+    "usb_f_gsi.ko",
+    "usb_f_qdss.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}
