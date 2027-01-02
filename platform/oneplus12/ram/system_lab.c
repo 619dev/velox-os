@@ -84,6 +84,11 @@ static int run(void) {
     CHECK(fd>=0 && read(fd,model,sizeof model)==sizeof "linux,dummy-virt" &&
           !memcmp(model,"linux,dummy-virt",sizeof "linux,dummy-virt"));
     close(fd);
+#ifdef VX_REPLAY
+    struct stat view;
+    CHECK(!lstat("/lib/system.img",&view) && S_ISREG(view.st_mode) && view.st_size==(140u<<20));
+    CHECK(!truncate("/lib/system.img",16ULL<<30));
+#endif
     int image=open("/lib/system.img",O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
     struct stat st;
     CHECK(image>=0 && !fstat(image,&st) && S_ISREG(st.st_mode));

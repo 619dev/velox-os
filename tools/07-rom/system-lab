@@ -10,7 +10,12 @@ from trust import verify_regions
 require(all(verify_regions(OUT / NAME, (OUT / "keys/ota.crt").read_bytes()).values()),
         "engineering package failed local signature check")
 PYTHON
-docker run --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
+extra=()
+if [[ $# == 2 ]]; then
+  [[ -f $2 && ! -L $2 && $2 == "$PWD"/out/07rom/*/replay.img ]]
+  extra=(-v "$2:/replay.img:ro")
+fi
+docker run ${extra[@]+"${extra[@]}"} --rm --network none --pull never --cap-drop ALL --security-opt no-new-privileges \
   -v "$PWD/tools/07-m1:/project/tools/07-m1:ro" -v "$PWD/platform/oneplus12:/project/platform/oneplus12:ro" -v "$PWD/tools/07-rom:/project/tools/07-rom:ro" \
   -v "$boot:/boot.img:ro" \
   -v "$PWD/docs/07-m1:/project/docs/07-m1:ro" -v "$PWD/docs/07-m1/receipt.json:/receipt.json:ro" \

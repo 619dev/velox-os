@@ -1,0 +1,19 @@
+{
+  "unique_blocks": 29595,
+  "block_bytes": 65536,
+  "final_bytes": 48745,
+  "received_bytes": 1939569874,
+  "package_bytes": 1939521129,
+  "repeated_blocks": 1,
+  "operations": 1667,
+  "verified_targets": 40,
+  "b_static": 33,
+  "b_dynamic": 7,
+  "b_mirrors_match": true,
+  "gpt_match": true,
+  "sdk_loopback": true,
+  "replay_boot_session": true,
+  "recovery_install": false,
+  "android_snapshots": false,
+  "physical_device": false
+}
