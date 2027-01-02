@@ -2,6 +2,7 @@
 // Only called inside the dummy_hcd fixture, after a sideload:: banner.
 #pragma once
 #include <stdint.h>
+#include <errno.h>
 
 enum { A_OPEN=0x4e45504f, A_OKAY=0x59414b4f, A_WRTE=0x45545257 };
 struct vx_link { int fd; unsigned in, out; uint32_t remote, limit; };
@@ -21,7 +22,11 @@ static int send_frame(struct vx_link *l, uint32_t cmd, unsigned char *data, unsi
 
 static int receive_frame(struct vx_link *l, unsigned char *request) {
     uint32_t h[6];
-    if (bulk(l->fd,l->in,h,sizeof h)!=sizeof h || h[5]!=~h[0] || !h[1] ||
+    int received=bulk(l->fd,l->in,h,sizeof h);
+    if (received<0) return errno==ETIMEDOUT ? -2 : errno==ENODEV ? -3 : -4;
+    if (received!=sizeof h) return -5;
+    if (h[0]==0x45534c43) return -6; // A_CLSE
+    if (h[5]!=~h[0] || !h[1] ||
         h[2]!=1 || (l->remote && h[1]!=l->remote)) return -1;
     if (h[0]==A_OKAY && !h[3] && !h[4]) {
         l->remote=h[1];
@@ -44,7 +49,12 @@ static int serve_rom(struct vx_link link, int k, int file, uint64_t size) {
     dprintf(k,"<5>VXUSB open size=%llu\n",(unsigned long long)size);
     unsigned unique=0, first=0, last=0;
     for (unsigned count=1; count<=131072; ++count) {
-        if (receive_frame(&link,request)!=1) return 13;
+        int rc=receive_frame(&link,request);
+        if (rc!=1) {
+            // Distinguish timeouts and disconnects without recording USB data.
+            dprintf(k,"<5>VXUSB receive=%d\n",rc);
+            return 13;
+        }
         if (!memcmp(request,"FAILFAIL",8)) {
             dprintf(k,"<5>VXUSB rejected requests=%u unique=%u\n",count-1,unique);
             return 0;
@@ -74,7 +84,7 @@ static int serve_rom(struct vx_link link, int k, int file, uint64_t size) {
         int edge=(!idx && !first) || (pos+n==size && !last);
         first|=!idx;
         last|=pos+n==size;
-        if (edge || count<=32 || count%256==0)
+        if (edge || count<=32 || count%256==0 || unique==(size+block-1)/block)
             dprintf(k,"<5>VXUSB ack requests=%u unique=%u first=%u last=%u\n",count,unique,first,last);
     }
     return 18;

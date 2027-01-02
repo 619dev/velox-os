@@ -54,6 +54,7 @@ def classify(text, disk, size):
                 "missing virtual sideload")
     replies=re.findall(r"VXUSB (done|rejected) requests=(\d+) unique=(\d+)",text)
     acks=re.findall(r"VXUSB ack requests=\d+ unique=(\d+)",text)
+    errors=re.findall(r"VXUSB error=(\d+)",text)
     blocks=int(replies[-1][2]) if replies else int(acks[-1]) if acks else 0
     complete=(not local and len(replies)==1 and replies[0][0]=="done" and
               blocks==(size+65535)//65536 and blocks<=int(replies[0][1])<=131072)
@@ -64,7 +65,13 @@ def classify(text, disk, size):
     success=(verified and (local or complete) and not failure and
              all(item in text for item in ("VXSTORE finished success","VXSTORE downloaded",
                                             "VXSTORE verified","VXSTORE kernel_snapshots")))
-    return dict(disk,virtual_only=True,local_file=local,metadata_mounted=True,
+    return dict(disk,package_bytes=size,expected_blocks=(size+65535)//65536,
+                usb_errors=list(map(int,errors)),
+                receive_codes=list(map(int,re.findall(r"VXUSB receive=(-?\d+)",text))),
+                usb_requests=int(replies[0][1]) if len(replies)==1 else None,
+                usb_reply=replies[0][0] if len(replies)==1 else None,
+                engine_reported_success="VXSTORE finished success" in text,
+                whole_zip_verification_observed=False,virtual_only=True,local_file=local,metadata_mounted=True,
                 kernel_snapshots="VXSTORE kernel_snapshots" in text,
                 mapped_events=text.count("VXSTORE mapped"),usb_blocks_confirmed=blocks,
                 usb_complete=complete,kernel_panic="Kernel panic" in text,

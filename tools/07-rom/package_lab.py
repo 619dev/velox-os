@@ -75,12 +75,23 @@ def run(cmd, log, original, stock, usb=False, storage=False):
     with subprocess.Popen(cmd) as guest:
         try:
             deadline = time.monotonic()+(7200 if storage else 900)
+            grace=None
             while guest.poll() is None and time.monotonic() < deadline:
                 if log.exists():
                     text = log.read_text(errors="replace")
-                    if storage and any(m in text for m in ("VXSTORE failed", "VXUSB rejected", "VXUSB done", "VXSTORE finished")):
-                        time.sleep(2)
-                        break
+                    if storage:
+                        if any(m in text for m in ("VXSTORE failed","VXUSB rejected","VXSTORE finished failure")):
+                            break
+                        engine="VXSTORE finished success" in text
+                        reply="VXUSB done" in text
+                        if engine and (reply or not usb):
+                            break
+                        if engine or reply:
+                            # Recovery can report success before minadbd closes sideload.
+                            if grace is None:
+                                grace=time.monotonic()+210
+                            if time.monotonic()>=grace:
+                                break
                     if "VXPKG stopped" in text and (not usb or "VXUSB rejected" in text or "VXUSB done" in text):
                         break
                     if storage and "VXPKG fallback" in text:

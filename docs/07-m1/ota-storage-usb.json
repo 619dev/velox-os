@@ -1,0 +1,80 @@
+{
+  "slot": "b",
+  "generic": "12.11 original",
+  "cases": {
+    "storage": {
+      "shared_base_bytes": {
+        "odm_a": 1048576,
+        "product_a": 1048576,
+        "system_a": 1048576,
+        "system_dlkm_a": 1048576,
+        "system_ext_a": 1048576,
+        "vendor_a": 1048576,
+        "vendor_dlkm_a": 1048576
+      },
+      "merge_may_overwrite_b": true,
+      "merge_verified": false,
+      "slot_switch_verified": false,
+      "snapshot_verified": 7,
+      "kernel_cow_headers": 7,
+      "kernel_cow_exceptions": 641313,
+      "gpt_match": true,
+      "b_static_match": true,
+      "b_dynamic_match": true,
+      "b_lp_match": true,
+      "a_lp_mirrors_match": true,
+      "a_logical_count": 7,
+      "a_static_verified": 33,
+      "a_dynamic_base_verified": 0,
+      "cow_allocated_bytes": 2637127680,
+      "cow_header_count": 0,
+      "package_bytes": 1939521129,
+      "expected_blocks": 29595,
+      "usb_requests": null,
+      "usb_reply": null,
+      "engine_reported_success": true,
+      "whole_zip_verification_observed": false,
+      "virtual_only": true,
+      "local_file": false,
+      "metadata_mounted": true,
+      "kernel_snapshots": true,
+      "mapped_events": 7,
+      "usb_blocks_confirmed": 29595,
+      "usb_complete": false,
+      "kernel_panic": false,
+      "resume_verified": false,
+      "observer_expired": false,
+      "checkpoint_errors": 722,
+      "downloaded": true,
+      "engine_verified": true,
+      "install_confirmed": false,
+      "safe_to_flash": false,
+      "snapshot_boot": {
+        "boot_a_matched": true,
+        "system_a_matched": true,
+        "system_exception_count": 33792,
+        "kernel_dm_snapshot": true,
+        "ram_copy": true,
+        "synthetic_lp": true,
+        "session_ready": true,
+        "packaged_init_boot": false,
+        "desktop_verified": false,
+        "physical_device": false
+      },
+      "usb_errors": [
+        13
+      ]
+    }
+  },
+  "virtual_only": true,
+  "omitted": [
+    "gunyah_qcom.ko",
+    "coresight-tmc.ko",
+    "dwc3-msm.ko",
+    "msm_drm.ko",
+    "usb_f_gsi.ko",
+    "usb_f_qdss.ko"
+  ],
+  "device_boot_verified": false,
+  "sideload_verified": false
+}

@@ -127,6 +127,13 @@ VXSTORE finished success
         self.assertTrue(interrupted["observer_expired"])
         self.assertFalse(interrupted["install_confirmed"])
         self.assertEqual(interrupted["usb_blocks_confirmed"],2)
+        no_reply=classify(evidence.replace("VXUSB done requests=3 unique=3",
+            "VXUSB ack requests=4 unique=3 first=1 last=1\nVXUSB error=13"),disk,131073)
+        self.assertEqual(no_reply["usb_blocks_confirmed"],no_reply["expected_blocks"])
+        self.assertEqual(no_reply["usb_errors"],[13])
+        self.assertTrue(no_reply["engine_reported_success"])
+        self.assertFalse(no_reply["usb_complete"])
+        self.assertFalse(no_reply["install_confirmed"])
         for missing in ("VXSTORE downloaded","VXSTORE verified","VXSTORE finished success","VXUSB done requests=3 unique=3"):
             self.assertFalse(classify(evidence.replace(missing,""),disk,131073)["install_confirmed"])
         for key in disk:
